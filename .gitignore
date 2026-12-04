@@ -182,3 +182,6 @@ evals/last.json
 
 # v2 eval run output (the committed baseline is deliberate and stays tracked)
 mas/evals/results/
+
+# Serena local project state (tool config, never part of the repo)
+.serena/
