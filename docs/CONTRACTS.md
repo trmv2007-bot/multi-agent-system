@@ -141,8 +141,9 @@ Reconnection:
   for every kind in this contract.
 * The inclusive replay matches `read(run_id, since_seq=last_event_id - 1)`,
   since `read` is exclusive.
-* If the run has already finished, the server sends the remaining frames, then a
-  final `event: end` frame with the terminal `seq`, then closes the stream.
+* When the run has already finished, the server sends every remaining frame and
+  then closes the stream. There is no synthetic end frame: the terminal event
+  (`run.finished`, `run.failed` or `run.cancelled`) is the end of the stream.
 * If `Last-Event-ID` is missing, the server starts at `seq` 1.
 
 The API must set `Cache-Control: no-cache` and disable proxy buffering on the

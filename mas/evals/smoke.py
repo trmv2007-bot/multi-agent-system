@@ -34,7 +34,6 @@ def _drive(
     run_id: str,
     provider: FaultyProvider,
     spec: Mapping[str, Any],
-    started: float,
 ) -> dict[str, Any]:
     model = str(spec.get("model", "stub-1"))
     prompt = str(spec.get("prompt", "Say hello."))
@@ -150,7 +149,7 @@ def run_faulty_sequence(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, 
     store = TraceStore(workdir / "trace")
     try:
         run_id = store.start_run("smoke", digest(str(spec.get("prompt", ""))))
-        outcome = _drive(store, run_id, provider, spec, started)
+        outcome = _drive(store, run_id, provider, spec)
         if outcome["status"] == "ok":
             store.append(
                 run_id,

@@ -80,6 +80,39 @@ def _print_summary(
     print(f"baseline: {baseline_note}")
 
 
+def _update_baseline(harness: Harness, result: SuiteResult, results_path: Path) -> int:
+    try:
+        baseline_path = harness.save_baseline(result)
+    except HarnessError as exc:
+        _print_summary(result, [], results_path, "not written")
+        print(f"UNMEASURED: {exc}")
+        return EXIT_UNMEASURED if result.status == "unmeasured" else exit_code(result)
+    _print_summary(result, [], results_path, f"{baseline_path} (updated)")
+    return exit_code(result)
+
+
+def _compare_baseline(
+    harness: Harness, result: SuiteResult, suite: str, results_path: Path
+) -> int:
+    try:
+        baseline = harness.load_baseline(suite)
+    except HarnessError as exc:
+        _print_summary(result, [], results_path, "unreadable")
+        print(f"UNMEASURED: {exc}")
+        return EXIT_UNMEASURED
+    if baseline is None:
+        _print_summary(result, [], results_path, "missing")
+        print(
+            "UNMEASURED: --baseline was requested but no baseline exists at "
+            f"{harness.baseline_path(suite)}"
+        )
+        return EXIT_UNMEASURED
+    regressions = harness.compare(result, baseline)
+    note = "match" if not regressions else f"{len(regressions)} regression(s)"
+    _print_summary(result, regressions, results_path, note)
+    return exit_code(result, regressions)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m mas.evals.runner",
@@ -112,31 +145,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"UNMEASURED: {exc}")
         return EXIT_UNMEASURED
     results_path = harness.write_results(result)
-
     if args.update_baseline:
-        try:
-            baseline_path = harness.save_baseline(result)
-        except HarnessError as exc:
-            _print_summary(result, [], results_path, "not written")
-            print(f"UNMEASURED: {exc}")
-            return EXIT_UNMEASURED if result.status == "unmeasured" else exit_code(result)
-        _print_summary(result, [], results_path, f"{baseline_path} (updated)")
-        return exit_code(result)
-
+        return _update_baseline(harness, result, results_path)
     if args.baseline:
-        baseline = harness.load_baseline(args.suite)
-        if baseline is None:
-            _print_summary(result, [], results_path, "missing")
-            print(
-                "UNMEASURED: --baseline was requested but no baseline exists at "
-                f"{harness.baseline_path(args.suite)}"
-            )
-            return EXIT_UNMEASURED
-        regressions = harness.compare(result, baseline)
-        note = "match" if not regressions else f"{len(regressions)} regression(s)"
-        _print_summary(result, regressions, results_path, note)
-        return exit_code(result, regressions)
-
+        return _compare_baseline(harness, result, args.suite, results_path)
     _print_summary(result, [], results_path, "not compared")
     return exit_code(result)
 

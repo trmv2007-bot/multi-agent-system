@@ -31,7 +31,7 @@ import threading
 import time
 from collections.abc import Mapping
 from datetime import datetime, timezone
-from typing import Annotated, Any, Final, Literal, cast, get_args
+from typing import Annotated, Any, Final, Literal, get_args
 
 from pydantic import (
     BaseModel,
@@ -326,8 +326,13 @@ def format_ts(value: datetime) -> str:
     )
 
 
-class _EventBase(BaseModel):
-    """The envelope every event shares. Subclasses pin kind and payload."""
+class RunEvent(BaseModel):
+    """The envelope every event shares. Subclasses pin ``kind`` and ``payload``.
+
+    :func:`parse_event` returns this type for every line, including unknown
+    kinds (:class:`UnknownEvent`). Narrow with ``isinstance`` against a concrete
+    class such as ``ModelResponseEvent`` to get the typed payload.
+    """
 
     model_config = ConfigDict(extra="allow")
 
@@ -362,107 +367,107 @@ class _EventBase(BaseModel):
         return self.model_dump_json()
 
 
-class RunStartedEvent(_EventBase):
+class RunStartedEvent(RunEvent):
     kind: Literal["run.started"] = "run.started"
     payload: RunStartedPayload
 
 
-class RunFinishedEvent(_EventBase):
+class RunFinishedEvent(RunEvent):
     kind: Literal["run.finished"] = "run.finished"
     payload: RunFinishedPayload
 
 
-class RunFailedEvent(_EventBase):
+class RunFailedEvent(RunEvent):
     kind: Literal["run.failed"] = "run.failed"
     payload: RunFailedPayload
 
 
-class RunCancelledEvent(_EventBase):
+class RunCancelledEvent(RunEvent):
     kind: Literal["run.cancelled"] = "run.cancelled"
     payload: RunCancelledPayload
 
 
-class PhaseStartedEvent(_EventBase):
+class PhaseStartedEvent(RunEvent):
     kind: Literal["phase.started"] = "phase.started"
     payload: PhaseStartedPayload
 
 
-class PhaseFinishedEvent(_EventBase):
+class PhaseFinishedEvent(RunEvent):
     kind: Literal["phase.finished"] = "phase.finished"
     payload: PhaseFinishedPayload
 
 
-class ModelRequestEvent(_EventBase):
+class ModelRequestEvent(RunEvent):
     kind: Literal["model.request"] = "model.request"
     payload: ModelRequestPayload
 
 
-class ModelResponseEvent(_EventBase):
+class ModelResponseEvent(RunEvent):
     kind: Literal["model.response"] = "model.response"
     payload: ModelResponsePayload
 
 
-class ModelRetryEvent(_EventBase):
+class ModelRetryEvent(RunEvent):
     kind: Literal["model.retry"] = "model.retry"
     payload: ModelRetryPayload
 
 
-class ModelFailureEvent(_EventBase):
+class ModelFailureEvent(RunEvent):
     kind: Literal["model.failure"] = "model.failure"
     payload: ModelFailurePayload
 
 
-class ToolCallEvent(_EventBase):
+class ToolCallEvent(RunEvent):
     kind: Literal["tool.call"] = "tool.call"
     payload: ToolCallPayload
 
 
-class ToolResultEvent(_EventBase):
+class ToolResultEvent(RunEvent):
     kind: Literal["tool.result"] = "tool.result"
     payload: ToolResultPayload
 
 
-class SourceCapturedEvent(_EventBase):
+class SourceCapturedEvent(RunEvent):
     kind: Literal["source.captured"] = "source.captured"
     payload: SourceCapturedPayload
 
 
-class ClaimExtractedEvent(_EventBase):
+class ClaimExtractedEvent(RunEvent):
     kind: Literal["claim.extracted"] = "claim.extracted"
     payload: ClaimExtractedPayload
 
 
-class ClaimVerdictEvent(_EventBase):
+class ClaimVerdictEvent(RunEvent):
     kind: Literal["claim.verdict"] = "claim.verdict"
     payload: ClaimVerdictPayload
 
 
-class AnswerDeltaEvent(_EventBase):
+class AnswerDeltaEvent(RunEvent):
     kind: Literal["answer.delta"] = "answer.delta"
     payload: AnswerDeltaPayload
 
 
-class AnswerFinalEvent(_EventBase):
+class AnswerFinalEvent(RunEvent):
     kind: Literal["answer.final"] = "answer.final"
     payload: AnswerFinalPayload
 
 
-class BuildFileEvent(_EventBase):
+class BuildFileEvent(RunEvent):
     kind: Literal["build.file"] = "build.file"
     payload: BuildFilePayload
 
 
-class BuildCheckEvent(_EventBase):
+class BuildCheckEvent(RunEvent):
     kind: Literal["build.check"] = "build.check"
     payload: BuildCheckPayload
 
 
-class ProgressEvent(_EventBase):
+class ProgressEvent(RunEvent):
     kind: Literal["progress"] = "progress"
     payload: ProgressPayload
 
 
-RunEvent = Annotated[
+KnownEvent = Annotated[
     RunStartedEvent
     | RunFinishedEvent
     | RunFailedEvent
@@ -488,7 +493,7 @@ RunEvent = Annotated[
 """The discriminated union over ``kind``: one event class per kind."""
 
 
-class UnknownEvent(_EventBase):
+class UnknownEvent(RunEvent):
     """An event whose kind this build does not know.
 
     The payload and any extra fields are preserved verbatim, so re-serialising
@@ -498,9 +503,9 @@ class UnknownEvent(_EventBase):
     payload: dict[str, Any] = Field(default_factory=dict)
 
 
-def _build_event_types() -> dict[str, type[_EventBase]]:
-    registry: dict[str, type[_EventBase]] = {}
-    for model in get_args(get_args(RunEvent)[0]):
+def _build_event_types() -> dict[str, type[RunEvent]]:
+    registry: dict[str, type[RunEvent]] = {}
+    for model in get_args(get_args(KnownEvent)[0]):
         default = model.model_fields["kind"].default
         if not isinstance(default, str):
             raise ContractError(f"{model.__name__} has no literal kind default")
@@ -508,12 +513,12 @@ def _build_event_types() -> dict[str, type[_EventBase]]:
     return registry
 
 
-_EVENT_TYPES: Final[dict[str, type[_EventBase]]] = _build_event_types()
+_EVENT_TYPES: Final[dict[str, type[RunEvent]]] = _build_event_types()
 
 EVENT_KINDS: Final[tuple[str, ...]] = tuple(_EVENT_TYPES)
 
 
-def event_type(kind: str) -> type[_EventBase] | None:
+def event_type(kind: str) -> type[RunEvent] | None:
     """Return the event class declared for ``kind``, or ``None`` if unknown."""
     return _EVENT_TYPES.get(kind)
 
@@ -540,15 +545,12 @@ def build_event(
     if cls is None:
         raise UnknownEventKindError(kind)
     try:
-        return cast(
-            RunEvent,
-            cls(
-                run_id=run_id,
-                seq=seq,
-                ts=ts or utc_now(),
-                kind=kind,
-                payload=dict(payload or {}),
-            ),
+        return cls(
+            run_id=run_id,
+            seq=seq,
+            ts=ts or utc_now(),
+            kind=kind,
+            payload=dict(payload or {}),
         )
     except ValidationError as exc:
         raise PayloadContractError(kind, str(exc)) from exc
@@ -571,8 +573,8 @@ def parse_event(raw: str | bytes | Mapping[str, Any]) -> RunEvent:
     kind = raw_kind if isinstance(raw_kind, str) else ""
     cls = _EVENT_TYPES.get(kind)
     if cls is None:
-        return cast(RunEvent, UnknownEvent.model_validate(data))
+        return UnknownEvent.model_validate(data)
     try:
-        return cast(RunEvent, cls.model_validate(data))
+        return cls.model_validate(data)
     except ValidationError as exc:
         raise PayloadContractError(kind, str(exc)) from exc

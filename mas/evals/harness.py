@@ -9,6 +9,10 @@ A runner is named ``<module>:<function>`` and receives the case's ``input``
 object plus a fresh temporary working directory. Phase 1 adds provider-reliability
 runners as new modules; this file does not change to accommodate them.
 
+A timed-out runner's thread is abandoned rather than killed. Each case has its
+own directory and the harness never joins that thread again, so the next case
+cannot observe it.
+
 Exit codes: 0 every case passed, 2 a check failed or a baseline regressed,
 3 something could not be measured.
 """
@@ -369,7 +373,9 @@ class Harness:
                 duration_ms=_elapsed_ms(started),
                 reason=f"cannot load runner: {exc}",
             )
-        with tempfile.TemporaryDirectory(prefix="mas-eval-") as tmp:
+        with tempfile.TemporaryDirectory(
+            prefix="mas-eval-", ignore_cleanup_errors=True
+        ) as tmp:
             result, problem = _execute(runner, case.input, Path(tmp), case.timeout_s)
         duration = _elapsed_ms(started)
         if problem is not None:
@@ -432,7 +438,10 @@ class Harness:
         path = self.baseline_path(suite)
         if not path.exists():
             return None
-        return Baseline.model_validate_json(path.read_text(encoding="utf-8"))
+        try:
+            return Baseline.model_validate_json(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise HarnessError(f"baseline {path.name} is unreadable: {exc}") from exc
 
     def save_baseline(self, result: SuiteResult) -> Path:
         if result.status != "pass":
