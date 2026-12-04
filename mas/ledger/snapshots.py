@@ -81,10 +81,17 @@ def _checked_sha(sha256: str) -> str:
 
 
 class Snapshot(BaseModel):
-    """The result of one ``put``: where the text is and how long it is."""
+    """The result of one ``put``: the capture, the address and where the text is.
+
+    ``source_id`` is the capture's identity. It is returned here because a claim
+    has to name the source it came from, and the capture that created it is the
+    only place that knows it; recovering it by reading the index tail would be a
+    race with the next capture.
+    """
 
     model_config = ConfigDict(frozen=True)
 
+    source_id: str
     sha256: str
     text_path: Path
     chars: int = Field(ge=0)
@@ -230,7 +237,9 @@ class SnapshotStore:
                 "bytes": len(payload),
             },
         )
-        return Snapshot(sha256=sha256, text_path=text_path, chars=len(text))
+        return Snapshot(
+            source_id=source_id, sha256=sha256, text_path=text_path, chars=len(text)
+        )
 
     def _append_index(self, record: SourceRecord) -> None:
         with self.index_path.open("a", encoding="utf-8", newline="\n") as stream:

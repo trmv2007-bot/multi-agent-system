@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "suite": "ledger",
+  "generated_at": "2026-12-04T17:04:37.562339Z",
+  "cases": {
+    "ledger.extract_fabricated_quote": {
+      "status": "pass",
+      "checks": {
+        "kept": "pass",
+        "rejected_count": "pass",
+        "rejected_quote": "pass",
+        "rejected_reason": "pass",
+        "rejected_text": "pass",
+        "ledger_claims": "pass",
+        "ledger_rejected": "pass",
+        "survivor": "pass",
+        "event": "pass"
+      }
+    },
+    "ledger.validator_fabricated_quote": {
+      "status": "pass",
+      "checks": {
+        "verdict": "pass",
+        "method": "pass",
+        "no_quote": "pass",
+        "reason_says_absent": "pass",
+        "file_has_guard": "pass",
+        "summary_guard": "pass",
+        "summary_verdict": "pass",
+        "not_supported": "pass",
+        "checked_source": "pass"
+      }
+    },
+    "ledger.supported_claim": {
+      "status": "pass",
+      "checks": {
+        "verdict": "pass",
+        "method": "pass",
+        "quote": "pass",
+        "offset": "pass",
+        "checked_source": "pass",
+        "offset_agrees": "pass",
+        "supported_count": "pass",
+        "supported_text": "pass",
+        "events": "pass",
+        "file_method": "pass"
+      }
+    },
+    "ledger.challenge_appends_version": {
+      "status": "pass",
+      "checks": {
+        "versions": "pass",
+        "v1_preserved": "pass",
+        "v1_verdict": "pass",
+        "v2_verdict": "pass",
+        "file_lines": "pass",
+        "file_versions": "pass",
+        "challenged": "pass",
+        "reason_kept": "pass",
+        "latest_supported": "pass"
+      }
+    },
+    "ledger.offsets_survive_whitespace": {
+      "status": "pass",
+      "checks": {
+        "claim_offset": "pass",
+        "claim_slice": "pass",
+        "claim_has_tab": "pass",
+        "claim_has_break": "pass",
+        "claim_has_double_space": "pass",
+        "verdict_slice": "pass",
+        "verdict_offset": "pass",
+        "verdict_quoted_the_source": "pass",
+        "verdict": "pass",
+        "offset_agrees": "pass"
+      }
+    },
+    "ledger.short_quote_refused": {
+      "status": "pass",
+      "checks": {
+        "kept": "pass",
+        "reason": "pass",
+        "dropped": "pass",
+        "verdict": "pass",
+        "method": "pass",
+        "reason_names_weakness": "pass",
+        "not_supported": "pass"
+      }
+    },
+    "ledger.challenge_snapshot_missing": {
+      "status": "pass",
+      "checks": {
+        "error_kind": "pass",
+        "cause": "pass",
+        "no_append": "pass",
+        "one_verdict": "pass"
+      }
+    },
+    "ledger.challenge_snapshot_corrupt": {
+      "status": "pass",
+      "checks": {
+        "error_kind": "pass",
+        "cause": "pass",
+        "no_append": "pass"
+      }
+    },
+    "ledger.all_extraction_rejected": {
+      "status": "pass",
+      "checks": {
+        "kept": "pass",
+        "requested": "pass",
+        "rejected": "pass",
+        "reason": "pass",
+        "ledger_claims": "pass",
+        "ledger_rejected": "pass",
+        "ledger_unvalidated": "pass",
+        "no_claim_event": "pass",
+        "no_error": "pass"
+      }
+    },
+    "ledger.validator_window": {
+      "status": "pass",
+      "checks": {
+        "verdict": "pass",
+        "method": "pass",
+        "file_has_guard": "pass",
+        "chars": "pass",
+        "head_shown": "pass",
+        "middle_hidden": "pass",
+        "tail_hidden": "pass"
+      }
+    }
+  }
+}

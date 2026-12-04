@@ -53,6 +53,7 @@ from mas.contracts import (
     new_run_id,
     parse_event,
 )
+from mas.jsonl import write_line
 
 if sys.platform == "win32":
     import msvcrt
@@ -235,9 +236,7 @@ class _RunWriter:
                 raise TraceError(f"writer for {self.run_id!r} is closed")
             event = build_event(run_id=self.run_id, seq=self._seq + 1, kind=kind, payload=payload)
             line = event.to_json_line().encode("utf-8") + b"\n"
-            handle.write(line)
-            handle.flush()
-            os.fsync(handle.fileno())
+            write_line(handle, line)
             self._seq = event.seq
         self._on_event(event)
         return event

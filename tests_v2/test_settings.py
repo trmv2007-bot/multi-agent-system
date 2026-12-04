@@ -32,6 +32,7 @@ def test_defaults_cover_every_surface() -> None:
     assert settings.trace_dir.name == "traces"
     assert settings.ledger_dir.name == "ledger"
     assert set(settings.roles) == {
+        "extract",
         "research",
         "analyze",
         "write",
@@ -45,13 +46,31 @@ def test_default_chains_are_gateway_only() -> None:
     settings = _clean()
     heavy = [("gateway", "pooled-model"), ("gateway", "pooled-deepseek")]
     fast = [("gateway", "pooled-deepseek"), ("gateway", "pooled-model")]
-    for role in ("research", "analyze", "write", "validate"):
+    for role in ("extract", "research", "analyze", "write"):
         links = [(link.provider, settings.model_for(link)) for link in settings.role_chain(role)]
         assert links == heavy, role
-    for role in ("repair", "classify"):
+    for role in ("validate", "repair", "classify"):
         links = [(link.provider, settings.model_for(link)) for link in settings.role_chain(role)]
         assert links == fast, role
     assert all(link.provider != "ollama" for link in settings.roles["write"])
+
+
+def test_extractor_and_validator_resolve_to_different_models() -> None:
+    """Model independence is a safety property, not a cost decision.
+
+    The extractor proposes claims; the validator decides whether the source
+    supports them. If both roles ran on the same model family, a blind spot in
+    that family — a negation it habitually skips, a date it misreads — would be
+    present on both sides of the check, and the verdict would agree with the
+    claim for the wrong reason. Different families make the two failures
+    independent, which is the only reason a second model call is worth its cost.
+    """
+    settings = _clean()
+    extract_model = settings.model_for(settings.role_chain("extract")[0])
+    validate_model = settings.model_for(settings.role_chain("validate")[0])
+    assert extract_model == "pooled-model"
+    assert validate_model == "pooled-deepseek"
+    assert extract_model != validate_model
 
 
 def test_ollama_is_disabled_by_default_and_can_be_enabled() -> None:

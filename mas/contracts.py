@@ -279,6 +279,12 @@ class ClaimVerdictPayload(_Payload):
     validator_model: str
     evidence_quote: str | None = None
     quote_offset: int | None = Field(default=None, ge=0)
+    # Additive to the phase-0 row: how the verdict was reached. "model" is a
+    # real answer; the "guard:" values mean code overruled or framed it, and a
+    # reader that ignores this field reads a windowed verdict as a full one.
+    method: Literal[
+        "model", "guard:quote_not_found", "guard:invalid_output", "guard:window"
+    ] = "model"
 
 
 class AnswerDeltaPayload(_Payload):

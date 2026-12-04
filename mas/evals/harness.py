@@ -167,6 +167,15 @@ def _seq_equals(actual: Any, expected: Any) -> bool:
     return bool(list(actual) == list(expected))
 
 
+def _one_of(actual: Any, expected: Any) -> bool:
+    """Membership: an adversarial case allows a set of honest outcomes.
+
+    ``expected`` is the allowed list. A case that must never be ``supported``
+    simply omits it, so the expectation is the check rather than a comment.
+    """
+    return bool(actual in expected)
+
+
 PREDICATES: Final[dict[str, Callable[[Any, Any], bool]]] = {
     "equals": _equals,
     "contains": _contains,
@@ -177,6 +186,7 @@ PREDICATES: Final[dict[str, Callable[[Any, Any], bool]]] = {
     "exists": _exists,
     "absent": _absent,
     "sequence_equals": _seq_equals,
+    "one_of": _one_of,
 }
 
 _PREDICATES_WITHOUT_PATH: Final[frozenset[str]] = frozenset({"exists", "absent"})
@@ -321,12 +331,17 @@ class Harness:
         cases_dir: str | Path | None = None,
         results_dir: str | Path | None = None,
         baselines_dir: str | Path | None = None,
+        input_defaults: Mapping[str, Any] | None = None,
     ) -> None:
         self.cases_dir = Path(cases_dir) if cases_dir is not None else DEFAULT_CASES_DIR
         self.results_dir = Path(results_dir) if results_dir is not None else DEFAULT_RESULTS_DIR
         self.baselines_dir = (
             Path(baselines_dir) if baselines_dir is not None else DEFAULT_BASELINES_DIR
         )
+        # A runner-input field supplied for the whole run (``allow_network`` is
+        # the one that matters: a live case must be told to go online, and a case
+        # never overrides the flag itself).
+        self.input_defaults: dict[str, Any] = dict(input_defaults or {})
 
     # -- cases -------------------------------------------------------------
 
@@ -368,8 +383,9 @@ class Harness:
 
     def run_case(self, case: Case) -> CaseResult:
         started = time.perf_counter()
+        spec = {**self.input_defaults, **case.input}
         try:
-            runner = load_runner(str(case.input.get("runner", "")))
+            runner = load_runner(str(spec.get("runner", "")))
         except Exception as exc:  # a broken runner module is an unmeasured case
             return CaseResult(
                 id=case.id,
@@ -382,7 +398,7 @@ class Harness:
         with tempfile.TemporaryDirectory(
             prefix="mas-eval-", ignore_cleanup_errors=True
         ) as tmp:
-            result, problem = _execute(runner, case.input, Path(tmp), case.timeout_s)
+            result, problem = _execute(runner, spec, Path(tmp), case.timeout_s)
         duration = _elapsed_ms(started)
         if problem is not None:
             return CaseResult(
