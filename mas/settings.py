@@ -147,18 +147,27 @@ def _default_roles() -> dict[str, list[RoleLink]]:
     ``pooled-model`` is the bigger model; ``pooled-deepseek`` is faster and is
     the first link for repair and classify, where latency matters more than
     depth. No local model is in any default chain.
+
+    ``extract`` and ``validate`` are deliberately opposite families:
+
+    * extraction runs on ``pooled-model`` (a large third-party model), because
+      finding the claim and its supporting sentence is a reading task;
+    * validation runs on ``pooled-deepseek``, a different family, because the
+      two failures that decide whether this system can be trusted are "invented
+      support" and "missed contradiction". Shared weights share blind spots, and
+      an extractor grading its own output is not a check.
+
+    ``validate`` therefore leads with ``pooled-deepseek`` even though it is the
+    smaller model; that is the trade this phase makes on purpose.
     """
-    heavy = _chain(
-        ("gateway", GATEWAY_PRIMARY), ("gateway", GATEWAY_FAST)
-    )
-    fast_first = _chain(
-        ("gateway", GATEWAY_FAST), ("gateway", GATEWAY_PRIMARY)
-    )
+    heavy = _chain(("gateway", GATEWAY_PRIMARY), ("gateway", GATEWAY_FAST))
+    fast_first = _chain(("gateway", GATEWAY_FAST), ("gateway", GATEWAY_PRIMARY))
     return {
+        "extract": [link.model_copy() for link in heavy],
         "research": [link.model_copy() for link in heavy],
         "analyze": [link.model_copy() for link in heavy],
         "write": [link.model_copy() for link in heavy],
-        "validate": [link.model_copy() for link in heavy],
+        "validate": [link.model_copy() for link in fast_first],
         "repair": [link.model_copy() for link in fast_first],
         "classify": [link.model_copy() for link in fast_first],
     }

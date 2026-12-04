@@ -11,6 +11,7 @@ import argparse
 from pathlib import Path
 
 from mas.evals.harness import (
+    EXIT_PASS,
     EXIT_UNMEASURED,
     Harness,
     HarnessError,
@@ -113,6 +114,27 @@ def _compare_baseline(
     return exit_code(result, regressions)
 
 
+def _expect_unmeasured(result: SuiteResult, results_path: Path) -> int:
+    """The CI gate for a live suite: every case must be honestly unmeasured.
+
+    A live case that quietly "passed" with no network would be a measurement of
+    nothing. This makes the offline state an assertion instead of a hope.
+    """
+    _print_summary(result, [], results_path, "not compared")
+    unmeasured = result.count("unmeasured")
+    if result.status == "unmeasured" and unmeasured == len(result.cases):
+        print(
+            f"EXPECTED UNMEASURED: all {len(result.cases)} cases were not measured here "
+            "(no network); run with --allow-network to measure them."
+        )
+        return EXIT_PASS
+    print(
+        f"EXPECTED UNMEASURED: {len(result.cases) - unmeasured} case(s) were measured; "
+        "a live suite must not run in this environment"
+    )
+    return exit_code(result)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m mas.evals.runner",
@@ -129,15 +151,28 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="write this run as the committed baseline (refused unless every case passes)",
     )
+    parser.add_argument(
+        "--allow-network",
+        action="store_true",
+        help="let a live case call real services; without it every case is unmeasured",
+    )
+    parser.add_argument(
+        "--expect-unmeasured",
+        action="store_true",
+        help="assert that no case was measured (the offline CI gate for a live suite)",
+    )
     parser.add_argument("--cases-dir", type=Path, default=None)
     parser.add_argument("--results-dir", type=Path, default=None)
     parser.add_argument("--baselines-dir", type=Path, default=None)
     args = parser.parse_args(argv)
+    if args.expect_unmeasured and (args.baseline or args.update_baseline):
+        parser.error("--expect-unmeasured cannot be combined with --baseline/--update-baseline")
 
     harness = Harness(
         cases_dir=args.cases_dir,
         results_dir=args.results_dir,
         baselines_dir=args.baselines_dir,
+        input_defaults={"allow_network": True} if args.allow_network else None,
     )
     try:
         result = harness.run(args.suite)
@@ -145,6 +180,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"UNMEASURED: {exc}")
         return EXIT_UNMEASURED
     results_path = harness.write_results(result)
+    if args.expect_unmeasured:
+        return _expect_unmeasured(result, results_path)
     if args.update_baseline:
         return _update_baseline(harness, result, results_path)
     if args.baseline:

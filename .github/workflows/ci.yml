@@ -107,8 +107,11 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
+      # fastapi is not imported by mas/; it is here so the dependency canary
+      # (tests_v2/test_fastapi_ceiling.py) runs with the same ceiling pyproject
+      # declares, and names a broken release before the legacy jobs do.
       - name: Install v2 dependencies
-        run: pip install "pydantic>=2.7,<3" "pydantic-settings>=2.3" "httpx>=0.27" "lxml>=6.1" "pypdf>=6.19" "pytest>=8.2" "ruff>=0.16" "mypy>=2.3"
+        run: pip install "pydantic>=2.7,<3" "pydantic-settings>=2.3" "httpx>=0.27" "lxml>=6.1" "pypdf>=6.19" "fastapi>=0.110.0,<0.142" "pytest>=8.2" "ruff>=0.16" "mypy>=2.3"
 
       - name: Lint (ruff check)
         run: ruff check mas tests_v2
@@ -127,3 +130,12 @@ jobs:
 
       - name: Evals (tools, baseline)
         run: python -m mas.evals.runner --suite tools --baseline
+
+      - name: Evals (ledger, baseline)
+        run: python -m mas.evals.runner --suite ledger --baseline
+
+      # The live suite must be unmeasured here: no network, no gateway, no key.
+      # --expect-unmeasured turns that into a passing step and fails if a case
+      # ever measures itself in CI, which would mean the network gate leaked.
+      - name: Evals (verify-live, unmeasured offline)
+        run: python -m mas.evals.runner --suite verify-live --expect-unmeasured
