@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from mas.contracts import digest, new_claim_id, new_source_id, utc_now
+from mas.contracts import digest, new_claim_id, utc_now
 from mas.ledger.models import (
     Claim,
     ExtractionAudit,
@@ -189,11 +189,11 @@ def test_a_challenge_appends_version_two_and_leaves_version_one_alone(tmp_path: 
     store = _store(tmp_path, snapshots=snapshots, validator=_validator)
     claim = store.add_claim(_claim(source), snapshot_text=SNAPSHOT)
     first = store.add_verdict(_verdict(claim, 1, verdict="insufficient_evidence"))
-    first_line = [
+    first_line = next(
         line
         for line in store.path.read_text(encoding="utf-8").splitlines()
         if json.loads(line).get("record") == "verdict"
-    ][0]
+    )
 
     second = store.challenge(claim)
 

@@ -253,7 +253,8 @@ def test_a_long_snapshot_is_shown_to_the_extractor_only_as_far_as_the_cap(
     assert system.startswith("You extract factual claims")
     assert "FAR-END-MARKER" not in user
     assert f"past the {EXTRACT_VISIBLE_CHARS} characters" in user
-    assert len(user) < len(text)
+    assert text[:EXTRACT_VISIBLE_CHARS] in user
+    assert text[EXTRACT_VISIBLE_CHARS:] not in user
 
 
 def test_extraction_runs_on_the_extract_role_and_the_records_name_its_model(

@@ -127,3 +127,12 @@ jobs:
 
       - name: Evals (tools, baseline)
         run: python -m mas.evals.runner --suite tools --baseline
+
+      - name: Evals (ledger, baseline)
+        run: python -m mas.evals.runner --suite ledger --baseline
+
+      # The live suite must be unmeasured here: no network, no gateway, no key.
+      # --expect-unmeasured turns that into a passing step and fails if a case
+      # ever measures itself in CI, which would mean the network gate leaked.
+      - name: Evals (verify-live, unmeasured offline)
+        run: python -m mas.evals.runner --suite verify-live --expect-unmeasured

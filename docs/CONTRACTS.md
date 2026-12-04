@@ -61,7 +61,7 @@ it as running or interrupted, never as a success.
 | `tool.result` | `tool`, `ok`, `duration_ms`, `bytes` | The tool returned. `bytes` is the size of its serialised result. |
 | `source.captured` | `source_id`, `url`, `status`, `sha256`, `bytes` | A fetch was persisted as an immutable snapshot. `sha256` addresses the stored text. |
 | `claim.extracted` | `claim_id`, `text`, `source_id` | A claim was extracted from a source. |
-| `claim.verdict` | `claim_id`, `verdict`, `reason`, `validator_model`, `evidence_quote?`, `quote_offset?` | A validator graded the claim. `quote_offset` is the character offset of the quote in the captured snapshot. |
+| `claim.verdict` | `claim_id`, `verdict`, `reason`, `validator_model`, `evidence_quote?`, `quote_offset?`, `method?` | A validator graded the claim. `quote_offset` is the character offset of the quote in the captured snapshot. `method` (additive, defaults to `model`) is one of `model`, `guard:quote_not_found`, `guard:invalid_output`, `guard:window`; a reader that ignores it reads a windowed verdict as a full one. |
 | `answer.delta` | `text` | A streaming chunk of the answer. |
 | `answer.final` | `text`, `claims`, `sources` | The answer, with the IDs of the claims and sources it uses. |
 | `build.file` | `path`, `change`, `bytes` | A file was written by build mode. `change` is `created` or `modified`. |
@@ -342,7 +342,9 @@ sources.jsonl                one line per capture, append-only
 `sha256` addresses the **stored text**, not the response body.
 `put(fetch_result)` writes a temp file in the objects directory, fsyncs it and
 renames it into place, and never replaces an existing object; it returns
-`Snapshot(sha256, text_path, chars)`. `get(sha256)` re-hashes what it reads and
+`Snapshot(source_id, sha256, text_path, chars)`. The `source_id` is the capture's
+identity, and it is returned because a claim has to name the source it came from;
+reading it back from the index tail would race the next capture. `get(sha256)` re-hashes what it reads and
 raises `SnapshotCorruptError` rather than returning text that is not the text
 the address names. `sources.jsonl` gets one line per capture with `source_id`
 (`s_<ulid>`), `url`, `final_url`, `sha256`, `fetched_at`, `status` and
@@ -361,3 +363,81 @@ an override.
 **Dependencies.** v2 imports pydantic, pydantic-settings, httpx, lxml and pypdf,
 and nothing else outside the standard library. The v2 CI job installs exactly
 that list.
+
+## 13. Claims, verdicts and the quote guard
+
+Phase 2b owns the half of the evidence pipeline that decides whether the system
+can be trusted: what a source is said to assert, and whether it really does.
+
+**The verdict policy.** There are four verdicts and no confidence score:
+`supported`, `contradicted`, `insufficient_evidence`, `ambiguous`. A verdict is
+never inferred from the absence of an event; a claim with no verdict is
+`unvalidated`. The distinction a reader can predict:
+
+* `supported` — the source states the claim, including its quantity, date,
+  entity and scope.
+* `contradicted` — the source states a mutually incompatible value, or the
+  opposite, for what is recognisably the same metric, entity, period and scope.
+  A different number is a contradiction only when the comparison can actually be
+  made; "same metric, different period" is not automatically a contradiction.
+* `insufficient_evidence` — the source does not address the claim, or the
+  comparison cannot be made because entity, period, scope or measure differ in a
+  way the excerpt cannot align.
+* `ambiguous` — the source itself reads both ways, or conflicts internally and
+  the excerpt cannot resolve it.
+
+**The quote guard is code, not a request in a prompt.** `mas/ledger/verify.py`
+decides whether a quote exists in a snapshot; `mas/ledger/models.py` is the only
+place that can build a verdict with `method="model"`. The rules:
+
+* Every claim and every verdict carries a verbatim quote and the offset where it
+  starts in the captured text, so a UI can highlight it and a later challenge can
+  re-check it.
+* Matching is whitespace-normalised and case-sensitive. Runs of whitespace
+  (including tabs, newlines and non-breaking spaces) collapse to one space;
+  typographic quotes, en/em dashes and the ellipsis normalise to ASCII;
+  zero-width characters are dropped. Everything else must match exactly.
+* A match maps back to an offset in the **original** text, not in the normalised
+  string, because that offset is what is stored and displayed.
+* A quote under 12 characters is refused (`QuoteTooShortError`) rather than
+  reported as missing: it is too weak to be evidence, and the caller has to be
+  able to say which of the two happened.
+* A quote that only occurs inside a longer word is not a match. `increase` in
+  `increases` is a paraphrase, and the guard says so.
+* `supported` and `contradicted` without a quote become `insufficient_evidence`;
+  a quote that is not in the snapshot becomes `insufficient_evidence` with
+  `method="guard:quote_not_found"`; an unknown verdict, a missing reason or a
+  quote already outside the visible window becomes `insufficient_evidence` with
+  `method="guard:invalid_output"`. The record's constructor refuses to hold a
+  rejecting guard with a real verdict, or a real verdict without evidence.
+* `LedgerStore.add_claim` re-proves the quote against the snapshot before it
+  writes, so a claim cannot enter the ledger with an offset the snapshot
+  disagrees with, even if a caller builds the record by hand.
+
+**Extraction and validation are different model families.** Extraction runs on
+role `extract` (`pooled-model`), validation on role `validate`
+(`pooled-deepseek`, a different family). The two failures that matter are
+inventing support and missing a contradiction; shared weights share blind spots,
+and an extractor grading its own output is not a check. A challenge re-runs
+validation, so a reader can see whether the system changed its mind because a
+different model looked, not only because the source did.
+
+**The window rule.** The validator sees the whole snapshot when it is at most
+12 000 characters. Above that it sees the first 1 200 characters plus 2 000
+characters either side of the extractor's quote, and the verdict records
+`method="guard:window"` so the reader knows exactly what the validator was
+shown. Evidence that exists in the snapshot but outside that window is refused
+(`guard:invalid_output`): a model cannot have read what it was not shown. The
+extractor itself is shown the first 20 000 characters; chunking a longer document
+is a phase-3 decision, and pretending it happened would hide how much of a source
+a run actually read.
+
+**The one honest limitation.** The guard proves that a quote exists, not that it
+entails the claim. A genuinely quoted sentence can be true while the document
+contradicts it elsewhere — or can be cherry-picked from a passage that means the
+opposite in context — and every offset and hash check in this system will still
+pass. The window mitigates this by showing the validator the surrounding text and
+the document's opening, the validator's prompt demands a named check (negation,
+dates, quantities, scope, entity identity, hedging), and a challenge can re-read
+the full snapshot. None of that eliminates it. A verdict is evidence of a reading,
+not proof of a fact.
