@@ -165,6 +165,12 @@ pretty = true
 module = ["langgraph.checkpoint.postgres"]
 ignore_missing_imports = true
 
+# lxml ships no type hints (lxml-stubs is a separate, partial package), so v2
+# treats its tree objects as Any and keeps the typed boundary around them.
+[[tool.mypy.overrides]]
+module = ["lxml"]
+ignore_missing_imports = true
+
 [[tool.mypy.overrides]]
 module = [
     "pywinauto",

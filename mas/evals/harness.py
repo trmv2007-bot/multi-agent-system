@@ -138,6 +138,11 @@ def _contains(actual: Any, expected: Any) -> bool:
     return bool(expected in actual)
 
 
+def _not_contains(actual: Any, expected: Any) -> bool:
+    """The extraction cases assert on absence: a dropped tag's text must be gone."""
+    return bool(expected not in actual)
+
+
 def _gte(actual: Any, expected: Any) -> bool:
     return bool(actual >= expected)
 
@@ -165,6 +170,7 @@ def _seq_equals(actual: Any, expected: Any) -> bool:
 PREDICATES: Final[dict[str, Callable[[Any, Any], bool]]] = {
     "equals": _equals,
     "contains": _contains,
+    "not_contains": _not_contains,
     "gte": _gte,
     "lte": _lte,
     "length": _length,
