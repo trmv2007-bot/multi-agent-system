@@ -56,7 +56,7 @@ it as running or interrupted, never as a success.
 | `model.request` | `role`, `provider`, `model`, `attempt`, `prompt_tokens_est` | One attempt is about to be sent. |
 | `model.response` | `role`, `provider`, `model`, `attempt`, `latency_ms`, `prompt_tokens`, `completion_tokens`, `cost_usd?`, `outcome` | A usable answer arrived. `outcome` is `ok` or `repaired` (a JSON repair attempt produced it). |
 | `model.retry` | `role`, `provider`, `model`, `attempt`, `kind`, `delay_ms` | Attempt `attempt` failed with `kind`; the supervisor will wait `delay_ms` and try again. |
-| `model.failure` | `role`, `provider`, `model`, `kind`, `attempts`, `fell_back_to?` | This provider/model chain is exhausted. `attempts` counts attempts made; `fell_back_to` names the next provider, or is null. |
+| `model.failure` | `role`, `provider`, `model`, `kind`, `attempts`, `fell_back_to?` | This provider/model link is exhausted. `attempts` counts attempts made on the link; `fell_back_to` names the next link (`provider`, or `provider:model` when the next link is the same provider with a different model), or is null. |
 | `tool.call` | `tool`, `effect`, `args_digest` | A tool is about to run. `effect` is its side-effect class; `args_digest` is the SHA-256 of the arguments. |
 | `tool.result` | `tool`, `ok`, `duration_ms`, `bytes` | The tool returned. `bytes` is the size of its serialised result. |
 | `source.captured` | `source_id`, `url`, `status`, `sha256`, `bytes` | A fetch was persisted as an immutable snapshot. `sha256` addresses the stored text. |
@@ -228,3 +228,39 @@ Every model call goes through `Provider.complete` and returns a `Completion`
 `text=None` with a populated `reasoning` is a real gateway response
 (`reasoning_only`), not an empty answer. `text=""` is `empty`. They are
 different failures and must not be collapsed.
+
+## 11. Supervisor
+
+`mas/supervisor.py` is the only place that sleeps, retries or gives up. A
+caller asks for a role and gets a `SupervisorResult` or a `SupervisorError`;
+there is no third outcome and no partial answer.
+
+* **One budget per run.** `RunBudget` carries the wall deadline and the attempt
+  budget. Pass the same object to every call in a run; `remaining_s()` is the
+  only clock the retry policy reads, so no backoff, sleep or request timeout
+  can outlast the deadline.
+* **Transient faults retry the same link.** `rate_limit`, `timeout`, `network`
+  and `server_error` back off 0.5 s doubling with 0–25 % jitter, capped at the
+  provider's `Retry-After` and at what remains of the deadline.
+* **Terminal faults move on.** `auth` and `context_overflow` are called once per
+  link. A gateway that answers `404` for a model id is in this class: retrying
+  an unknown model can only waste the budget.
+* **Quality faults are repaired once, not retried.** `empty`,
+  `reasoning_only`, `invalid_json` and `truncated` spend at most one call on the
+  `repair` role, with the original prompt, the parse error and the schema.
+  Deterministic cleanup (fences, trailing commas, single-quoted keys, a BOM,
+  prose around the value) happens first and is recorded as `ok`, never as
+  `repaired`.
+* **The breaker counts availability only.** Three consecutive transient
+  failures open a `(provider, model)` link for the cooldown; the next call is a
+  single half-open probe and a success closes it. A quality fault is proof the
+  provider is up and resets the count.
+* **Skipped links emit no `model.*` event.** An open breaker or an exhausted
+  deadline means no attempt was made, and `model.request` is written only
+  before a real attempt. `Supervisor.health().skipped_open` counts the skips.
+  Adding a `model.skipped` kind would be a deliberate contract change.
+* **The default route is the gateway.** `pooled-model` is the first link of the
+  heavy roles and `pooled-deepseek` the second and the first link for `repair`
+  and `classify`. No local model is in a default chain and the Ollama adapter is
+  disabled unless `MAS_OLLAMA_ENABLED=true`.
+

@@ -47,6 +47,7 @@ FaultKind = Literal[
     "truncated_json",
     "server_error",
     "auth",
+    "not_found",
     "context_overflow",
     "slow",
 ]
@@ -60,6 +61,7 @@ FAULT_KINDS: Final[tuple[FaultKind, ...]] = (
     "truncated_json",
     "server_error",
     "auth",
+    "not_found",
     "context_overflow",
     "slow",
 )
@@ -222,6 +224,7 @@ _ERROR_SPECS: Final[dict[str, _ErrorSpec]] = {
     "timeout": _ErrorSpec("timeout", None, "request timed out"),
     "server_error": _ErrorSpec("server_error", 500, "500 Internal Server Error"),
     "auth": _ErrorSpec("auth", 401, "401 Unauthorized: invalid API key"),
+    "not_found": _ErrorSpec("auth", 404, "404 Not Found: the model does not exist"),
     "context_overflow": _ErrorSpec(
         "context_overflow",
         400,
