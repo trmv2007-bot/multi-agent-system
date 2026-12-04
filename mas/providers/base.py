@@ -65,6 +65,7 @@ _STATUS_UNAUTHORIZED: Final = 401
 _STATUS_FORBIDDEN: Final = 403
 _STATUS_REQUEST_TIMEOUT: Final = 408
 _STATUS_PAYLOAD_TOO_LARGE: Final = 413
+_STATUS_NOT_FOUND: Final = 404
 _STATUS_UNPROCESSABLE: Final = 422
 _STATUS_TOO_MANY_REQUESTS: Final = 429
 
@@ -340,10 +341,16 @@ class SingleCallProvider(ABC):
             },
         )
 
-    def _kind_for_status(self, status: int, text: str) -> ProviderErrorKind:
+    def _kind_for_status(  # noqa: PLR0911 - one return per status class
+        self, status: int, text: str
+    ) -> ProviderErrorKind:
         if status == _STATUS_TOO_MANY_REQUESTS:
             return "rate_limit"
         if status in (_STATUS_UNAUTHORIZED, _STATUS_FORBIDDEN):
+            return "auth"
+        if status == _STATUS_NOT_FOUND:
+            # A model id the gateway does not serve is terminal for the link:
+            # retrying the same unknown model can only waste the budget.
             return "auth"
         if status == _STATUS_REQUEST_TIMEOUT:
             return "timeout"

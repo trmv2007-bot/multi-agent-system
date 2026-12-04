@@ -18,11 +18,6 @@ import httpx
 
 from mas.providers.base import (
     _STATUS_BAD_REQUEST,
-    _STATUS_FORBIDDEN,
-    _STATUS_PAYLOAD_TOO_LARGE,
-    _STATUS_REQUEST_TIMEOUT,
-    _STATUS_TOO_MANY_REQUESTS,
-    _STATUS_UNAUTHORIZED,
     HttpAnswer,
     SingleCallProvider,
     normalise_text_and_reasoning,
@@ -124,19 +119,11 @@ class OllamaProvider(SingleCallProvider):
         )
 
     def _kind_for_status(self, status: int, text: str) -> ProviderErrorKind:
-        if status == _STATUS_TOO_MANY_REQUESTS:
-            return "rate_limit"
-        if status in (_STATUS_UNAUTHORIZED, _STATUS_FORBIDDEN):
-            return "auth"
-        if status == _STATUS_REQUEST_TIMEOUT:
-            return "timeout"
-        if status == _STATUS_PAYLOAD_TOO_LARGE:
-            return "context_overflow"
         if status == _STATUS_BAD_REQUEST and (
             "context" in text.lower() or "too long" in text.lower() or "num_ctx" in text.lower()
         ):
             return "context_overflow"
-        return "server_error"
+        return super()._kind_for_status(status, text)
 
 
 def build_ollama(  # noqa: PLR0913 - mirrors the adapter's knobs

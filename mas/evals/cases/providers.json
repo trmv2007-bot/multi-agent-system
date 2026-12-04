@@ -9,31 +9,40 @@
         "runner": "mas.evals.providers:run_supervisor",
         "providers": {
           "gateway": {
-            "model": "gw-1",
-            "text": "{\"answer\": \"gateway answer\"}",
-            "plan": [
-              "rate_limit",
-              "ok"
-            ]
-          },
-          "local": {
-            "model": "loc-1",
-            "plan": []
+            "models": {
+              "pooled-model": {
+                "text": "{\"answer\": \"gateway answer\"}",
+                "plan": [
+                  "rate_limit",
+                  "ok"
+                ]
+              },
+              "pooled-deepseek": {
+                "text": "{\"answer\": \"deepseek answer\"}",
+                "plan": []
+              }
+            }
           }
         },
         "chains": {
           "write": [
-            "gateway"
+            {
+              "provider": "gateway",
+              "model": "pooled-model"
+            }
           ],
           "repair": [
-            "local"
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
           ]
         },
         "budget": {
           "deadline_s": 10,
           "attempt_timeout_s": 5,
           "max_attempts_per_link": 3,
-          "max_attempts_per_run": 10,
+          "max_attempts_per_run": 20,
           "backoff_base_s": 0.01
         }
       },
@@ -55,6 +64,12 @@
           "predicate": "equals",
           "path": "calls.0.provider",
           "expected": "gateway"
+        },
+        {
+          "id": "model_calls",
+          "predicate": "equals",
+          "path": "model_calls.pooled-model",
+          "expected": 2
         },
         {
           "id": "retries",
@@ -109,29 +124,43 @@
         "runner": "mas.evals.providers:run_supervisor",
         "providers": {
           "gateway": {
-            "model": "gw-1",
-            "plan": [
-              {
-                "kind": "rate_limit",
-                "retry_after_s": 3600
+            "models": {
+              "pooled-model": {
+                "text": "{\"answer\": \"gateway answer\"}",
+                "plan": [
+                  {
+                    "kind": "rate_limit",
+                    "retry_after_s": 3600
+                  },
+                  {
+                    "kind": "rate_limit",
+                    "retry_after_s": 3600
+                  },
+                  {
+                    "kind": "rate_limit",
+                    "retry_after_s": 3600
+                  }
+                ]
               },
-              {
-                "kind": "rate_limit",
-                "retry_after_s": 3600
-              },
-              {
-                "kind": "rate_limit",
-                "retry_after_s": 3600
+              "pooled-deepseek": {
+                "text": "{\"answer\": \"deepseek answer\"}",
+                "plan": []
               }
-            ]
+            }
           }
         },
         "chains": {
           "write": [
-            "gateway"
+            {
+              "provider": "gateway",
+              "model": "pooled-model"
+            }
           ],
           "repair": [
-            "local"
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
           ]
         },
         "budget": {
@@ -180,6 +209,12 @@
           "expected": 3
         },
         {
+          "id": "model_calls",
+          "predicate": "equals",
+          "path": "model_calls.pooled-model",
+          "expected": 3
+        },
+        {
           "id": "retries",
           "predicate": "equals",
           "path": "trace.counts.model_retry",
@@ -203,39 +238,51 @@
     {
       "id": "providers.empty_then_fallback",
       "suite": "providers",
-      "premise": "An empty 200 is a quality fault: one repair attempt, then a fallback recorded with fell_back_to.",
+      "premise": "An empty 200 is a quality fault: one repair attempt on the fast model, then the second gateway link answers.",
       "input": {
         "runner": "mas.evals.providers:run_supervisor",
         "providers": {
           "gateway": {
-            "model": "gw-1",
-            "plan": [
-              "empty"
-            ]
-          },
-          "local": {
-            "model": "loc-1",
-            "text": "{\"answer\": \"local answer\"}",
-            "plan": [
-              "empty",
-              "ok"
-            ]
+            "models": {
+              "pooled-model": {
+                "text": "{\"answer\": \"gateway answer\"}",
+                "plan": [
+                  "empty"
+                ]
+              },
+              "pooled-deepseek": {
+                "text": "{\"answer\": \"deepseek answer\"}",
+                "plan": [
+                  "empty",
+                  "ok"
+                ]
+              }
+            }
           }
         },
         "chains": {
           "write": [
-            "gateway",
-            "local"
+            {
+              "provider": "gateway",
+              "model": "pooled-model"
+            },
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
           ],
           "repair": [
-            "local"
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
           ]
         },
         "budget": {
           "deadline_s": 10,
           "attempt_timeout_s": 5,
-          "max_attempts_per_link": 1,
-          "max_attempts_per_run": 10,
+          "max_attempts_per_link": 3,
+          "max_attempts_per_run": 20,
           "backoff_base_s": 0.01
         }
       },
@@ -250,7 +297,7 @@
           "id": "provider",
           "predicate": "equals",
           "path": "calls.0.provider",
-          "expected": "local"
+          "expected": "gateway"
         },
         {
           "id": "fell_back_from",
@@ -268,18 +315,18 @@
           "id": "fell_back_to",
           "predicate": "equals",
           "path": "trace.fell_backs.0.fell_back_to",
-          "expected": "local"
+          "expected": "gateway:pooled-deepseek"
         },
         {
-          "id": "gateway_calls",
+          "id": "primary_calls",
           "predicate": "equals",
-          "path": "provider_calls.gateway",
+          "path": "model_calls.pooled-model",
           "expected": 1
         },
         {
-          "id": "local_calls",
+          "id": "fallback_calls",
           "predicate": "equals",
-          "path": "provider_calls.local",
+          "path": "model_calls.pooled-deepseek",
           "expected": 2
         },
         {
@@ -300,40 +347,49 @@
     {
       "id": "providers.malformed_json_repaired",
       "suite": "providers",
-      "premise": "Broken JSON from the gateway is repaired once on the local link and returned with outcome repaired.",
+      "premise": "Broken JSON from the primary model is repaired once on the fast model and returned with outcome repaired.",
       "input": {
         "runner": "mas.evals.providers:run_supervisor",
         "providers": {
           "gateway": {
-            "model": "gw-1",
-            "plan": [
-              {
-                "kind": "malformed_json",
-                "body": "{\"answer\": \"x\", \"claims\": [}"
+            "models": {
+              "pooled-model": {
+                "text": "{\"answer\": \"gateway answer\"}",
+                "plan": [
+                  {
+                    "kind": "malformed_json",
+                    "body": "{\"answer\": \"x\", \"claims\": [}"
+                  }
+                ]
+              },
+              "pooled-deepseek": {
+                "text": "{\"answer\": \"deepseek answer\"}",
+                "plan": [
+                  "ok"
+                ]
               }
-            ]
-          },
-          "local": {
-            "model": "loc-1",
-            "text": "{\"answer\": \"local answer\"}",
-            "plan": [
-              "ok"
-            ]
+            }
           }
         },
         "chains": {
           "write": [
-            "gateway"
+            {
+              "provider": "gateway",
+              "model": "pooled-model"
+            }
           ],
           "repair": [
-            "local"
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
           ]
         },
         "budget": {
           "deadline_s": 10,
           "attempt_timeout_s": 5,
-          "max_attempts_per_link": 2,
-          "max_attempts_per_run": 10,
+          "max_attempts_per_link": 3,
+          "max_attempts_per_run": 20,
           "backoff_base_s": 0.01
         }
       },
@@ -372,13 +428,13 @@
           "id": "parsed",
           "predicate": "equals",
           "path": "calls.0.data.answer",
-          "expected": "local answer"
+          "expected": "deepseek answer"
         },
         {
-          "id": "provider",
+          "id": "primary_calls",
           "predicate": "equals",
-          "path": "calls.0.provider",
-          "expected": "local"
+          "path": "model_calls.pooled-model",
+          "expected": 1
         },
         {
           "id": "attempts",
@@ -397,38 +453,51 @@
         "runner": "mas.evals.providers:run_supervisor",
         "providers": {
           "gateway": {
-            "model": "gw-1",
-            "plan": [
-              {
-                "kind": "malformed_json",
-                "body": "{\"answer\": \"x\", \"claims\": [}"
+            "models": {
+              "pooled-model": {
+                "text": "{\"answer\": \"gateway answer\"}",
+                "plan": [
+                  {
+                    "kind": "malformed_json",
+                    "body": "{\"answer\": \"x\", \"claims\": [}"
+                  }
+                ]
+              },
+              "pooled-deepseek": {
+                "text": "{\"answer\": \"deepseek answer\"}",
+                "plan": [
+                  "empty",
+                  {
+                    "kind": "malformed_json"
+                  }
+                ]
               }
-            ]
-          },
-          "local": {
-            "model": "loc-1",
-            "plan": [
-              "empty",
-              {
-                "kind": "malformed_json"
-              }
-            ]
+            }
           }
         },
         "chains": {
           "write": [
-            "gateway",
-            "local"
+            {
+              "provider": "gateway",
+              "model": "pooled-model"
+            },
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
           ],
           "repair": [
-            "local"
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
           ]
         },
         "budget": {
           "deadline_s": 10,
           "attempt_timeout_s": 5,
-          "max_attempts_per_link": 1,
-          "max_attempts_per_run": 10,
+          "max_attempts_per_link": 3,
+          "max_attempts_per_run": 20,
           "backoff_base_s": 0.01
         }
       },
@@ -474,15 +543,15 @@
           "expected": "failed"
         },
         {
-          "id": "gateway_calls",
+          "id": "primary_calls",
           "predicate": "equals",
-          "path": "provider_calls.gateway",
+          "path": "model_calls.pooled-model",
           "expected": 1
         },
         {
-          "id": "local_calls",
+          "id": "fallback_calls",
           "predicate": "equals",
-          "path": "provider_calls.local",
+          "path": "model_calls.pooled-deepseek",
           "expected": 2
         }
       ],
@@ -491,31 +560,43 @@
     {
       "id": "providers.timeout_then_fallback",
       "suite": "providers",
-      "premise": "A read timeout exhausts the gateway link once and the local link answers.",
+      "premise": "A read timeout exhausts the primary model once and the fast model answers.",
       "input": {
         "runner": "mas.evals.providers:run_supervisor",
         "providers": {
           "gateway": {
-            "model": "gw-1",
-            "plan": [
-              "timeout"
-            ]
-          },
-          "local": {
-            "model": "loc-1",
-            "text": "{\"answer\": \"local answer\"}",
-            "plan": [
-              "ok"
-            ]
+            "models": {
+              "pooled-model": {
+                "text": "{\"answer\": \"gateway answer\"}",
+                "plan": [
+                  "timeout"
+                ]
+              },
+              "pooled-deepseek": {
+                "text": "{\"answer\": \"deepseek answer\"}",
+                "plan": [
+                  "ok"
+                ]
+              }
+            }
           }
         },
         "chains": {
           "write": [
-            "gateway",
-            "local"
+            {
+              "provider": "gateway",
+              "model": "pooled-model"
+            },
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
           ],
           "repair": [
-            "local"
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
           ]
         },
         "budget": {
@@ -537,7 +618,7 @@
           "id": "provider",
           "predicate": "equals",
           "path": "calls.0.provider",
-          "expected": "local"
+          "expected": "gateway"
         },
         {
           "id": "failure_kind",
@@ -549,18 +630,18 @@
           "id": "fell_back_to",
           "predicate": "equals",
           "path": "trace.fell_backs.0.fell_back_to",
-          "expected": "local"
+          "expected": "gateway:pooled-deepseek"
         },
         {
-          "id": "gateway_calls",
+          "id": "primary_calls",
           "predicate": "equals",
-          "path": "provider_calls.gateway",
+          "path": "model_calls.pooled-model",
           "expected": 1
         },
         {
-          "id": "local_calls",
+          "id": "fallback_calls",
           "predicate": "equals",
-          "path": "provider_calls.local",
+          "path": "model_calls.pooled-deepseek",
           "expected": 1
         }
       ],
@@ -569,30 +650,43 @@
     {
       "id": "providers.everything_fails",
       "suite": "providers",
-      "premise": "When every link fails the error carries attempts and the last kind, and the run records run.failed.",
+      "premise": "With no local fallback, a dead gateway is an honest typed failure that names attempts and the last kind.",
       "input": {
         "runner": "mas.evals.providers:run_supervisor",
         "providers": {
           "gateway": {
-            "model": "gw-1",
-            "plan": [
-              "auth"
-            ]
-          },
-          "local": {
-            "model": "loc-1",
-            "plan": [
-              "auth"
-            ]
+            "models": {
+              "pooled-model": {
+                "text": "{\"answer\": \"gateway answer\"}",
+                "plan": [
+                  "auth"
+                ]
+              },
+              "pooled-deepseek": {
+                "text": "{\"answer\": \"deepseek answer\"}",
+                "plan": [
+                  "auth"
+                ]
+              }
+            }
           }
         },
         "chains": {
           "write": [
-            "gateway",
-            "local"
+            {
+              "provider": "gateway",
+              "model": "pooled-model"
+            },
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
           ],
           "repair": [
-            "local"
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
           ]
         },
         "budget": {
@@ -658,15 +752,15 @@
           "expected": 2
         },
         {
-          "id": "gateway_calls",
+          "id": "primary_calls",
           "predicate": "equals",
-          "path": "provider_calls.gateway",
+          "path": "model_calls.pooled-model",
           "expected": 1
         },
         {
-          "id": "local_calls",
+          "id": "fallback_calls",
           "predicate": "equals",
-          "path": "provider_calls.local",
+          "path": "model_calls.pooled-deepseek",
           "expected": 1
         }
       ],
@@ -675,42 +769,48 @@
     {
       "id": "providers.breaker_opens",
       "suite": "providers",
-      "premise": "Three consecutive 429s open the breaker; the next call makes zero gateway calls and goes straight to the fallback.",
+      "premise": "Three consecutive 429s open the primary model's breaker; the next call makes zero calls to it and uses the fast link.",
       "input": {
         "runner": "mas.evals.providers:run_supervisor",
         "providers": {
           "gateway": {
-            "model": "gw-1",
-            "text": "{\"answer\": \"gateway answer\"}",
-            "plan": [
-              "rate_limit",
-              "rate_limit",
-              "rate_limit",
-              "ok"
-            ]
-          },
-          "local": {
-            "model": "loc-1",
-            "text": "{\"answer\": \"local answer\"}",
-            "plan": [
-              "ok",
-              "ok"
-            ]
+            "models": {
+              "pooled-model": {
+                "text": "{\"answer\": \"gateway answer\"}",
+                "plan": [
+                  "rate_limit",
+                  "rate_limit",
+                  "rate_limit",
+                  "ok"
+                ]
+              },
+              "pooled-deepseek": {
+                "text": "{\"answer\": \"deepseek answer\"}",
+                "plan": [
+                  "ok",
+                  "ok"
+                ]
+              }
+            }
           }
         },
         "chains": {
           "write": [
-            "gateway",
-            "local"
+            {
+              "provider": "gateway",
+              "model": "pooled-model"
+            },
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
           ],
           "repair": [
-            "local"
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
           ]
-        },
-        "calls": 2,
-        "breaker": {
-          "threshold": 3,
-          "cooldown_s": 60
         },
         "budget": {
           "deadline_s": 20,
@@ -718,7 +818,12 @@
           "max_attempts_per_link": 3,
           "max_attempts_per_run": 20,
           "backoff_base_s": 0.01
-        }
+        },
+        "breaker": {
+          "threshold": 3,
+          "cooldown_s": 60
+        },
+        "calls": 2
       },
       "checks": [
         {
@@ -728,39 +833,33 @@
           "expected": "ok"
         },
         {
-          "id": "first_fell_back",
-          "predicate": "equals",
-          "path": "calls.0.provider",
-          "expected": "local"
-        },
-        {
           "id": "second_ok",
           "predicate": "equals",
           "path": "calls.1.status",
           "expected": "ok"
         },
         {
-          "id": "second_zero_gateway_calls",
+          "id": "second_zero_primary_calls",
           "predicate": "equals",
-          "path": "calls.1.provider_calls.gateway",
+          "path": "calls.1.model_calls.pooled-model",
           "expected": 0
         },
         {
-          "id": "gateway_calls_total",
+          "id": "primary_calls_total",
           "predicate": "equals",
-          "path": "provider_calls.gateway",
+          "path": "model_calls.pooled-model",
           "expected": 3
         },
         {
-          "id": "local_calls_total",
+          "id": "fallback_calls_total",
           "predicate": "equals",
-          "path": "provider_calls.local",
+          "path": "model_calls.pooled-deepseek",
           "expected": 2
         },
         {
           "id": "breaker_open",
           "predicate": "equals",
-          "path": "health_by_provider.gateway",
+          "path": "health_by_model.pooled-model",
           "expected": "open"
         },
         {
@@ -780,47 +879,56 @@
         "runner": "mas.evals.providers:run_supervisor",
         "providers": {
           "gateway": {
-            "model": "gw-1",
-            "text": "{\"answer\": \"gateway answer\"}",
-            "plan": [
-              {
-                "kind": "malformed_json"
+            "models": {
+              "pooled-model": {
+                "text": "{\"answer\": \"gateway answer\"}",
+                "plan": [
+                  {
+                    "kind": "malformed_json",
+                    "body": "{\"answer\": \"x\", \"claims\": [}"
+                  },
+                  {
+                    "kind": "malformed_json",
+                    "body": "{\"answer\": \"x\", \"claims\": [}"
+                  },
+                  {
+                    "kind": "malformed_json",
+                    "body": "{\"answer\": \"x\", \"claims\": [}"
+                  },
+                  "ok"
+                ]
               },
-              {
-                "kind": "malformed_json"
-              },
-              {
-                "kind": "malformed_json"
-              },
-              "ok"
-            ]
-          },
-          "local": {
-            "model": "loc-1",
-            "text": "{\"answer\": \"local answer\"}",
-            "plan": [
-              "empty",
-              "ok",
-              "empty",
-              "ok",
-              "empty",
-              "ok"
-            ]
+              "pooled-deepseek": {
+                "text": "{\"answer\": \"deepseek answer\"}",
+                "plan": [
+                  "empty",
+                  "ok",
+                  "empty",
+                  "ok",
+                  "empty",
+                  "ok"
+                ]
+              }
+            }
           }
         },
         "chains": {
           "write": [
-            "gateway",
-            "local"
+            {
+              "provider": "gateway",
+              "model": "pooled-model"
+            },
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
           ],
           "repair": [
-            "local"
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
           ]
-        },
-        "calls": 4,
-        "breaker": {
-          "threshold": 3,
-          "cooldown_s": 60
         },
         "budget": {
           "deadline_s": 30,
@@ -828,7 +936,12 @@
           "max_attempts_per_link": 3,
           "max_attempts_per_run": 30,
           "backoff_base_s": 0.01
-        }
+        },
+        "breaker": {
+          "threshold": 3,
+          "cooldown_s": 60
+        },
+        "calls": 4
       },
       "checks": [
         {
@@ -844,27 +957,27 @@
           "expected": "ok"
         },
         {
-          "id": "fourth_from_gateway",
+          "id": "fourth_primary",
           "predicate": "equals",
-          "path": "calls.3.provider",
-          "expected": "gateway"
+          "path": "calls.3.model_calls.pooled-model",
+          "expected": 1
         },
         {
-          "id": "gateway_calls",
+          "id": "primary_calls",
           "predicate": "equals",
-          "path": "provider_calls.gateway",
+          "path": "model_calls.pooled-model",
           "expected": 4
         },
         {
-          "id": "local_calls",
+          "id": "fallback_calls",
           "predicate": "equals",
-          "path": "provider_calls.local",
+          "path": "model_calls.pooled-deepseek",
           "expected": 6
         },
         {
           "id": "breaker_closed",
           "predicate": "equals",
-          "path": "health_by_provider.gateway",
+          "path": "health_by_model.pooled-model",
           "expected": "closed"
         },
         {
@@ -879,38 +992,50 @@
     {
       "id": "providers.auth_called_once",
       "suite": "providers",
-      "premise": "A 401 is terminal for its link: one call, no retry, immediate fallback.",
+      "premise": "A 401 is terminal for its link: one call, no retry, immediate fallback to the fast model.",
       "input": {
         "runner": "mas.evals.providers:run_supervisor",
         "providers": {
           "gateway": {
-            "model": "gw-1",
-            "plan": [
-              "auth"
-            ]
-          },
-          "local": {
-            "model": "loc-1",
-            "text": "{\"answer\": \"local answer\"}",
-            "plan": [
-              "ok"
-            ]
+            "models": {
+              "pooled-model": {
+                "text": "{\"answer\": \"gateway answer\"}",
+                "plan": [
+                  "auth"
+                ]
+              },
+              "pooled-deepseek": {
+                "text": "{\"answer\": \"deepseek answer\"}",
+                "plan": [
+                  "ok"
+                ]
+              }
+            }
           }
         },
         "chains": {
           "write": [
-            "gateway",
-            "local"
+            {
+              "provider": "gateway",
+              "model": "pooled-model"
+            },
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
           ],
           "repair": [
-            "local"
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
           ]
         },
         "budget": {
           "deadline_s": 10,
           "attempt_timeout_s": 5,
           "max_attempts_per_link": 3,
-          "max_attempts_per_run": 10,
+          "max_attempts_per_run": 20,
           "backoff_base_s": 0.01
         }
       },
@@ -925,12 +1050,12 @@
           "id": "provider",
           "predicate": "equals",
           "path": "calls.0.provider",
-          "expected": "local"
+          "expected": "gateway"
         },
         {
-          "id": "gateway_called_once",
+          "id": "primary_called_once",
           "predicate": "equals",
-          "path": "provider_calls.gateway",
+          "path": "model_calls.pooled-model",
           "expected": 1
         },
         {
@@ -955,6 +1080,108 @@
       "timeout_s": 30
     },
     {
+      "id": "providers.unknown_model_moves_on",
+      "suite": "providers",
+      "premise": "A 404 model id is terminal for the link, not a transient fault retried three times.",
+      "input": {
+        "runner": "mas.evals.providers:run_supervisor",
+        "providers": {
+          "gateway": {
+            "models": {
+              "pooled-model": {
+                "text": "{\"answer\": \"gateway answer\"}",
+                "plan": [
+                  "not_found"
+                ]
+              },
+              "pooled-deepseek": {
+                "text": "{\"answer\": \"deepseek answer\"}",
+                "plan": [
+                  "ok"
+                ]
+              }
+            }
+          }
+        },
+        "chains": {
+          "write": [
+            {
+              "provider": "gateway",
+              "model": "pooled-model"
+            },
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
+          ],
+          "repair": [
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
+          ]
+        },
+        "budget": {
+          "deadline_s": 10,
+          "attempt_timeout_s": 5,
+          "max_attempts_per_link": 3,
+          "max_attempts_per_run": 20,
+          "backoff_base_s": 0.01
+        }
+      },
+      "checks": [
+        {
+          "id": "call_ok",
+          "predicate": "equals",
+          "path": "calls.0.status",
+          "expected": "ok"
+        },
+        {
+          "id": "provider",
+          "predicate": "equals",
+          "path": "calls.0.provider",
+          "expected": "gateway"
+        },
+        {
+          "id": "primary_called_once",
+          "predicate": "equals",
+          "path": "model_calls.pooled-model",
+          "expected": 1
+        },
+        {
+          "id": "no_retry",
+          "predicate": "equals",
+          "path": "trace.counts.model_retry",
+          "expected": 0
+        },
+        {
+          "id": "one_failure",
+          "predicate": "equals",
+          "path": "trace.counts.model_failure",
+          "expected": 1
+        },
+        {
+          "id": "failure_kind",
+          "predicate": "equals",
+          "path": "trace.fell_backs.0.failure_kind",
+          "expected": "auth"
+        },
+        {
+          "id": "fell_back_to",
+          "predicate": "equals",
+          "path": "trace.fell_backs.0.fell_back_to",
+          "expected": "gateway:pooled-deepseek"
+        },
+        {
+          "id": "attempts",
+          "predicate": "equals",
+          "path": "calls.0.attempts",
+          "expected": 2
+        }
+      ],
+      "timeout_s": 30
+    },
+    {
       "id": "providers.reasoning_only_not_an_answer",
       "suite": "providers",
       "premise": "A reasoning-only reply is a quality fault and its reasoning text is never returned as the answer.",
@@ -962,30 +1189,42 @@
         "runner": "mas.evals.providers:run_supervisor",
         "providers": {
           "gateway": {
-            "model": "gw-1",
-            "plan": [
-              {
-                "kind": "reasoning_only",
-                "reasoning": "The user wants JSON. I should plan the fields first."
+            "models": {
+              "pooled-model": {
+                "text": "{\"answer\": \"gateway answer\"}",
+                "plan": [
+                  {
+                    "kind": "reasoning_only",
+                    "reasoning": "The user wants JSON. I should plan the fields first."
+                  }
+                ]
+              },
+              "pooled-deepseek": {
+                "text": "{\"answer\": \"deepseek answer\"}",
+                "plan": [
+                  "reasoning_only",
+                  "ok"
+                ]
               }
-            ]
-          },
-          "local": {
-            "model": "loc-1",
-            "text": "{\"answer\": \"local answer\"}",
-            "plan": [
-              "reasoning_only",
-              "ok"
-            ]
+            }
           }
         },
         "chains": {
           "write": [
-            "gateway",
-            "local"
+            {
+              "provider": "gateway",
+              "model": "pooled-model"
+            },
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
           ],
           "repair": [
-            "local"
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
           ]
         },
         "budget": {
@@ -1007,19 +1246,19 @@
           "id": "provider",
           "predicate": "equals",
           "path": "calls.0.provider",
-          "expected": "local"
+          "expected": "gateway"
         },
         {
           "id": "parsed",
           "predicate": "equals",
           "path": "calls.0.data.answer",
-          "expected": "local answer"
+          "expected": "deepseek answer"
         },
         {
-          "id": "answer_is_local",
+          "id": "answer_is_the_fast_model",
           "predicate": "equals",
           "path": "calls.0.text",
-          "expected": "{\"answer\": \"local answer\"}"
+          "expected": "{\"answer\": \"deepseek answer\"}"
         },
         {
           "id": "classified_reasoning_only",
@@ -1028,15 +1267,15 @@
           "expected": "reasoning_only"
         },
         {
-          "id": "gateway_calls",
+          "id": "primary_calls",
           "predicate": "equals",
-          "path": "provider_calls.gateway",
+          "path": "model_calls.pooled-model",
           "expected": 1
         },
         {
-          "id": "local_calls",
+          "id": "fallback_calls",
           "predicate": "equals",
-          "path": "provider_calls.local",
+          "path": "model_calls.pooled-deepseek",
           "expected": 2
         }
       ],
@@ -1045,60 +1284,73 @@
     {
       "id": "providers.deadline_respected",
       "suite": "providers",
-      "premise": "Slow faults across both links cannot push the wall clock past the run deadline.",
+      "premise": "Slow faults across both gateway models cannot push the wall clock past the run deadline.",
       "input": {
         "runner": "mas.evals.providers:run_supervisor",
         "providers": {
           "gateway": {
-            "model": "gw-1",
-            "plan": [
-              {
-                "kind": "slow",
-                "delay_ms": 5000
+            "models": {
+              "pooled-model": {
+                "text": "{\"answer\": \"gateway answer\"}",
+                "plan": [
+                  {
+                    "kind": "slow",
+                    "delay_ms": 5000
+                  },
+                  {
+                    "kind": "slow",
+                    "delay_ms": 5000
+                  },
+                  {
+                    "kind": "slow",
+                    "delay_ms": 5000
+                  },
+                  {
+                    "kind": "slow",
+                    "delay_ms": 5000
+                  }
+                ]
               },
-              {
-                "kind": "slow",
-                "delay_ms": 5000
-              },
-              {
-                "kind": "slow",
-                "delay_ms": 5000
-              },
-              {
-                "kind": "slow",
-                "delay_ms": 5000
+              "pooled-deepseek": {
+                "text": "{\"answer\": \"deepseek answer\"}",
+                "plan": [
+                  {
+                    "kind": "slow",
+                    "delay_ms": 5000
+                  },
+                  {
+                    "kind": "slow",
+                    "delay_ms": 5000
+                  },
+                  {
+                    "kind": "slow",
+                    "delay_ms": 5000
+                  },
+                  {
+                    "kind": "slow",
+                    "delay_ms": 5000
+                  }
+                ]
               }
-            ]
-          },
-          "local": {
-            "model": "loc-1",
-            "plan": [
-              {
-                "kind": "slow",
-                "delay_ms": 5000
-              },
-              {
-                "kind": "slow",
-                "delay_ms": 5000
-              },
-              {
-                "kind": "slow",
-                "delay_ms": 5000
-              },
-              {
-                "kind": "slow",
-                "delay_ms": 5000
-              }
-            ]
+            }
           }
         },
         "chains": {
           "write": [
-            "gateway",
-            "local"
+            {
+              "provider": "gateway",
+              "model": "pooled-model"
+            },
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
           ],
           "repair": [
-            "local"
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
           ]
         },
         "budget": {
@@ -1152,32 +1404,41 @@
         "runner": "mas.evals.providers:run_supervisor",
         "providers": {
           "gateway": {
-            "model": "gw-1",
-            "text": "```json\n{\"answer\": \"gateway answer\",}\n```",
-            "plan": [
-              "ok"
-            ]
-          },
-          "local": {
-            "model": "loc-1",
-            "plan": [
-              "ok"
-            ]
+            "models": {
+              "pooled-model": {
+                "text": "```json\n{\"answer\": \"gateway answer\",}\n```",
+                "plan": [
+                  "ok"
+                ]
+              },
+              "pooled-deepseek": {
+                "text": "{\"answer\": \"deepseek answer\"}",
+                "plan": [
+                  "ok"
+                ]
+              }
+            }
           }
         },
         "chains": {
           "write": [
-            "gateway"
+            {
+              "provider": "gateway",
+              "model": "pooled-model"
+            }
           ],
           "repair": [
-            "local"
+            {
+              "provider": "gateway",
+              "model": "pooled-deepseek"
+            }
           ]
         },
         "budget": {
           "deadline_s": 10,
           "attempt_timeout_s": 5,
-          "max_attempts_per_link": 2,
-          "max_attempts_per_run": 10,
+          "max_attempts_per_link": 3,
+          "max_attempts_per_run": 20,
           "backoff_base_s": 0.01
         }
       },

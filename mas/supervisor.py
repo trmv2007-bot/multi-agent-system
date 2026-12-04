@@ -547,7 +547,7 @@ class Supervisor:
                 answer = self._run_link(
                     call,
                     link,
-                    next_provider=next_link.provider if next_link is not None else None,
+                    next_label=self._fallback_label(link, next_link),
                     progress=state,
                 )
             except _ChainExhausted as exc:
@@ -578,7 +578,7 @@ class Supervisor:
         call: _Call,
         link: RoleLink,
         *,
-        next_provider: str | None,
+        next_label: str | None,
         progress: _Progress,
     ) -> _Answer | None:
         model = self._settings.model_for(link)
@@ -600,7 +600,7 @@ class Supervisor:
                     model,
                     attempt=attempt,
                     error=exc,
-                    next_provider=next_provider,
+                    next_provider=next_label,
                     breaker=breaker,
                     progress=progress,
                 )
@@ -609,6 +609,7 @@ class Supervisor:
                 call.budget.sleep(retry_in)
                 continue
             latency_ms = _elapsed_ms(call_started, self._clock)
+            breaker.record_success()
             classification = self._classify(completion, call.schema)
             if classification.kind is None:
                 return self._accept(
@@ -639,7 +640,7 @@ class Supervisor:
                 model,
                 kind=classification.kind,
                 attempts=attempt,
-                next_provider=next_provider,
+                next_provider=next_label,
             )
             progress.last_kind = classification.kind
             progress.last_reason = classification.message
@@ -859,6 +860,20 @@ class Supervisor:
 
     # -- providers, breakers, slots ---------------------------------------
 
+    def _fallback_label(self, link: RoleLink, next_link: RoleLink | None) -> str | None:
+        """Where a failure is about to go.
+
+        A bare provider name when the chain changes provider, which is what
+        the contract asks for. When the next link is the same provider and a
+        different model, the model is named too, or the trace would say it
+        fell back from the gateway to the gateway.
+        """
+        if next_link is None:
+            return None
+        if next_link.provider != link.provider:
+            return next_link.provider
+        return f"{next_link.provider}:{self._settings.model_for(next_link)}"
+
     def _provider(self, name: str) -> Provider:
         with self._providers_lock:
             provider = self._providers.get(name)
@@ -884,6 +899,11 @@ class Supervisor:
             from mas.providers.ollama import OllamaProvider
 
             ollama = self._settings.ollama
+            if not ollama.enabled:
+                raise ValueError(
+                    "the ollama provider is disabled (MAS_OLLAMA_ENABLED=false); "
+                    "inject one or enable it explicitly"
+                )
             return OllamaProvider(
                 base_url=ollama.base_url,
                 default_model=ollama.model,

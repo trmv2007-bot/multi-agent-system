@@ -112,6 +112,8 @@ class OpenAICompatProvider(SingleCallProvider):
         text, thinking = normalise_text_and_reasoning(message.get("content"), reasoning)
         usage = payload.get("usage")
         usage = usage if isinstance(usage, Mapping) else {}
+        details = usage.get("completion_tokens_details")
+        details = details if isinstance(details, Mapping) else {}
         finish_reason = choice.get("finish_reason")
         return Completion(
             text=text,
@@ -123,6 +125,7 @@ class OpenAICompatProvider(SingleCallProvider):
             raw=self._raw(
                 answer,
                 finish_reason=str(finish_reason) if finish_reason else "stop",
+                reasoning_tokens=_token_count(details.get("reasoning_tokens")),
             ),
         )
 

@@ -43,10 +43,12 @@ ENV_FILE: Final = ".env"
 _ENV_PREFIX: Final = "MAS_"
 _ENV_DELIMITER: Final = "__"
 
-LEGACY_GATEWAY_ENV: Final[dict[str, tuple[str, str]]] = {
+ENV_ALIASES: Final[dict[str, tuple[str, str]]] = {
     "KEYPOOL_BASE_URL": ("gateway", "base_url"),
     "KEYPOOL_API_KEY": ("gateway", "api_key"),
     "KEYPOOL_MODEL": ("gateway", "model"),
+    # The flat spelling of the switch, alongside MAS_OLLAMA__ENABLED.
+    "MAS_OLLAMA_ENABLED": ("ollama", "enabled"),
 }
 
 
@@ -59,7 +61,7 @@ class GatewaySettings(_Frozen):
 
     base_url: str = "https://api.openai.com/v1"
     api_key: SecretStr = SecretStr("")
-    model: str = "gpt-4o-mini"
+    model: str = "pooled-model"
     timeout_s: float = Field(default=90.0, gt=0)
     max_concurrent: int = Field(default=4, ge=1)
     cost_per_1k_input: float | None = None
@@ -67,10 +69,16 @@ class GatewaySettings(_Frozen):
 
 
 class OllamaSettings(_Frozen):
-    """A local ``/api/chat`` endpoint. Local tokens are free by default."""
+    """A local ``/api/chat`` endpoint, disabled by default.
 
+    The product route is the hosted gateway only; Ollama stays in the tree
+    because it is cheap and may come back, but nothing reaches it unless
+    ``MAS_OLLAMA_ENABLED=true`` and a role chain names it.
+    """
+
+    enabled: bool = False
     base_url: str = "http://127.0.0.1:11434"
-    model: str = "qwen2.5:7b"
+    model: str = "qwen3.5:2b"
     keep_alive: str = "5m"
     num_ctx: int = Field(default=8192, ge=512)
     timeout_s: float = Field(default=120.0, gt=0)
@@ -125,20 +133,34 @@ class RoleLink(_Frozen):
     model: str | None = None
 
 
+GATEWAY_PRIMARY: Final = "pooled-model"
+GATEWAY_FAST: Final = "pooled-deepseek"
+
+
 def _chain(*links: tuple[str, str | None]) -> list[RoleLink]:
     return [RoleLink(provider=provider, model=model) for provider, model in links]
 
 
 def _default_roles() -> dict[str, list[RoleLink]]:
-    heavy = _chain(("gateway", None), ("ollama", None))
-    local_first = _chain(("ollama", None), ("gateway", None))
+    """Both links are the gateway: ``pooled-model`` first, ``pooled-deepseek`` second.
+
+    ``pooled-model`` is the bigger model; ``pooled-deepseek`` is faster and is
+    the first link for repair and classify, where latency matters more than
+    depth. No local model is in any default chain.
+    """
+    heavy = _chain(
+        ("gateway", GATEWAY_PRIMARY), ("gateway", GATEWAY_FAST)
+    )
+    fast_first = _chain(
+        ("gateway", GATEWAY_FAST), ("gateway", GATEWAY_PRIMARY)
+    )
     return {
         "research": [link.model_copy() for link in heavy],
         "analyze": [link.model_copy() for link in heavy],
         "write": [link.model_copy() for link in heavy],
         "validate": [link.model_copy() for link in heavy],
-        "repair": [link.model_copy() for link in local_first],
-        "classify": [link.model_copy() for link in local_first],
+        "repair": [link.model_copy() for link in fast_first],
+        "classify": [link.model_copy() for link in fast_first],
     }
 
 
@@ -206,8 +228,11 @@ class _MergedEnvSource(EnvSettingsSource):
         return {key.lower(): value for key, value in self._environ.items()}
 
 
-class _LegacyGatewaySource(PydanticBaseSettingsSource):
-    """The legacy ``KEYPOOL_*`` names, lowest priority of the real sources."""
+class _AliasSource(PydanticBaseSettingsSource):
+    """Flat aliases: the legacy ``KEYPOOL_*`` names and ``MAS_OLLAMA_ENABLED``.
+
+    Lowest priority of the real sources, so ``MAS_*`` always wins field by field.
+    """
 
     def __init__(self, settings_cls: type[BaseSettings], environ: Mapping[str, str]) -> None:
         super().__init__(settings_cls)
@@ -220,8 +245,8 @@ class _LegacyGatewaySource(PydanticBaseSettingsSource):
 
     def __call__(self) -> dict[str, Any]:
         values: dict[str, Any] = {}
-        for legacy_name, (field, attribute) in LEGACY_GATEWAY_ENV.items():
-            raw = self._environ.get(legacy_name)
+        for alias, (field, attribute) in ENV_ALIASES.items():
+            raw = self._environ.get(alias)
             if not raw:
                 continue
             values.setdefault(field, {})[attribute] = raw
@@ -259,7 +284,7 @@ class Settings(BaseSettings):
         return (
             init_settings,
             _MergedEnvSource(settings_cls, environ),
-            _LegacyGatewaySource(settings_cls, environ),
+            _AliasSource(settings_cls, environ),
             file_secret_settings,
         )
 
@@ -324,10 +349,13 @@ def load_settings(
 ) -> Settings:
     """Load settings from ``env_file`` and ``environ``.
 
-    Passing ``environ={}`` and ``env_file=None`` guarantees that nothing from
-    the machine leaks in, which is what the tests and evals rely on.
+    ``environ`` overrides ``env_file`` field by field. Passing ``environ={}``
+    and ``env_file=None`` guarantees that nothing from the machine leaks in,
+    which is what the tests and evals rely on.
     """
-    merged = read_environment(env_file) if environ is None else dict(environ)
+    merged = read_environment(env_file)
+    if environ is not None:
+        merged.update(environ)
     token = _ENVIRON.set(merged)
     try:
         return Settings(**overrides)
