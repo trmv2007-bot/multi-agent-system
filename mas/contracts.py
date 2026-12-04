@@ -1,0 +1,580 @@
+"""The v2 run/event contract.
+
+Everything observable in v2 is a :class:`RunEvent` appended to a run's trace.
+This module fixes that wire format once: the envelope, one event class and one
+payload model per kind, the ID scheme, and the four-value verdict vocabulary.
+
+Two rules shape the design:
+
+* Writers are strict. Building an event validates its payload against the
+  model declared for that kind, so a misspelled field fails at the call site
+  instead of producing a trace nobody can query later.
+* Readers are tolerant. A kind this build does not know comes back as
+  :class:`UnknownEvent` with every field preserved, so a trace written by a
+  newer build still reads here. That is what lets the trace outlive the code
+  that wrote it.
+
+Note that ``run.failed``, ``model.retry`` and ``model.failure`` carry a payload
+field named ``kind`` that is the *failure* kind. The envelope's ``kind`` is the
+event kind; the two are deliberately separate namespaces.
+
+See ``docs/CONTRACTS.md`` for the event table, ordering guarantee and the SSE
+framing rules built on top of this module.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import secrets
+import threading
+import time
+from collections.abc import Mapping
+from datetime import datetime, timezone
+from typing import Annotated, Any, Final, Literal, get_args
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_serializer,
+    field_validator,
+)
+
+SCHEMA_VERSION: Final[int] = 1
+
+Verdict = Literal["supported", "contradicted", "insufficient_evidence", "ambiguous"]
+"""The only claim verdicts v2 emits. There is no confidence score."""
+
+VERDICTS: Final[tuple[Verdict, ...]] = (
+    "supported",
+    "contradicted",
+    "insufficient_evidence",
+    "ambiguous",
+)
+
+EMPTY_DIGEST: Final[str] = hashlib.sha256(b"").hexdigest()
+
+
+class ContractError(Exception):
+    """Base class for contract violations raised before anything is written."""
+
+
+class UnknownEventKindError(ContractError):
+    """A writer tried to emit a kind this build has no event class for."""
+
+    def __init__(self, kind: str) -> None:
+        super().__init__(f"unknown event kind {kind!r}; update the contract first")
+        self.kind = kind
+
+
+class PayloadContractError(ContractError):
+    """A payload does not match the model declared for its kind."""
+
+    def __init__(self, kind: str, detail: str) -> None:
+        super().__init__(f"invalid payload for {kind!r}: {detail}")
+        self.kind = kind
+        self.detail = detail
+
+
+# ---------------------------------------------------------------------------
+# Identifiers
+# ---------------------------------------------------------------------------
+
+_ULID_ALPHABET: Final = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+_ULID_TIME_WIDTH: Final = 10
+_ULID_RANDOM_WIDTH: Final = 16
+_ULID_MAX_RANDOM: Final = (1 << 80) - 1
+
+
+def _base32_encode(value: int, width: int) -> str:
+    chars = []
+    for _ in range(width):
+        chars.append(_ULID_ALPHABET[value & 0x1F])
+        value >>= 5
+    return "".join(reversed(chars))
+
+
+def _base32_decode(value: str) -> int:
+    decoded = 0
+    for char in value:
+        if char not in _ULID_ALPHABET:
+            raise ValueError(f"not a ULID character: {char!r}")
+        decoded = (decoded << 5) | _ULID_ALPHABET.index(char)
+    return decoded
+
+
+class _MonotonicUlid:
+    """A ULID generator that never repeats or goes backwards.
+
+    Within one millisecond the 80 random bits are incremented instead of
+    redrawn, so two ids produced by this process always sort in creation
+    order. If 2**80 ids are somehow produced inside one millisecond the
+    generator borrows the next millisecond rather than wrap.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._last_ms = -1
+        self._last_random = 0
+
+    def next(self) -> str:
+        with self._lock:
+            now_ms = time.time_ns() // 1_000_000
+            if now_ms > self._last_ms:
+                self._last_ms = now_ms
+                self._last_random = secrets.randbits(80)
+            else:
+                self._last_random += 1
+                if self._last_random > _ULID_MAX_RANDOM:
+                    self._last_ms += 1
+                    self._last_random = 0
+            return _base32_encode(self._last_ms, _ULID_TIME_WIDTH) + _base32_encode(
+                self._last_random, _ULID_RANDOM_WIDTH
+            )
+
+
+_ULIDS = _MonotonicUlid()
+
+
+def new_ulid() -> str:
+    """Return a 26-character Crockford base32 ULID, monotonic per process."""
+    return _ULIDS.next()
+
+
+def ulid_time_ms(value: str) -> int:
+    """Decode the 48-bit millisecond timestamp from a ULID."""
+    if len(value) < _ULID_TIME_WIDTH:
+        raise ValueError(f"not a ULID: {value!r}")
+    return _base32_decode(value[:_ULID_TIME_WIDTH])
+
+
+def new_run_id() -> str:
+    return "run_" + new_ulid()
+
+
+def new_source_id() -> str:
+    return "s_" + new_ulid()
+
+
+def new_claim_id() -> str:
+    return "c_" + new_ulid()
+
+
+def digest(value: str | bytes) -> str:
+    """SHA-256 hex digest, used for input and argument fingerprints."""
+    body = value.encode("utf-8") if isinstance(value, str) else value
+    return hashlib.sha256(body).hexdigest()
+
+
+# ---------------------------------------------------------------------------
+# Payload models — one per event kind
+# ---------------------------------------------------------------------------
+
+
+class _Payload(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class RunStartedPayload(_Payload):
+    mode: str
+    input_digest: str
+
+
+class RunFinishedPayload(_Payload):
+    status: str
+    duration_ms: int = Field(ge=0)
+    cost_usd: float | None = None
+
+
+class RunFailedPayload(_Payload):
+    kind: str
+    message: str
+
+
+class RunCancelledPayload(_Payload):
+    by: str
+
+
+class PhaseStartedPayload(_Payload):
+    phase: str
+
+
+class PhaseFinishedPayload(_Payload):
+    phase: str
+    ok: bool
+    duration_ms: int = Field(ge=0)
+
+
+class ModelRequestPayload(_Payload):
+    role: str
+    provider: str
+    model: str
+    attempt: int = Field(ge=1)
+    prompt_tokens_est: int = Field(ge=0)
+
+
+class ModelResponsePayload(_Payload):
+    role: str
+    provider: str
+    model: str
+    attempt: int = Field(ge=1)
+    latency_ms: int = Field(ge=0)
+    prompt_tokens: int = Field(ge=0)
+    completion_tokens: int = Field(ge=0)
+    cost_usd: float | None = None
+    outcome: Literal["ok", "repaired"]
+
+
+class ModelRetryPayload(_Payload):
+    role: str
+    provider: str
+    model: str
+    attempt: int = Field(ge=1)
+    kind: str
+    delay_ms: int = Field(ge=0)
+
+
+class ModelFailurePayload(_Payload):
+    role: str
+    provider: str
+    model: str
+    kind: str
+    attempts: int = Field(ge=1)
+    fell_back_to: str | None = None
+
+
+class ToolCallPayload(_Payload):
+    tool: str
+    effect: str
+    args_digest: str
+
+
+class ToolResultPayload(_Payload):
+    tool: str
+    ok: bool
+    duration_ms: int = Field(ge=0)
+    bytes: int = Field(ge=0)
+
+
+class SourceCapturedPayload(_Payload):
+    source_id: str
+    url: str
+    status: int
+    sha256: str
+    bytes: int = Field(ge=0)
+
+
+class ClaimExtractedPayload(_Payload):
+    claim_id: str
+    text: str
+    source_id: str
+
+
+class ClaimVerdictPayload(_Payload):
+    claim_id: str
+    verdict: Verdict
+    reason: str
+    validator_model: str
+    evidence_quote: str | None = None
+    quote_offset: int | None = Field(default=None, ge=0)
+
+
+class AnswerDeltaPayload(_Payload):
+    text: str
+
+
+class AnswerFinalPayload(_Payload):
+    text: str
+    claims: list[str] = Field(default_factory=list)
+    sources: list[str] = Field(default_factory=list)
+
+
+class BuildFilePayload(_Payload):
+    path: str
+    change: Literal["created", "modified"]
+    bytes: int = Field(ge=0)
+
+
+class BuildCheckPayload(_Payload):
+    name: str
+    ok: bool
+    excerpt: str | None = None
+
+
+class ProgressPayload(_Payload):
+    phase: str
+    done: int = Field(ge=0)
+    total: int = Field(ge=0)
+    label: str
+
+
+# ---------------------------------------------------------------------------
+# Event envelope
+# ---------------------------------------------------------------------------
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def format_ts(value: datetime) -> str:
+    """Canonical trace timestamp: UTC ISO-8601 with microseconds and ``Z``."""
+    return value.astimezone(timezone.utc).isoformat(timespec="microseconds").replace(
+        "+00:00", "Z"
+    )
+
+
+class RunEvent(BaseModel):
+    """The envelope every event shares. Subclasses pin ``kind`` and ``payload``.
+
+    :func:`parse_event` returns this type for every line, including unknown
+    kinds (:class:`UnknownEvent`). Narrow with ``isinstance`` against a concrete
+    class such as ``ModelResponseEvent`` to get the typed payload.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    run_id: str = Field(min_length=1)
+    seq: int = Field(ge=1)
+    ts: datetime
+    kind: str = Field(min_length=1)
+    payload: Any = Field(default_factory=dict)
+    schema_version: int = SCHEMA_VERSION
+
+    @field_validator("ts")
+    @classmethod
+    def _require_utc(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("ts must be timezone-aware")
+        return value.astimezone(timezone.utc)
+
+    @field_serializer("ts")
+    def _serialize_ts(self, value: datetime) -> str:
+        return format_ts(value)
+
+    def ts_iso(self) -> str:
+        """The event's timestamp in the canonical trace format."""
+        return format_ts(self.ts)
+
+    def typed_payload(self) -> BaseModel | None:
+        """The payload as its declared model, or ``None`` for an unknown kind."""
+        return self.payload if isinstance(self.payload, BaseModel) else None
+
+    def to_json_line(self) -> str:
+        """The exact JSON written to the JSONL trace, without the newline."""
+        return self.model_dump_json()
+
+
+class RunStartedEvent(RunEvent):
+    kind: Literal["run.started"] = "run.started"
+    payload: RunStartedPayload
+
+
+class RunFinishedEvent(RunEvent):
+    kind: Literal["run.finished"] = "run.finished"
+    payload: RunFinishedPayload
+
+
+class RunFailedEvent(RunEvent):
+    kind: Literal["run.failed"] = "run.failed"
+    payload: RunFailedPayload
+
+
+class RunCancelledEvent(RunEvent):
+    kind: Literal["run.cancelled"] = "run.cancelled"
+    payload: RunCancelledPayload
+
+
+class PhaseStartedEvent(RunEvent):
+    kind: Literal["phase.started"] = "phase.started"
+    payload: PhaseStartedPayload
+
+
+class PhaseFinishedEvent(RunEvent):
+    kind: Literal["phase.finished"] = "phase.finished"
+    payload: PhaseFinishedPayload
+
+
+class ModelRequestEvent(RunEvent):
+    kind: Literal["model.request"] = "model.request"
+    payload: ModelRequestPayload
+
+
+class ModelResponseEvent(RunEvent):
+    kind: Literal["model.response"] = "model.response"
+    payload: ModelResponsePayload
+
+
+class ModelRetryEvent(RunEvent):
+    kind: Literal["model.retry"] = "model.retry"
+    payload: ModelRetryPayload
+
+
+class ModelFailureEvent(RunEvent):
+    kind: Literal["model.failure"] = "model.failure"
+    payload: ModelFailurePayload
+
+
+class ToolCallEvent(RunEvent):
+    kind: Literal["tool.call"] = "tool.call"
+    payload: ToolCallPayload
+
+
+class ToolResultEvent(RunEvent):
+    kind: Literal["tool.result"] = "tool.result"
+    payload: ToolResultPayload
+
+
+class SourceCapturedEvent(RunEvent):
+    kind: Literal["source.captured"] = "source.captured"
+    payload: SourceCapturedPayload
+
+
+class ClaimExtractedEvent(RunEvent):
+    kind: Literal["claim.extracted"] = "claim.extracted"
+    payload: ClaimExtractedPayload
+
+
+class ClaimVerdictEvent(RunEvent):
+    kind: Literal["claim.verdict"] = "claim.verdict"
+    payload: ClaimVerdictPayload
+
+
+class AnswerDeltaEvent(RunEvent):
+    kind: Literal["answer.delta"] = "answer.delta"
+    payload: AnswerDeltaPayload
+
+
+class AnswerFinalEvent(RunEvent):
+    kind: Literal["answer.final"] = "answer.final"
+    payload: AnswerFinalPayload
+
+
+class BuildFileEvent(RunEvent):
+    kind: Literal["build.file"] = "build.file"
+    payload: BuildFilePayload
+
+
+class BuildCheckEvent(RunEvent):
+    kind: Literal["build.check"] = "build.check"
+    payload: BuildCheckPayload
+
+
+class ProgressEvent(RunEvent):
+    kind: Literal["progress"] = "progress"
+    payload: ProgressPayload
+
+
+KnownEvent = Annotated[
+    RunStartedEvent
+    | RunFinishedEvent
+    | RunFailedEvent
+    | RunCancelledEvent
+    | PhaseStartedEvent
+    | PhaseFinishedEvent
+    | ModelRequestEvent
+    | ModelResponseEvent
+    | ModelRetryEvent
+    | ModelFailureEvent
+    | ToolCallEvent
+    | ToolResultEvent
+    | SourceCapturedEvent
+    | ClaimExtractedEvent
+    | ClaimVerdictEvent
+    | AnswerDeltaEvent
+    | AnswerFinalEvent
+    | BuildFileEvent
+    | BuildCheckEvent
+    | ProgressEvent,
+    Field(discriminator="kind"),
+]
+"""The discriminated union over ``kind``: one event class per kind."""
+
+
+class UnknownEvent(RunEvent):
+    """An event whose kind this build does not know.
+
+    The payload and any extra fields are preserved verbatim, so re-serialising
+    it reproduces what was read. Readers treat it as opaque and never fail.
+    """
+
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+def _build_event_types() -> dict[str, type[RunEvent]]:
+    registry: dict[str, type[RunEvent]] = {}
+    for model in get_args(get_args(KnownEvent)[0]):
+        default = model.model_fields["kind"].default
+        if not isinstance(default, str):
+            raise ContractError(f"{model.__name__} has no literal kind default")
+        registry[default] = model
+    return registry
+
+
+_EVENT_TYPES: Final[dict[str, type[RunEvent]]] = _build_event_types()
+
+EVENT_KINDS: Final[tuple[str, ...]] = tuple(_EVENT_TYPES)
+
+
+def event_type(kind: str) -> type[RunEvent] | None:
+    """Return the event class declared for ``kind``, or ``None`` if unknown."""
+    return _EVENT_TYPES.get(kind)
+
+
+def payload_type(kind: str) -> type[_Payload] | None:
+    """Return the payload model declared for ``kind``, or ``None`` if unknown."""
+    model = _EVENT_TYPES.get(kind)
+    if model is None:
+        return None
+    annotation = model.model_fields["payload"].annotation
+    return annotation if isinstance(annotation, type) else None
+
+
+def build_event(
+    *,
+    run_id: str,
+    seq: int,
+    kind: str,
+    payload: Mapping[str, Any] | None = None,
+    ts: datetime | None = None,
+) -> RunEvent:
+    """Build a validated event. This is the write path used by the trace."""
+    cls = _EVENT_TYPES.get(kind)
+    if cls is None:
+        raise UnknownEventKindError(kind)
+    try:
+        return cls(
+            run_id=run_id,
+            seq=seq,
+            ts=ts or utc_now(),
+            kind=kind,
+            payload=dict(payload or {}),
+        )
+    except ValidationError as exc:
+        raise PayloadContractError(kind, str(exc)) from exc
+
+
+def parse_event(raw: str | bytes | Mapping[str, Any]) -> RunEvent:
+    """Parse one event from its JSON line or already-decoded mapping.
+
+    Unknown kinds come back as :class:`UnknownEvent`. A known kind whose
+    payload no longer matches the contract raises :class:`PayloadContractError`;
+    readers that must survive corrupt data (the trace store) handle that as a
+    truncated tail.
+    """
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8")
+    data: Any = json.loads(raw) if isinstance(raw, str) else dict(raw)
+    if not isinstance(data, dict):
+        raise ContractError(f"event must be an object, got {type(data).__name__}")
+    raw_kind = data.get("kind")
+    kind = raw_kind if isinstance(raw_kind, str) else ""
+    cls = _EVENT_TYPES.get(kind)
+    if cls is None:
+        return UnknownEvent.model_validate(data)
+    try:
+        return cls.model_validate(data)
+    except ValidationError as exc:
+        raise PayloadContractError(kind, str(exc)) from exc

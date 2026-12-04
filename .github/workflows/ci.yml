@@ -83,3 +83,41 @@ jobs:
 
       - name: Browser test (pytest e2e)
         run: python -m pytest e2e -q
+
+  # v2 is a separate top-level package with its own test suite and its own eval
+  # harness. It is verified apart from the v1 tree so a failure names one system,
+  # and it installs only what v2 imports: no LangGraph, no provider SDKs.
+  v2:
+    name: v2 Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install v2 dependencies
+        run: pip install "pydantic>=2.7,<3" "pytest>=8.2" "ruff>=0.16" "mypy>=2.3"
+
+      - name: Lint (ruff check)
+        run: ruff check mas tests_v2
+
+      - name: Type check (mypy)
+        run: mypy mas
+
+      - name: Tests (pytest)
+        run: pytest tests_v2 -q
+
+      - name: Evals (smoke, baseline)
+        run: python -m mas.evals.runner --suite smoke --baseline

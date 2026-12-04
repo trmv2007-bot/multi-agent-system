@@ -1,0 +1,225 @@
+[
+  {
+    "id": "smoke.faulty_retry_then_ok",
+    "suite": "smoke",
+    "premise": "A rate-limited call is retried; the trace records exactly two attempts, one retry and one successful response.",
+    "input": {
+      "runner": "mas.evals.smoke:run_faulty_sequence",
+      "plan": [
+        "rate_limit",
+        "ok"
+      ],
+      "max_attempts": 3,
+      "prompt": "Say hello."
+    },
+    "checks": [
+      {
+        "id": "event_order",
+        "predicate": "sequence_equals",
+        "path": "event_kinds",
+        "expected": [
+          "run.started",
+          "model.request",
+          "model.retry",
+          "model.request",
+          "model.response",
+          "run.finished"
+        ]
+      },
+      {
+        "id": "attempts",
+        "predicate": "equals",
+        "path": "summary.attempts",
+        "expected": 2
+      },
+      {
+        "id": "retry_count",
+        "predicate": "equals",
+        "path": "summary.retries_by_kind.rate_limit",
+        "expected": 1
+      },
+      {
+        "id": "responses",
+        "predicate": "equals",
+        "path": "summary.responses",
+        "expected": 1
+      },
+      {
+        "id": "no_failures",
+        "predicate": "length",
+        "path": "summary.failures_by_kind",
+        "expected": 0
+      },
+      {
+        "id": "tokens_counted",
+        "predicate": "gte",
+        "path": "summary.total_tokens",
+        "expected": 1
+      },
+      {
+        "id": "status_ok",
+        "predicate": "equals",
+        "path": "summary.status",
+        "expected": "ok"
+      },
+      {
+        "id": "no_seq_gaps",
+        "predicate": "equals",
+        "path": "summary.seq_gaps",
+        "expected": 0
+      },
+      {
+        "id": "first_call_fault",
+        "predicate": "equals",
+        "path": "calls.0.fault",
+        "expected": "rate_limit"
+      },
+      {
+        "id": "first_call_error",
+        "predicate": "equals",
+        "path": "calls.0.error_kind",
+        "expected": "rate_limit"
+      },
+      {
+        "id": "second_call_ok",
+        "predicate": "equals",
+        "path": "calls.1.outcome",
+        "expected": "ok"
+      },
+      {
+        "id": "scripted_faults",
+        "predicate": "sequence_equals",
+        "path": "faults_served",
+        "expected": [
+          "rate_limit",
+          null
+        ]
+      }
+    ],
+    "timeout_s": 30
+  },
+  {
+    "id": "smoke.faulty_exhausts",
+    "suite": "smoke",
+    "premise": "A quality fault is not retried blindly: it becomes one typed model.failure and the run fails honestly.",
+    "input": {
+      "runner": "mas.evals.smoke:run_faulty_sequence",
+      "plan": [
+        "rate_limit",
+        "empty"
+      ],
+      "max_attempts": 3,
+      "prompt": "Say hello."
+    },
+    "checks": [
+      {
+        "id": "event_order",
+        "predicate": "sequence_equals",
+        "path": "event_kinds",
+        "expected": [
+          "run.started",
+          "model.request",
+          "model.retry",
+          "model.request",
+          "model.failure",
+          "run.failed"
+        ]
+      },
+      {
+        "id": "retry_count",
+        "predicate": "equals",
+        "path": "summary.retries_by_kind.rate_limit",
+        "expected": 1
+      },
+      {
+        "id": "failure_count",
+        "predicate": "equals",
+        "path": "summary.failures_by_kind.empty",
+        "expected": 1
+      },
+      {
+        "id": "no_responses",
+        "predicate": "equals",
+        "path": "summary.responses",
+        "expected": 0
+      },
+      {
+        "id": "status_failed",
+        "predicate": "equals",
+        "path": "summary.status",
+        "expected": "failed"
+      },
+      {
+        "id": "no_seq_gaps",
+        "predicate": "equals",
+        "path": "summary.seq_gaps",
+        "expected": 0
+      },
+      {
+        "id": "second_call_fault",
+        "predicate": "equals",
+        "path": "calls.1.fault",
+        "expected": "empty"
+      },
+      {
+        "id": "scripted_faults",
+        "predicate": "sequence_equals",
+        "path": "faults_served",
+        "expected": [
+          "rate_limit",
+          "empty"
+        ]
+      }
+    ],
+    "timeout_s": 30
+  },
+  {
+    "id": "smoke.trace_torn_tail",
+    "suite": "smoke",
+    "premise": "A trace truncated mid-line reads back every complete event, reports the last good seq and resumes without a gap.",
+    "input": {
+      "runner": "mas.evals.smoke:run_torn_tail",
+      "events": 40,
+      "cut_bytes": 9
+    },
+    "checks": [
+      {
+        "id": "read_back",
+        "predicate": "equals",
+        "path": "read_back",
+        "expected": 40
+      },
+      {
+        "id": "last_seq",
+        "predicate": "equals",
+        "path": "last_seq",
+        "expected": 40
+      },
+      {
+        "id": "resumed_seq",
+        "predicate": "equals",
+        "path": "resumed_seq",
+        "expected": 41
+      },
+      {
+        "id": "after_resume",
+        "predicate": "equals",
+        "path": "after_resume",
+        "expected": 41
+      },
+      {
+        "id": "summary_events",
+        "predicate": "equals",
+        "path": "summary_events",
+        "expected": 41
+      },
+      {
+        "id": "no_seq_gaps",
+        "predicate": "equals",
+        "path": "seq_gaps",
+        "expected": 0
+      }
+    ],
+    "timeout_s": 30
+  }
+]

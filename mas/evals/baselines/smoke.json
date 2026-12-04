@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "suite": "smoke",
+  "generated_at": "2026-12-04T14:57:28.577104Z",
+  "cases": {
+    "smoke.faulty_retry_then_ok": {
+      "status": "pass",
+      "checks": {
+        "event_order": "pass",
+        "attempts": "pass",
+        "retry_count": "pass",
+        "responses": "pass",
+        "no_failures": "pass",
+        "tokens_counted": "pass",
+        "status_ok": "pass",
+        "no_seq_gaps": "pass",
+        "first_call_fault": "pass",
+        "first_call_error": "pass",
+        "second_call_ok": "pass",
+        "scripted_faults": "pass"
+      }
+    },
+    "smoke.faulty_exhausts": {
+      "status": "pass",
+      "checks": {
+        "event_order": "pass",
+        "retry_count": "pass",
+        "failure_count": "pass",
+        "no_responses": "pass",
+        "status_failed": "pass",
+        "no_seq_gaps": "pass",
+        "second_call_fault": "pass",
+        "scripted_faults": "pass"
+      }
+    },
+    "smoke.trace_torn_tail": {
+      "status": "pass",
+      "checks": {
+        "read_back": "pass",
+        "last_seq": "pass",
+        "resumed_seq": "pass",
+        "after_resume": "pass",
+        "summary_events": "pass",
+        "no_seq_gaps": "pass"
+      }
+    }
+  }
+}

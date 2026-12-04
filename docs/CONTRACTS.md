@@ -1,0 +1,230 @@
+# v2 contracts
+
+Status: phase 0, 2026-12-04. Fixed before the API and dashboard exist so neither
+can drift from the trace later.
+
+The trace is the record of a run. The API serves it, the dashboard renders it and
+the eval suite asserts on it. Anything that happened in a run and is not in the
+trace did not happen as far as v2 is concerned.
+
+Code: `mas/contracts.py` (events), `mas/trace.py` (storage, locking, recovery),
+`mas/providers/types.py` (the provider boundary).
+
+## 1. Event envelope
+
+Every event is one JSON object on one line:
+
+| field | type | rule |
+| --- | --- | --- |
+| `run_id` | string | `run_` + 26-character ULID |
+| `seq` | integer | 1-based, gapless, assigned by the run's single writer |
+| `ts` | string | UTC ISO-8601, `YYYY-MM-DDTHH:MM:SS.ffffffZ` |
+| `kind` | string | one of the kinds in section 3 |
+| `payload` | object | the kind's fields, exactly as declared |
+| `schema_version` | integer | `1` for this contract |
+
+IDs are ULIDs: 48-bit millisecond timestamp plus 80 bits of randomness in
+Crockford base32 (26 characters). The generator is monotonic per process, so
+IDs created in the same millisecond still sort in creation order. Source IDs are
+`s_` + ULID and claim IDs are `c_` + ULID.
+
+Writers validate the payload against the kind's model and reject unknown or
+missing fields. Readers keep the payload as a raw object, so a trace written by
+a newer build still reads here (section 8).
+
+## 2. Run lifecycle
+
+1. `run.started` is always the first event and always has `seq` 1.
+2. Zero or more `phase.*`, `model.*`, `tool.*`, `source.*`, `claim.*`,
+   `answer.*`, `build.*` and `progress` events follow.
+3. Exactly one terminal event ends the run: `run.finished`, `run.failed` or
+   `run.cancelled`. No event may follow a terminal event.
+
+A trace with no terminal event is an open or crashed run. A reader must present
+it as running or interrupted, never as a success.
+
+## 3. Event kinds
+
+| kind | payload fields | meaning |
+| --- | --- | --- |
+| `run.started` | `mode`, `input_digest` | A run was created. `input_digest` is the SHA-256 of the input. |
+| `run.finished` | `status`, `duration_ms`, `cost_usd?` | The run completed. `status` is the run's own word for it (`ok`, `degraded`, ...). |
+| `run.failed` | `kind`, `message` | The run ended in a typed failure. `kind` is the failure taxonomy value. |
+| `run.cancelled` | `by` | A person or the supervisor cancelled the run. |
+| `phase.started` | `phase` | A named phase began. |
+| `phase.finished` | `phase`, `ok`, `duration_ms` | That phase ended. |
+| `model.request` | `role`, `provider`, `model`, `attempt`, `prompt_tokens_est` | One attempt is about to be sent. |
+| `model.response` | `role`, `provider`, `model`, `attempt`, `latency_ms`, `prompt_tokens`, `completion_tokens`, `cost_usd?`, `outcome` | A usable answer arrived. `outcome` is `ok` or `repaired` (a JSON repair attempt produced it). |
+| `model.retry` | `role`, `provider`, `model`, `attempt`, `kind`, `delay_ms` | Attempt `attempt` failed with `kind`; the supervisor will wait `delay_ms` and try again. |
+| `model.failure` | `role`, `provider`, `model`, `kind`, `attempts`, `fell_back_to?` | This provider/model chain is exhausted. `attempts` counts attempts made; `fell_back_to` names the next provider, or is null. |
+| `tool.call` | `tool`, `effect`, `args_digest` | A tool is about to run. `effect` is its side-effect class; `args_digest` is the SHA-256 of the arguments. |
+| `tool.result` | `tool`, `ok`, `duration_ms`, `bytes` | The tool returned. `bytes` is the size of its serialised result. |
+| `source.captured` | `source_id`, `url`, `status`, `sha256`, `bytes` | A fetch was persisted as an immutable snapshot. `sha256` addresses the stored text. |
+| `claim.extracted` | `claim_id`, `text`, `source_id` | A claim was extracted from a source. |
+| `claim.verdict` | `claim_id`, `verdict`, `reason`, `validator_model`, `evidence_quote?`, `quote_offset?` | A validator graded the claim. `quote_offset` is the character offset of the quote in the captured snapshot. |
+| `answer.delta` | `text` | A streaming chunk of the answer. |
+| `answer.final` | `text`, `claims`, `sources` | The answer, with the IDs of the claims and sources it uses. |
+| `build.file` | `path`, `change`, `bytes` | A file was written by build mode. `change` is `created` or `modified`. |
+| `build.check` | `name`, `ok`, `excerpt?` | A deterministic check (lint, type, test) ran over a build. |
+| `progress` | `phase`, `done`, `total`, `label` | Coarse progress for a UI. Never the source of truth for a verdict. |
+
+The `kind` inside a `run.failed`, `model.retry` or `model.failure` payload is the
+failure kind, not the event kind. The two namespaces are separate.
+
+`attempt` starts at 1 and identifies one send. A retry keeps the same `role` and
+`model` and increments `attempt`.
+
+## 4. Ordering and `seq`
+
+* The first event of a run has `seq` 1.
+* Every later event has exactly `seq - 1` of its predecessor. No gaps, no
+  duplicates, no reordering.
+* The writer assigns `seq` immediately before writing the line, under the run's
+  writer lock.
+* A line with `seq` N is flushed and fsynced before the writer starts event
+  N+1. A trace read from disk is therefore a prefix of the true history: it may
+  be missing its tail, and it can never contain a later event before an earlier
+  one.
+* `TraceStore.last_seq(run_id)` returns the last good `seq` in the file, and
+  `read(run_id, since_seq)` yields every complete event with a greater `seq`.
+
+`seq` is the identity used by SSE (`id:`), by clients resuming a stream and by
+`read()`. It is not a timestamp and must not be compared across runs.
+
+## 5. Crash safety
+
+Windows, one user, and the process can be killed between any two instructions.
+
+* One JSONL file per run: `<base>/runs/<run_id>/events.jsonl`.
+* One writer per run, enforced by an OS-level byte lock on
+  `<base>/runs/<run_id>/writer.lock`. A second writer gets `TraceLockedError`
+  and writes nothing. The lock belongs to the open file handle, so a killed
+  process releases it; there is no stale lock to clear by hand.
+* Every append does one `write`, then `flush`, then `fsync`. When `append()`
+  returns, the event is on disk.
+* Opening a writer scans to the last complete event and truncates any torn final
+  line before appending. Without that step the next append would glue itself
+  onto the fragment and the recovery would lose two events instead of one.
+* Reading never raises on damage at the tail. It returns every complete event
+  before the damage and stops. `last_seq()` reports the last good `seq`.
+* `<base>/index.db` is a derived SQLite index of `(run_id, seq, ts, kind)`. The
+  index row is written after the event line is durable, so the index can lag the
+  file but never lead it. `TraceStore.rebuild_index()` reconstructs it from the
+  files when needed. The file is the truth; the index is a lookup.
+
+## 6. SSE framing
+
+The phase-4 API streams a run's events as Server-Sent Events. The contract:
+
+* Every frame carries an `id:` line. Its value is the event's `seq`, as a
+  decimal integer. A frame without `id:` is a contract violation.
+* `event:` is the event `kind`, so `EventSource`-based clients can listen by
+  kind as well as parse the data.
+* `data:` is the complete `RunEvent` JSON object, one frame per event, with no
+  transformation.
+* A blank line ends each frame.
+
+```
+id: 42
+event: model.response
+data: {"run_id":"run_01M90...","seq":42,"ts":"2026-12-04T14:44:24.123456Z","kind":"model.response","payload":{"role":"writer","provider":"gateway","model":"gpt-x","attempt":2,"latency_ms":850,"prompt_tokens":120,"completion_tokens":40,"cost_usd":0.001,"outcome":"ok"},"schema_version":1}
+
+```
+
+Reconnection:
+
+* A client that reconnects sends `Last-Event-ID: <seq>`.
+* The server replays from that `seq` **inclusive**: the event with that `seq` is
+  sent again, then everything after it. This is deliberate at-least-once
+  delivery: a duplicate is recoverable, a gap is not.
+* Clients must deduplicate by `seq`. Applying an event twice must be idempotent
+  for every kind in this contract.
+* The inclusive replay matches `read(run_id, since_seq=last_event_id - 1)`,
+  since `read` is exclusive.
+* When the run has already finished, the server sends every remaining frame and
+  then closes the stream. There is no synthetic end frame: the terminal event
+  (`run.finished`, `run.failed` or `run.cancelled`) is the end of the stream.
+* If `Last-Event-ID` is missing, the server starts at `seq` 1.
+
+The API must set `Cache-Control: no-cache` and disable proxy buffering on the
+stream. A heartbeat comment (`: keepalive`) may be sent between events; it
+carries no `id:` and must not be counted as an event.
+
+## 7. Claim verdicts
+
+The only verdict values are:
+
+| verdict | meaning |
+| --- | --- |
+| `supported` | The cited snapshot contains the claim at the recorded offsets. |
+| `contradicted` | The cited snapshot says the opposite. |
+| `insufficient_evidence` | The snapshot does not settle the claim either way. |
+| `ambiguous` | The snapshot can be read both ways. |
+
+There are no confidence scores. A score invites the reader to trust a number
+instead of the evidence.
+
+**A claim verdict is never inferred from the absence of an event.** If a claim
+has no `claim.verdict` event, its state is `unvalidated`. It is not
+`insufficient_evidence`, it is not `supported` and it is not a silent pass. The
+API and dashboard must render the absence explicitly. `insufficient_evidence`
+exists as a value precisely because it has to be asserted by a validator that
+looked and could not settle the claim.
+
+A challenge appends a new `claim.verdict` event for the same `claim_id`; it
+never edits or deletes an earlier verdict. The latest verdict for a claim is the
+highest-`seq` event for that `claim_id`. Earlier verdicts remain readable as
+history.
+
+## 8. Forward compatibility
+
+* **Unknown kinds are preserved.** A kind this build does not know is read as
+  `UnknownEvent`: `kind` and the raw `payload` survive, extra top-level fields
+  survive, and re-serialising reproduces the input. A reader never raises on an
+  unknown kind and never drops it.
+* **Writers reject unknown kinds.** Adding a kind is a deliberate edit to
+  `mas/contracts.py`, not something a caller can invent at runtime.
+* **Payloads are strict on write and opaque on read.** A reader does not
+  validate a known kind's payload until something asks it to
+  (`typed_payload()`), so a newer payload with extra fields still reads.
+* **Breaking a payload shape bumps `schema_version`.** Additive fields do not.
+  A reader must accept every `schema_version` it has seen and treat a higher
+  one as "preserve, do not interpret".
+* Deleting or renaming an event kind is a contract break, not an additive
+  change.
+
+## 9. `summarize()`
+
+`TraceStore.summarize(run_id)` derives, from the JSONL file (not the index):
+
+| field | derivation |
+| --- | --- |
+| `attempts` | count of `model.request` events |
+| `responses` | count of `model.response` events |
+| `retries_by_kind` | `model.retry` grouped by payload `kind` |
+| `failures_by_kind` | `model.failure` grouped by payload `kind` |
+| `prompt_tokens`, `completion_tokens`, `total_tokens` | summed from `model.response` |
+| `cost_usd` | summed from `model.response.cost_usd`; `reported_cost_usd` carries `run.finished.cost_usd` when present |
+| `wall_ms` | last event `ts` minus first event `ts` |
+| `reported_duration_ms` | `run.finished.duration_ms` when present |
+| `status` | the last terminal event's status, else `running` |
+| `seq_gaps` | number of places where `seq` is not exactly previous + 1 |
+
+A non-zero `seq_gaps` means the file was edited or corrupted; the run is not
+trustworthy for eval purposes.
+
+## 10. Provider boundary
+
+Every model call goes through `Provider.complete` and returns a `Completion`
+(`text`, `model`, `prompt_tokens`, `completion_tokens`, `finish_reason`,
+`reasoning`, `raw`). Failures raise `ProviderError` with a `kind`:
+
+* availability: `rate_limit`, `timeout`, `network`, `server_error` — retryable;
+* quality: `empty`, `reasoning_only`, `invalid_json`, `truncated` — the adapter
+  returns a completion that the supervisor must detect and repair, exactly as
+  the real gateway returns a 200 with unusable content;
+* terminal: `context_overflow`, `auth`.
+
+`text=None` with a populated `reasoning` is a real gateway response
+(`reasoning_only`), not an empty answer. `text=""` is `empty`. They are
+different failures and must not be collapsed.
