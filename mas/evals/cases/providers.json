@@ -1,0 +1,1225 @@
+{
+  "suite": "providers",
+  "cases": [
+    {
+      "id": "providers.retry_then_ok",
+      "suite": "providers",
+      "premise": "A 429 followed by a good answer costs one retry on the same link and one successful response.",
+      "input": {
+        "runner": "mas.evals.providers:run_supervisor",
+        "providers": {
+          "gateway": {
+            "model": "gw-1",
+            "text": "{\"answer\": \"gateway answer\"}",
+            "plan": [
+              "rate_limit",
+              "ok"
+            ]
+          },
+          "local": {
+            "model": "loc-1",
+            "plan": []
+          }
+        },
+        "chains": {
+          "write": [
+            "gateway"
+          ],
+          "repair": [
+            "local"
+          ]
+        },
+        "budget": {
+          "deadline_s": 10,
+          "attempt_timeout_s": 5,
+          "max_attempts_per_link": 3,
+          "max_attempts_per_run": 10,
+          "backoff_base_s": 0.01
+        }
+      },
+      "checks": [
+        {
+          "id": "call_ok",
+          "predicate": "equals",
+          "path": "calls.0.status",
+          "expected": "ok"
+        },
+        {
+          "id": "attempts",
+          "predicate": "equals",
+          "path": "calls.0.attempts",
+          "expected": 2
+        },
+        {
+          "id": "provider",
+          "predicate": "equals",
+          "path": "calls.0.provider",
+          "expected": "gateway"
+        },
+        {
+          "id": "retries",
+          "predicate": "equals",
+          "path": "trace.counts.model_retry",
+          "expected": 1
+        },
+        {
+          "id": "requests",
+          "predicate": "equals",
+          "path": "trace.counts.model_request",
+          "expected": 2
+        },
+        {
+          "id": "responses",
+          "predicate": "equals",
+          "path": "trace.counts.model_response",
+          "expected": 1
+        },
+        {
+          "id": "no_failures",
+          "predicate": "equals",
+          "path": "trace.counts.model_failure",
+          "expected": 0
+        },
+        {
+          "id": "outcome_ok",
+          "predicate": "equals",
+          "path": "trace.responses.0.outcome",
+          "expected": "ok"
+        },
+        {
+          "id": "parsed",
+          "predicate": "equals",
+          "path": "calls.0.data.answer",
+          "expected": "gateway answer"
+        },
+        {
+          "id": "no_gaps",
+          "predicate": "equals",
+          "path": "trace.seq_gaps",
+          "expected": 0
+        }
+      ],
+      "timeout_s": 30
+    },
+    {
+      "id": "providers.retry_after_huge",
+      "suite": "providers",
+      "premise": "A 3600 s Retry-After against a 5 s deadline gives up in seconds with kind rate_limit instead of sleeping.",
+      "input": {
+        "runner": "mas.evals.providers:run_supervisor",
+        "providers": {
+          "gateway": {
+            "model": "gw-1",
+            "plan": [
+              {
+                "kind": "rate_limit",
+                "retry_after_s": 3600
+              },
+              {
+                "kind": "rate_limit",
+                "retry_after_s": 3600
+              },
+              {
+                "kind": "rate_limit",
+                "retry_after_s": 3600
+              }
+            ]
+          }
+        },
+        "chains": {
+          "write": [
+            "gateway"
+          ],
+          "repair": [
+            "local"
+          ]
+        },
+        "budget": {
+          "deadline_s": 5,
+          "attempt_timeout_s": 5,
+          "max_attempts_per_link": 3,
+          "max_attempts_per_run": 10,
+          "backoff_base_s": 0.5
+        }
+      },
+      "checks": [
+        {
+          "id": "call_failed",
+          "predicate": "equals",
+          "path": "calls.0.status",
+          "expected": "failed"
+        },
+        {
+          "id": "error_kind",
+          "predicate": "equals",
+          "path": "calls.0.error.kind",
+          "expected": "rate_limit"
+        },
+        {
+          "id": "attempts",
+          "predicate": "equals",
+          "path": "calls.0.error.attempts",
+          "expected": 3
+        },
+        {
+          "id": "wall_clock",
+          "predicate": "lte",
+          "path": "calls.0.wall_ms",
+          "expected": 6000
+        },
+        {
+          "id": "total_wall_clock",
+          "predicate": "lte",
+          "path": "wall_ms",
+          "expected": 6000
+        },
+        {
+          "id": "three_faults",
+          "predicate": "length",
+          "path": "faults_served",
+          "expected": 3
+        },
+        {
+          "id": "retries",
+          "predicate": "equals",
+          "path": "trace.counts.model_retry",
+          "expected": 2
+        },
+        {
+          "id": "one_failure",
+          "predicate": "equals",
+          "path": "trace.counts.model_failure",
+          "expected": 1
+        },
+        {
+          "id": "run_failed",
+          "predicate": "equals",
+          "path": "run_status",
+          "expected": "failed"
+        }
+      ],
+      "timeout_s": 30
+    },
+    {
+      "id": "providers.empty_then_fallback",
+      "suite": "providers",
+      "premise": "An empty 200 is a quality fault: one repair attempt, then a fallback recorded with fell_back_to.",
+      "input": {
+        "runner": "mas.evals.providers:run_supervisor",
+        "providers": {
+          "gateway": {
+            "model": "gw-1",
+            "plan": [
+              "empty"
+            ]
+          },
+          "local": {
+            "model": "loc-1",
+            "text": "{\"answer\": \"local answer\"}",
+            "plan": [
+              "empty",
+              "ok"
+            ]
+          }
+        },
+        "chains": {
+          "write": [
+            "gateway",
+            "local"
+          ],
+          "repair": [
+            "local"
+          ]
+        },
+        "budget": {
+          "deadline_s": 10,
+          "attempt_timeout_s": 5,
+          "max_attempts_per_link": 1,
+          "max_attempts_per_run": 10,
+          "backoff_base_s": 0.01
+        }
+      },
+      "checks": [
+        {
+          "id": "call_ok",
+          "predicate": "equals",
+          "path": "calls.0.status",
+          "expected": "ok"
+        },
+        {
+          "id": "provider",
+          "predicate": "equals",
+          "path": "calls.0.provider",
+          "expected": "local"
+        },
+        {
+          "id": "fell_back_from",
+          "predicate": "equals",
+          "path": "trace.fell_backs.0.provider",
+          "expected": "gateway"
+        },
+        {
+          "id": "failure_kind",
+          "predicate": "equals",
+          "path": "trace.fell_backs.0.failure_kind",
+          "expected": "empty"
+        },
+        {
+          "id": "fell_back_to",
+          "predicate": "equals",
+          "path": "trace.fell_backs.0.fell_back_to",
+          "expected": "local"
+        },
+        {
+          "id": "gateway_calls",
+          "predicate": "equals",
+          "path": "provider_calls.gateway",
+          "expected": 1
+        },
+        {
+          "id": "local_calls",
+          "predicate": "equals",
+          "path": "provider_calls.local",
+          "expected": 2
+        },
+        {
+          "id": "one_repair",
+          "predicate": "equals",
+          "path": "trace.repair_requests",
+          "expected": 1
+        },
+        {
+          "id": "one_response",
+          "predicate": "equals",
+          "path": "trace.counts.model_response",
+          "expected": 1
+        }
+      ],
+      "timeout_s": 30
+    },
+    {
+      "id": "providers.malformed_json_repaired",
+      "suite": "providers",
+      "premise": "Broken JSON from the gateway is repaired once on the local link and returned with outcome repaired.",
+      "input": {
+        "runner": "mas.evals.providers:run_supervisor",
+        "providers": {
+          "gateway": {
+            "model": "gw-1",
+            "plan": [
+              {
+                "kind": "malformed_json",
+                "body": "{\"answer\": \"x\", \"claims\": [}"
+              }
+            ]
+          },
+          "local": {
+            "model": "loc-1",
+            "text": "{\"answer\": \"local answer\"}",
+            "plan": [
+              "ok"
+            ]
+          }
+        },
+        "chains": {
+          "write": [
+            "gateway"
+          ],
+          "repair": [
+            "local"
+          ]
+        },
+        "budget": {
+          "deadline_s": 10,
+          "attempt_timeout_s": 5,
+          "max_attempts_per_link": 2,
+          "max_attempts_per_run": 10,
+          "backoff_base_s": 0.01
+        }
+      },
+      "checks": [
+        {
+          "id": "call_ok",
+          "predicate": "equals",
+          "path": "calls.0.status",
+          "expected": "ok"
+        },
+        {
+          "id": "repaired",
+          "predicate": "equals",
+          "path": "calls.0.outcome",
+          "expected": "repaired"
+        },
+        {
+          "id": "repair_attempts",
+          "predicate": "equals",
+          "path": "calls.0.repair_attempts",
+          "expected": 1
+        },
+        {
+          "id": "exactly_one_repair_call",
+          "predicate": "equals",
+          "path": "trace.repair_requests",
+          "expected": 1
+        },
+        {
+          "id": "repaired_outcome_recorded",
+          "predicate": "contains",
+          "path": "trace.response_outcomes",
+          "expected": "repaired"
+        },
+        {
+          "id": "parsed",
+          "predicate": "equals",
+          "path": "calls.0.data.answer",
+          "expected": "local answer"
+        },
+        {
+          "id": "provider",
+          "predicate": "equals",
+          "path": "calls.0.provider",
+          "expected": "local"
+        },
+        {
+          "id": "attempts",
+          "predicate": "equals",
+          "path": "calls.0.attempts",
+          "expected": 2
+        }
+      ],
+      "timeout_s": 30
+    },
+    {
+      "id": "providers.malformed_unrepairable",
+      "suite": "providers",
+      "premise": "When the repair fails too, the call raises a typed failure and never returns partial output.",
+      "input": {
+        "runner": "mas.evals.providers:run_supervisor",
+        "providers": {
+          "gateway": {
+            "model": "gw-1",
+            "plan": [
+              {
+                "kind": "malformed_json",
+                "body": "{\"answer\": \"x\", \"claims\": [}"
+              }
+            ]
+          },
+          "local": {
+            "model": "loc-1",
+            "plan": [
+              "empty",
+              {
+                "kind": "malformed_json"
+              }
+            ]
+          }
+        },
+        "chains": {
+          "write": [
+            "gateway",
+            "local"
+          ],
+          "repair": [
+            "local"
+          ]
+        },
+        "budget": {
+          "deadline_s": 10,
+          "attempt_timeout_s": 5,
+          "max_attempts_per_link": 1,
+          "max_attempts_per_run": 10,
+          "backoff_base_s": 0.01
+        }
+      },
+      "checks": [
+        {
+          "id": "call_failed",
+          "predicate": "equals",
+          "path": "calls.0.status",
+          "expected": "failed"
+        },
+        {
+          "id": "error_kind",
+          "predicate": "equals",
+          "path": "calls.0.error.kind",
+          "expected": "invalid_json"
+        },
+        {
+          "id": "attempts",
+          "predicate": "equals",
+          "path": "calls.0.error.attempts",
+          "expected": 3
+        },
+        {
+          "id": "no_text",
+          "predicate": "absent",
+          "path": "calls.0.text"
+        },
+        {
+          "id": "no_data",
+          "predicate": "absent",
+          "path": "calls.0.data"
+        },
+        {
+          "id": "run_failed",
+          "predicate": "equals",
+          "path": "run_status",
+          "expected": "failed"
+        },
+        {
+          "id": "trace_failed",
+          "predicate": "equals",
+          "path": "trace.status",
+          "expected": "failed"
+        },
+        {
+          "id": "gateway_calls",
+          "predicate": "equals",
+          "path": "provider_calls.gateway",
+          "expected": 1
+        },
+        {
+          "id": "local_calls",
+          "predicate": "equals",
+          "path": "provider_calls.local",
+          "expected": 2
+        }
+      ],
+      "timeout_s": 30
+    },
+    {
+      "id": "providers.timeout_then_fallback",
+      "suite": "providers",
+      "premise": "A read timeout exhausts the gateway link once and the local link answers.",
+      "input": {
+        "runner": "mas.evals.providers:run_supervisor",
+        "providers": {
+          "gateway": {
+            "model": "gw-1",
+            "plan": [
+              "timeout"
+            ]
+          },
+          "local": {
+            "model": "loc-1",
+            "text": "{\"answer\": \"local answer\"}",
+            "plan": [
+              "ok"
+            ]
+          }
+        },
+        "chains": {
+          "write": [
+            "gateway",
+            "local"
+          ],
+          "repair": [
+            "local"
+          ]
+        },
+        "budget": {
+          "deadline_s": 10,
+          "attempt_timeout_s": 5,
+          "max_attempts_per_link": 1,
+          "max_attempts_per_run": 10,
+          "backoff_base_s": 0.01
+        }
+      },
+      "checks": [
+        {
+          "id": "call_ok",
+          "predicate": "equals",
+          "path": "calls.0.status",
+          "expected": "ok"
+        },
+        {
+          "id": "provider",
+          "predicate": "equals",
+          "path": "calls.0.provider",
+          "expected": "local"
+        },
+        {
+          "id": "failure_kind",
+          "predicate": "equals",
+          "path": "trace.fell_backs.0.failure_kind",
+          "expected": "timeout"
+        },
+        {
+          "id": "fell_back_to",
+          "predicate": "equals",
+          "path": "trace.fell_backs.0.fell_back_to",
+          "expected": "local"
+        },
+        {
+          "id": "gateway_calls",
+          "predicate": "equals",
+          "path": "provider_calls.gateway",
+          "expected": 1
+        },
+        {
+          "id": "local_calls",
+          "predicate": "equals",
+          "path": "provider_calls.local",
+          "expected": 1
+        }
+      ],
+      "timeout_s": 30
+    },
+    {
+      "id": "providers.everything_fails",
+      "suite": "providers",
+      "premise": "When every link fails the error carries attempts and the last kind, and the run records run.failed.",
+      "input": {
+        "runner": "mas.evals.providers:run_supervisor",
+        "providers": {
+          "gateway": {
+            "model": "gw-1",
+            "plan": [
+              "auth"
+            ]
+          },
+          "local": {
+            "model": "loc-1",
+            "plan": [
+              "auth"
+            ]
+          }
+        },
+        "chains": {
+          "write": [
+            "gateway",
+            "local"
+          ],
+          "repair": [
+            "local"
+          ]
+        },
+        "budget": {
+          "deadline_s": 10,
+          "attempt_timeout_s": 5,
+          "max_attempts_per_link": 2,
+          "max_attempts_per_run": 10,
+          "backoff_base_s": 0.01
+        }
+      },
+      "checks": [
+        {
+          "id": "call_failed",
+          "predicate": "equals",
+          "path": "calls.0.status",
+          "expected": "failed"
+        },
+        {
+          "id": "error_kind",
+          "predicate": "equals",
+          "path": "calls.0.error.kind",
+          "expected": "auth"
+        },
+        {
+          "id": "attempts",
+          "predicate": "equals",
+          "path": "calls.0.error.attempts",
+          "expected": 2
+        },
+        {
+          "id": "links_tried",
+          "predicate": "length",
+          "path": "calls.0.error.links_tried",
+          "expected": 2
+        },
+        {
+          "id": "no_text",
+          "predicate": "absent",
+          "path": "calls.0.text"
+        },
+        {
+          "id": "run_failed",
+          "predicate": "equals",
+          "path": "run_status",
+          "expected": "failed"
+        },
+        {
+          "id": "trace_failed",
+          "predicate": "equals",
+          "path": "trace.status",
+          "expected": "failed"
+        },
+        {
+          "id": "no_retries",
+          "predicate": "equals",
+          "path": "trace.counts.model_retry",
+          "expected": 0
+        },
+        {
+          "id": "two_failures",
+          "predicate": "equals",
+          "path": "trace.counts.model_failure",
+          "expected": 2
+        },
+        {
+          "id": "gateway_calls",
+          "predicate": "equals",
+          "path": "provider_calls.gateway",
+          "expected": 1
+        },
+        {
+          "id": "local_calls",
+          "predicate": "equals",
+          "path": "provider_calls.local",
+          "expected": 1
+        }
+      ],
+      "timeout_s": 30
+    },
+    {
+      "id": "providers.breaker_opens",
+      "suite": "providers",
+      "premise": "Three consecutive 429s open the breaker; the next call makes zero gateway calls and goes straight to the fallback.",
+      "input": {
+        "runner": "mas.evals.providers:run_supervisor",
+        "providers": {
+          "gateway": {
+            "model": "gw-1",
+            "text": "{\"answer\": \"gateway answer\"}",
+            "plan": [
+              "rate_limit",
+              "rate_limit",
+              "rate_limit",
+              "ok"
+            ]
+          },
+          "local": {
+            "model": "loc-1",
+            "text": "{\"answer\": \"local answer\"}",
+            "plan": [
+              "ok",
+              "ok"
+            ]
+          }
+        },
+        "chains": {
+          "write": [
+            "gateway",
+            "local"
+          ],
+          "repair": [
+            "local"
+          ]
+        },
+        "calls": 2,
+        "breaker": {
+          "threshold": 3,
+          "cooldown_s": 60
+        },
+        "budget": {
+          "deadline_s": 20,
+          "attempt_timeout_s": 5,
+          "max_attempts_per_link": 3,
+          "max_attempts_per_run": 20,
+          "backoff_base_s": 0.01
+        }
+      },
+      "checks": [
+        {
+          "id": "first_ok",
+          "predicate": "equals",
+          "path": "calls.0.status",
+          "expected": "ok"
+        },
+        {
+          "id": "first_fell_back",
+          "predicate": "equals",
+          "path": "calls.0.provider",
+          "expected": "local"
+        },
+        {
+          "id": "second_ok",
+          "predicate": "equals",
+          "path": "calls.1.status",
+          "expected": "ok"
+        },
+        {
+          "id": "second_zero_gateway_calls",
+          "predicate": "equals",
+          "path": "calls.1.provider_calls.gateway",
+          "expected": 0
+        },
+        {
+          "id": "gateway_calls_total",
+          "predicate": "equals",
+          "path": "provider_calls.gateway",
+          "expected": 3
+        },
+        {
+          "id": "local_calls_total",
+          "predicate": "equals",
+          "path": "provider_calls.local",
+          "expected": 2
+        },
+        {
+          "id": "breaker_open",
+          "predicate": "equals",
+          "path": "health_by_provider.gateway",
+          "expected": "open"
+        },
+        {
+          "id": "requests",
+          "predicate": "equals",
+          "path": "trace.counts.model_request",
+          "expected": 5
+        }
+      ],
+      "timeout_s": 30
+    },
+    {
+      "id": "providers.quality_never_trips_breaker",
+      "suite": "providers",
+      "premise": "Three malformed-JSON replies are repaired away and never open the breaker.",
+      "input": {
+        "runner": "mas.evals.providers:run_supervisor",
+        "providers": {
+          "gateway": {
+            "model": "gw-1",
+            "text": "{\"answer\": \"gateway answer\"}",
+            "plan": [
+              {
+                "kind": "malformed_json"
+              },
+              {
+                "kind": "malformed_json"
+              },
+              {
+                "kind": "malformed_json"
+              },
+              "ok"
+            ]
+          },
+          "local": {
+            "model": "loc-1",
+            "text": "{\"answer\": \"local answer\"}",
+            "plan": [
+              "empty",
+              "ok",
+              "empty",
+              "ok",
+              "empty",
+              "ok"
+            ]
+          }
+        },
+        "chains": {
+          "write": [
+            "gateway",
+            "local"
+          ],
+          "repair": [
+            "local"
+          ]
+        },
+        "calls": 4,
+        "breaker": {
+          "threshold": 3,
+          "cooldown_s": 60
+        },
+        "budget": {
+          "deadline_s": 30,
+          "attempt_timeout_s": 5,
+          "max_attempts_per_link": 3,
+          "max_attempts_per_run": 30,
+          "backoff_base_s": 0.01
+        }
+      },
+      "checks": [
+        {
+          "id": "first_ok",
+          "predicate": "equals",
+          "path": "calls.0.status",
+          "expected": "ok"
+        },
+        {
+          "id": "third_ok",
+          "predicate": "equals",
+          "path": "calls.2.status",
+          "expected": "ok"
+        },
+        {
+          "id": "fourth_from_gateway",
+          "predicate": "equals",
+          "path": "calls.3.provider",
+          "expected": "gateway"
+        },
+        {
+          "id": "gateway_calls",
+          "predicate": "equals",
+          "path": "provider_calls.gateway",
+          "expected": 4
+        },
+        {
+          "id": "local_calls",
+          "predicate": "equals",
+          "path": "provider_calls.local",
+          "expected": 6
+        },
+        {
+          "id": "breaker_closed",
+          "predicate": "equals",
+          "path": "health_by_provider.gateway",
+          "expected": "closed"
+        },
+        {
+          "id": "no_retries",
+          "predicate": "equals",
+          "path": "trace.counts.model_retry",
+          "expected": 0
+        }
+      ],
+      "timeout_s": 30
+    },
+    {
+      "id": "providers.auth_called_once",
+      "suite": "providers",
+      "premise": "A 401 is terminal for its link: one call, no retry, immediate fallback.",
+      "input": {
+        "runner": "mas.evals.providers:run_supervisor",
+        "providers": {
+          "gateway": {
+            "model": "gw-1",
+            "plan": [
+              "auth"
+            ]
+          },
+          "local": {
+            "model": "loc-1",
+            "text": "{\"answer\": \"local answer\"}",
+            "plan": [
+              "ok"
+            ]
+          }
+        },
+        "chains": {
+          "write": [
+            "gateway",
+            "local"
+          ],
+          "repair": [
+            "local"
+          ]
+        },
+        "budget": {
+          "deadline_s": 10,
+          "attempt_timeout_s": 5,
+          "max_attempts_per_link": 3,
+          "max_attempts_per_run": 10,
+          "backoff_base_s": 0.01
+        }
+      },
+      "checks": [
+        {
+          "id": "call_ok",
+          "predicate": "equals",
+          "path": "calls.0.status",
+          "expected": "ok"
+        },
+        {
+          "id": "provider",
+          "predicate": "equals",
+          "path": "calls.0.provider",
+          "expected": "local"
+        },
+        {
+          "id": "gateway_called_once",
+          "predicate": "equals",
+          "path": "provider_calls.gateway",
+          "expected": 1
+        },
+        {
+          "id": "no_retry",
+          "predicate": "equals",
+          "path": "trace.counts.model_retry",
+          "expected": 0
+        },
+        {
+          "id": "one_failure",
+          "predicate": "equals",
+          "path": "trace.counts.model_failure",
+          "expected": 1
+        },
+        {
+          "id": "attempts",
+          "predicate": "equals",
+          "path": "calls.0.attempts",
+          "expected": 2
+        }
+      ],
+      "timeout_s": 30
+    },
+    {
+      "id": "providers.reasoning_only_not_an_answer",
+      "suite": "providers",
+      "premise": "A reasoning-only reply is a quality fault and its reasoning text is never returned as the answer.",
+      "input": {
+        "runner": "mas.evals.providers:run_supervisor",
+        "providers": {
+          "gateway": {
+            "model": "gw-1",
+            "plan": [
+              {
+                "kind": "reasoning_only",
+                "reasoning": "The user wants JSON. I should plan the fields first."
+              }
+            ]
+          },
+          "local": {
+            "model": "loc-1",
+            "text": "{\"answer\": \"local answer\"}",
+            "plan": [
+              "reasoning_only",
+              "ok"
+            ]
+          }
+        },
+        "chains": {
+          "write": [
+            "gateway",
+            "local"
+          ],
+          "repair": [
+            "local"
+          ]
+        },
+        "budget": {
+          "deadline_s": 10,
+          "attempt_timeout_s": 5,
+          "max_attempts_per_link": 1,
+          "max_attempts_per_run": 10,
+          "backoff_base_s": 0.01
+        }
+      },
+      "checks": [
+        {
+          "id": "call_ok",
+          "predicate": "equals",
+          "path": "calls.0.status",
+          "expected": "ok"
+        },
+        {
+          "id": "provider",
+          "predicate": "equals",
+          "path": "calls.0.provider",
+          "expected": "local"
+        },
+        {
+          "id": "parsed",
+          "predicate": "equals",
+          "path": "calls.0.data.answer",
+          "expected": "local answer"
+        },
+        {
+          "id": "answer_is_local",
+          "predicate": "equals",
+          "path": "calls.0.text",
+          "expected": "{\"answer\": \"local answer\"}"
+        },
+        {
+          "id": "classified_reasoning_only",
+          "predicate": "equals",
+          "path": "trace.fell_backs.0.failure_kind",
+          "expected": "reasoning_only"
+        },
+        {
+          "id": "gateway_calls",
+          "predicate": "equals",
+          "path": "provider_calls.gateway",
+          "expected": 1
+        },
+        {
+          "id": "local_calls",
+          "predicate": "equals",
+          "path": "provider_calls.local",
+          "expected": 2
+        }
+      ],
+      "timeout_s": 30
+    },
+    {
+      "id": "providers.deadline_respected",
+      "suite": "providers",
+      "premise": "Slow faults across both links cannot push the wall clock past the run deadline.",
+      "input": {
+        "runner": "mas.evals.providers:run_supervisor",
+        "providers": {
+          "gateway": {
+            "model": "gw-1",
+            "plan": [
+              {
+                "kind": "slow",
+                "delay_ms": 5000
+              },
+              {
+                "kind": "slow",
+                "delay_ms": 5000
+              },
+              {
+                "kind": "slow",
+                "delay_ms": 5000
+              },
+              {
+                "kind": "slow",
+                "delay_ms": 5000
+              }
+            ]
+          },
+          "local": {
+            "model": "loc-1",
+            "plan": [
+              {
+                "kind": "slow",
+                "delay_ms": 5000
+              },
+              {
+                "kind": "slow",
+                "delay_ms": 5000
+              },
+              {
+                "kind": "slow",
+                "delay_ms": 5000
+              },
+              {
+                "kind": "slow",
+                "delay_ms": 5000
+              }
+            ]
+          }
+        },
+        "chains": {
+          "write": [
+            "gateway",
+            "local"
+          ],
+          "repair": [
+            "local"
+          ]
+        },
+        "budget": {
+          "deadline_s": 2,
+          "attempt_timeout_s": 0.4,
+          "max_attempts_per_link": 3,
+          "max_attempts_per_run": 10,
+          "backoff_base_s": 0.05,
+          "backoff_jitter": 0
+        }
+      },
+      "checks": [
+        {
+          "id": "call_failed",
+          "predicate": "equals",
+          "path": "calls.0.status",
+          "expected": "failed"
+        },
+        {
+          "id": "error_kind",
+          "predicate": "equals",
+          "path": "calls.0.error.kind",
+          "expected": "timeout"
+        },
+        {
+          "id": "under_deadline",
+          "predicate": "lte",
+          "path": "wall_ms",
+          "expected": 2600
+        },
+        {
+          "id": "used_the_time",
+          "predicate": "gte",
+          "path": "wall_ms",
+          "expected": 1500
+        },
+        {
+          "id": "run_failed",
+          "predicate": "equals",
+          "path": "run_status",
+          "expected": "failed"
+        }
+      ],
+      "timeout_s": 30
+    },
+    {
+      "id": "providers.deterministic_repair_is_ok",
+      "suite": "providers",
+      "premise": "Fences and a trailing comma are cleaned deterministically, so the outcome is ok and no repair call is spent.",
+      "input": {
+        "runner": "mas.evals.providers:run_supervisor",
+        "providers": {
+          "gateway": {
+            "model": "gw-1",
+            "text": "```json\n{\"answer\": \"gateway answer\",}\n```",
+            "plan": [
+              "ok"
+            ]
+          },
+          "local": {
+            "model": "loc-1",
+            "plan": [
+              "ok"
+            ]
+          }
+        },
+        "chains": {
+          "write": [
+            "gateway"
+          ],
+          "repair": [
+            "local"
+          ]
+        },
+        "budget": {
+          "deadline_s": 10,
+          "attempt_timeout_s": 5,
+          "max_attempts_per_link": 2,
+          "max_attempts_per_run": 10,
+          "backoff_base_s": 0.01
+        }
+      },
+      "checks": [
+        {
+          "id": "call_ok",
+          "predicate": "equals",
+          "path": "calls.0.status",
+          "expected": "ok"
+        },
+        {
+          "id": "outcome_ok",
+          "predicate": "equals",
+          "path": "calls.0.outcome",
+          "expected": "ok"
+        },
+        {
+          "id": "no_repair_attempts",
+          "predicate": "equals",
+          "path": "calls.0.repair_attempts",
+          "expected": 0
+        },
+        {
+          "id": "no_repair_calls",
+          "predicate": "equals",
+          "path": "trace.repair_requests",
+          "expected": 0
+        },
+        {
+          "id": "parsed",
+          "predicate": "equals",
+          "path": "calls.0.data.answer",
+          "expected": "gateway answer"
+        },
+        {
+          "id": "one_response",
+          "predicate": "equals",
+          "path": "trace.counts.model_response",
+          "expected": 1
+        }
+      ],
+      "timeout_s": 30
+    }
+  ]
+}

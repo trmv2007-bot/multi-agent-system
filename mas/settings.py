@@ -1,0 +1,339 @@
+"""One configuration surface for v2.
+
+Every tunable the supervisor, the adapters and the trace store need lives here,
+with a ``MAS_`` prefix and ``__`` for nesting::
+
+    MAS_GATEWAY__BASE_URL=https://gateway.example/v1
+    MAS_BUDGETS__RUN_DEADLINE_S=600
+    MAS_ROLES='{"write": [{"provider": "gateway"}, {"provider": "ollama"}]}'
+
+The gateway also resolves from the legacy names that already exist on the
+maintainer's machine, so nothing has to be edited to run there::
+
+    KEYPOOL_BASE_URL, KEYPOOL_API_KEY, KEYPOOL_MODEL
+
+Precedence is field by field: an explicit constructor argument wins, then
+``MAS_*``, then the legacy name. ``load_settings`` is the supported entry
+point; it merges ``.env`` with the process environment once and hands the
+result to pydantic-settings, so a test or an eval can run with an empty
+environment and be sure of it.
+
+The API key is a :class:`~pydantic.SecretStr`. It is never logged, never
+traced and never rendered: ``repr(settings)`` shows ``**********`` and
+``settings.masked_api_key`` shows the first four characters plus ``****``.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from contextvars import ContextVar
+from pathlib import Path
+from typing import Any, Final
+
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic_settings import (
+    BaseSettings,
+    EnvSettingsSource,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
+
+ENV_FILE: Final = ".env"
+_ENV_PREFIX: Final = "MAS_"
+_ENV_DELIMITER: Final = "__"
+
+LEGACY_GATEWAY_ENV: Final[dict[str, tuple[str, str]]] = {
+    "KEYPOOL_BASE_URL": ("gateway", "base_url"),
+    "KEYPOOL_API_KEY": ("gateway", "api_key"),
+    "KEYPOOL_MODEL": ("gateway", "model"),
+}
+
+
+class _Frozen(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class GatewaySettings(_Frozen):
+    """A non-streaming Chat Completions endpoint (the hosted gateway)."""
+
+    base_url: str = "https://api.openai.com/v1"
+    api_key: SecretStr = SecretStr("")
+    model: str = "gpt-4o-mini"
+    timeout_s: float = Field(default=90.0, gt=0)
+    max_concurrent: int = Field(default=4, ge=1)
+    cost_per_1k_input: float | None = None
+    cost_per_1k_output: float | None = None
+
+
+class OllamaSettings(_Frozen):
+    """A local ``/api/chat`` endpoint. Local tokens are free by default."""
+
+    base_url: str = "http://127.0.0.1:11434"
+    model: str = "qwen2.5:7b"
+    keep_alive: str = "5m"
+    num_ctx: int = Field(default=8192, ge=512)
+    timeout_s: float = Field(default=120.0, gt=0)
+    max_concurrent: int = Field(default=1, ge=1)
+    cost_per_1k_input: float | None = 0.0
+    cost_per_1k_output: float | None = 0.0
+
+
+class BudgetSettings(_Frozen):
+    """The wall clock and attempt caps one run shares across every call."""
+
+    run_deadline_s: float = Field(default=600.0, gt=0)
+    attempt_timeout_s: float = Field(default=90.0, gt=0)
+    max_attempts_per_link: int = Field(default=3, ge=1)
+    max_attempts_per_run: int = Field(default=24, ge=1)
+    backoff_base_s: float = Field(default=0.5, ge=0)
+    backoff_jitter: float = Field(default=0.25, ge=0, le=1)
+
+    def to_budget(self) -> Any:
+        """Build the supervisor's :class:`~mas.supervisor.RunBudget`."""
+        from mas.supervisor import RunBudget
+
+        return RunBudget.from_settings(self)
+
+
+class BreakerSettings(_Frozen):
+    """Per (provider, model) circuit breaker."""
+
+    threshold: int = Field(default=3, ge=1)
+    cooldown_s: float = Field(default=60.0, gt=0)
+
+
+class ConcurrencySettings(_Frozen):
+    """How many calls a provider may run at once.
+
+    The local model is capped at one by default: it shares the one PC's VRAM.
+    """
+
+    default: int = Field(default=4, ge=1)
+    per_provider: dict[str, int] = Field(
+        default_factory=lambda: {"gateway": 4, "ollama": 1}
+    )
+
+    def for_provider(self, provider: str) -> int:
+        return self.per_provider.get(provider, self.default)
+
+
+class RoleLink(_Frozen):
+    """One ``(provider, model)`` link in a role's ordered chain."""
+
+    provider: str = Field(min_length=1)
+    model: str | None = None
+
+
+def _chain(*links: tuple[str, str | None]) -> list[RoleLink]:
+    return [RoleLink(provider=provider, model=model) for provider, model in links]
+
+
+def _default_roles() -> dict[str, list[RoleLink]]:
+    heavy = _chain(("gateway", None), ("ollama", None))
+    local_first = _chain(("ollama", None), ("gateway", None))
+    return {
+        "research": [link.model_copy() for link in heavy],
+        "analyze": [link.model_copy() for link in heavy],
+        "write": [link.model_copy() for link in heavy],
+        "validate": [link.model_copy() for link in heavy],
+        "repair": [link.model_copy() for link in local_first],
+        "classify": [link.model_copy() for link in local_first],
+    }
+
+
+_MASK_VISIBLE_CHARS: Final = 4
+_MASK_MIN_LENGTH: Final = 8
+
+
+def mask_secret(value: str) -> str:
+    """Render a secret for human eyes: four characters then ``****``.
+
+    An unset secret renders as an empty string so a settings table can show
+    "not configured" instead of a mask that looks like a key.
+    """
+
+    if not value:
+        return ""
+    if len(value) < _MASK_MIN_LENGTH:
+        return "****"
+    return value[:_MASK_VISIBLE_CHARS] + "****"
+
+
+_ENVIRON: ContextVar[Mapping[str, str] | None] = ContextVar(
+    "mas_settings_environ", default=None
+)
+
+
+def read_environment(env_file: str | Path | None = ENV_FILE) -> dict[str, str]:
+    """Merge ``env_file`` with ``os.environ``. Environment wins over the file."""
+    values: dict[str, str] = {}
+    if env_file is not None:
+        path = Path(env_file)
+        if path.is_file():
+            try:
+                from dotenv import dotenv_values
+            except ImportError:  # pragma: no cover - python-dotenv ships with pydantic-settings
+                dotenv_values = None  # type: ignore[assignment]
+            if dotenv_values is not None:
+                for key, value in dotenv_values(path, encoding="utf-8").items():
+                    if value is not None:
+                        values[key] = value
+    values.update(os.environ)
+    return values
+
+
+def _current_environment() -> Mapping[str, str]:
+    override = _ENVIRON.get()
+    return override if override is not None else read_environment()
+
+
+class _MergedEnvSource(EnvSettingsSource):
+    """``MAS_*`` resolution over one already-merged mapping."""
+
+    def __init__(self, settings_cls: type[BaseSettings], environ: Mapping[str, str]) -> None:
+        self._environ = environ
+        super().__init__(
+            settings_cls,
+            case_sensitive=False,
+            env_prefix=_ENV_PREFIX,
+            env_nested_delimiter=_ENV_DELIMITER,
+        )
+
+    def _load_env_vars(self) -> Mapping[str, str | None]:
+        if self.case_sensitive:
+            return dict(self._environ)
+        return {key.lower(): value for key, value in self._environ.items()}
+
+
+class _LegacyGatewaySource(PydanticBaseSettingsSource):
+    """The legacy ``KEYPOOL_*`` names, lowest priority of the real sources."""
+
+    def __init__(self, settings_cls: type[BaseSettings], environ: Mapping[str, str]) -> None:
+        super().__init__(settings_cls)
+        self._environ = environ
+
+    def get_field_value(
+        self, field: Any, field_name: str
+    ) -> tuple[Any, str, bool]:  # pragma: no cover - required by the base class
+        return None, field_name, False
+
+    def __call__(self) -> dict[str, Any]:
+        values: dict[str, Any] = {}
+        for legacy_name, (field, attribute) in LEGACY_GATEWAY_ENV.items():
+            raw = self._environ.get(legacy_name)
+            if not raw:
+                continue
+            values.setdefault(field, {})[attribute] = raw
+        return values
+
+
+class Settings(BaseSettings):
+    """Everything v2 reads from configuration."""
+
+    model_config = SettingsConfigDict(
+        env_prefix=_ENV_PREFIX,
+        env_nested_delimiter=_ENV_DELIMITER,
+        extra="ignore",
+    )
+
+    gateway: GatewaySettings = Field(default_factory=GatewaySettings)
+    ollama: OllamaSettings = Field(default_factory=OllamaSettings)
+    budgets: BudgetSettings = Field(default_factory=BudgetSettings)
+    breaker: BreakerSettings = Field(default_factory=BreakerSettings)
+    concurrency: ConcurrencySettings = Field(default_factory=ConcurrencySettings)
+    roles: dict[str, list[RoleLink]] = Field(default_factory=_default_roles)
+    trace_dir: Path = Path(".mas/traces")
+    ledger_dir: Path = Path(".mas/ledger")
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        environ = _current_environment()
+        return (
+            init_settings,
+            _MergedEnvSource(settings_cls, environ),
+            _LegacyGatewaySource(settings_cls, environ),
+            file_secret_settings,
+        )
+
+    @property
+    def masked_api_key(self) -> str:
+        """The gateway key, safe to print."""
+        return mask_secret(self.gateway.api_key.get_secret_value())
+
+    def role_chain(self, role: str) -> tuple[RoleLink, ...]:
+        """The ordered links for ``role``.
+
+        Raises ``ValueError`` for a role no configuration names: a typo must
+        not silently fall through to some default chain.
+        """
+        links = self.roles.get(role)
+        if not links:
+            known = ", ".join(sorted(self.roles))
+            raise ValueError(f"unknown role {role!r}; configured roles: {known}")
+        return tuple(links)
+
+    def model_for(self, link: RoleLink) -> str:
+        """Resolve a link's model, falling back to the provider's default."""
+        if link.model:
+            return link.model
+        if link.provider == "gateway":
+            return self.gateway.model
+        if link.provider == "ollama":
+            return self.ollama.model
+        raise ValueError(
+            f"link for provider {link.provider!r} names no model and the provider "
+            "has no configured default"
+        )
+
+    def provider_default_model(self, provider: str) -> str | None:
+        if provider == "gateway":
+            return self.gateway.model
+        if provider == "ollama":
+            return self.ollama.model
+        return None
+
+    def provider_timeout_s(self, provider: str) -> float | None:
+        if provider == "gateway":
+            return self.gateway.timeout_s
+        if provider == "ollama":
+            return self.ollama.timeout_s
+        return None
+
+    def provider_price(self, provider: str) -> tuple[float | None, float | None]:
+        """``(input_per_1k, output_per_1k)`` or ``(None, None)`` when unknown."""
+        if provider == "gateway":
+            return self.gateway.cost_per_1k_input, self.gateway.cost_per_1k_output
+        if provider == "ollama":
+            return self.ollama.cost_per_1k_input, self.ollama.cost_per_1k_output
+        return None, None
+
+
+def load_settings(
+    *,
+    env_file: str | Path | None = ENV_FILE,
+    environ: Mapping[str, str] | None = None,
+    **overrides: Any,
+) -> Settings:
+    """Load settings from ``env_file`` and ``environ``.
+
+    Passing ``environ={}`` and ``env_file=None`` guarantees that nothing from
+    the machine leaks in, which is what the tests and evals rely on.
+    """
+    merged = read_environment(env_file) if environ is None else dict(environ)
+    token = _ENVIRON.set(merged)
+    try:
+        return Settings(**overrides)
+    finally:
+        _ENVIRON.reset(token)
+
+
+def clear_caches() -> None:
+    """Compatibility hook: settings hold no module caches, so this is a no-op."""
