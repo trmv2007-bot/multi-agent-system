@@ -264,3 +264,100 @@ there is no third outcome and no partial answer.
   and `classify`. No local model is in a default chain and the Ollama adapter is
   disabled unless `MAS_OLLAMA_ENABLED=true`.
 
+## 12. Tools, fetching and source snapshots
+
+A run may touch the world only through `mas.tools.registry.Registry`. The
+registry is the seam where a function call becomes an auditable event, and the
+place where phase 7 will put the per-run permission UI.
+
+**A tool** is `Tool(name, fn, description, input_model, effect, timeout_s)`.
+`fn` receives one keyword argument per field of `input_model`, which must set
+`extra="forbid"` — a misspelled field has to fail, not be dropped. `effect` is
+`read`, `write` or `external`; the default policy allows only `read`.
+
+**A call** is `registry.call(name, payload, *, trace=None, run_id=None,
+permissions=None)`. The order is fixed:
+
+1. the tool is resolved (`invalid_input` when it is unknown);
+2. the permissions policy runs on the raw payload (`denied`), before validation,
+   so a refusal does not reveal which shapes the tool would accept;
+3. the payload is validated (`invalid_input`);
+4. `tool.call` is written — `tool`, `effect`, `args_digest`, never the arguments;
+5. the callable runs in a worker thread, bounded by `timeout_s`;
+6. `tool.result` is written — `tool`, `ok`, `duration_ms`, `bytes`;
+7. the value is returned, or a `ToolError` is raised.
+
+Two invariants follow, and a trace reader may rely on them: **`tool.call` is
+written only when the callable is about to run**, so a denied or invalid call
+leaves the trace untouched; and **every `tool.call` is followed by exactly one
+`tool.result`**, with `ok=false, bytes=0` when the call timed out or raised.
+
+`ToolError.kind` is the whole taxonomy: `invalid_input`, `timeout`, `denied`,
+`failed`. A tool's own exception is chained and re-raised as `failed`; it never
+escapes as a bare traceback. A timeout abandons the worker thread (it is a
+daemon) rather than cancelling it — a sync callable cannot be interrupted
+portably.
+
+**`fetch`** is `mas.tools.fetch.fetch(url, *, max_bytes=5_000_000,
+timeout_s=20, allow_private=False) -> FetchResult`, registered as the `fetch`
+tool with `effect="external"` and a 25 s registry timeout. It is `external`, so
+the default policy refuses it and the research phase must grant it explicitly.
+
+`FetchResult` is frozen and carries `url`, `final_url`, `status`,
+`content_type`, `fetched_at` (UTC, serialised with `Z`), `body_sha256` (the
+bytes actually read, after truncation), `text`, `text_chars`,
+`extractor_version`, `extractor_ok`, `warnings`. `text_chars` must equal
+`len(text)`; the model refuses to be constructed otherwise.
+
+**An HTTP response is never an exception.** 404, 500, an empty body, an
+encrypted PDF and a binary blob all come back as a `FetchResult` with `status`,
+`extractor_ok` and `warnings` set. Only transport failures raise `FetchError`,
+with `kind` in `invalid_url`, `blocked_address`, `dns`, `connection`, `tls`,
+`timeout`, `too_many_redirects`, `transport`.
+
+Extractor versions: `lxml-main-v1` (article, then main, then body; script,
+style, noscript, svg, iframe, nav, footer, aside and form are dropped; one block
+element becomes one paragraph), `pypdf-v1` (page by page; encrypted or broken is
+`extractor_ok=false` with a warning), `json-v1` (pretty-printed), `text-v1`, and
+`none-v1` for a body that could not be read as text.
+
+The SSRF guard runs before the request and again on every redirect hop.
+Loopback, RFC1918, CGNAT, link-local, reserved, multicast and cloud-metadata
+addresses are refused both as literals and as every DNS answer for the name;
+`allow_private=True` is the explicit opt-in and only tests and evals use it. The
+check is at resolution time, not connect time, so a rebinding DNS server is out
+of scope.
+
+**A snapshot** is `mas.ledger.snapshots.SnapshotStore(ledger_dir, *,
+trace=None, run_id=None)` over one ledger directory:
+
+```
+objects/<sha256>.txt         the extracted text, UTF-8, never rewritten
+objects/<sha256>.meta.json   url, final_url, status, content_type, fetched_at,
+                             extractor_version, bytes, text_chars,
+                             extractor_ok, warnings
+sources.jsonl                one line per capture, append-only
+```
+
+`sha256` addresses the **stored text**, not the response body.
+`put(fetch_result)` writes a temp file in the objects directory, fsyncs it and
+renames it into place, and never replaces an existing object; it returns
+`Snapshot(sha256, text_path, chars)`. `get(sha256)` re-hashes what it reads and
+raises `SnapshotCorruptError` rather than returning text that is not the text
+the address names. `sources.jsonl` gets one line per capture with `source_id`
+(`s_<ulid>`), `url`, `final_url`, `sha256`, `fetched_at`, `status` and
+`extractor_version` — the same text captured twice is one object and two
+captures. `put` emits `source.captured` with `source_id`, `url`, `status`,
+`sha256` and `bytes` (the size of the stored text).
+
+**Threading the trace.** Both the registry and the snapshot store take `trace`
+and `run_id` as optional keyword arguments (the store also accepts them at
+construction, as the defaults for every put). A `trace` is anything with
+`TraceStore.append`'s signature; without one the work still happens and no
+events are written. A run gets its ledger directory from `settings.ledger_dir`;
+one ledger serves many runs, which is why the store takes the run id per put as
+an override.
+
+**Dependencies.** v2 imports pydantic, pydantic-settings, httpx, lxml and pypdf,
+and nothing else outside the standard library. The v2 CI job installs exactly
+that list.
