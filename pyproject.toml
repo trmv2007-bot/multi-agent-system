@@ -70,7 +70,7 @@ multi-agent-dashboard = "src.dashboard.server:main"
 multi-agent-demo = "src.demo:main"
 
 [tool.setuptools.packages.find]
-include = ["src*"]
+include = ["src*", "mas*"]
 
 [project.optional-dependencies]
 voice = [
@@ -138,6 +138,7 @@ unfixable = ["E", "C90", "PL", "RUF", "PTH", "TID", "PYI"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["PLR2004"]
+"tests_v2/*" = ["PLR2004"]
 "src/main.py" = ["C901"]
 
 [tool.ruff.format]

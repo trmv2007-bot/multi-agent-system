@@ -179,3 +179,6 @@ thread-state.json
 
 # Eval run output (the saved baseline is deliberate and stays tracked)
 evals/last.json
+
+# v2 eval run output (the committed baseline is deliberate and stays tracked)
+mas/evals/results/

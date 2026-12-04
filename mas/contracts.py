@@ -353,6 +353,10 @@ class _EventBase(BaseModel):
         """The event's timestamp in the canonical trace format."""
         return format_ts(self.ts)
 
+    def typed_payload(self) -> BaseModel | None:
+        """The payload as its declared model, or ``None`` for an unknown kind."""
+        return self.payload if isinstance(self.payload, BaseModel) else None
+
     def to_json_line(self) -> str:
         """The exact JSON written to the JSONL trace, without the newline."""
         return self.model_dump_json()
