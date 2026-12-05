@@ -189,8 +189,11 @@ def test_the_vendored_renderer_is_unchanged() -> None:
     import hashlib
 
     copied = (DASHBOARD_DIR / "markdown.js").read_bytes()
-    assert hashlib.sha256(copied).hexdigest() == (
-        "0a77ceebe2c3a1a66b181935828016906054a7ab69b8e52b970d6cab1bf24e74"
+    # Git checks the file out with CRLF on Windows and LF in CI; the digest is
+    # of the canonical LF content so both platforms pin the same bytes.
+    canonical = copied.replace(b"\r\n", b"\n")
+    assert hashlib.sha256(canonical).hexdigest() == (
+        "a59bc9dd4897edd915aee0606c5b24bfe25deaf0522472371aa86d7d2117f946"
     )
 
 
