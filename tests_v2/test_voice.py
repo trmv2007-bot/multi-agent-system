@@ -8,6 +8,7 @@ really written) rather than a 100 MB download's.
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, ClassVar
@@ -65,49 +66,53 @@ def importer_for(name: str) -> Any:
     return whisper_module()
 
 
-async def test_transcribe_cleans_the_whisper_noise_tags() -> None:
+def test_transcribe_cleans_the_whisper_noise_tags() -> None:
     forget_model()
     FakeModel.constructed.clear()
-    text = await transcribe(
-        b"audio-bytes", "speech.webm", settings=default_settings(), importer=importer_for
+    text = asyncio.run(
+        transcribe(
+            b"audio-bytes", "speech.webm", settings=default_settings(), importer=importer_for
+        )
     )
     assert text == "Hello world"
     assert [item["name"] for item in FakeModel.constructed] == ["tiny-test"]
     assert FakeModel.constructed[0]["device"] in {"cpu", "cuda"}
 
 
-async def test_the_model_is_loaded_once() -> None:
+def test_the_model_is_loaded_once() -> None:
     forget_model()
     FakeModel.constructed.clear()
     settings = default_settings()
-    await transcribe(b"one", "a.webm", settings=settings, importer=importer_for)
-    await transcribe(b"two", "b.webm", settings=settings, importer=importer_for)
+    asyncio.run(transcribe(b"one", "a.webm", settings=settings, importer=importer_for))
+    asyncio.run(transcribe(b"two", "b.webm", settings=settings, importer=importer_for))
     assert len(FakeModel.constructed) == 1
 
 
-async def test_no_audio_and_oversized_audio_are_input_failures() -> None:
+def test_no_audio_and_oversized_audio_are_input_failures() -> None:
     with pytest.raises(VoiceUnavailable) as empty:
-        await transcribe(b"", "a.webm", settings=small_settings(), importer=importer_for)
+        asyncio.run(transcribe(b"", "a.webm", settings=small_settings(), importer=importer_for))
     assert empty.value.kind == "input"
     with pytest.raises(VoiceUnavailable) as large:
-        await transcribe(b"x" * 11, "a.webm", settings=small_settings(), importer=importer_for)
+        asyncio.run(
+            transcribe(b"x" * 11, "a.webm", settings=small_settings(), importer=importer_for)
+        )
     assert large.value.kind == "input"
     assert "cap is 10" in large.value.message
 
 
-async def test_a_missing_whisper_is_a_typed_stt_failure() -> None:
+def test_a_missing_whisper_is_a_typed_stt_failure() -> None:
     forget_model()
 
     def missing(name: str) -> Any:
         raise ImportError(name)
 
     with pytest.raises(VoiceUnavailable) as caught:
-        await transcribe(b"audio", "a.webm", settings=small_settings(), importer=missing)
+        asyncio.run(transcribe(b"audio", "a.webm", settings=small_settings(), importer=missing))
     assert caught.value.kind == "stt"
     assert "voice" in caught.value.message.lower()
 
 
-async def test_speak_writes_a_real_wav(tmp_path: Path) -> None:
+def test_speak_writes_a_real_wav(tmp_path: Path) -> None:
     class Engine:
         def save_to_file(self, text: str, path: str) -> None:
             assert text == "hello there"
