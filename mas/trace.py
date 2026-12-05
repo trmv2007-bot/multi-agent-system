@@ -191,8 +191,7 @@ class _RunLock:
         except OSError as exc:
             handle.close()
             raise TraceLockedError(
-                f"run {self._run_id!r} already has a live writer; "
-                f"one writer per run is allowed"
+                f"run {self._run_id!r} already has a live writer; one writer per run is allowed"
             ) from exc
         self._handle = handle
 
@@ -345,6 +344,30 @@ class TraceStore:
             writer = self._writers.pop(run_id, None)
         if writer is not None:
             writer.close()
+
+    def run_is_live(self, run_id: str) -> bool:
+        """True when some process holds this run's writer lock.
+
+        The lock is the only honest "is this run still being written" signal on
+        this machine: a killed process releases it with its file handles, while
+        a slow run keeps holding it for as long as its worker lives. The API uses
+        this at startup to mark a dead run ``interrupted`` without touching a run
+        the CLI is still writing.
+
+        Probing takes the lock for an instant and releases it. A second writer
+        cannot slip in between: a live writer still owns the lock, so the probe
+        is refused and reports ``True``.
+        """
+        with self._writers_lock:
+            if run_id in self._writers:
+                return True
+        probe = _RunLock(self._run_dir(run_id), run_id)
+        try:
+            probe.acquire()
+        except TraceLockedError:
+            return True
+        probe.release()
+        return False
 
     def _writer_for(self, run_id: str) -> tuple[_RunWriter, bool]:
         with self._writers_lock:

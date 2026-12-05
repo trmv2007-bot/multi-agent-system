@@ -578,15 +578,16 @@ class Graph:
                 f"a resume context must be bound to {run_id!r}, not {self.ctx.run_id!r}"
             )
         state = self.ctx.store.load_state(run_id)
-        if state.status != "running":
+        if state.status not in {"running", "interrupted"}:
             raise RunNotResumableError(
                 f"run {run_id} is {state.status} and cannot be resumed; only a run "
-                "that crashed while running can be"
+                "that crashed while running (or was marked interrupted by the API) can be"
             )
         # SQLite is the authority on what completed: a process can die after the
         # node row commits and before the next event is written.
         state.completed_nodes = self.ctx.store.completed_nodes(run_id)
         state.cancel_requested = self.ctx.store.cancel_requested(run_id)
+        state.status = "running"
         state.error = None
         state.touch()
         self.ctx.store.save_state(state)

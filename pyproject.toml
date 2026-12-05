@@ -77,6 +77,8 @@ multi-agent = "src.main:cli"
 multi-agent-mcp = "src.mcp.server:main"
 multi-agent-dashboard = "src.dashboard.server:main"
 multi-agent-demo = "src.demo:main"
+# The v2 API on its own port (8766); the v1 dashboard keeps 8765.
+mas-api = "mas.api.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["src*", "mas*"]
