@@ -236,6 +236,7 @@ class GatherNode:
                 source_id=snapshot.source_id,
                 url=result.url,
                 final_url=result.final_url,
+                title=result.title,
                 sha256=snapshot.sha256,
                 status=result.status,
                 extractor_version=result.extractor_version,
@@ -418,7 +419,12 @@ def research_context(  # noqa: PLR0913 - the wiring is deliberately explicit
     if supervisor is None:
         supervisor = Supervisor(settings, trace=trace, run_id=run_id)
     if registry is None:
-        registry = default_registry(permissions=EXTERNAL_PERMISSIONS)
+        if settings.provider == "stub":
+            from mas.providers.stub import stub_registry
+
+            registry = stub_registry(permissions=EXTERNAL_PERMISSIONS)
+        else:
+            registry = default_registry(permissions=EXTERNAL_PERMISSIONS)
     return RunContext(
         settings=settings,
         trace=trace,

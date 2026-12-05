@@ -29,7 +29,7 @@ import os
 from collections.abc import Mapping
 from contextvars import ContextVar
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from pydantic_settings import (
@@ -85,6 +85,25 @@ class OllamaSettings(_Frozen):
     max_concurrent: int = Field(default=1, ge=1)
     cost_per_1k_input: float | None = 0.0
     cost_per_1k_output: float | None = 0.0
+
+
+class StubSettings(_Frozen):
+    """The scripted provider's knobs (``MAS_PROVIDER=stub``).
+
+    A stub run never reaches the network: the model answers are fixed, and the
+    research graph's search and fetch tools are served from the same fixture
+    corpus (``mas.providers.stub``). It exists so the dashboard can be tested and
+    demoed on a machine with no gateway, and so a run's shape can be exercised
+    end to end without spending a call.
+    """
+
+    model: str = "stub-scripted"
+    delay_s: float = Field(default=0.0, ge=0, le=30)
+    """Pause before every scripted answer, so a live run can be watched or cancelled."""
+
+
+ProviderMode = Literal["gateway", "stub"]
+"""Where model calls go. ``gateway`` is the real route; ``stub`` is scripted."""
 
 
 class BudgetSettings(_Frozen):
@@ -273,6 +292,9 @@ class Settings(BaseSettings):
 
     gateway: GatewaySettings = Field(default_factory=GatewaySettings)
     ollama: OllamaSettings = Field(default_factory=OllamaSettings)
+    stub: StubSettings = Field(default_factory=StubSettings)
+    provider: ProviderMode = "gateway"
+    """``MAS_PROVIDER``: ``gateway`` (default) or ``stub`` (scripted, offline)."""
     budgets: BudgetSettings = Field(default_factory=BudgetSettings)
     breaker: BreakerSettings = Field(default_factory=BreakerSettings)
     concurrency: ConcurrencySettings = Field(default_factory=ConcurrencySettings)
@@ -310,12 +332,16 @@ class Settings(BaseSettings):
         """The ordered links for ``role``.
 
         Raises ``ValueError`` for a role no configuration names: a typo must
-        not silently fall through to some default chain.
+        not silently fall through to some default chain. In stub mode every
+        configured role resolves to the one scripted link, so a run that never
+        touches the network still exercises the whole graph.
         """
         links = self.roles.get(role)
         if not links:
             known = ", ".join(sorted(self.roles))
             raise ValueError(f"unknown role {role!r}; configured roles: {known}")
+        if self.provider == "stub":
+            return (RoleLink(provider="stub", model=self.stub.model),)
         return tuple(links)
 
     def model_for(self, link: RoleLink) -> str:
@@ -326,6 +352,8 @@ class Settings(BaseSettings):
             return self.gateway.model
         if link.provider == "ollama":
             return self.ollama.model
+        if link.provider == "stub":
+            return self.stub.model
         raise ValueError(
             f"link for provider {link.provider!r} names no model and the provider "
             "has no configured default"
@@ -336,6 +364,8 @@ class Settings(BaseSettings):
             return self.gateway.model
         if provider == "ollama":
             return self.ollama.model
+        if provider == "stub":
+            return self.stub.model
         return None
 
     def provider_timeout_s(self, provider: str) -> float | None:
@@ -343,6 +373,8 @@ class Settings(BaseSettings):
             return self.gateway.timeout_s
         if provider == "ollama":
             return self.ollama.timeout_s
+        if provider == "stub":
+            return self.gateway.timeout_s
         return None
 
     def provider_price(self, provider: str) -> tuple[float | None, float | None]:
@@ -351,6 +383,8 @@ class Settings(BaseSettings):
             return self.gateway.cost_per_1k_input, self.gateway.cost_per_1k_output
         if provider == "ollama":
             return self.ollama.cost_per_1k_input, self.ollama.cost_per_1k_output
+        if provider == "stub":
+            return 0.0, 0.0
         return None, None
 
 

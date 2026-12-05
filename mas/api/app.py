@@ -5,8 +5,11 @@ inventing a second shape. Everything a browser sees is read from the run's own
 state, its trace and its ledger - the API never keeps a parallel copy of a run's
 history that could drift from what the CLI wrote.
 
-Two surfaces are deliberately different from the rest:
+Three surfaces are deliberately different from the rest:
 
+* ``GET /`` is the phase-5 dashboard: one HTML page and its static assets, with
+  no build step. ``GET /api`` is the JSON index that used to live at ``/``, so
+  the endpoint map is still readable without the page.
 * ``GET /runs/{run_id}/stream`` is Server-Sent Events (contract §6): one frame
   per trace event, ``id:`` is the event ``seq``, ``event:`` is the kind, and
   ``data:`` is the complete event object. It closes after the terminal event.
@@ -27,12 +30,14 @@ import logging
 import secrets
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
-from typing import Annotated, Any
+from pathlib import Path as FilePath
+from typing import Annotated, Any, Final
 
 from fastapi import APIRouter, FastAPI, Path, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -42,10 +47,14 @@ from mas.api.config import ApiConfig
 from mas.api.errors import ApiError, ManagerClosedError, error_body
 from mas.api.manager import DEFAULT_MAX_QUEUED, RunManager
 from mas.api.sse import parse_last_event_id
+from mas.dashboard import STATIC_DIR
 from mas.runtime.research import DEFAULT_MAX_SOURCES
 from mas.settings import Settings, load_settings
 
 log = logging.getLogger("mas.api")
+
+DASHBOARD_DIR: Final[FilePath] = STATIC_DIR
+"""The phase-5 page and its assets: plain files, served as they sit on disk."""
 
 RUN_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
 CLAIM_ID_PATTERN = r"^c_[0-9A-HJKMNP-TV-Z]{26}$"
@@ -249,14 +258,26 @@ def _config(request: Request) -> ApiConfig:
 def _routes() -> APIRouter:  # noqa: C901 - one route per endpoint, no branching
     router = APIRouter()
 
-    @router.get("/")
+    @router.get("/", include_in_schema=False)
+    async def dashboard() -> FileResponse:
+        """The phase-5 page. One file, no build step, no network at runtime."""
+        page = DASHBOARD_DIR / "index.html"
+        return FileResponse(
+            page,
+            media_type="text/html",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @router.get("/api")
     async def index() -> dict[str, Any]:
-        """The API's own map, rendered by phase 5's dashboard later."""
+        """The API's own map, for a caller that does not want the page."""
         return {
             "name": "mas-api",
             "version": __version__,
+            "dashboard": "/",
             "endpoints": [
-                {"method": "GET", "path": "/", "description": "this index"},
+                {"method": "GET", "path": "/", "description": "the dashboard page"},
+                {"method": "GET", "path": "/api", "description": "this index"},
                 {"method": "GET", "path": "/health", "description": "version, breakers, queue"},
                 {"method": "POST", "path": "/runs", "description": "start a run"},
                 {"method": "GET", "path": "/runs", "description": "list runs"},
@@ -436,6 +457,14 @@ def create_app(  # noqa: C901 - the wiring is deliberately visible in one place
         )
 
     app.include_router(_routes())
+    # check_dir=False keeps a missing asset directory a 404 rather than a failed
+    # startup: the API is useful without the page, and a packaged install that
+    # dropped the assets should say so per request, not refuse to serve runs.
+    app.mount(
+        "/static",
+        StaticFiles(directory=str(DASHBOARD_DIR), check_dir=False),
+        name="static",
+    )
 
     async def handle_api_error(request: Request, exc: Exception) -> JSONResponse:
         if not isinstance(exc, ApiError):  # pragma: no cover - typed by registration

@@ -83,6 +83,12 @@ mas-api = "mas.api.cli:main"
 [tool.setuptools.packages.find]
 include = ["src*", "mas*"]
 
+[tool.setuptools.package-data]
+# The phase-5 page is served straight from disk: a wheel that dropped these
+# files would ship an API with no dashboard. The modules are plain ES modules
+# and one stylesheet, so there is nothing to build at install time.
+"mas.dashboard" = ["static/*"]
+
 [project.optional-dependencies]
 voice = [
     "faster-whisper>=1.0.0",
