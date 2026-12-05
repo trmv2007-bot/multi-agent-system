@@ -134,6 +134,11 @@ jobs:
       - name: Evals (ledger, baseline)
         run: python -m mas.evals.runner --suite ledger --baseline
 
+      # The explicit runtime: real child processes are killed and resumed, the
+      # SQLite index is reopened, and a recorded run is replayed offline.
+      - name: Evals (runtime, baseline)
+        run: python -m mas.evals.runner --suite runtime --baseline
+
       # The live suite must be unmeasured here: no network, no gateway, no key.
       # --expect-unmeasured turns that into a passing step and fails if a case
       # ever measures itself in CI, which would mean the network gate leaked.

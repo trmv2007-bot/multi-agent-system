@@ -25,7 +25,7 @@ from typing import Final, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from mas.agents.context import AgentContext, require_run_id, typed_payload
-from mas.contracts import new_claim_id
+from mas.contracts import derived_claim_id
 from mas.ledger.models import Claim, ExtractionAudit, SnapshotText
 from mas.ledger.verify import QuoteMatch, QuoteTooShortError, find_quote
 from mas.tools.registry import emit_event
@@ -210,7 +210,7 @@ def extract_claims(
             over_limit += 1
             continue
         claim = Claim(
-            claim_id=new_claim_id(),
+            claim_id=derived_claim_id(snapshot.source_id, text),
             run_id=run_id,
             source_id=snapshot.source_id,
             source_sha256=snapshot.sha256,
@@ -219,8 +219,16 @@ def extract_claims(
             quote_offset=match.offset,
             extracted_by=result.model,
         )
+        stored = ctx.ledger.record(claim.claim_id) if ctx.ledger is not None else None
+        if stored is not None:
+            # The same (source, text) is already recorded: a resumed extraction
+            # reuses it. Claim ids are derived from exactly that pair, so a
+            # collision here is the same claim, not a second one.
+            survivors.append(stored.claim)
+            seen.add(_dedupe_key(text))
+            continue
         if ctx.ledger is not None:
-            ctx.ledger.add_claim(claim, snapshot_text=snapshot.text)
+            ctx.ledger.add_claim(claim, snapshot_text=snapshot.text, reuse=True)
         emit_event(
             ctx.trace,
             ctx.run_id,

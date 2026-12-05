@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "suite": "runtime",
+  "generated_at": "2026-12-05T08:28:45.803508Z",
+  "cases": {
+    "runtime.kill_between_nodes": {
+      "status": "pass",
+      "checks": {
+        "exit": "pass",
+        "rows": "pass",
+        "completed": "pass",
+        "state_running": "pass",
+        "ran_kill": "pass",
+        "resumed": "pass",
+        "completed_resume": "pass",
+        "node1_once": "pass",
+        "node2_twice": "pass",
+        "node3_once": "pass",
+        "finished": "pass"
+      }
+    },
+    "runtime.resume_no_duplicate_claims": {
+      "status": "pass",
+      "checks": {
+        "exit": "pass",
+        "after_kill": "pass",
+        "after_resume": "pass",
+        "lines": "pass",
+        "status": "pass",
+        "rows": "pass",
+        "ran": "pass"
+      }
+    },
+    "runtime.cancel_between_nodes": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "flag": "pass",
+        "ran": "pass",
+        "completed": "pass",
+        "event": "pass",
+        "terminal": "pass"
+      }
+    },
+    "runtime.node_failure": {
+      "status": "pass",
+      "checks": {
+        "raised": "pass",
+        "node": "pass",
+        "status": "pass",
+        "error": "pass",
+        "row": "pass",
+        "row_error": "pass",
+        "event_message": "pass",
+        "event_kind": "pass",
+        "terminal": "pass"
+      }
+    },
+    "runtime.replay_matches": {
+      "status": "pass",
+      "checks": {
+        "original": "pass",
+        "ok": "pass",
+        "status": "pass",
+        "start": "pass",
+        "claims": "pass",
+        "claims_total": "pass",
+        "verdicts": "pass",
+        "verdicts_total": "pass",
+        "event_ok": "pass",
+        "events": "pass"
+      }
+    },
+    "runtime.replay_exhausted": {
+      "status": "pass",
+      "checks": {
+        "error": "pass",
+        "provided": "pass",
+        "finished_ok": "pass",
+        "finished_status": "pass",
+        "claims": "pass",
+        "terminal": "pass"
+      }
+    },
+    "runtime.writer_strips_unsupported": {
+      "status": "pass",
+      "checks": {
+        "stripped": "pass",
+        "cited": "pass",
+        "cited_len": "pass",
+        "marker_gone": "pass",
+        "uncited": "pass",
+        "degraded": "pass",
+        "status": "pass"
+      }
+    },
+    "runtime.zero_supported": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "text": "pass",
+        "reason": "pass",
+        "supported": "pass",
+        "contradicted": "pass",
+        "write_calls": "pass",
+        "claims": "pass"
+      }
+    }
+  }
+}

@@ -100,6 +100,8 @@ class _ModelRouter:
         max_tokens: int | None = None,
         temperature: float | None = None,
         timeout_s: float | None = None,
+        role: str | None = None,
+        attempt: int | None = None,
     ) -> Completion:
         route = self.routes.get(model)
         if route is None:
@@ -115,6 +117,8 @@ class _ModelRouter:
             max_tokens=max_tokens,
             temperature=temperature,
             timeout_s=timeout_s,
+            role=role,
+            attempt=attempt,
         )
 
 

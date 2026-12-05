@@ -129,6 +129,13 @@ class Provider(Protocol):
         max_tokens: int | None = None,
         temperature: float | None = None,
         timeout_s: float | None = None,
+        role: str | None = None,
+        attempt: int | None = None,
     ) -> Completion:
-        """Answer ``messages``. Raise :class:`ProviderError` on failure."""
+        """Answer ``messages``. Raise :class:`ProviderError` on failure.
+
+        ``role`` and ``attempt`` are optional provenance the supervisor passes
+        along. A real adapter ignores them; a recorded provider uses them to
+        match an answer to the call that produced it.
+        """
         ...

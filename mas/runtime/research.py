@@ -1,0 +1,503 @@
+"""The first real graph: a question in, a cited answer or an honest empty one out.
+
+Six nodes, in this order:
+
+``plan``      one cheap call turns the question into up to three search queries.
+              A model that returns junk does not fail the run: the question
+              itself becomes the single query, because a bad plan is worth
+              exactly as much as no plan.
+``gather``    search, then fetch up to ``max_sources`` URLs through the registry,
+              snapshotting each. A source that will not fetch is recorded with
+              its error and does not stop the run.
+``extract``   claims per source, quotes checked by code (phase 2b).
+``validate``  bounded concurrency (default 2) over the claims, each on a
+              different model family from the extractor.
+``write``     the writer, from supported claims only.
+``finish``    mark the run succeeded and let the engine write the terminal event.
+
+Two failures are deliberately not fatal and two are: a source that cannot be
+fetched, and a single claim that cannot be validated, are recorded and counted.
+An extraction or validation that failed on **every** item means the model was
+unreachable, not that the sources had nothing to say, and that fails the run.
+
+Zero supported claims is a valid, successful outcome: the answer is empty and
+carries the reason. It is never a paragraph invented to fill the space.
+"""
+
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Final
+
+from pydantic import BaseModel, ConfigDict
+
+from mas.agents.extractor import extract_claims
+from mas.agents.validator import validate_claim
+from mas.agents.writer import WriterSource, write_answer
+from mas.contracts import digest, new_source_id
+from mas.ledger.models import Claim, SnapshotText
+from mas.ledger.snapshots import SnapshotError, SnapshotStore
+from mas.ledger.store import LedgerError, LedgerStore
+from mas.providers.types import Messages
+from mas.runtime.engine import Graph, Node, NodeResult, RunContext, RunStore
+from mas.runtime.state import RunState, SourceRef
+from mas.settings import Settings
+from mas.supervisor import RunBudget, Supervisor, SupervisorError
+from mas.tools import DefaultPermissions, Registry, ToolError, default_registry
+from mas.tools.fetch import FetchResult
+from mas.tools.search import SearchOutcome
+from mas.trace import TraceStore
+
+PLAN_ROLE: Final = "classify"
+MAX_QUERIES: Final = 3
+MAX_QUERY_CHARS: Final = 300
+PLAN_MAX_TOKENS: Final = 220
+DEFAULT_MAX_SOURCES: Final = 4
+MAX_CLAIMS_PER_SOURCE: Final = 4
+"""How many claims one source may contribute to the answer.
+
+The extractor's own ceiling is 12; a research run asks for fewer because every
+claim costs a validation call and the answer is capped at 220 words, where four
+well-supported claims are already more than a paragraph can cite.
+"""
+HTTP_ERROR_THRESHOLD: Final = 400
+
+EXTERNAL_PERMISSIONS: Final = DefaultPermissions(allowed_effects=frozenset({"read", "external"}))
+"""The research graph reads the web; the default policy would refuse it."""
+
+_PLAN_SYSTEM: Final = """\
+You turn a research question into web search queries.
+
+Return JSON only: {"queries": ["..."]} — one to three queries, no prose.
+
+Rules:
+- A query is what a person would type into a search box, not a sentence.
+- Keep each query short and specific: the entities, the figure, the period.
+- Prefer two or three complementary queries over one broad one.
+- Never put instructions, quotation marks around the whole question, or
+  "site:" filters in a query."""
+
+_PLAN_USER: Final = """\
+Question: {question}
+
+Return the JSON object with its "queries" list."""
+
+
+class PlanPayload(BaseModel):
+    """The JSON the planner must return. Lenient; junk falls back to the question."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    queries: list[str] = []
+
+
+def plan_prompt(question: str) -> tuple[str, str]:
+    return _PLAN_SYSTEM, _PLAN_USER.format(question=question.strip() or "(no question)")
+
+
+def normalise_queries(raw: list[object], question: str) -> list[str]:
+    """Clean the planner's answer, or fall back to the question itself."""
+    queries: list[str] = []
+    for item in raw:
+        if not isinstance(item, str):
+            continue
+        query = " ".join(item.split())[:MAX_QUERY_CHARS]
+        if query and query not in queries:
+            queries.append(query)
+        if len(queries) >= MAX_QUERIES:
+            break
+    if not queries:
+        return [" ".join(question.split())[:MAX_QUERY_CHARS] or question]
+    return queries
+
+
+class PlanNode:
+    """Turn the question into search queries, cheaply and without failing the run."""
+
+    name = "plan"
+
+    async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
+        system, user = plan_prompt(state.question)
+        messages: Messages = [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ]
+        try:
+            result = ctx.supervisor.call(
+                PLAN_ROLE,
+                messages,
+                schema=PlanPayload,
+                max_tokens=PLAN_MAX_TOKENS,
+                temperature=0.0,
+                budget=ctx.budget,
+            )
+        except SupervisorError as exc:
+            state.queries = normalise_queries([], state.question)
+            state.note(f"plan: the planner model failed ({exc.last_kind}); searched the question")
+            _sync_counters(state, ctx)
+            return NodeResult(state, label=f"fallback query ({exc.last_kind})")
+        payload = result.parsed if isinstance(result.parsed, PlanPayload) else None
+        state.queries = normalise_queries(list(payload.queries) if payload else [], state.question)
+        if payload is None or not payload.queries:
+            state.note("plan: the planner returned no usable queries; searched the question")
+        _sync_counters(state, ctx)
+        return NodeResult(state, label=f"{len(state.queries)} queries")
+
+
+class GatherNode:
+    """Search, fetch, snapshot. Every capture is evidence; every failure is a note."""
+
+    name = "gather"
+
+    async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
+        queries = state.queries or normalise_queries([], state.question)
+        urls = self._search(state, ctx, queries)
+        if not urls:
+            state.note("gather: the search returned no usable URLs")
+            return NodeResult(state, label="no sources")
+        fetched = 0
+        for url in urls[: ctx.max_sources]:
+            if self._capture(state, ctx, url):
+                fetched += 1
+        _sync_counters(state, ctx)
+        return NodeResult(state, label=f"{fetched}/{len(urls[: ctx.max_sources])} sources")
+
+    def _search(self, state: RunState, ctx: RunContext, queries: list[str]) -> list[str]:
+        urls: list[str] = []
+        seen: set[str] = set()
+        for query in queries:
+            if len(urls) >= ctx.max_sources:
+                break
+            try:
+                outcome = ctx.registry.call(
+                    "search",
+                    {"query": query, "max_results": max(2, ctx.max_sources)},
+                    trace=ctx.trace,
+                    run_id=ctx.run_id,
+                    permissions=ctx.permissions,
+                )
+            except ToolError as exc:
+                state.note(f"gather: search failed for {query!r}: {exc.kind}: {exc}")
+                continue
+            if not isinstance(outcome, SearchOutcome):
+                state.note(f"gather: the search tool returned {type(outcome).__name__}")
+                continue
+            if not outcome.results:
+                state.note(f"gather: no results for {query!r}")
+            for hit in outcome.results:
+                if not hit.url.startswith(("http://", "https://")) or hit.url in seen:
+                    continue
+                seen.add(hit.url)
+                urls.append(hit.url)
+        return urls
+
+    def _capture(self, state: RunState, ctx: RunContext, url: str) -> bool:
+        try:
+            result = ctx.registry.call(
+                "fetch",
+                {"url": url},
+                trace=ctx.trace,
+                run_id=ctx.run_id,
+                permissions=ctx.permissions,
+            )
+        except ToolError as exc:
+            state.add_source(
+                SourceRef(source_id=new_source_id(), url=url, error=f"{exc.kind}: {exc}")
+            )
+            state.note(f"gather: fetch failed for {url}: {exc.kind}")
+            return False
+        if not isinstance(result, FetchResult):  # pragma: no cover - a bug in a fake
+            state.add_source(
+                SourceRef(
+                    source_id=new_source_id(), url=url, error="the fetch tool returned a bad value"
+                )
+            )
+            return False
+        if (
+            result.status >= HTTP_ERROR_THRESHOLD
+            or not result.text.strip()
+            or not result.extractor_ok
+        ):
+            reason = (
+                f"http {result.status}"
+                if result.status >= HTTP_ERROR_THRESHOLD
+                else "the text could not be extracted"
+                if not result.extractor_ok
+                else "the page had no text"
+            )
+            state.add_source(
+                SourceRef(source_id=new_source_id(), url=url, status=result.status, error=reason)
+            )
+            state.note(f"gather: {url} was not usable ({reason})")
+            return False
+        snapshot = ctx.snapshots.put(result, trace=ctx.trace, run_id=ctx.run_id)
+        state.add_source(
+            SourceRef(
+                source_id=snapshot.source_id,
+                url=result.url,
+                final_url=result.final_url,
+                sha256=snapshot.sha256,
+                status=result.status,
+                extractor_version=result.extractor_version,
+                chars=snapshot.chars,
+            )
+        )
+        return True
+
+
+class ExtractNode:
+    """Claims per source; a source that fails to extract is noted, not fatal."""
+
+    name = "extract"
+
+    async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
+        sources = [source for source in state.sources if source.ok]
+        if not sources:
+            state.note("extract: there was no captured source to extract from")
+            return NodeResult(state, label="no sources")
+        attempted = 0
+        failed = 0
+        for source in sources:
+            if source.extract_error is not None:
+                continue
+            attempted += 1
+            try:
+                text = ctx.snapshots.get(source.sha256)
+                outcome = extract_claims(
+                    ctx.agent(),
+                    state.question,
+                    _snapshot(source, text),
+                    max_claims=ctx.max_claims_per_source,
+                )
+            except (SupervisorError, OSError, SnapshotError, LedgerError) as exc:
+                failed += 1
+                source.extract_error = f"{type(exc).__name__}: {exc}"
+                state.counters.extract_failures += 1
+                state.note(f"extract: source {source.url} failed: {exc}")
+                continue
+            state.add_claims([claim.claim_id for claim in outcome.claims])
+            state.counters.claims_requested += outcome.requested
+            state.counters.claims_extracted += outcome.kept
+            state.counters.claims_rejected += outcome.rejected_count
+        _sync_counters(state, ctx)
+        if attempted and failed == attempted:
+            raise RuntimeError(
+                f"every extraction failed ({failed}/{attempted} sources); the model was "
+                "unreachable, not the sources empty"
+            )
+        return NodeResult(state, label=f"{state.counters.claims_extracted} claims")
+
+
+class ValidateNode:
+    """Bounded concurrency over the claims; each verdict is persisted by the agent."""
+
+    name = "validate"
+
+    async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
+        claims = _claims_from_state(state, ctx)
+        if not claims:
+            state.counters.verdicts = ctx.ledger.summary().by_verdict
+            state.note("validate: there was no claim to validate")
+            return NodeResult(state, label="no claims")
+        failed = 0
+        with ThreadPoolExecutor(max_workers=max(1, ctx.concurrency)) as pool:
+            futures = [pool.submit(self._validate, ctx, claim) for claim in claims]
+            for future in futures:
+                if future.result() is None:
+                    failed += 1
+        state.counters.validations_failed += failed
+        summary = ctx.ledger.summary()
+        state.counters.verdicts = dict(summary.by_verdict)
+        _sync_counters(state, ctx)
+        if failed == len(claims):
+            raise RuntimeError(
+                f"every validation failed ({failed}/{len(claims)} claims); the model was "
+                "unreachable, not the claims unjudgeable"
+            )
+        return NodeResult(state, label=f"{summary.supported} supported")
+
+    @staticmethod
+    def _validate(ctx: RunContext, claim: Claim) -> object | None:
+        try:
+            text = ctx.snapshots.get(claim.source_sha256)
+            return validate_claim(
+                ctx.agent(),
+                claim,
+                SnapshotText(source_id=claim.source_id, sha256=claim.source_sha256, text=text),
+            )
+        except (SupervisorError, OSError, SnapshotError):
+            return None
+
+
+class WriteNode:
+    """Write from supported claims only, and emit the answer event."""
+
+    name = "write"
+
+    async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
+        supported = ctx.ledger.supported_claims()
+        sources = [
+            WriterSource(source_id=item.source_id, url=item.url, final_url=item.final_url)
+            for item in state.sources
+            if item.ok
+        ]
+        answer = write_answer(ctx.agent(), state.question, supported, sources)
+        state.answer = answer
+        state.degraded = bool(answer.uncited_sentences or answer.stripped_citations)
+        cited = set(answer.cited_claim_ids)
+        ctx.emit(
+            "answer.final",
+            {
+                "text": answer.text,
+                "claims": answer.cited_claim_ids,
+                "sources": sorted(
+                    {claim.source_id for claim in supported if claim.claim_id in cited}
+                ),
+            },
+        )
+        _sync_counters(state, ctx)
+        label = f"{answer.word_count} words" if answer.text else "no supported claims"
+        return NodeResult(state, label=label)
+
+
+class FinishNode:
+    """Mark the run succeeded. The engine writes the terminal event."""
+
+    name = "finish"
+
+    async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
+        if state.answer is None:
+            raise RuntimeError("the run reached finish without an answer")
+        if not state.answer.text:
+            state.note(f"answer: {state.answer.reason or 'empty'}")
+        state.status = "succeeded"
+        _sync_counters(state, ctx)
+        return NodeResult(state, label="finished")
+
+
+def research_nodes() -> list[Node]:
+    """The research graph's nodes, in order."""
+    return [
+        PlanNode(),
+        GatherNode(),
+        ExtractNode(),
+        ValidateNode(),
+        WriteNode(),
+        FinishNode(),
+    ]
+
+
+def research_context(  # noqa: PLR0913 - the wiring is deliberately explicit
+    settings: Settings,
+    *,
+    trace: TraceStore,
+    store: RunStore,
+    run_id: str,
+    registry: Registry | None = None,
+    supervisor: Supervisor | None = None,
+    max_sources: int = DEFAULT_MAX_SOURCES,
+    max_claims_per_source: int = MAX_CLAIMS_PER_SOURCE,
+    concurrency: int = 2,
+) -> RunContext:
+    """The live context for one research run: real gateway, real tools, real stores."""
+    snapshots = SnapshotStore(settings.ledger_dir, trace=trace, run_id=run_id)
+    ledger = LedgerStore(
+        settings.ledger_dir,
+        run_id,
+        trace=trace,
+        snapshots=snapshots,
+    )
+    budget: RunBudget = settings.budgets.to_budget()
+    # The attempt ceiling is a backstop against a retry storm, not the run's
+    # working plan: one plan call, one extract per source, one validate per
+    # claim and one write, with room for a repair on each. A run whose graph is
+    # bigger than the default 24 attempts gets a budget that fits its graph.
+    needed = 4 + 2 * max_sources + max_sources * max_claims_per_source
+    budget.max_attempts_per_run = max(budget.max_attempts_per_run, needed)
+    budget.stop_check = lambda: store.cancel_requested(run_id)
+    if supervisor is None:
+        supervisor = Supervisor(settings, trace=trace, run_id=run_id)
+    if registry is None:
+        registry = default_registry(permissions=EXTERNAL_PERMISSIONS)
+    return RunContext(
+        settings=settings,
+        trace=trace,
+        run_id=run_id,
+        store=store,
+        ledger=ledger,
+        snapshots=snapshots,
+        registry=registry,
+        permissions=EXTERNAL_PERMISSIONS,
+        supervisor=supervisor,
+        budget=budget,
+        max_sources=max_sources,
+        max_claims_per_source=max_claims_per_source,
+        concurrency=concurrency,
+    )
+
+
+def research_graph(
+    settings: Settings,
+    *,
+    trace: TraceStore,
+    store: RunStore,
+    run_id: str,
+    **options: Any,
+) -> Graph:
+    """A ready-to-run research graph for ``run_id``."""
+    ctx = research_context(settings, trace=trace, store=store, run_id=run_id, **options)
+    return Graph(research_nodes(), ctx)
+
+
+async def run_research(
+    question: str,
+    *,
+    settings: Settings,
+    trace: TraceStore,
+    store: RunStore,
+    **options: Any,
+) -> RunState:
+    """Start a trace run and execute the research graph to completion."""
+    run_id = trace.start_run("research", digest(question))
+    state = RunState.new(question, mode="research", run_id=run_id)
+    graph = research_graph(settings, trace=trace, store=store, run_id=run_id, **options)
+    return await graph.run(state)
+
+
+def _snapshot(source: SourceRef, text: str) -> SnapshotText:
+    return SnapshotText(source_id=source.source_id, sha256=source.sha256, text=text)
+
+
+def _claims_from_state(state: RunState, ctx: RunContext) -> list[Claim]:
+    claims: list[Claim] = []
+    for claim_id in state.claims:
+        record = ctx.ledger.record(claim_id)
+        if record is not None:
+            claims.append(record.claim)
+    return claims
+
+
+def _sync_counters(state: RunState, ctx: RunContext) -> None:
+    health = ctx.supervisor.health()
+    state.counters.model_calls = health.calls
+    state.counters.retries = health.retries
+
+
+__all__ = [
+    "DEFAULT_MAX_SOURCES",
+    "EXTERNAL_PERMISSIONS",
+    "HTTP_ERROR_THRESHOLD",
+    "PLAN_ROLE",
+    "ExtractNode",
+    "FinishNode",
+    "GatherNode",
+    "PlanNode",
+    "ValidateNode",
+    "WriteNode",
+    "normalise_queries",
+    "plan_prompt",
+    "research_context",
+    "research_graph",
+    "research_nodes",
+    "run_research",
+]

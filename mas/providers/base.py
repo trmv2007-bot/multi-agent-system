@@ -204,6 +204,8 @@ class SingleCallProvider(ABC):
         max_tokens: int | None = None,
         temperature: float | None = None,
         timeout_s: float | None = None,
+        role: str | None = None,
+        attempt: int | None = None,
     ) -> Completion:
         """Answer once. Raise :class:`ProviderError`; never retry a failure."""
         prepared = (

@@ -1,4 +1,4 @@
-"""Model provider boundary: protocol, typed error, fault injector."""
+"""Model provider boundary: protocol, typed error, fault injector, replay."""
 
 from mas.providers.faulty import (
     CallRecord,
@@ -8,6 +8,12 @@ from mas.providers.faulty import (
     ProbabilisticPlan,
     SequencePlan,
     StubProvider,
+)
+from mas.providers.recorded import (
+    RecordedProvider,
+    RecordedResponse,
+    ReplayExhausted,
+    recorded_from_trace,
 )
 from mas.providers.types import (
     Completion,
@@ -27,7 +33,11 @@ __all__ = [
     "Provider",
     "ProviderError",
     "ProviderErrorKind",
+    "RecordedProvider",
+    "RecordedResponse",
+    "ReplayExhausted",
     "ResponseSchema",
     "SequencePlan",
     "StubProvider",
+    "recorded_from_trace",
 ]

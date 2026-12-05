@@ -54,7 +54,7 @@ it as running or interrupted, never as a success.
 | `phase.started` | `phase` | A named phase began. |
 | `phase.finished` | `phase`, `ok`, `duration_ms` | That phase ended. |
 | `model.request` | `role`, `provider`, `model`, `attempt`, `prompt_tokens_est` | One attempt is about to be sent. |
-| `model.response` | `role`, `provider`, `model`, `attempt`, `latency_ms`, `prompt_tokens`, `completion_tokens`, `cost_usd?`, `outcome` | A usable answer arrived. `outcome` is `ok` or `repaired` (a JSON repair attempt produced it). |
+| `model.response` | `role`, `provider`, `model`, `attempt`, `latency_ms`, `prompt_tokens`, `completion_tokens`, `cost_usd?`, `outcome`, `text_sha256?`, `prompt_sha256?` | A usable answer arrived. `outcome` is `ok` or `repaired` (a JSON repair attempt produced it). `text_sha256` addresses the reply text under `<trace_dir>/objects/<sha256>.txt`; `prompt_sha256` addresses the messages that produced it. Both are additive: a reader that ignores them loses replay, not comprehension. |
 | `model.retry` | `role`, `provider`, `model`, `attempt`, `kind`, `delay_ms` | Attempt `attempt` failed with `kind`; the supervisor will wait `delay_ms` and try again. |
 | `model.failure` | `role`, `provider`, `model`, `kind`, `attempts`, `fell_back_to?` | This provider/model link is exhausted. `attempts` counts attempts made on the link; `fell_back_to` names the next link (`provider`, or `provider:model` when the next link is the same provider with a different model), or is null. |
 | `tool.call` | `tool`, `effect`, `args_digest` | A tool is about to run. `effect` is its side-effect class; `args_digest` is the SHA-256 of the arguments. |
@@ -67,6 +67,8 @@ it as running or interrupted, never as a success.
 | `build.file` | `path`, `change`, `bytes` | A file was written by build mode. `change` is `created` or `modified`. |
 | `build.check` | `name`, `ok`, `excerpt?` | A deterministic check (lint, type, test) ran over a build. |
 | `progress` | `phase`, `done`, `total`, `label` | Coarse progress for a UI. Never the source of truth for a verdict. |
+| `replay.started` | `original_run_id`, `start_node`, `responses` | A replay run began from `start_node`, with `responses` recorded answers at its disposal. |
+| `replay.finished` | `original_run_id`, `ok`, `status`, `claims_total`, `claims_matched`, `verdicts_total`, `verdicts_matched`, `duration_ms`, `detail?` | The comparison is done. `status` is `matched`, `mismatched` or `failed`. Emitted before the replay run's terminal event, because the terminal event must be last. |
 
 The `kind` inside a `run.failed`, `model.retry` or `model.failure` payload is the
 failure kind, not the event kind. The two namespaces are separate.
@@ -441,3 +443,133 @@ the document's opening, the validator's prompt demands a named check (negation,
 dates, quantities, scope, entity identity, hedging), and a challenge can re-read
 the full snapshot. None of that eliminates it. A verdict is evidence of a reading,
 not proof of a fact.
+
+## 14. The explicit runtime: nodes, state, resume, cancel, replay
+
+Phase 3 replaced the graph framework with a list of nodes and one persisted
+state. Code: `mas/runtime/state.py`, `mas/runtime/engine.py`,
+`mas/runtime/research.py`, `mas/providers/recorded.py`, `mas/agents/writer.py`,
+`mas/tools/search.py`.
+
+**A run is an ordered list of nodes.** A node has a `name` and an
+`async run(state, ctx) -> NodeResult` that returns the new state and an optional
+short progress label. Nodes do their own work (a model call, a fetch, a write)
+and never write SQLite; the engine owns persistence.
+
+**The state is typed and round-trips through JSON.** `RunState` carries
+`run_id, mode, question, phase, status, sources, claims, answer, error,
+counters, started_at, updated_at, completed_nodes, cancel_requested` and a few
+additive fields (`degraded`, `notes`, `queries`). `status` is exactly
+`running | succeeded | failed | cancelled`. Unknown fields are preserved and
+every field but `run_id` has a default, so a state written by a later build
+loads here with its extras intact.
+
+**Claims are ids, not copies.** `RunState.claims` holds `c_...` identifiers; the
+claim text, its quote and every verdict version live in the run's append-only
+ledger. Embedding them would duplicate the authoritative record, and a later
+challenge would leave every older state snapshot disagreeing with it.
+
+**Claim ids are content-addressed.** `derived_claim_id(source_id, text)` is `c_`
+plus 26 Crockford base32 characters of SHA-256 over the source id and the
+whitespace-normalised claim text. That is a deliberate change from "a ULID per
+claim", and it buys two things the runtime needs: a resume that re-extracts a
+source produces the same ids (so the ledger reuses the claims instead of
+duplicating them), and a replay reproduces the ids the answer's `[c_...]`
+markers name. Source ids stay ULIDs.
+
+**SQLite is the resume index.** `<state_dir>/runs.db`, WAL, `synchronous=FULL`,
+one connection per process, parameterised SQL:
+
+```
+runs(run_id PK, mode, status, phase, created_at, updated_at, state_json,
+     initial_state_json, cancel_requested, cancel_by)
+nodes(run_id, name, seq, status, started_at, finished_at, error, state_json,
+      PRIMARY KEY (run_id, seq))
+```
+
+`initial_state_json` and `nodes.state_json` are additive to the phase-3 sketch
+and are what lets replay rebuild the state at a chosen node without re-executing
+the prefix. A node's row and the run's new state are written in one
+`BEGIN IMMEDIATE` transaction, then the node's `phase.finished` and `progress`
+events are appended. A kill loses at most the node in flight.
+
+**Resume** loads the state, takes `completed_nodes` from SQLite (the authority,
+because a process can die after the row commits), and runs from the first node
+with no completed row. Completed nodes are not re-run. A run that is not
+`running` refuses to resume: failed, succeeded and cancelled are terminal.
+
+**Ledger idempotency on resume.** `LedgerStore.add_claim(..., reuse=True)`
+returns the stored record when the id and every field except `created_at` match,
+and still raises for a genuine conflict; the extractor always passes
+`reuse=True`. `record_extraction` skips an audit identical to one already
+recorded. Without both, a crash in the middle of an extract node would double the
+claim and rejected counts on the next resume.
+
+**Cancellation is a flag, not an interrupt.** `RunStore.request_cancel(run_id)`
+sets `runs.cancel_requested` (and records `cancel_by`) from any process. The
+engine checks it before the first node and after every persisted node, so no
+node starts after the request; the run's `RunBudget` carries the same check and
+refuses a new attempt or a backoff. A node already inside a model call or an
+HTTP request finishes that call: a sync callable cannot be interrupted portably,
+and the state says `cancelled` only after the node it was in has returned.
+
+**Failure.** A node exception persists `status=failed`, `error="<node>: ..."`
+and a failed node row, emits `phase.finished{ok:false}` and `run.failed{kind,
+message}`, and raises `RunFailed(run_id, node, message, kind, cause, state)`.
+`run.failed` is the last event of that trace. `kind` is the supervisor's failure
+kind for a `SupervisorError`, `replay_exhausted` for replay, and the exception
+type name otherwise.
+
+**Replay is against what happened.** The supervisor stores every response text
+once under `<trace_dir>/objects/<sha256>.txt` and puts `text_sha256` and
+`prompt_sha256` on `model.response` (additive, optional). A replay:
+
+1. chooses a start node (default: the first node after the last node that emitted
+   `source.captured`, because a capture is a live fetch that mints a new source
+   id and cannot be replayed);
+2. rebuilds the state at that node from `nodes.state_json` /
+   `initial_state_json`;
+3. starts a new trace run (`mode="replay:<mode>"`) and a new state row, seeds the
+   prefix's claims into the new ledger (and their verdicts only when the start
+   node is after the node that produced them), and emits `replay.started`;
+4. runs the suffix with `RecordedProvider` keyed by `(role, attempt,
+   prompt_sha256)`, with a same-prompt-any-attempt fallback for a call that was
+   retried in the original run;
+5. compares the replay ledger with the original: claim ids and content, and
+   every verdict version. Emits `replay.finished` **before** the replay run's
+   terminal event, because no event may follow a terminal one;
+6. raises `ReplayExhausted` (typed) when the recording holds fewer answers than
+   the replay asks for; a replay whose claims or verdicts differ returns a report
+   with `ok=false` and the mismatches.
+
+A replay starting at the first node of a graph with captures will ask for
+capture-dependent prompts it cannot reproduce; the default start node avoids
+that, and `--node` is explicit about the trade.
+
+**Schema version handling.** Two event kinds and two optional payload fields were
+added. `SCHEMA_VERSION` stays `1`: additive kinds and fields do not break a
+reader (unknown kinds read as `UnknownEvent`, and payloads are opaque on read),
+while a *newer* build reading an older trace sees no `text_sha256` and reports
+"not replayable" instead of inventing answers. Deleting a kind or changing a
+required field is still a breaking change and would bump the version.
+
+**The research graph.** `plan` (one `classify` call; junk falls back to one
+query) -> `gather` (search, fetch up to `max_sources`, snapshot each; a failed
+fetch is a recorded `SourceRef.error`) -> `extract` (claims per source, quotes
+checked by code) -> `validate` (bounded concurrency, default 2, over the claims)
+-> `write` (supported claims only) -> `finish`. A source that fails to fetch or
+extract is recorded and does not stop the run; extract or validate failing on
+*every* item fails the run, because that is the model being unreachable, not the
+sources being empty. Zero supported claims is a successful run with an empty
+answer and a stated reason.
+
+**The writer.** One `write` call with the supported claims, their ids and their
+source URLs. Code then resolves every `[c_...]` marker against the supported
+set: a marker naming a contradicted, ambiguous, insufficient, unvalidated or
+unknown claim is stripped and counted in `stripped_citations`; sentences with no
+marker are counted in `uncited_sentences` and kept; the word cap (220) drops
+whole sentences from the end and never cuts one. `Answer(text, cited_claim_ids,
+uncited_sentences, stripped_citations, word_count, reason?)`. The one thing code
+does not attempt is a substring test of "the answer contains only supported
+claims" — a paraphrase is not a substring — and section 13's honest limitation
+applies here unchanged.

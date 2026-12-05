@@ -138,6 +138,8 @@ class CountingProvider:
         max_tokens: int | None = None,
         temperature: float | None = None,
         timeout_s: float | None = None,
+        role: str | None = None,
+        attempt: int | None = None,
     ) -> Completion:
         with self._lock:
             self.active += 1
@@ -329,6 +331,8 @@ class LengthProvider:
         max_tokens: int | None = None,
         temperature: float | None = None,
         timeout_s: float | None = None,
+        role: str | None = None,
+        attempt: int | None = None,
     ) -> Completion:
         return Completion(text='{"answer": "x', model=model, finish_reason="length")
 
