@@ -13,6 +13,7 @@
  */
 
 import { AnswerView } from "./answer.js";
+import { BuildTabs } from "./builds.js";
 import { EvidencePanel } from "./evidence.js";
 import * as fmt from "./format.js";
 import { RunsView } from "./runs.js";
@@ -100,12 +101,18 @@ const api = {
   challenge: (runId, claimId) =>
     request(`/runs/${enc(runId)}/claims/${enc(claimId)}/challenge`, { method: "POST" }),
   cancel: (runId) => request(`/runs/${enc(runId)}/cancel`, { method: "POST" }),
-  submit: (question, maxSources) =>
+  submit: (question, maxSources, mode = "research") =>
     request("/runs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, mode: "research", max_sources: maxSources }),
+      body: JSON.stringify(
+        mode === "build"
+          ? { mode: "build", brief: question }
+          : { question, mode: "research", max_sources: maxSources },
+      ),
     }),
+  files: (runId) => request(`/runs/${enc(runId)}/files`),
+  artifact: (runId) => `/runs/${enc(runId)}/artifacts/page.html`,
   trace: (runId, sinceSeq, limit = 500) =>
     request(`/runs/${enc(runId)}/trace?since_seq=${sinceSeq}&limit=${limit}`),
 };
@@ -123,6 +130,8 @@ const store = createStore({
   selectedClaim: null,
   submitting: false,
   maxSources: Number(localStorage.getItem("mas.maxSources") ?? 4) || 4,
+  mode: localStorage.getItem("mas.mode") === "build" ? "build" : "research",
+  activeBuild: null,
   tick: 0,
 });
 
@@ -140,12 +149,19 @@ const el = {
   health: $("health"),
   healthText: $("health").querySelector(".health__text"),
   runsList: $("runs-list"),
+  runsGroup: $("runs-group"),
+  buildsGroup: $("builds-group"),
+  buildsList: $("builds-list"),
   runsNone: $("runs-none"),
   newRun: $("new-run"),
   composer: $("composer"),
   question: $("question"),
   ask: $("ask"),
+  mode: $("mode"),
   maxSources: $("max-sources"),
+  builds: $("builds"),
+  buildTabs: $("build-tabs"),
+  buildPanels: $("build-panels"),
   notice: $("notice"),
   hud: $("hud"),
   answer: $("answer"),
@@ -167,6 +183,20 @@ const el = {
 
 const answer = new AnswerView(el.answerBody, { onOpenClaim: (claimId) => openClaim(claimId) });
 const runsView = new RunsView(el.runsList, { onSelect: (runId) => selectRun(runId) });
+const buildsView = new RunsView(el.buildsList, { onSelect: (runId) => selectRun(runId) });
+const buildTabs = new BuildTabs({
+  tabList: el.buildTabs,
+  panels: el.buildPanels,
+  api,
+  onActivate: (runId) => {
+    store.set({ activeBuild: runId, selectedId: runId, notice: null });
+    scheduleRender();
+  },
+  onDeactivate: () => {
+    store.set({ activeBuild: null });
+    scheduleRender();
+  },
+});
 const panel = new EvidencePanel({
   panel: el.panel,
   body: el.panelBody,
@@ -307,23 +337,47 @@ async function terminalEvent(runId) {
 async function selectRun(runId) {
   const current = store.get();
   if (!runId) return;
-  if (current.selectedId === runId && current.run.status !== "idle" && !current.run.error) {
+  if (current.selectedId === runId && current.activeBuild === runId) {
+    focusComposerIfEmpty();
+    return;
+  }
+  if (
+    current.selectedId === runId &&
+    current.activeBuild === null &&
+    current.run.status !== "idle" &&
+    !current.run.error
+  ) {
     focusComposerIfEmpty();
     return;
   }
   stopStream();
   panel.close();
-  const pending = emptyRun();
-  pending.id = runId;
-  pending.status = "loading";
-  store.set({ selectedId: runId, run: pending, selectedClaim: null, notice: null });
+  store.set({ selectedId: runId, selectedClaim: null, notice: null });
   try {
-    const [detail, claims] = await Promise.all([api.run(runId), api.claims(runId)]);
+    const detail = await api.run(runId);
+    if (store.get().selectedId !== runId) return;
+    if (detail.state?.mode === "build") {
+      // A build is its own tab. The research model is left exactly as it was,
+      // not replaced with a loading placeholder, so closing the tab restores
+      // the run that was visible before it opened.
+      buildTabs.open(runId);
+      history.replaceState(null, "", `#${runId}`);
+      ensureRunsPoll();
+      scheduleRender();
+      return;
+    }
+    buildTabs.deactivate();
+    const pending = emptyRun();
+    pending.id = runId;
+    pending.status = "loading";
+    store.set({ run: pending });
+    const claims = await api.claims(runId);
+    if (store.get().selectedId !== runId) return;
     const live = fmt.isLive(detail.state?.status);
     const terminal = live ? null : await terminalEvent(runId);
     if (store.get().selectedId !== runId) return;
     const run = runFrom(detail, claims, terminal);
-    store.set({ run, selectedClaim: null });
+    store.set({ run, selectedClaim: null, activeBuild: null });
     panel.setRun(runId, { live: run.live });
     if (run.live) openStream(runId);
     else ensureNoTicker();
@@ -339,7 +393,7 @@ async function selectRun(runId) {
 async function refreshActiveRun() {
   const current = store.get();
   const runId = current.selectedId;
-  if (!runId) return;
+  if (!runId || current.activeBuild) return;
   try {
     const [detail, claims] = await Promise.all([api.run(runId), api.claims(runId)]);
     if (store.get().selectedId !== runId) return;
@@ -624,7 +678,16 @@ function render() {
   renderClaims(state);
   renderSources(state);
   renderBlank(state);
+  renderBuildVisibility(state);
   panel.setRun(state.selectedId, { live: run.live });
+}
+
+function renderBuildVisibility(state) {
+  el.builds.hidden = buildTabs.count === 0;
+  // A build tab is the page while it is active. The research regions keep
+  // their own hidden state instead of being clobbered here, so closing the
+  // last tab restores exactly what was visible before it opened.
+  document.body.classList.toggle("build-active", Boolean(state.activeBuild));
 }
 
 function renderNotice(state) {
@@ -643,9 +706,14 @@ function renderNotice(state) {
 }
 
 function renderRuns(state) {
-  runsView.render(state.runs, { selectedId: state.selectedId });
+  const research = state.runs.filter((run) => run.mode !== "build");
+  const builds = state.runs.filter((run) => run.mode === "build");
+  runsView.render(research, { selectedId: state.activeBuild ? null : state.selectedId });
+  buildsView.render(builds, { selectedId: state.activeBuild });
   el.runsNone.hidden = state.runs.length > 0;
-  el.runsList.hidden = state.runs.length === 0;
+  el.runsGroup.hidden = research.length === 0;
+  el.buildsGroup.hidden = builds.length === 0;
+  el.runsList.hidden = research.length === 0;
 }
 
 function healthText(health) {
@@ -686,11 +754,26 @@ function renderHealth(state) {
 
 function renderComposer(state) {
   const busy = state.submitting;
-  const signature = String(busy);
+  const mode = state.mode;
+  const signature = JSON.stringify([busy, mode]);
   if (signature !== rendered.composer) {
     rendered.composer = signature;
     el.ask.disabled = busy;
-    el.ask.textContent = busy ? "Asking…" : "Ask";
+    el.ask.textContent = busy
+      ? mode === "build"
+        ? "Building…"
+        : "Asking…"
+      : mode === "build"
+        ? "Build"
+        : "Ask";
+    el.maxSources.closest(".setting").hidden = mode === "build";
+  }
+  if (document.activeElement !== el.mode && el.mode.value !== mode) el.mode.value = mode;
+  if (document.activeElement !== el.question) {
+    el.question.placeholder =
+      mode === "build"
+        ? "Describe the page you need — a docs page, a report, a spec"
+        : "Ask a question the sources can settle";
   }
   if (document.activeElement !== el.question && Number(el.maxSources.value) !== state.maxSources) {
     el.maxSources.value = String(state.maxSources);
@@ -1037,7 +1120,7 @@ function renderSources(state) {
 }
 
 function renderBlank(state) {
-  const show = state.loaded && state.runs.length === 0;
+  const show = state.loaded && state.runs.length === 0 && buildTabs.count === 0;
   const signature = String(show);
   if (signature === rendered.blank) return;
   rendered.blank = signature;
@@ -1084,6 +1167,7 @@ function noticeFor(error) {
 async function submit() {
   const state = store.get();
   if (state.submitting) return;
+  const mode = state.mode;
   const question = el.question.value.trim();
   if (!question) {
     focusComposer();
@@ -1091,14 +1175,14 @@ async function submit() {
   }
   store.set({ submitting: true, notice: null });
   try {
-    const created = await api.submit(question, state.maxSources);
+    const created = await api.submit(question, state.maxSources, mode);
     el.question.value = "";
     growComposer();
     const now = new Date().toISOString();
     const optimistic = {
       run_id: created.run_id,
       question,
-      mode: "research",
+      mode,
       status: "queued",
       phase: "created",
       created_at: now,
@@ -1116,7 +1200,7 @@ async function submit() {
     ensureRunsPoll();
   } catch (error) {
     store.set({ submitting: false, notice: noticeFor(error) });
-    announce(error.message || "The question could not be asked.");
+    announce(error.message || (mode === "build" ? "The build could not be started." : "The question could not be asked."));
   }
   scheduleRender();
 }
@@ -1211,6 +1295,17 @@ el.maxSources.addEventListener("change", () => {
   store.set({ maxSources: value });
 });
 
+el.mode.addEventListener("change", () => {
+  const mode = el.mode.value === "build" ? "build" : "research";
+  localStorage.setItem("mas.mode", mode);
+  store.set({ mode });
+  el.question.placeholder =
+    mode === "build"
+      ? "Describe the page you need — a docs page, a report, a spec"
+      : "Ask a question the sources can settle";
+  focusComposer();
+});
+
 el.newRun.addEventListener("click", () => {
   el.question.value = "";
   growComposer();
@@ -1240,6 +1335,11 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   if (typing) return;
+  if (store.get().activeBuild) {
+    // The build tab has its own controls; the claim keymap belongs to a
+    // research run and must not act on a hidden claims list.
+    if (["j", "k", "ArrowDown", "ArrowUp", "Enter"].includes(event.key)) return;
+  }
   const onClaim = Boolean(target.closest?.("button.cite, button.claim"));
   if (event.key === "j" || event.key === "ArrowDown") {
     if (event.key === "ArrowDown" && !onClaim && !panel.isOpen) return;
@@ -1263,6 +1363,11 @@ document.addEventListener("keydown", (event) => {
 
 async function boot() {
   el.maxSources.value = String(store.get().maxSources);
+  el.mode.value = store.get().mode;
+  el.question.placeholder =
+    store.get().mode === "build"
+      ? "Describe the page you need — a docs page, a report, a spec"
+      : "Ask a question the sources can settle";
   growComposer();
   el.blank.hidden = false;
 
@@ -1273,7 +1378,9 @@ async function boot() {
 
   const runs = store.get().runs;
   const wanted = runs.find((run) => run.run_id === hash) ?? runs[0];
-  if (wanted) await selectRun(wanted.run_id);
+  // A click can land between the first render and this line; the person's
+  // selection wins over the automatic one.
+  if (wanted && !store.get().selectedId) await selectRun(wanted.run_id);
   ensureRunsPoll();
   healthTimer = window.setInterval(loadHealth, HEALTH_MS);
   window.addEventListener("hashchange", () => {

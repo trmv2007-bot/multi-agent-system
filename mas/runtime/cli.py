@@ -18,8 +18,16 @@ import sys
 from collections.abc import Sequence
 from typing import Final
 
-from mas.contracts import digest
+from mas.contracts import BuildFinishEvent, BuildFixEvent, BuildReviewEvent, digest
 from mas.ledger.store import LedgerStore
+from mas.runtime.build import (
+    BUILD_MODE,
+    DEFAULT_CHECK_TIMEOUT_S,
+    build_graph,
+    build_workspace,
+    rebuild_section,
+    run_build,
+)
 from mas.runtime.engine import (
     ReplayReport,
     RunFailed,
@@ -34,16 +42,18 @@ from mas.settings import Settings, load_settings
 from mas.trace import RunNotFoundError as TraceRunNotFoundError
 from mas.trace import TraceStore
 
-MODES: Final[tuple[str, ...]] = ("research",)
+MODES: Final[tuple[str, ...]] = ("research", "build")
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911 - one branch per command
     _utf8_console()
     parser = _parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
     settings = load_settings()
     if args.command == "run":
         return _run(settings, args)
+    if args.command == "build":
+        return _build(settings, args)
     if args.command == "resume":
         return _resume(settings, args.run_id, max_sources=args.max_sources)
     if args.command == "replay":
@@ -75,7 +85,7 @@ def _utf8_console() -> None:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m mas.runtime.cli",
-        description="Run, resume, replay and inspect v2 research runs.",
+        description="Run, resume, replay and inspect v2 research and build runs.",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -94,6 +104,35 @@ def _parser() -> argparse.ArgumentParser:
         default=None,
         help="override the run's wall deadline in seconds",
     )
+    run_parser.add_argument(
+        "--check-command",
+        default=None,
+        help="a command the build runs as one more deterministic check",
+    )
+    run_parser.add_argument(
+        "--check-timeout-s",
+        type=float,
+        default=DEFAULT_CHECK_TIMEOUT_S,
+        help="timeout for --check-command (a timeout is skipped, not passed)",
+    )
+
+    build_parser = subparsers.add_parser(
+        "build", help="start a build, or rebuild one section in an existing build"
+    )
+    build_parser.add_argument("brief", nargs="?", default=None, help="what the page must be about")
+    build_parser.add_argument(
+        "--run-id",
+        default=None,
+        help="the build to edit with --section (default: the most recent build)",
+    )
+    build_parser.add_argument(
+        "--section",
+        default=None,
+        help="rebuild only this section and splice it into the existing page",
+    )
+    build_parser.add_argument("--check-command", default=None)
+    build_parser.add_argument("--check-timeout-s", type=float, default=DEFAULT_CHECK_TIMEOUT_S)
+    build_parser.add_argument("--deadline-s", type=float, default=None)
 
     resume_parser = subparsers.add_parser("resume", help="continue a crashed run")
     resume_parser.add_argument("run_id")
@@ -122,6 +161,13 @@ def _parser() -> argparse.ArgumentParser:
 
 def _run(settings: Settings, args: argparse.Namespace) -> int:
     settings = _with_deadline(settings, args.deadline_s)
+    if args.mode == BUILD_MODE:
+        return _run_build(
+            settings,
+            args.question,
+            check_command=args.check_command,
+            check_timeout_s=args.check_timeout_s,
+        )
     trace = TraceStore(settings.trace_dir)
     store = RunStore(settings.state_dir)
     run_id = ""
@@ -150,6 +196,106 @@ def _run(settings: Settings, args: argparse.Namespace) -> int:
         trace.close()
 
 
+def _build(settings: Settings, args: argparse.Namespace) -> int:
+    settings = _with_deadline(settings, args.deadline_s)
+    if args.section:
+        return _rebuild_section(settings, args)
+    if not args.brief:
+        print("a build needs a brief (or --run-id with --section to rebuild one)")
+        return 2
+    return _run_build(
+        settings,
+        args.brief,
+        check_command=args.check_command,
+        check_timeout_s=args.check_timeout_s,
+    )
+
+
+def _run_build(
+    settings: Settings,
+    brief: str,
+    *,
+    check_command: str | None,
+    check_timeout_s: float,
+) -> int:
+    trace = TraceStore(settings.trace_dir)
+    store = RunStore(settings.state_dir)
+    try:
+        print(f"brief    {brief}")
+        try:
+            state = asyncio.run(
+                run_build(
+                    brief,
+                    settings=settings,
+                    trace=trace,
+                    store=store,
+                    check_command=check_command,
+                    check_timeout_s=check_timeout_s,
+                )
+            )
+        except RunFailed as exc:
+            print(f"FAILED   {exc}")
+            if exc.state is not None:
+                _print_build_report(settings, exc.state.run_id, trace, store)
+            return 1
+        _print_build_report(settings, state.run_id, trace, store)
+        return 0
+    finally:
+        store.close()
+        trace.close()
+
+
+def _rebuild_section(settings: Settings, args: argparse.Namespace) -> int:
+    trace = TraceStore(settings.trace_dir)
+    store = RunStore(settings.state_dir)
+    try:
+        run_id = args.run_id or _latest_build(settings, store)
+        if not run_id:
+            print('no build run to edit; start one with `build "brief"` first')
+            return 1
+        try:
+            report = rebuild_section(
+                settings,
+                run_id=run_id,
+                section=args.section,
+                store=store,
+                trace=trace,
+            )
+        except (RunStateError, TraceRunNotFoundError) as exc:
+            print(f"cannot rebuild: {exc}")
+            return 1
+        except Exception as exc:
+            print(f"cannot rebuild: {type(exc).__name__}: {exc}")
+            return 1
+        print(
+            _table(
+                ("FIELD", "VALUE"),
+                [
+                    ("run", report.run_id),
+                    ("section", report.section),
+                    ("fragment", f"{report.fragment_bytes} bytes"),
+                    ("page", f"{report.page_bytes} bytes"),
+                    ("other sections unchanged", "yes" if report.others_identical else "NO"),
+                    ("page path", str(build_workspace(settings, report.run_id) / "page.html")),
+                ],
+            )
+        )
+        return 0
+    finally:
+        store.close()
+        trace.close()
+
+
+def _latest_build(settings: Settings, store: RunStore) -> str | None:
+    for row in store.list_runs(limit=200):
+        if row.mode != BUILD_MODE:
+            continue
+        page = build_workspace(settings, row.run_id) / "page.html"
+        if page.is_file():
+            return row.run_id
+    return None
+
+
 def _resume(settings: Settings, run_id: str, *, max_sources: int) -> int:
     trace = TraceStore(settings.trace_dir)
     store = RunStore(settings.state_dir)
@@ -158,21 +304,31 @@ def _resume(settings: Settings, run_id: str, *, max_sources: int) -> int:
         if state.status != "running":
             print(f"cannot resume {run_id}: it is {state.status}")
             return 1
-        graph = research_graph(
-            settings,
-            trace=trace,
-            store=store,
-            run_id=run_id,
-            max_sources=max(1, max_sources),
+        graph = (
+            build_graph(settings, trace=trace, store=store, run_id=run_id)
+            if state.mode == BUILD_MODE
+            else research_graph(
+                settings,
+                trace=trace,
+                store=store,
+                run_id=run_id,
+                max_sources=max(1, max_sources),
+            )
         )
-        print(f"run      {run_id} (resume)")
+        print(f"run      {run_id} (resume, mode {state.mode})")
         try:
             state = asyncio.run(graph.resume(run_id))
         except (RunFailed, RunNotResumableError, RunStateError) as exc:
             print(f"FAILED   {exc}")
-            _print_report(settings, run_id, trace, store)
+            if state.mode == BUILD_MODE:
+                _print_build_report(settings, run_id, trace, store)
+            else:
+                _print_report(settings, run_id, trace, store)
             return 1
-        _print_report(settings, run_id, trace, store)
+        if state.mode == BUILD_MODE:
+            _print_build_report(settings, run_id, trace, store)
+        else:
+            _print_report(settings, run_id, trace, store)
         return 0
     except (RunStateError, TraceRunNotFoundError) as exc:
         print(f"no such run: {exc}")
@@ -187,6 +343,9 @@ def _replay(settings: Settings, run_id: str, *, node: str | None) -> int:
     store = RunStore(settings.state_dir)
     try:
         state = store.load_state(run_id)
+        if state.mode != "research":
+            print(f"replay is only implemented for research runs, not {state.mode!r}")
+            return 1
         graph = research_graph(
             settings,
             trace=trace,
@@ -321,6 +480,64 @@ def _report_rows(
         ("verdicts", verdict_text or "(none)"),
         ("answer", answer_text),
     ]
+
+
+def _print_build_report(
+    settings: Settings, run_id: str, trace: TraceStore, store: RunStore
+) -> None:
+    try:
+        state = store.load_state(run_id)
+    except RunStateError:  # pragma: no cover - the row was just written
+        return
+    summary = trace.summarize(run_id)
+    page = build_workspace(settings, run_id) / "page.html"
+    written = sum(1 for section in state.build_sections if section.status != "pending")
+    checks = state.build_checks
+    passed = sum(1 for check in checks if check.status == "passed")
+    failed = sum(1 for check in checks if check.status == "failed")
+    skipped = sum(1 for check in checks if check.status == "skipped")
+    reviews = [event for event in trace.read(run_id) if isinstance(event, BuildReviewEvent)]
+    fixes = [event for event in trace.read(run_id) if isinstance(event, BuildFixEvent)]
+    finish = next(
+        (event for event in trace.read(run_id) if isinstance(event, BuildFinishEvent)), None
+    )
+    fixed = sum(1 for event in fixes if event.payload.ok)
+    findings = sum(len(event.payload.findings) for event in reviews)
+    remaining = len(finish.payload.remaining) if finish is not None else 0
+    rows = [
+        ("title", state.build_title or "(none)"),
+        ("phase", state.phase),
+        ("status", state.status + (" (degraded)" if state.degraded else "")),
+        ("sections", f"{written}/{len(state.build_sections)} written"),
+        (
+            "checks",
+            f"{passed} passed, {failed} failed, {skipped} skipped",
+        ),
+        ("review", f"{len(reviews)} round(s), {findings} finding(s), {fixed} fixed"),
+        ("remaining", f"{remaining} blocking finding(s)"),
+        ("page", str(page) if page.is_file() else "(none)"),
+    ]
+    print("")
+    print(_table(("FIELD", "VALUE"), rows))
+    if checks:
+        print("")
+        print(
+            _table(
+                ("CHECK", "STATUS", "DETAIL"),
+                [
+                    (check.name, check.status, (check.reason or check.excerpt)[:70])
+                    for check in checks
+                ],
+            )
+        )
+    tokens = f"{summary.prompt_tokens:,} prompt / {summary.completion_tokens:,} completion"
+    print(f"{'cost'.ljust(10)} unpriced ({tokens} tokens)")
+    print(f"{'wall'.ljust(10)} {summary.wall_ms / 1000:.1f} s")
+    if state.notes:
+        print("")
+        print("NOTES")
+        for note in state.notes:
+            print(f"- {note}")
 
 
 def _print_replay(report: ReplayReport) -> None:

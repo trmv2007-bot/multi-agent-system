@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from dataclasses import dataclass
 from typing import Any, Final
@@ -197,6 +198,139 @@ def _strip_block(text: str, marker: str) -> str:
     return text[start:stop] if stop >= 0 else text[start:]
 
 
+def _plain_brief(brief: str) -> str:
+    """The brief without the eval's bracket flags, collapsed to one line."""
+    cleaned = re.sub(r"\[[a-z0-9-]+\]", " ", brief)
+    return " ".join(cleaned.split())
+
+
+def _build_plan(prompt: str) -> dict[str, Any]:
+    """The scripted builder's plan, with one hook per eval case.
+
+    The flags are local to this module, like ``[fail]``: they exist so a build
+    can be driven into a defect without a second fake model. A real brief never
+    contains them.
+    """
+    brief = _strip_block(prompt, "BUILD_BRIEF").strip()
+    title = _plain_brief(brief)[:70] or "Scripted build"
+    if "[empty-plan]" in brief:
+        return {"title": "", "sections": []}
+    sections: list[tuple[str, str]] = [
+        ("Overview", "What the page covers and why a reader should care."),
+        ("Details", "The specifics the brief asks for, in order."),
+        ("Notes", "Caveats, limits and what the page does not settle."),
+    ]
+    if "[one-section]" in brief:
+        sections = sections[:1]
+    if "[many-sections]" in brief:
+        sections = [
+            (f"Part {index + 1}", "One of more sections than the cap allows.")
+            for index in range(10)
+        ]
+    if "[stubborn]" in brief:
+        sections[1] = (sections[1][0], sections[1][1] + " [stubborn]")
+    return {
+        "title": title,
+        "sections": [{"heading": heading, "brief": text} for heading, text in sections],
+    }
+
+
+def _line_value(prompt: str, name: str) -> str:
+    pattern = re.compile(rf"^{re.escape(name)}\s*(.*)$", re.IGNORECASE | re.MULTILINE)
+    match = pattern.search(prompt)
+    return match.group(1).strip() if match is not None else ""
+
+
+def _build_section(prompt: str) -> str:
+    """A deterministic fragment for one section, defect flags included."""
+    flags = _strip_block(prompt, "BUILD_BRIEF")
+    name = _line_value(prompt, "name:")
+    heading = _line_value(prompt, "heading:") or name.title()
+    section_brief = _line_value(prompt, "section brief:")
+    body = (
+        f"<p>{section_brief or 'This section states what the page can stand behind.'} "
+        "It is written from the plan, in order, and checked before delivery.</p>"
+    )
+    extra = ""
+    if name == "details":
+        if "[review]" in flags or "[stubborn]" in flags:
+            extra += "\n<p>[review-me] This section is a placeholder.</p>"
+        if "[risk36]" in flags:
+            extra += "\n<p>The template left {{ a heading }} in the page.</p>"
+        if "[dup-id]" in flags:
+            extra += '\n<h2 id="section-overview">Details again</h2>'
+        if "[missing-anchor]" in flags:
+            extra += '\n<p><a href="#nowhere">See the missing part</a></p>'
+    return f"<h2>{heading}</h2>\n{body}{extra}"
+
+
+def _line_of(text: str, needle: str) -> int | None:
+    for index, line in enumerate(text.splitlines(), start=1):
+        if needle in line:
+            return index
+    return None
+
+
+def _enclosing_section(page: str, needle: str) -> str:
+    position = page.find(needle)
+    if position < 0:
+        return ""
+    section = ""
+    for match in re.finditer(r'data-section="([^"]+)"', page):
+        if match.start() > position:
+            break
+        section = match.group(1)
+    return section
+
+
+def _build_review(prompt: str) -> dict[str, Any]:
+    """The scripted reviewer: a placeholder is blocking, a ghost section is not fixable."""
+    page = _strip_block(prompt, "BUILD_PAGE")
+    findings: list[dict[str, Any]] = []
+    if "[stubborn]" in prompt:
+        findings = [
+            {
+                "section": "details",
+                "line": _line_of(page, "[review-me]"),
+                "severity": "blocking",
+                "issue": "The Details section is still a placeholder.",
+                "suggested_fix": "Replace the placeholder with a paragraph grounded in the brief.",
+            },
+            {
+                "section": "ghost",
+                "line": None,
+                "severity": "blocking",
+                "issue": "The page has no closing note.",
+                "suggested_fix": "Add the closing note to the Notes section.",
+            },
+        ]
+    elif "[review-me]" in page:
+        section = _enclosing_section(page, "[review-me]") or "details"
+        findings = [
+            {
+                "section": section,
+                "line": _line_of(page, "[review-me]"),
+                "severity": "blocking",
+                "issue": "The section is a placeholder.",
+                "suggested_fix": "Replace the placeholder with a paragraph grounded in the brief.",
+            }
+        ]
+    return {"findings": findings}
+
+
+def _build_fix(prompt: str) -> str:
+    """The scripted rewrite: clean for ``[review]``, still broken for ``[stubborn]``."""
+    flags = _strip_block(prompt, "BUILD_BRIEF")
+    name = _line_value(prompt, "Section name:") or "details"
+    heading = _line_value(prompt, "Section heading:") or name.title()
+    if "[stubborn]" in flags:
+        return f"<h2>{heading}</h2>\n<p>[review-me] This is still a placeholder.</p>"
+    return (
+        f"<h2>{heading}</h2>\n<p>The section is rewritten from the reviewer's finding: "
+        "the facts stay, the placeholder is gone, and the page can be checked again.</p>"
+    )
+
+
 class StubProvider:
     """The scripted model. Same protocol as the gateway adapters."""
 
@@ -241,8 +375,10 @@ class StubProvider:
     def close(self) -> None:
         """Nothing to close; a scripted provider holds no socket."""
 
-    def _answer(self, role: str, prompt: str) -> str:
+    def _answer(self, role: str, prompt: str) -> str:  # noqa: PLR0911 - one branch per role
         if role == "classify":
+            if "<<<BUILD_BRIEF" in prompt:
+                return json.dumps(_build_plan(prompt))
             return json.dumps({"queries": list(STUB_QUERIES)})
         if role == "extract":
             claims = _claims_of(prompt)
@@ -250,8 +386,14 @@ class StubProvider:
                 {"claims": [{"text": claim.text, "quote": claim.quote} for claim in claims]}
             )
         if role == "validate":
+            if "<<<BUILD_PAGE" in prompt:
+                return json.dumps(_build_review(prompt))
             return json.dumps(self._verdict(prompt))
         if role == "write":
+            if "<<<FINDING" in prompt:
+                return _build_fix(prompt)
+            if "Write this section now:" in prompt:
+                return _build_section(prompt)
             return self._write(prompt)
         if role == "repair":
             # A repair is only requested after a quality fault, which this

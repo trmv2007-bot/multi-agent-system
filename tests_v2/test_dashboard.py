@@ -120,6 +120,11 @@ def test_the_dashboard_is_served_at_the_root(tmp_path: Path) -> None:
         assert "/static/styles.css" in body
         assert "/static/markdown.js" in body
         assert "/static/app.js" in body
+        # Phase 6: one composer mode control, one tab strip, one Builds list.
+        assert 'id="mode"' in body
+        assert 'value="build"' in body
+        assert 'id="build-tabs"' in body
+        assert 'id="builds-list"' in body
 
 
 def test_every_referenced_asset_is_served_and_is_the_file_on_disk(tmp_path: Path) -> None:
@@ -131,6 +136,7 @@ def test_every_referenced_asset_is_served_and_is_the_file_on_disk(tmp_path: Path
     assert "/static/stream.js" in referenced
     assert "/static/state.js" in referenced
     assert "/static/format.js" in referenced
+    assert "/static/builds.js" in referenced
     with stub_client(tmp_path) as client:
         for url in sorted(referenced):
             response = client.get(url)
@@ -159,6 +165,7 @@ def test_the_page_needs_no_network_of_its_own() -> None:
         "runs.js",
         "state.js",
         "stream.js",
+        "builds.js",
     ):
         text = (DASHBOARD_DIR / name).read_text(encoding="utf-8")
         assert 'src="http' not in text, name

@@ -87,6 +87,43 @@ class SourceRef(BaseModel):
         return self.error is None and bool(self.sha256)
 
 
+class BuildSection(BaseModel):
+    """One planned section of a build, and how far it got.
+
+    The fragment on disk under ``sections/<name>.html`` is the authority; this
+    is the plan plus the last known status, so a resumed run and a finished
+    run's API detail agree without re-reading the trace.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    name: str = Field(min_length=1)
+    heading: str = ""
+    brief: str = ""
+    status: Literal["pending", "drafted", "fixed"] = "pending"
+    chars: int = Field(default=0, ge=0)
+
+
+class BuildCheck(BaseModel):
+    """One deterministic check's last result.
+
+    ``skipped`` is a value of its own, never a pass: a check that could not run
+    has no verdict on the page.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    name: str = Field(min_length=1)
+    status: Literal["passed", "failed", "skipped"]
+    excerpt: str = ""
+    reason: str = ""
+
+    @property
+    def ok(self) -> bool:
+        """Passed, and only passed: a skipped check did not judge the page."""
+        return self.status == "passed"
+
+
 class Counters(BaseModel):
     """Everything the CLI and the report need without re-reading the trace."""
 
@@ -129,6 +166,14 @@ class RunState(BaseModel):
     degraded: bool = False
     notes: list[str] = Field(default_factory=list)
     queries: list[str] = Field(default_factory=list)
+    # Build mode (additive; a research run leaves these at their defaults).
+    build_title: str = ""
+    build_sections: list[BuildSection] = Field(default_factory=list)
+    build_checks: list[BuildCheck] = Field(default_factory=list)
+    build_page: str = ""
+    build_check_command: str | None = None
+    build_check_timeout_s: float = Field(default=10.0, gt=0)
+    build_rounds: int = Field(default=0, ge=0)
 
     @classmethod
     def new(
@@ -168,6 +213,8 @@ class RunState(BaseModel):
 
 __all__ = [
     "TERMINAL_STATUSES",
+    "BuildCheck",
+    "BuildSection",
     "Counters",
     "RunState",
     "RunStatus",

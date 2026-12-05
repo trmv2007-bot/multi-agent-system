@@ -69,7 +69,11 @@ for a run no live writer holds and no terminal event closed. Section 15.
 | `answer.delta` | `text` | A streaming chunk of the answer. |
 | `answer.final` | `text`, `claims`, `sources` | The answer, with the IDs of the claims and sources it uses. |
 | `build.file` | `path`, `change`, `bytes` | A file was written by build mode. `change` is `created` or `modified`. |
-| `build.check` | `name`, `ok`, `excerpt?` | A deterministic check (lint, type, test) ran over a build. |
+| `build.check` | `name`, `ok`, `excerpt?`, `status?`, `reason?` | A deterministic check ran over a build. `status` is `passed`, `failed` or `skipped` (additive; absent means pass/fail by `ok`). A skipped check never counts as a pass. |
+| `build.plan` | `title`, `sections` | The planned page. Each section is `{name, heading, brief}`, ordered, at most eight. |
+| `build.review` | `round`, `findings` | One review round. Each finding is `{section, line?, severity, issue, suggested_fix}`. |
+| `build.fix` | `round`, `section`, `issue`, `ok`, `detail?` | The fix node applied (or refused) one blocking finding. |
+| `build.finish` | `rounds`, `remaining`, `checks_ok` | The last round's unresolved blocking findings and whether the checks passed. Emitted before the terminal event. |
 | `progress` | `phase`, `done`, `total`, `label` | Coarse progress for a UI. Never the source of truth for a verdict. |
 | `replay.started` | `original_run_id`, `start_node`, `responses` | A replay run began from `start_node`, with `responses` recorded answers at its disposal. |
 | `replay.finished` | `original_run_id`, `ok`, `status`, `claims_total`, `claims_matched`, `verdicts_total`, `verdicts_matched`, `duration_ms`, `detail?` | The comparison is done. `status` is `matched`, `mismatched` or `failed`. Emitted before the replay run's terminal event, because the terminal event must be last. |
@@ -609,7 +613,7 @@ a body.
 | GET | `/` | the phase-5 dashboard page (HTML; §16) |
 | GET | `/api` | a JSON index naming every endpoint |
 | GET | `/health` | version, provider, breaker states, queue depth, `provider_configured` (never a key) |
-| POST | `/runs` | 202 `{run_id, status}`; 422 for an empty question or one over 2000 chars; 429 when the queue is full |
+| POST | `/runs` | 202 `{run_id, status}`; `mode="research"` needs `question` (max 2000 chars), `mode="build"` needs `brief` (max 4000); 422 for the wrong or missing field; 429 when the queue is full |
 | GET | `/runs?limit=` | `{runs: [summary], count}` |
 | GET | `/runs/{run_id}` | `{run_id, state: RunState, summary}` |
 | GET | `/runs/{run_id}/stream` | SSE, section 6 |
@@ -619,6 +623,9 @@ a body.
 | GET | `/runs/{run_id}/sources/{source_id}` | snapshot metadata and text, first 20 000 chars unless `?full=true` |
 | GET | `/runs/{run_id}/trace?since_seq=` | events after `since_seq`, 500 per page, `next_since_seq` as the cursor |
 | POST | `/runs/{run_id}/cancel` | 202 once the flag is set; 409 only when the run was already terminal |
+| GET | `/runs/{run_id}/files` | a build's generated files, relative and sorted, with sizes |
+| GET | `/runs/{run_id}/files/{path}` | one UTF-8 text file, at most 1 MB, path traversal refused (400) |
+| GET | `/runs/{run_id}/artifacts/page.html` | the built page with a `Content-Security-Policy` header and `nosniff`, for a sandboxed iframe and a download |
 
 **The stream closes for a run that cannot produce more.** After the terminal
 event the stream closes, as section 6 says. An `interrupted` run will never
@@ -705,3 +712,74 @@ on an `EventSource`. The dashboard is therefore a loopback, no-token surface in
 this phase; a token-protected deployment answers `401` until a later phase adds
 a prompt and a stream that can carry a credential. Nothing is exposed by the
 page itself: it has no embedded configuration and no key.
+
+## 17. Build mode
+
+Phase 6 puts a second graph on the same runtime. A person asks for a page with a
+`brief`; the run plans its sections, writes them, assembles one HTML file,
+checks it deterministically, reviews it, fixes what the review can point at, and
+finishes. `mode="build"` is the trace's and the state's word for it.
+
+**The graph.** `plan` -> `draft_sections` -> `assemble` -> `checks` -> `review`
+-> `fix` -> `finish`. Planning is one `classify` call returning
+`{title, sections:[{heading, brief}]}`; the cap of eight is applied in code, and
+a plan with no usable section fails the run (there is no page to build). Drafting
+is one `write` call per missing section, in plan order, each recorded as a
+`build.file` under `sections/`. `assemble` writes `page.html`. `checks` records
+one `build.check` per deterministic rule. `review` is one `validate` call (a
+different family from the writer) returning typed findings. `fix` applies only
+the blocking findings whose section exists, then re-runs the checks; it performs
+a second review round at most, and never a third. `finish` reports the remaining
+blocking findings and whether the checks passed, sets `degraded` when either is
+non-clean, and lets the engine write the terminal event.
+
+**The workspace.** `<build_dir>/<run_id>/` holds `page.html` and
+`sections/<name>.html`; a build never writes outside it. A section name is a
+slug (`^[a-z0-9][a-z0-9-]{0,63}$`). A path is a POSIX relative path whose
+resolved target is inside the workspace; an absolute path, a drive letter, a
+backslash, or a `.`/`..` component is refused before any read. Two builds never
+share a directory, which is what makes "two builds do not contaminate each
+other" a property instead of a hope.
+
+**Section replacement.** A fragment and its wrapper are separated by marker
+comments, `<!-- build:section:<name>:start -->` and `...:end -->`.
+`mas.runtime.cli build --run-id <id> --section <name>` (the run id defaults to
+the most recent build with a page) rewrites that fragment and splices only the
+bytes between its markers; every other section and the page's scaffold stay
+byte-identical. It is a post-run file edit: the run is terminal, and §2 forbids
+an event after the terminal one, so no event is appended and the supervisor for
+the rewrite is built without a trace.
+
+**Checks, all deterministic.** `html-parses` (every non-void tag closes in
+order), `no-duplicate-ids`, `internal-anchors-resolve` (every `href="#id"` has
+a target), `no-template-syntax` (none of `{{`, `{%`, `${` — RIS-36's class),
+`utf-8` (the bytes decode as UTF-8), `title-non-empty`, and optionally
+`check-command`, a trusted operator-supplied shell command run in the
+workspace with a timeout, whose exit code and last twenty output lines are
+recorded (the local CLI sets it; the HTTP API never accepts it from a request). A check that
+cannot run is `skipped` with its reason and is never `passed`. A failed check
+does not fail the run; it marks it `degraded`, because the page is still
+delivered and the report has to say what a reader must not trust.
+
+**Findings.** A finding is `{section, line?, severity, issue, suggested_fix}`.
+`line` is a 1-based line in the assembled, numbered page and is used to point
+the rewrite; a finding without a line is still applied when its section exists.
+A finding naming a section that is not in the plan is recorded with
+`build.fix` with `ok:false` and reported in `build.finish.remaining`; it is never
+invented into a section. Two review rounds are the ceiling. A build with
+remaining blocking findings or a failed check still succeeds and is marked
+`degraded`.
+
+**Resume.** A build killed while drafting resumes at `draft_sections`; a
+non-empty fragment already on disk is treated as written and skipped. The
+resumed run does not emit a second `build.file` for it and does not call the
+model for it, so a section cannot be duplicated by a resume. The real crash is
+exercised in `mas/evals/build.py` with a child process killed by `os._exit`.
+
+**Mode registration.** A mode is named in four places, and adding one means all
+four: `mas.runtime.cli.MODES` (the `run --mode` choice), the API's
+`SubmitRunRequest.mode` literal, `RunManager._build_graph`'s per-mode factory,
+and the dashboard's composer `<select id="mode">`. The state's `mode` is the
+trace's word and is what `resume` reads to pick a graph. `build` is
+`build_graph`; `research` is `research_graph`; `replay` is research-only and
+refuses a build.

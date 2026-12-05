@@ -48,6 +48,10 @@ EXPECTED_KINDS = [
     "answer.final",
     "build.file",
     "build.check",
+    "build.plan",
+    "build.review",
+    "build.fix",
+    "build.finish",
     "progress",
     "replay.started",
     "replay.finished",
@@ -123,7 +127,44 @@ SAMPLE_PAYLOADS = {
         "sources": ["s_01M90RM4WMNRYCF223PDCRZDKG"],
     },
     "build.file": {"path": "site/index.html", "change": "created", "bytes": 512},
-    "build.check": {"name": "ruff", "ok": True, "excerpt": None},
+    "build.check": {
+        "name": "html-parses",
+        "ok": False,
+        "excerpt": "line 4: <div> never closed",
+        "status": "failed",
+        "reason": None,
+    },
+    "build.plan": {
+        "title": "Acme: 2021 in review",
+        "sections": [
+            {"name": "overview", "heading": "Overview", "brief": "What the page covers."},
+            {"name": "details", "heading": "Details", "brief": "The figures."},
+        ],
+    },
+    "build.review": {
+        "round": 1,
+        "findings": [
+            {
+                "section": "details",
+                "line": 31,
+                "severity": "blocking",
+                "issue": "the revenue figure has no period",
+                "suggested_fix": "name fiscal 2021",
+            }
+        ],
+    },
+    "build.fix": {
+        "round": 1,
+        "section": "details",
+        "issue": "the revenue figure has no period",
+        "ok": True,
+        "detail": None,
+    },
+    "build.finish": {
+        "rounds": 2,
+        "remaining": [],
+        "checks_ok": True,
+    },
     "progress": {"phase": "fetch", "done": 1, "total": 3, "label": "one of three"},
     "replay.started": {
         "original_run_id": "run_01M90RM4WMNRYCF223PDCRZDKG",
