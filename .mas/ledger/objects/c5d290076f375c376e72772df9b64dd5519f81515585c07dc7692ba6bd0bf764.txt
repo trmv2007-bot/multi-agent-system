@@ -1,0 +1,331 @@
+Skip to sub-navigation
+
+Today in Energy
+
+Skip to page content
+
+Recent articles
+
+Browse by tag
+
+liquid fuels
+
+natural gas
+
+electricity
+
+oil/petroleum
+
+production/supply
+
+crude oil
+
+consumption/demand
+
+generation
+
+prices
+
+map
+
+states
+
+exports/imports
+
+international
+
+coal
+
+renewables
+
+weather
+
+forecasts/projections
+
+gasoline
+
+capacity
+
+steo (short-term energy outlook)
+
+Prices
+
+Archive
+
+About
+
+Glossary FAQS
+
+In-brief analysis
+
+August 26, 2024
+
+U.S. share of electric and hybrid vehicle sales increased in the second quarter of 2024
+
+Data source: Wards Intelligence
+
+Note: EV=electric vehicles, which include both battery electric and plug-in hybrid electric vehicles
+
+The share of electric and hybrid vehicle sales in the United States increased in the second quarter of 2024 (2Q24) after a slight decline in 1Q24. Combined U.S. sales of hybrid vehicles, plug-in hybrid electric vehicles, and battery electric vehicles (BEVs) increased from 17.8% of total new light-duty vehicle (LDV) sales in 1Q24 to 18.7% in 2Q24, according to estimates from Wards Intelligence.
+
+This slight increase in the electric and hybrid vehicle market share was driven primarily by hybrid electric vehicle (HEV) sales, which increased by 30.7% year over year. Hybrid sales accounted for 8.6% of the total light-duty market in 1Q24 and increased to 9.6% in 2Q24. Plug-in hybrid electric vehicle sales increased slightly from 1.7% to 2.0% of the total light-duty market year over year. Following slower growth in 1Q24 compared with the previous year, in 2Q24, BEV sales accounted for 7.1% of the U.S. LDV market, a similar share to 2Q23.
+
+Luxury electric vehicles continued to sell well, accounting for 32.8% of total luxury sales in 2Q24. U.S. luxury vehicle sales accounted for 16.6% of the total light-duty market in 2Q24, while luxury vehicles made up 73.8% of total battery electric sales, 8.3% of hybrid sales, and 29.2% of plug-in hybrid sales.
+
+The average transaction price of BEVs in the United States, not including any government incentives, decreased from $57,405 in January 2024 to $56,371 in June 2024, according to data from Cox Automotive. BEV transaction prices were 21.1% higher than the overall average light-duty vehicle transaction price in January 2024 and 15.9% higher in June 2024.
+
+Although Tesla is still the leading manufacturer in the electric vehicle market, it no longer holds the majority share of electric vehicle sales. Tesla’s market share accounted for 48.9% of the total electric vehicle market in 2Q24, decreasing to less than 50% of the light-duty vehicles sold for the first time since 4Q17. The sales have shifted to legacy manufacturers such as Ford, Chevrolet, Hyundai, and Kia. Ford accounted for 8.0% of sales in the electric vehicle market in 2Q24, the second-largest share, driven by the sales of the Mustang Mach-E and F-150 Lightning. Chevrolet’s sales shifted to its newly introduced electric Blazer, Silverado, and Equinox models following the manufacturer’s decision to stop producing the Bolt, a decision that decreased overall sales in 1Q24.
+
+BEV manufacturers are producing vehicles both domestically and globally. According to estimates from Wards Intelligence, 74.4% of electric vehicles sold in the United States were manufactured in North America in 2Q24 compared with 78.7% in 2Q23. A year-over-year comparison shows that the total share of electric vehicles sold in the United States and manufactured in South Korea increased from 8.0% in 2Q23 to 12.2% in 2Q24 while the share of electric vehicles manufactured in Japan increased from 2.4% to 7.2%.
+
+To qualify for the clean vehicle tax credits in the Inflation Reduction Act, manufacturers must comply with domestic content requirements for final assembly, battery components, and critical mineral inputs that extend beyond simply manufacturing in North America. Therefore, not all vehicles classified as manufactured in North America qualify for this credit.
+
+Principal contributor: Monica Abboud
+
+Tags: sales, vehicles
+
+More recent articles ›
+
+Statistics
+
+Analysis
+
+Tools
+
+Education
+
+News
+
+Petroleum & Other Liquids
+
+Crude oil, gasoline, heating oil, diesel, propane, and other liquids including biofuels and natural gas liquids.
+
+Natural Gas
+
+Exploration and reserves, storage, imports and exports, production, prices, sales.
+
+Electricity
+
+Sales, revenue and prices, power plants, fuel use, stocks, generation, trade, demand & emissions.
+
+Coal
+
+Reserves, production, prices, employment and productivity, distribution, stocks, imports and exports.
+
+Nuclear & Uranium
+
+Uranium fuel, nuclear reactors, generation, spent fuel.
+
+Renewable & Alternative Fuels
+
+Includes hydropower, solar, wind, geothermal, biomass and ethanol.
+
+EIA Survey Forms
+
+Forms EIA uses to collect energy data including descriptions, links to survey instructions, and additional information.
+
+Total Energy
+
+Comprehensive data summaries, comparisons, analysis, and projections integrated across all energy sources.
+
+Monthly Energy Review
+
+li> <a href="/totalenergy/data/annual/" title="Annual Energy Review">Annual Energy Review</a> </li
+
+Consumption & Efficiency
+
+Energy use in homes, commercial buildings, manufacturing, and transportation.
+
+Residential Energy Consumption Survey (RECS)
+
+Commercial Buildings Energy Consumption Survey (CBECS)
+
+Manufacturing Energy Consumption Survey (MECS)
+
+U.S. States
+
+State energy information, including overviews, rankings, data, and analyses.
+
+ul> <li> <a href="/state/seds/" title="State Energy Data System (SEDS)">State Energy Data System (SEDS)</a> </li> </ul
+
+International
+
+International energy information, including overviews, rankings, data, and analyses.
+
+ul> <li> <a href="/international/data/browser/" title="International Energy Statistics">International Energy Statistics</a> </li> </ul
+
+Environment
+
+Greenhouse gas data, voluntary reporting, electric power plant emissions.
+
+U.S. Energy-Related Carbon Dioxide Emissions
+
+li><a href="/environment/emissions/state/analysis/" title="Energy-Related Carbon Dioxide Emissions at the State Level, 2005-2016">Energy-Related Carbon Dioxide Emissions at the State Level, 2005-2016</a></li
+
+Energy-Related Carbon Dioxide Emissions at the State Level
+
+Analysis and Projections
+
+Monthly and yearly energy forecasts, analysis of energy topics, financial analysis, congressional reports.
+
+Short-Term Energy Outlook
+
+Annual Energy Outlook
+
+Special Reports Special Reports
+
+Special market analysis and/or data requests.
+
+EIA-112 Residential Utility Disconnections
+
+SHIP Act
+
+Energy & Financial Markets: What Drives Crude Oil Prices?
+
+International
+
+International energy analyses.
+
+Regional Analysis Briefs
+
+Country Analysis Briefs
+
+World Oil Transit Chokepoints
+
+OPEC Revenue
+
+Global Energy Security Data
+
+div class="eia-glossary"> <span class="ico-menu eia-glossary-icon"></span> <span> <h3> <a href="/tools/glossary/" title="Glossary">Glossary</a> </h3> <div class="form-wrapper"> <form action="/tools/glossary/index.php" method="post" name="frmGlossary"> <input class="fancy-search-box" name="glossary" placeholder="Search the glossary" onfocus="this.placeholder=''" onblur="this.placeholder='Search the glossary'" type="text" /> <button class="search-submit"></button> </form> </div> </div
+
+Data Tools, Apps, & Maps
+
+Tools to customize searches, view specific data sets, study detailed documentation, and access time-series data.
+
+Open Data
+
+EIA's free and open data available as API, Excel add-in, bulk files, and widgets
+
+EIA Beta
+
+Come test out some of the products still in development and let us know what you think!
+
+Open Source Code
+
+EIA's open source code, available on GitHub.
+
+All Reports & Products
+
+div class="survey-forms"> <span class="ico-menu survey-forms-icon"></span> <span> <h3> <a href="/survey/" title="EIA Survey Forms">EIA Survey Forms</a> </h3> <p>Forms EIA uses to collect energy data including descriptions, links to survey instructions, and additional information.</p> </span> </div
+
+Email Updates
+
+Sign up for email subscriptions to receive messages about specific EIA products
+
+RSS Feeds
+
+Subscribe to feeds for updates on EIA products including Today in Energy and What's New.
+
+Follow us. . .
+
+a href="https://www.flickr.com/photos/eiagov/" title="flickr"> <span class="ico-menu flickr"></span> </a
+
+A-Z Index
+
+A | B | C | D | E | F | G | H | I | J | K | L | M | N | O | P | Q | R | S | T | U | V | W | XYZ
+
+div class="today-in-energy"> <span class="ico-menu today-in-energy-icon"></span> <span> <h3> <a href="/todayinenergy/" title="Today in Energy">Today in Energy</a> </h3> <p>Short, timely articles with graphics on energy, facts, issues, and trends.</p> </span> </div
+
+Energy Explained
+
+What is Energy?
+
+Units & Calculators
+
+U.S. Energy Facts
+
+Use of Energy
+
+Energy & Environment
+
+Petroleum
+
+Hydrocarbon Gas Liquids
+
+Natural Gas
+
+Coal
+
+Nuclear
+
+Electricity
+
+Hydrogen
+
+Hydropower
+
+Biofuels
+
+Biomass
+
+Wind
+
+Geothermal
+
+Solar
+
+For Teachers
+
+Lesson plans, science fair experiments, field trips, teacher guide, and career corner.
+
+Glossary
+
+FAQs
+
+Coal
+
+Conversion & Equivalents
+
+Oil/Petroleum
+
+Diesel
+
+Electricity
+
+Environment
+
+Gasoline
+
+General Energy
+
+Natural Gas
+
+Nuclear
+
+Prices
+
+Renewables
+
+What's New?
+
+Petroleum Marketing Monthly
+
+Dec 01, 2026
+
+West Coast Transportation Fuels Markets
+
+Nov 30, 2026
+
+Natural Gas Annual
+
+Nov 30, 2026
+
+Press Room
+
+Press Releases
+
+Congressional Testimony
+
+Presentations
+
+Events

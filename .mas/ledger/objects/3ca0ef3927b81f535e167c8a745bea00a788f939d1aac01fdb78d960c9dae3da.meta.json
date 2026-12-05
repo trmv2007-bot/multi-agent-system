@@ -1,0 +1,12 @@
+{
+  "url": "https://www.eia.gov/todayinenergy/detail.php?id=63904",
+  "final_url": "https://www.eia.gov/todayinenergy/detail.php?id=63904",
+  "status": 200,
+  "content_type": "text/html; charset=UTF-8",
+  "fetched_at": "2026-12-05T08:37:12.966698Z",
+  "extractor_version": "lxml-main-v1",
+  "bytes": 9388,
+  "text_chars": 9382,
+  "extractor_ok": true,
+  "warnings": []
+}

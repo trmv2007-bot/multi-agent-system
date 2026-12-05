@@ -1,0 +1,1 @@
+{"verdict":"supported","reason":"The source explicitly states the same metric, entity and quantity: HEV sales increased by 30.7% year over year; no date/unit/scope mismatch (Quantities and units check passes).","evidence_quote":"hybrid electric vehicle (HEV) sales, which increased by 30.7% year over year"}

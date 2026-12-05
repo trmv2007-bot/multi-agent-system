@@ -38,6 +38,7 @@ MODES: Final[tuple[str, ...]] = ("research",)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    _utf8_console()
     parser = _parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
     settings = load_settings()
@@ -53,6 +54,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _runs(settings, limit=args.limit)
     parser.error(f"unknown command {args.command!r}")
     return 2
+
+
+def _utf8_console() -> None:
+    """Make stdout/stderr survive any text a model produces.
+
+    A Windows console defaults to cp1252, and a model answer can contain a
+    non-breaking hyphen, an arrow or an emoji. Printing it must not turn a
+    finished run into a traceback: the report is the point.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):  # pragma: no cover - an exotic stream
+                continue
 
 
 def _parser() -> argparse.ArgumentParser:

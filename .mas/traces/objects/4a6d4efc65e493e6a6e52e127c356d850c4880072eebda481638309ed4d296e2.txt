@@ -1,0 +1,1 @@
+{"verdict":"supported","reason":"The source explicitly states the same metric, value, period and scope: hybrid vehicles made up 10.6% of the U.S. LDV market in 3Q24, a record.","evidence_quote":"The share of hybrid vehicle sales also increased, with hybrid vehicles making up 10.6% of the U.S. LDV market in 3Q24, a record."}
