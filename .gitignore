@@ -159,28 +159,7 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
-# Local run state (thread checkpoints)
-multi-agent.sqlite
-multi-agent.sqlite-journal
-
-# Dashboard local state
-chats.json
-dashboard-builds.json
-dashboard-notes.json
-
-# SQLite WAL sidecars
-multi-agent.sqlite-wal
-multi-agent.sqlite-shm
-*.sqlite-wal
-*.sqlite-shm
-
-# Local agent thread state
-thread-state.json
-
-# Eval run output (the saved baseline is deliberate and stays tracked)
-evals/last.json
-
-# v2 eval run output (the committed baseline is deliberate and stays tracked)
+# Eval run output (the committed baseline is deliberate and stays tracked)
 mas/evals/results/
 
 # v2 runtime artefacts: traces, ledger snapshots and the resume index.
