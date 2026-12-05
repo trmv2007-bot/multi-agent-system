@@ -142,6 +142,12 @@ jobs:
       - name: Evals (runtime, baseline)
         run: python -m mas.evals.runner --suite runtime --baseline
 
+      # Build mode: plan, sections, assembly, deterministic checks, review and
+      # fix, plus a real killed child process resumed without duplicating a
+      # section. Offline with the scripted provider.
+      - name: Evals (build, baseline)
+        run: python -m mas.evals.runner --suite build --baseline
+
       # The live suite must be unmeasured here: no network, no gateway, no key.
       # --expect-unmeasured turns that into a passing step and fails if a case
       # ever measures itself in CI, which would mean the network gate leaked.

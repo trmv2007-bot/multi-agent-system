@@ -19,7 +19,27 @@ const PHASE_WORDS = {
   finish: "finishing",
 };
 
+const BUILD_PHASE_WORDS = {
+  created: "starting",
+  plan: "planning sections",
+  draft_sections: "writing sections",
+  assemble: "assembling the page",
+  checks: "running checks",
+  review: "reviewing the page",
+  fix: "fixing findings",
+  finish: "finishing",
+};
+
 function phrase(summary) {
+  if (summary.mode === "build") {
+    if (summary.status === "running") {
+      return BUILD_PHASE_WORDS[summary.phase] ?? summary.phase ?? "building";
+    }
+    if (summary.status === "queued") return "waiting for the worker";
+    if (summary.status === "interrupted") return "stopped before it finished";
+    if (summary.status === "cancelled") return "cancelled on request";
+    return "";
+  }
   if (summary.status === "running") return PHASE_WORDS[summary.phase] ?? summary.phase ?? "running";
   if (summary.status === "queued") return "waiting for the worker";
   if (summary.status === "interrupted") return "stopped before it finished";
@@ -41,9 +61,12 @@ function tally(summary) {
 
 function titleFor(summary) {
   const bits = [`${statusWord(summary.status)} · ${elapsed(summary.duration_ms)}`];
-  bits.push(
-    `${count(summary.claims_total, "claim")}, ${count(summary.sources_total, "source")}`,
-  );
+  if (summary.mode === "build") bits.push("build");
+  else {
+    bits.push(
+      `${count(summary.claims_total, "claim")}, ${count(summary.sources_total, "source")}`,
+    );
+  }
   const verdicts = summary.verdicts ?? {};
   const spoken = Object.entries(verdicts)
     .filter(([, n]) => n)
@@ -70,6 +93,7 @@ export class RunsView {
     const signature = JSON.stringify([
       runs.map((run) => [
         run.run_id,
+        run.mode,
         run.status,
         run.phase,
         Math.round(run.duration_ms / 1000),
@@ -127,7 +151,7 @@ export class RunsView {
       }
 
       button.append(question, meta);
-      if (tallyRow.childNodes.length) button.append(tallyRow);
+      if (summary.mode !== "build" && tallyRow.childNodes.length) button.append(tallyRow);
       item.append(button);
       list.append(item);
     }

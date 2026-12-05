@@ -25,12 +25,19 @@
     </p>
   </header>
 
-  <nav class="runs" id="runs-rail" aria-label="Runs">
+  <nav class="runs" id="runs-rail" aria-label="Runs and builds">
     <div class="runs__head">
       <h2 class="runs__title">Runs</h2>
       <button class="runs__new" id="new-run" type="button">New question</button>
     </div>
-    <ol class="runs__list" id="runs-list"></ol>
+    <div class="runs__group" id="runs-group">
+      <h3 class="runs__subtitle">Research</h3>
+      <ol class="runs__list" id="runs-list"></ol>
+    </div>
+    <div class="runs__group" id="builds-group" hidden>
+      <h3 class="runs__subtitle">Builds</h3>
+      <ol class="runs__list" id="builds-list"></ol>
+    </div>
     <p class="runs__none" id="runs-none">No runs yet. The first one starts above.</p>
   </nav>
 
@@ -43,7 +50,13 @@
         <button class="ask" id="ask" type="submit">Ask</button>
       </div>
       <div class="composer__settings">
-        <span class="setting"><span class="setting__name">mode</span><span class="setting__value" id="mode-value">research</span></span>
+        <label class="setting" for="mode">
+          <span class="setting__name">mode</span>
+          <select class="setting__select" id="mode">
+            <option value="research">research</option>
+            <option value="build">build</option>
+          </select>
+        </label>
         <label class="setting" for="max-sources">
           <span class="setting__name">sources</span>
           <select class="setting__select" id="max-sources">
@@ -60,6 +73,11 @@
     </form>
 
     <p class="notice" id="notice" hidden></p>
+
+    <section class="builds" id="builds" hidden aria-label="Builds">
+      <div class="tabs" id="build-tabs" role="tablist" aria-label="Open builds"></div>
+      <div class="build-panels" id="build-panels"></div>
+    </section>
 
     <section class="hud" id="hud" hidden aria-label="Run progress"></section>
 

@@ -310,9 +310,9 @@ class ClaimVerdictPayload(_Payload):
     # Additive to the phase-0 row: how the verdict was reached. "model" is a
     # real answer; the "guard:" values mean code overruled or framed it, and a
     # reader that ignores this field reads a windowed verdict as a full one.
-    method: Literal[
-        "model", "guard:quote_not_found", "guard:invalid_output", "guard:window"
-    ] = "model"
+    method: Literal["model", "guard:quote_not_found", "guard:invalid_output", "guard:window"] = (
+        "model"
+    )
 
 
 class AnswerDeltaPayload(_Payload):
@@ -335,6 +335,67 @@ class BuildCheckPayload(_Payload):
     name: str
     ok: bool
     excerpt: str | None = None
+    # Additive to the phase-0 row. ``ok`` alone cannot tell "failed" from "never
+    # ran", and a build must never report a check it could not run as a pass.
+    # ``status`` is the authoritative word when present; a reader that ignores
+    # it falls back to ``ok`` and loses only the skipped distinction.
+    status: Literal["passed", "failed", "skipped"] | None = None
+    reason: str | None = None
+
+
+class BuildSectionPayload(_Payload):
+    """One section of a build's plan, as it was planned."""
+
+    name: str
+    heading: str
+    brief: str
+
+
+class BuildPlanPayload(_Payload):
+    """The planned page: a title and ordered sections (at most eight)."""
+
+    title: str
+    sections: list[BuildSectionPayload] = Field(default_factory=list)
+
+
+class BuildFindingPayload(_Payload):
+    """One typed review finding, exactly as the reviewer returned it."""
+
+    section: str = ""
+    line: int | None = Field(default=None, ge=1)
+    severity: Literal["blocking", "minor"]
+    issue: str
+    suggested_fix: str = ""
+
+
+class BuildReviewPayload(_Payload):
+    """One review round's findings. ``round`` is 1 or 2 in this contract."""
+
+    round: int = Field(ge=1)
+    findings: list[BuildFindingPayload] = Field(default_factory=list)
+
+
+class BuildFixPayload(_Payload):
+    """One finding was applied (or refused) by the fix node."""
+
+    round: int = Field(ge=1)
+    section: str
+    issue: str
+    ok: bool
+    detail: str | None = None
+
+
+class BuildFinishPayload(_Payload):
+    """What remains after the last round: the honest end of a build.
+
+    ``remaining`` lists blocking findings with no successful fix. A build with
+    remaining findings still succeeds, and is marked ``degraded``; the page is
+    delivered and the report says what a reader must not trust.
+    """
+
+    rounds: int = Field(default=0, ge=0)
+    remaining: list[BuildFindingPayload] = Field(default_factory=list)
+    checks_ok: bool = True
 
 
 class ProgressPayload(_Payload):
@@ -373,9 +434,7 @@ def utc_now() -> datetime:
 
 def format_ts(value: datetime) -> str:
     """Canonical trace timestamp: UTC ISO-8601 with microseconds and ``Z``."""
-    return value.astimezone(timezone.utc).isoformat(timespec="microseconds").replace(
-        "+00:00", "Z"
-    )
+    return value.astimezone(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
 class RunEvent(BaseModel):
@@ -514,6 +573,26 @@ class BuildCheckEvent(RunEvent):
     payload: BuildCheckPayload
 
 
+class BuildPlanEvent(RunEvent):
+    kind: Literal["build.plan"] = "build.plan"
+    payload: BuildPlanPayload
+
+
+class BuildReviewEvent(RunEvent):
+    kind: Literal["build.review"] = "build.review"
+    payload: BuildReviewPayload
+
+
+class BuildFixEvent(RunEvent):
+    kind: Literal["build.fix"] = "build.fix"
+    payload: BuildFixPayload
+
+
+class BuildFinishEvent(RunEvent):
+    kind: Literal["build.finish"] = "build.finish"
+    payload: BuildFinishPayload
+
+
 class ProgressEvent(RunEvent):
     kind: Literal["progress"] = "progress"
     payload: ProgressPayload
@@ -549,6 +628,10 @@ KnownEvent = Annotated[
     | AnswerFinalEvent
     | BuildFileEvent
     | BuildCheckEvent
+    | BuildPlanEvent
+    | BuildReviewEvent
+    | BuildFixEvent
+    | BuildFinishEvent
     | ProgressEvent
     | ReplayStartedEvent
     | ReplayFinishedEvent,

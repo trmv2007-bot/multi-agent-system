@@ -78,4 +78,4 @@ def test_the_table_pads_columns() -> None:
 
 def test_an_unknown_mode_is_rejected() -> None:
     with pytest.raises(SystemExit):
-        cli.main(["run", "q", "--mode", "build"])
+        cli.main(["run", "q", "--mode", "team"])

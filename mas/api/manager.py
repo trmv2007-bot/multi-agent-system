@@ -34,6 +34,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -41,6 +42,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from mas import __version__
 from mas.api.errors import (
     ApiError,
+    BuildFileNotFoundError,
+    BuildFileNotTextError,
+    BuildFileTooLargeError,
+    BuildPathRefusedError,
+    BuildWorkspaceMissingError,
     ChallengeUnavailableError,
     ManagerClosedError,
     QueueFullError,
@@ -63,6 +69,13 @@ from mas.ledger.snapshots import (
     SnapshotStore,
 )
 from mas.ledger.store import LedgerError, LedgerStore, VerdictFn
+from mas.runtime.build import (
+    BUILD_MODE,
+    BuildPathError,
+    build_graph,
+    build_workspace,
+    resolve_workspace_file,
+)
 from mas.runtime.engine import Graph, RunFailed, RunStore
 from mas.runtime.engine import RunNotFoundError as StateNotFoundError
 from mas.runtime.research import DEFAULT_MAX_SOURCES, research_graph
@@ -89,6 +102,8 @@ SOURCE_TEXT_PREVIEW_CHARS: Final[int] = 20_000
 """How much snapshot text ``GET /sources/{id}`` returns by default."""
 
 WORKER_JOIN_S: Final[float] = 5.0
+BUILD_FILE_MAX_BYTES: Final[int] = 1_000_000
+"""The largest file ``GET /files/{path}`` serves as text. A page is far smaller."""
 
 GraphFactory = Callable[..., Graph]
 ValidatorFactory = Callable[[Settings, str], VerdictFn]
@@ -227,11 +242,20 @@ def _count_verdicts(records: list[ClaimRecord]) -> VerdictCounts:
 class _Job:
     """One queued run: the id its trace/state row already have, and its knobs."""
 
-    __slots__ = ("max_sources", "run_id")
+    __slots__ = ("check_command", "max_sources", "mode", "run_id")
 
-    def __init__(self, run_id: str, max_sources: int) -> None:
+    def __init__(
+        self,
+        run_id: str,
+        max_sources: int,
+        *,
+        mode: str = "research",
+        check_command: str | None = None,
+    ) -> None:
         self.run_id = run_id
         self.max_sources = max_sources
+        self.mode = mode
+        self.check_command = check_command
 
 
 class RunManager:
@@ -249,11 +273,12 @@ class RunManager:
       stores are left open rather than yanked from under it.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - one keyword per seam a test can replace
         self,
         settings: Settings,
         *,
         graph_factory: GraphFactory | None = None,
+        build_factory: GraphFactory | None = None,
         validator_factory: ValidatorFactory | None = None,
         max_queued: int = DEFAULT_MAX_QUEUED,
         clock: Callable[[], float] = time.monotonic,
@@ -263,6 +288,7 @@ class RunManager:
         self.settings = settings
         self.max_queued = max_queued
         self._graph_factory = graph_factory
+        self._build_factory = build_factory
         self._validator_factory = validator_factory
         self._clock = clock
         self._queue: queue.Queue[_Job | None] = queue.Queue()
@@ -372,7 +398,9 @@ class RunManager:
         question: str,
         *,
         mode: str = "research",
+        brief: str | None = None,
         max_sources: int = DEFAULT_MAX_SOURCES,
+        check_command: str | None = None,
     ) -> Submission:
         """Create the run now, queue it, and answer without waiting for it.
 
@@ -380,7 +408,13 @@ class RunManager:
         ``GET /runs`` with status ``queued`` even when the worker is busy. A full
         queue is refused with 429 rather than silently accepting work this
         process cannot start.
+
+        ``question`` is the run's question for research and its brief for a
+        build; ``brief`` is the explicit build spelling the API accepts. The
+        stored ``question`` is the brief either way, so the rail and the tab
+        show what the person asked for.
         """
+        text = (brief if mode == BUILD_MODE and brief else question).strip()
         trace = self.trace
         store = self.store
         with self._lock:
@@ -391,9 +425,11 @@ class RunManager:
             self._depth += 1
         run_id = ""
         try:
-            run_id = trace.start_run(mode, digest(question))
-            state = RunState.new(question, mode=mode, run_id=run_id)
+            run_id = trace.start_run(mode, digest(text))
+            state = RunState.new(text, mode=mode, run_id=run_id)
             state.status = "queued"
+            if mode == BUILD_MODE:
+                state.build_check_command = check_command or None
             state.touch()
             store.create_run(state)
         except BaseException:
@@ -401,7 +437,14 @@ class RunManager:
                 self._depth = max(0, self._depth - 1)
             self._abandon_submit(trace, run_id)
             raise
-        self._queue.put(_Job(run_id, max(1, max_sources)))
+        self._queue.put(
+            _Job(
+                run_id,
+                max(1, max_sources),
+                mode=mode,
+                check_command=check_command,
+            )
+        )
         return Submission(run_id=run_id, status="queued")
 
     def _abandon_submit(self, trace: TraceStore, run_id: str) -> None:
@@ -479,6 +522,15 @@ class RunManager:
                 self.trace.close_run(run_id)
 
     def _build_graph(self, job: _Job) -> Graph:
+        if job.mode == BUILD_MODE:
+            factory = self._build_factory or build_graph
+            return factory(
+                self.settings,
+                trace=self.trace,
+                store=self.store,
+                run_id=job.run_id,
+                check_command=job.check_command,
+            )
         if self._graph_factory is not None:
             return self._graph_factory(
                 self.settings,
@@ -965,6 +1017,82 @@ class RunManager:
             "total_chars": total,
             "truncated": limit < total,
         }
+
+    # -- read path: build workspaces ---------------------------------------
+
+    def _build_workspace(self, run_id: str) -> Path:
+        state = self.state(run_id)
+        if state.mode != BUILD_MODE:
+            raise BuildWorkspaceMissingError(run_id)
+        workspace = build_workspace(self.settings, run_id)
+        if not workspace.is_dir():
+            raise BuildWorkspaceMissingError(run_id)
+        return workspace
+
+    def files(self, run_id: str) -> dict[str, Any]:
+        """Every generated file in the run's workspace, relative and sorted.
+
+        A live build that has not planned yet has no workspace, and that is an
+        empty list rather than a 404: the tab asks this question the moment it
+        opens, before the first node can create the directory.
+        """
+        state = self.state(run_id)
+        if state.mode != BUILD_MODE:
+            raise BuildWorkspaceMissingError(run_id)
+        workspace = build_workspace(self.settings, run_id)
+        if not workspace.is_dir():
+            return {"run_id": run_id, "files": [], "count": 0, "page": None}
+        entries: list[dict[str, Any]] = []
+        for path in sorted(workspace.rglob("*")):
+            if not path.is_file():
+                continue
+            relative = path.relative_to(workspace)
+            if any(part.startswith(".") for part in relative.parts):
+                continue
+            entries.append({"path": relative.as_posix(), "bytes": path.stat().st_size})
+        page = "page.html" if (workspace / "page.html").is_file() else None
+        return {
+            "run_id": run_id,
+            "files": entries,
+            "count": len(entries),
+            "page": page,
+        }
+
+    def file(self, run_id: str, path: str) -> dict[str, Any]:
+        """One UTF-8 text file, size-capped, with traversal refused."""
+        workspace = self._build_workspace(run_id)
+        try:
+            resolved = resolve_workspace_file(workspace, path)
+        except BuildPathError as exc:
+            raise BuildPathRefusedError(path) from exc
+        if not resolved.is_file():
+            raise BuildFileNotFoundError(path)
+        size = resolved.stat().st_size
+        if size > BUILD_FILE_MAX_BYTES:
+            raise BuildFileTooLargeError(path, size, BUILD_FILE_MAX_BYTES)
+        raw = resolved.read_bytes()
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise BuildFileNotTextError(path) from exc
+        return {
+            "run_id": run_id,
+            "path": resolved.relative_to(workspace).as_posix(),
+            "text": text,
+            "bytes": len(raw),
+            "truncated": False,
+        }
+
+    def artifact_page(self, run_id: str) -> Path:
+        """The built page on disk, for the sandboxed preview and the download."""
+        workspace = self._build_workspace(run_id)
+        try:
+            page = resolve_workspace_file(workspace, "page.html")
+        except BuildPathError as exc:  # pragma: no cover - page.html is a constant
+            raise BuildPathRefusedError("page.html") from exc
+        if not page.is_file():
+            raise BuildFileNotFoundError("page.html")
+        return page
 
 
 __all__ = [

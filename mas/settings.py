@@ -137,9 +137,7 @@ class ConcurrencySettings(_Frozen):
     """
 
     default: int = Field(default=4, ge=1)
-    per_provider: dict[str, int] = Field(
-        default_factory=lambda: {"gateway": 4, "ollama": 1}
-    )
+    per_provider: dict[str, int] = Field(default_factory=lambda: {"gateway": 4, "ollama": 1})
 
     def for_provider(self, provider: str) -> int:
         return self.per_provider.get(provider, self.default)
@@ -210,9 +208,7 @@ def mask_secret(value: str) -> str:
     return value[:_MASK_VISIBLE_CHARS] + "****"
 
 
-_ENVIRON: ContextVar[Mapping[str, str] | None] = ContextVar(
-    "mas_settings_environ", default=None
-)
+_ENVIRON: ContextVar[Mapping[str, str] | None] = ContextVar("mas_settings_environ", default=None)
 
 
 def read_environment(env_file: str | Path | None = ENV_FILE) -> dict[str, str]:
@@ -305,6 +301,10 @@ class Settings(BaseSettings):
     # each run's latest state and one row per executed node. It is an index over
     # the trace, not a second record of the run.
     state_dir: Path = Path(".mas/state")
+    # Build mode's workspace: one directory per run, holding page.html and the
+    # section fragments under sections/. A build never writes outside its own
+    # run directory, and two builds never share one.
+    build_dir: Path = Path(".mas/builds")
 
     @classmethod
     def settings_customise_sources(

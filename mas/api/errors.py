@@ -145,6 +145,52 @@ class ManagerClosedError(ApiError):
         super().__init__("the run manager is not running")
 
 
+class BuildWorkspaceMissingError(ApiError):
+    """The run has no build workspace: it is not a build, or it wrote nothing."""
+
+    status_code = 404
+    kind = "not_found"
+
+    def __init__(self, run_id: str) -> None:
+        super().__init__(f"no build workspace for run {run_id!r}")
+
+
+class BuildFileNotFoundError(ApiError):
+    status_code = 404
+    kind = "not_found"
+
+    def __init__(self, path: str) -> None:
+        super().__init__(f"no file {path!r} in this build's workspace")
+
+
+class BuildPathRefusedError(ApiError):
+    """A path that would escape the run's workspace, refused before a read."""
+
+    status_code = 400
+    kind = "invalid_path"
+
+    def __init__(self, path: str) -> None:
+        super().__init__(f"path {path!r} is not a relative path inside the build workspace")
+
+
+class BuildFileTooLargeError(ApiError):
+    status_code = 413
+    kind = "file_too_large"
+
+    def __init__(self, path: str, size: int, maximum: int) -> None:
+        super().__init__(f"{path!r} is {size} bytes; this endpoint serves at most {maximum}")
+
+
+class BuildFileNotTextError(ApiError):
+    """Only UTF-8 text is served; a binary fragment is not a page a person can read."""
+
+    status_code = 415
+    kind = "unsupported_media_type"
+
+    def __init__(self, path: str) -> None:
+        super().__init__(f"{path!r} is not valid UTF-8 text")
+
+
 class ChallengeUnavailableError(ApiError):
     """No validator could be built for the challenge (e.g. no model configured)."""
 
@@ -167,6 +213,11 @@ def error_body(
 
 __all__ = [
     "ApiError",
+    "BuildFileNotFoundError",
+    "BuildFileNotTextError",
+    "BuildFileTooLargeError",
+    "BuildPathRefusedError",
+    "BuildWorkspaceMissingError",
     "ChallengeUnavailableError",
     "ManagerClosedError",
     "QueueFullError",

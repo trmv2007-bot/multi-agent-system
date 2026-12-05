@@ -60,9 +60,13 @@ RUN_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
 CLAIM_ID_PATTERN = r"^c_[0-9A-HJKMNP-TV-Z]{26}$"
 SOURCE_ID_PATTERN = r"^s_[0-9A-HJKMNP-TV-Z]{26}$"
 QUESTION_MAX_CHARS = 2_000
+BRIEF_MAX_CHARS = 4_000
 MAX_SOURCES_CAP = 10
 MAX_QUESTION_FIELD = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=QUESTION_MAX_CHARS)
+]
+MAX_BRIEF_FIELD = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=BRIEF_MAX_CHARS)
 ]
 RunId = Annotated[str, Path(pattern=RUN_ID_PATTERN)]
 ClaimId = Annotated[str, Path(pattern=CLAIM_ID_PATTERN)]
@@ -70,12 +74,18 @@ SourceId = Annotated[str, Path(pattern=SOURCE_ID_PATTERN)]
 
 
 class SubmitRunRequest(BaseModel):
-    """``POST /runs``: the question is required; everything else has a default."""
+    """``POST /runs``: a question for research, a brief for a build.
+
+    The two fields are separate on purpose. A build's brief is not a question
+    and is allowed to be longer; accepting one in the other's field would make
+    ``GET /runs`` rows lie about what a run was asked for.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
-    question: MAX_QUESTION_FIELD
-    mode: str = Field(default="research", pattern=r"^research$")
+    question: MAX_QUESTION_FIELD | None = None
+    brief: MAX_BRIEF_FIELD | None = None
+    mode: str = Field(default="research", pattern=r"^(research|build)$")
     max_sources: int = Field(default=DEFAULT_MAX_SOURCES, ge=1, le=MAX_SOURCES_CAP)
 
 
@@ -317,6 +327,21 @@ def _routes() -> APIRouter:  # noqa: C901 - one route per endpoint, no branching
                     "path": "/runs/{run_id}/cancel",
                     "description": "ask a run to stop",
                 },
+                {
+                    "method": "GET",
+                    "path": "/runs/{run_id}/files",
+                    "description": "a build's generated files",
+                },
+                {
+                    "method": "GET",
+                    "path": "/runs/{run_id}/files/{path}",
+                    "description": "one build file, UTF-8 text, size-capped",
+                },
+                {
+                    "method": "GET",
+                    "path": "/runs/{run_id}/artifacts/page.html",
+                    "description": "the built page, for a sandboxed preview",
+                },
             ],
         }
 
@@ -327,10 +352,38 @@ def _routes() -> APIRouter:  # noqa: C901 - one route per endpoint, no branching
     @router.post("/runs", status_code=202)
     async def create_run(payload: SubmitRunRequest, request: Request) -> dict[str, Any]:
         manager = _manager(request)
+        if payload.mode == "build":
+            brief = (payload.brief or payload.question or "").strip()
+            if not brief:
+                raise ApiError(
+                    'a build run needs a brief: send {"mode": "build", "brief": ...}',
+                    kind="invalid_request",
+                    status_code=422,
+                )
+            submission = await asyncio.to_thread(
+                manager.submit,
+                brief,
+                mode="build",
+                brief=brief,
+                max_sources=payload.max_sources,
+            )
+            return {"run_id": submission.run_id, "status": submission.status}
+        if payload.brief is not None:
+            raise ApiError(
+                "a brief is only used by a build run; a research run takes a question",
+                kind="invalid_request",
+                status_code=422,
+            )
+        if not payload.question:
+            raise ApiError(
+                "a research run needs a question",
+                kind="invalid_request",
+                status_code=422,
+            )
         submission = await asyncio.to_thread(
             manager.submit,
             payload.question,
-            mode=payload.mode,
+            mode="research",
             max_sources=payload.max_sources,
         )
         return {"run_id": submission.run_id, "status": submission.status}
@@ -345,6 +398,35 @@ def _routes() -> APIRouter:  # noqa: C901 - one route per endpoint, no branching
     @router.get("/runs/{run_id}")
     async def run_detail(request: Request, run_id: RunId) -> dict[str, Any]:
         return _manager(request).detail(run_id)
+
+    @router.get("/runs/{run_id}/files")
+    async def build_files(request: Request, run_id: RunId) -> dict[str, Any]:
+        return _manager(request).files(run_id)
+
+    @router.get("/runs/{run_id}/files/{file_path:path}")
+    async def build_file(request: Request, run_id: RunId, file_path: str) -> dict[str, Any]:
+        return _manager(request).file(run_id, file_path)
+
+    @router.get("/runs/{run_id}/artifacts/page.html")
+    async def build_page(request: Request, run_id: RunId) -> FileResponse:
+        """The built page, previewed in a sandboxed iframe and downloadable.
+
+        No scripts and no remote fetches: the CSP is the second wall behind the
+        iframe's sandbox, and the page itself is generated without either.
+        """
+        page = _manager(request).artifact_page(run_id)
+        return FileResponse(
+            page,
+            media_type="text/html",
+            headers={
+                "Content-Security-Policy": (
+                    "default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
+                    "base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+                ),
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-store",
+            },
+        )
 
     @router.get("/runs/{run_id}/stream")
     async def stream_run(request: Request, run_id: RunId) -> StreamingResponse:
