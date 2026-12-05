@@ -182,13 +182,15 @@ class Health(BaseModel):
 
     Deliberately absent: the gateway key, its masked form, the base URL's
     credentials and any token. ``provider_configured`` is the one bit a caller
-    needs and the one bit that is safe.
+    needs and the one bit that is safe; ``provider`` names the route (``gateway``
+    or ``stub``) so a page can say why a run is not spending a key.
     """
 
     model_config = ConfigDict(extra="forbid")
 
     status: str = "ok"
     version: str = __version__
+    provider: str = "gateway"
     provider_configured: bool
     queue: QueueState
     breakers: list[BreakerState] = Field(default_factory=list)
@@ -662,8 +664,12 @@ class RunManager:
                 completion_tokens=report.completion_tokens,
                 cost_usd=report.cost_usd,
             )
+        stub = self.settings.provider == "stub"
         return Health(
-            provider_configured=bool(self.settings.gateway.api_key.get_secret_value().strip()),
+            provider=self.settings.provider,
+            provider_configured=(
+                stub or bool(self.settings.gateway.api_key.get_secret_value().strip())
+            ),
             queue=QueueState(
                 depth=self.queue_depth,
                 max_queued=self.max_queued,
@@ -914,6 +920,7 @@ class RunManager:
     ) -> dict[str, Any]:
         return {
             "source_id": source_id,
+            "title": (meta.title if meta is not None else (ref.title if ref is not None else "")),
             "url": meta.url if meta is not None else (ref.url if ref is not None else ""),
             "final_url": (
                 meta.final_url if meta is not None else (ref.final_url if ref is not None else "")

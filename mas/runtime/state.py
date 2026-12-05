@@ -73,6 +73,8 @@ class SourceRef(BaseModel):
     source_id: str
     url: str = ""
     final_url: str = ""
+    title: str = ""
+    """The document's declared title, when its format carried one (additive)."""
     sha256: str = ""
     status: int = 0
     extractor_version: str = ""

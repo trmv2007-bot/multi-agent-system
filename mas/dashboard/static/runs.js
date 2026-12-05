@@ -1,0 +1,143 @@
+/* The run list: one row per run, honest about what happened to it.
+ *
+ * A row is a button, so the list is reachable and operable from the keyboard
+ * without inventing a roving-tabindex widget. Its status word is the API's own
+ * (`queued`, `running`, `succeeded` reads as "finished", `failed`, `cancelled`,
+ * `interrupted`); an interrupted run is never shown as running, because nothing
+ * is writing it any more.
+ */
+
+import { count, elapsed, isLive, mark, statusWord, truncate, verdictWord } from "./format.js";
+
+const PHASE_WORDS = {
+  created: "starting",
+  plan: "planning",
+  gather: "reading sources",
+  extract: "extracting claims",
+  validate: "checking claims",
+  write: "writing the answer",
+  finish: "finishing",
+};
+
+function phrase(summary) {
+  if (summary.status === "running") return PHASE_WORDS[summary.phase] ?? summary.phase ?? "running";
+  if (summary.status === "queued") return "waiting for the worker";
+  if (summary.status === "interrupted") return "stopped before it finished";
+  if (summary.status === "cancelled") return "cancelled on request";
+  return "";
+}
+
+function tally(summary) {
+  const verdicts = summary.verdicts ?? {};
+  const parts = [];
+  for (const [verdict, n] of Object.entries(verdicts)) {
+    if (!n || verdict === "insufficient_evidence" || verdict === "ambiguous") continue;
+    parts.push({ verdict, n });
+  }
+  const other = (verdicts.insufficient_evidence ?? 0) + (verdicts.ambiguous ?? 0);
+  if (other) parts.push({ verdict: "insufficient_evidence", n: other, combined: true });
+  return parts;
+}
+
+function titleFor(summary) {
+  const bits = [`${statusWord(summary.status)} · ${elapsed(summary.duration_ms)}`];
+  bits.push(
+    `${count(summary.claims_total, "claim")}, ${count(summary.sources_total, "source")}`,
+  );
+  const verdicts = summary.verdicts ?? {};
+  const spoken = Object.entries(verdicts)
+    .filter(([, n]) => n)
+    .map(([verdict, n]) => `${n} ${verdictWord(verdict)}`);
+  if (spoken.length) bits.push(spoken.join(", "));
+  if (summary.status === "interrupted") bits.push("resume it with mas.runtime.cli resume");
+  if (summary.error) bits.push(summary.error);
+  return bits.join("\n");
+}
+
+export class RunsView {
+  constructor(root, { onSelect } = {}) {
+    this.root = root;
+    this.onSelect = onSelect ?? (() => {});
+    this.signature = "";
+    this.root.addEventListener("click", (event) => {
+      const button = event.target.closest?.("button.run");
+      if (!button) return;
+      this.onSelect(button.dataset.runId);
+    });
+  }
+
+  render(runs, { selectedId, now = Date.now() } = {}) {
+    const signature = JSON.stringify([
+      runs.map((run) => [
+        run.run_id,
+        run.status,
+        run.phase,
+        Math.round(run.duration_ms / 1000),
+        run.claims_total,
+        run.verdicts,
+        run.question,
+        run.error,
+      ]),
+      selectedId,
+    ]);
+    if (signature === this.signature) return;
+    this.signature = signature;
+
+    const focused = document.activeElement?.closest?.("button.run")?.dataset.runId ?? null;
+    const list = document.createDocumentFragment();
+    for (const summary of runs) {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "run";
+      button.dataset.runId = summary.run_id;
+      button.title = titleFor(summary);
+      if (summary.run_id === selectedId) button.setAttribute("aria-current", "true");
+
+      const question = document.createElement("span");
+      question.className = "run__question";
+      question.textContent = truncate(summary.question, 120);
+
+      const meta = document.createElement("span");
+      meta.className = "run__meta";
+      const status = document.createElement("span");
+      status.className = "run__status";
+      status.dataset.status = summary.status;
+      const live = isLive(summary.status);
+      const detail = phrase(summary);
+      status.textContent = live && detail ? `${statusWord(summary.status)} · ${detail}` : statusWord(summary.status);
+      const time = document.createElement("span");
+      time.className = "run__time";
+      time.textContent = elapsed(summary.duration_ms);
+      meta.append(status, time);
+
+      const tallyRow = document.createElement("span");
+      tallyRow.className = "run__tally";
+      for (const part of tally(summary)) {
+        const cell = document.createElement("span");
+        cell.title = part.combined
+          ? `${part.n} insufficient or ambiguous`
+          : `${part.n} ${verdictWord(part.verdict)}`;
+        const glyph = document.createElement("span");
+        glyph.className = "mark";
+        glyph.dataset.verdict = part.verdict;
+        glyph.textContent = mark(part.verdict);
+        cell.append(glyph, document.createTextNode(String(part.n)));
+        tallyRow.append(cell);
+      }
+
+      button.append(question, meta);
+      if (tallyRow.childNodes.length) button.append(tallyRow);
+      item.append(button);
+      list.append(item);
+    }
+    this.root.replaceChildren(list);
+
+    if (focused) {
+      const again = this.root.querySelector(`button.run[data-run-id="${focused}"]`);
+      if (again) again.focus({ preventScroll: true });
+    }
+    this.root.dataset.count = String(runs.length);
+    void now;
+  }
+}

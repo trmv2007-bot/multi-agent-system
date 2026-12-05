@@ -915,6 +915,10 @@ class Supervisor:
                 default_model=gateway.model,
                 timeout_s=gateway.timeout_s,
             )
+        if name == "stub":
+            from mas.providers.stub import stub_provider
+
+            return stub_provider(self._settings.stub)
         if name == "ollama":
             from mas.providers.ollama import OllamaProvider
 

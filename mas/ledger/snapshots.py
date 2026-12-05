@@ -117,6 +117,12 @@ class SnapshotMeta(BaseModel):
     text_chars: int = Field(ge=0)
     extractor_ok: bool = True
     warnings: list[str] = Field(default_factory=list)
+    title: str = ""
+    """The document's declared title, when the fetch could read one (additive).
+
+    A meta file written before this field existed loads as ``""``; a reader
+    that wants a short name for the capture falls back to the URL.
+    """
 
 
 class SourceRecord(BaseModel):
@@ -131,6 +137,7 @@ class SourceRecord(BaseModel):
     fetched_at: str
     status: int
     extractor_version: str
+    title: str = ""
 
 
 def _write_atomic(path: Path, payload: bytes) -> None:
@@ -207,6 +214,7 @@ class SnapshotStore:
             text_chars=len(text),
             extractor_ok=fetch_result.extractor_ok,
             warnings=list(fetch_result.warnings),
+            title=fetch_result.title,
         )
         with self._lock:
             if not text_path.exists():
@@ -223,6 +231,7 @@ class SnapshotStore:
                     fetched_at=meta.fetched_at,
                     status=fetch_result.status,
                     extractor_version=fetch_result.extractor_version,
+                    title=fetch_result.title,
                 )
             )
         emit_event(

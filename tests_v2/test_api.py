@@ -247,7 +247,7 @@ def test_post_creates_a_run_and_the_list_shows_it(tmp_path: Path) -> None:
         assert detail["state"]["claims"]
         assert len(providers) == 1
 
-        index = client.get("/").json()
+        index = client.get("/api").json()
         paths = {item["path"] for item in index["endpoints"]}
         assert {"/runs", f"/runs/{{run_id}}{STREAM_SUFFIX}", "/health"} <= paths
 

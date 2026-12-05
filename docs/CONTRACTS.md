@@ -347,7 +347,7 @@ trace=None, run_id=None)` over one ledger directory:
 objects/<sha256>.txt         the extracted text, UTF-8, never rewritten
 objects/<sha256>.meta.json   url, final_url, status, content_type, fetched_at,
                              extractor_version, bytes, text_chars,
-                             extractor_ok, warnings
+                             extractor_ok, warnings, title
 sources.jsonl                one line per capture, append-only
 ```
 
@@ -606,8 +606,9 @@ a body.
 
 | method | path | answer |
 | --- | --- | --- |
-| GET | `/` | a JSON index naming every endpoint |
-| GET | `/health` | version, breaker states, queue depth, `provider_configured` (never a key) |
+| GET | `/` | the phase-5 dashboard page (HTML; §16) |
+| GET | `/api` | a JSON index naming every endpoint |
+| GET | `/health` | version, provider, breaker states, queue depth, `provider_configured` (never a key) |
 | POST | `/runs` | 202 `{run_id, status}`; 422 for an empty question or one over 2000 chars; 429 when the queue is full |
 | GET | `/runs?limit=` | `{runs: [summary], count}` |
 | GET | `/runs/{run_id}` | `{run_id, state: RunState, summary}` |
@@ -625,8 +626,82 @@ write a terminal event, so its stream closes after a short grace period with no
 synthetic end frame: the client reads the status from `GET /runs/{id}` and must
 not present the run as a success.
 
+`title` is additive on a source snapshot (phase 5): the document's own
+`<title>`, collapsed and bounded, or `""` when the format has none. A claim
+detail's `source` block carries it, so an evidence panel can name a capture
+without guessing from its URL or its first line.
+
 **Local-first.** The server binds `127.0.0.1:8766` by default. A non-loopback
 host requires `MAS_API_TOKEN` and then a bearer token on every route except
 `/health`; the process refuses to start without it. No CORS unless
 `MAS_API_CORS_ORIGINS` names origins, a 1 MB request-body cap, and per-endpoint
 timeouts (the stream is exempt by design).
+
+## 16. The phase-5 dashboard
+
+One page, `GET /`, served by the same process that serves the API: plain ES
+modules and one stylesheet in `mas/dashboard/static/`, no build step, no
+package manager, no CDN. It reads only the endpoints in §15; the client's whole
+configuration surface is `GET /health`, which is why that route never carries
+the key, its masked form, or a credential.
+
+**The page is three regions and one sheet.** Runs on the left, the composer and
+the answer in the middle, and an evidence panel that opens from a citation chip.
+Above 1180 px the panel is a third column, so the claim and its quote are on
+screen together; below that it is an overlay, and below 860 px it is a
+full-screen sheet. The answer is set in a reading serif at a 52ch measure, with
+the citation as a footnote numeral after the sentence's punctuation.
+
+**The stream is the only thing that changes a live run.** `stream.js` opens an
+`EventSource` on `/runs/{id}/stream`, registers one listener per kind (a named
+SSE event never reaches `onmessage`), and applies a frame only when its `seq`
+is greater than the last applied one. That makes the server's inclusive replay
+idempotent. A `seq` that is not `last + 1` is a gap, not a new event: the page
+reloads the run's recorded state rather than pretending the missing events did
+not happen. The terminal event closes the source; a stream that closes without
+one is resolved by asking `GET /runs/{id}` for the status, and an `interrupted`
+run is rendered as interrupted.
+
+**A finished run is read, never re-run.** Selecting it loads `GET /runs/{id}`
+and `/claims`, and reads the trace only to find its terminal event (`kind` for a
+failure, `by` for a cancellation). Loading the same run again makes no model
+call and appends no event; the browser test asserts both.
+
+**Draft and validated are different states, not different shades.** A claim with
+no verdict renders as *checking* (a dashed, muted chip; "checking…" in the
+evidence list) and never as support. `unvalidated` is the store's value, not a
+verdict. The answer's chips use the same claim states, and a chip naming a
+claim that is not `supported` is struck through and labelled as not evidence;
+the writer strips those markers, so the renderer is the second line of defence.
+
+**A challenge appends.** The panel's Challenge button posts to
+`/runs/{id}/claims/{claim_id}/challenge`, then re-reads the claim and renders
+whatever history exists: the new version first, every older version below it,
+with its own reason, quote, validator model and timestamp. The old versions are
+never edited in the page or on disk.
+
+**States, not fallbacks.** Empty (no runs yet: the composer with three example
+questions), live (phase, elapsed, sources, claims, verdict tally, cancel),
+failed (`run.failed.kind` mapped to a sentence, the raw message below it, and
+"Ask this question again"), cancelled ("Cancelled at <phase>", no answer,
+partial evidence still marked unvalidated), interrupted (the resume command,
+never a spinner), and a successful run with no supported claims ("the run did
+not guess"). A run that is green but `degraded` says how many sentences carry no
+citation, next to the answer.
+
+**Stub mode.** `MAS_PROVIDER=stub` resolves every role to `mas.providers.stub`,
+a scripted provider with a three-source corpus, and swaps the research graph's
+`search` and `fetch` tools for the same fixture corpus. The runtime is the real
+one - engine, trace, ledger, quote guard, citation check, SSE - so a run works
+with no gateway, no key and no network. The corpus is a result with a catch:
+three supported claims and one the source appears to state and corrects in the
+same page. Two demo hooks, both local to that module: a question starting with
+`[fail]` makes the writing call fail with `auth`, and `MAS_STUB__DELAY_S` slows
+every answer so a live run can be watched or cancelled.
+
+**One deliberate limitation.** With `MAS_API_TOKEN` set, every route but
+`/health` requires a bearer token, and the page cannot send one on navigation or
+on an `EventSource`. The dashboard is therefore a loopback, no-token surface in
+this phase; a token-protected deployment answers `401` until a later phase adds
+a prompt and a stream that can carry a credential. Nothing is exposed by the
+page itself: it has no embedded configuration and no key.

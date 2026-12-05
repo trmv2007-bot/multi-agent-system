@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>mas research</title>
+<link rel="stylesheet" href="/static/styles.css">
+<!-- The vendored renderer is a classic script on purpose: it is our own file,
+     copied unchanged from the v1 dashboard, and it must keep working with no
+     build step. Everything below it is a plain ES module. -->
+<script src="/static/markdown.js"></script>
+<script type="module" src="/static/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the answer</a>
+
+<div class="shell" id="shell" data-panel="closed">
+  <header class="masthead">
+    <a class="wordmark" href="/" aria-label="mas research, reload">
+      <span class="wordmark__name">mas</span><span class="wordmark__sub">research</span>
+    </a>
+    <p class="health" id="health" title="Checking the API">
+      <span class="health__dot" aria-hidden="true"></span><span class="health__text">connecting</span>
+    </p>
+  </header>
+
+  <nav class="runs" id="runs-rail" aria-label="Runs">
+    <div class="runs__head">
+      <h2 class="runs__title">Runs</h2>
+      <button class="runs__new" id="new-run" type="button">New question</button>
+    </div>
+    <ol class="runs__list" id="runs-list"></ol>
+    <p class="runs__none" id="runs-none">No runs yet. The first one starts above.</p>
+  </nav>
+
+  <main class="main" id="main">
+    <form class="composer" id="composer" autocomplete="off">
+      <div class="composer__row">
+        <label class="visually-hidden" for="question">Your question</label>
+        <textarea id="question" name="question" rows="1" maxlength="2000"
+                  placeholder="Ask a question the sources can settle" spellcheck="false"></textarea>
+        <button class="ask" id="ask" type="submit">Ask</button>
+      </div>
+      <div class="composer__settings">
+        <span class="setting"><span class="setting__name">mode</span><span class="setting__value" id="mode-value">research</span></span>
+        <label class="setting" for="max-sources">
+          <span class="setting__name">sources</span>
+          <select class="setting__select" id="max-sources">
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4" selected>4</option>
+            <option value="6">6</option>
+            <option value="8">8</option>
+            <option value="10">10</option>
+          </select>
+        </label>
+        <span class="composer__hint" id="composer-hint">Press / to come back here</span>
+      </div>
+    </form>
+
+    <p class="notice" id="notice" hidden></p>
+
+    <section class="hud" id="hud" hidden aria-label="Run progress"></section>
+
+    <section class="answer" id="answer" hidden aria-labelledby="answer-heading">
+      <h2 class="visually-hidden" id="answer-heading">Answer</h2>
+      <div class="answer__body" id="answer-body"></div>
+      <p class="answer__meta" id="answer-meta"></p>
+    </section>
+
+    <section class="state" id="state" hidden aria-live="polite"></section>
+
+    <section class="claims" id="claims" hidden aria-labelledby="claims-heading">
+      <h2 class="claims__heading" id="claims-heading">Evidence</h2>
+      <ol class="claims__list" id="claims-list"></ol>
+    </section>
+
+    <section class="sources" id="sources" hidden aria-labelledby="sources-heading">
+      <h2 class="sources__heading" id="sources-heading">Sources</h2>
+      <ul class="sources__list" id="sources-list"></ul>
+    </section>
+
+    <section class="blank" id="blank">
+      <h1 class="blank__title">Ask a question. Check the answer sentence by sentence.</h1>
+      <p class="blank__lede">
+        Every factual sentence comes back with a number. The number opens the
+        captured page, the exact words it rests on, and the verdict of the model
+        that checked them.
+      </p>
+      <p class="blank__label" id="blank-label">Try one</p>
+      <ul class="blank__examples">
+        <li><button class="example" type="button" data-question="How did Acme's cloud business perform in 2021?">How did Acme's cloud business perform in 2021?</button></li>
+        <li><button class="example" type="button" data-question="What did Acme's 2021 annual results say about revenue?">What did Acme's 2021 annual results say about revenue?</button></li>
+        <li><button class="example" type="button" data-question="Did Acme's revenue fall in 2021?">Did Acme's revenue fall in 2021?</button></li>
+      </ul>
+    </section>
+  </main>
+
+  <aside class="panel" id="panel" hidden tabindex="-1" aria-label="Evidence for one claim">
+    <div class="panel__bar">
+      <p class="panel__where" id="panel-where">Evidence</p>
+      <button class="panel__close" id="panel-close" type="button" aria-label="Close evidence">
+        <span aria-hidden="true">Close</span>
+      </button>
+    </div>
+    <div class="panel__body" id="panel-body"></div>
+  </aside>
+</div>
+
+<p class="visually-hidden" id="live" role="status" aria-live="polite"></p>
+</body>
+</html>

@@ -1,0 +1,290 @@
+"""The phase-5 dashboard in a real browser, against a real server, offline.
+
+The API is started as a socket on an ephemeral port with ``MAS_PROVIDER=stub``:
+the whole runtime - engine, trace, ledger, quote guard, SSE - runs for real, and
+the only scripted parts are the model's answers and the pages it fetches. No
+gateway, no key, no network.
+
+The five cases are the phase-5 acceptance list: ask and watch the answer with
+its citation chips; open a chip and see the quote, the verdict and the source;
+challenge and see version 2 join version 1; load a finished run from the list
+and prove nothing re-ran; and 1280x800 / 390x844 without horizontal overflow.
+
+Run it after ``python -m playwright install chromium``:
+``python -m pytest e2e_v2 -q``.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+import urllib.request
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+import uvicorn
+from playwright.sync_api import Browser, Page, expect, sync_playwright
+
+from mas.api.app import create_app
+from mas.api.config import ApiConfig
+from mas.settings import load_settings
+
+QUESTION = "How did Acme's cloud business perform in 2021?"
+SECOND_QUESTION = "What did Acme's 2021 annual results say about revenue?"
+ANSWER_SENTENCE = (
+    "Acme reported revenue of 4.2 billion dollars for fiscal 2021, 12% above the previous year"
+)
+CLAIM_TEXT = "Acme reported revenue of 4.2 billion dollars in fiscal 2021."
+QUOTE_TEXT = "revenue of 4.2 billion dollars for the fiscal year 2021"
+CITATION_CHIPS = 3
+CLAIMS = 4
+STARTUP_S = 30
+TURN_MS = 30_000
+
+
+# ---------------------------------------------------------------------------
+# Fixtures: one server, one browser, one page, for the whole module.
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def server_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    workdir = tmp_path_factory.mktemp("dashboard")
+    settings = load_settings(
+        env_file=None,
+        environ={
+            "MAS_PROVIDER": "stub",
+            "MAS_TRACE_DIR": str(workdir / "traces"),
+            "MAS_LEDGER_DIR": str(workdir / "ledger"),
+            "MAS_STATE_DIR": str(workdir / "state"),
+            "MAS_BUDGETS__RUN_DEADLINE_S": "60",
+        },
+    )
+    app = create_app(settings=settings, config=ApiConfig(host="127.0.0.1"))
+    running = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
+    thread = threading.Thread(target=running.run, name="dashboard-e2e", daemon=True)
+    thread.start()
+    try:
+        deadline = time.monotonic() + STARTUP_S
+        while not running.started:
+            if time.monotonic() > deadline:  # pragma: no cover - a stuck server
+                raise RuntimeError("the API did not start")
+            time.sleep(0.05)
+        port = running.servers[0].sockets[0].getsockname()[1]
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        running.should_exit = True
+        thread.join(timeout=STARTUP_S)
+
+
+@pytest.fixture(scope="module")
+def browser() -> Iterator[Browser]:
+    with sync_playwright() as playwright:
+        running = playwright.chromium.launch()
+        try:
+            yield running
+        finally:
+            running.close()
+
+
+@pytest.fixture(scope="module")
+def page(browser: Browser, server_url: str) -> Iterator[Page]:
+    tab = browser.new_page(viewport={"width": 1280, "height": 800})
+    tab.goto(f"{server_url}/", wait_until="networkidle")
+    try:
+        yield tab
+    finally:
+        tab.close()
+
+
+# ---------------------------------------------------------------------------
+# Helpers: talk to the API directly, and drive the page the way a person does.
+# ---------------------------------------------------------------------------
+
+
+def call_json(url: str, *, method: str = "GET", payload: Any = None) -> Any:
+    data = None if payload is None else json.dumps(payload).encode("utf-8")
+    request = urllib.request.Request(
+        url,
+        data=data,
+        method=method,
+        headers={"Content-Type": "application/json"} if data else {},
+    )
+    with urllib.request.urlopen(request, timeout=STARTUP_S) as response:
+        return json.load(response)
+
+
+def start_run_via_api(server_url: str, question: str) -> str:
+    body = call_json(f"{server_url}/runs", method="POST", payload={"question": question})
+    run_id = str(body["run_id"])
+    deadline = time.monotonic() + STARTUP_S
+    while time.monotonic() < deadline:
+        detail = call_json(f"{server_url}/runs/{run_id}")
+        if detail["summary"]["status"] in {"succeeded", "failed", "cancelled", "interrupted"}:
+            # The state row is saved before the terminal event is appended, so
+            # wait for the trace's own last word: the replay below must not race
+            # an event that is still being written.
+            events = call_json(f"{server_url}/runs/{run_id}/trace?since_seq=0")["events"]
+            if events and events[-1]["kind"] in {"run.finished", "run.failed", "run.cancelled"}:
+                return run_id
+        time.sleep(0.05)
+    raise AssertionError(f"run {run_id} did not finish")  # pragma: no cover
+
+
+def ask(page: Page, server_url: str, question: str) -> None:
+    page.goto(f"{server_url}/", wait_until="networkidle")
+    page.fill("#question", question)
+    page.click("#ask")
+    page.wait_for_selector(".cite", timeout=TURN_MS)
+    page.wait_for_function("document.getElementById('hud').hidden === true", timeout=TURN_MS)
+    expect(page.locator("#answer-body")).to_contain_text(ANSWER_SENTENCE)
+
+
+def open_first_claim(page: Page) -> None:
+    page.locator(".cite").first.click()
+    page.wait_for_selector(".panel__claim", timeout=TURN_MS)
+    expect(page.locator("#panel")).to_be_visible()
+
+
+# ---------------------------------------------------------------------------
+# 1. Ask a question, watch the answer and its chips.
+# ---------------------------------------------------------------------------
+
+
+def test_a_question_comes_back_as_an_answer_with_citation_chips(
+    page: Page, server_url: str
+) -> None:
+    ask(page, server_url, QUESTION)
+
+    expect(page.locator("#answer")).to_be_visible()
+    expect(page.locator(".cite")).to_have_count(CITATION_CHIPS)
+    expect(page.locator(".claim")).to_have_count(CLAIMS)
+    expect(page.locator("#answer-meta")).to_contain_text("no citation")
+    # The contradicted claim is listed, and it is not one of the answer's chips.
+    expect(page.locator('.claim[data-state="contradicted"]')).to_have_count(1)
+    expect(page.locator('.claim[data-state="contradicted"]')).to_contain_text(
+        "not used in the answer"
+    )
+    expect(page.locator("#sources .source")).to_have_count(3)
+    expect(page.locator("#hud")).to_be_hidden()
+
+
+# ---------------------------------------------------------------------------
+# 2. A chip opens the quote, the verdict and the source.
+# ---------------------------------------------------------------------------
+
+
+def test_a_chip_opens_the_quote_the_verdict_and_the_source(page: Page, server_url: str) -> None:
+    if not page.locator(".cite").count():
+        ask(page, server_url, QUESTION)
+    open_first_claim(page)
+
+    panel = page.locator("#panel")
+    expect(panel).to_contain_text(CLAIM_TEXT)
+    expect(panel.locator(".verdict").first).to_contain_text("supported")
+    expect(panel.locator(".panel__reason")).to_be_visible()
+    expect(panel).to_contain_text("stub-scripted")
+    expect(panel).to_contain_text("Acme Corporation: 2021 annual results")
+    expect(panel.locator(".capture mark")).to_have_count(1)
+    expect(panel.locator(".capture mark")).to_contain_text(QUOTE_TEXT)
+    expect(panel.locator(".version")).to_have_count(1)
+    expect(panel.locator(".panel__source-url")).to_be_visible()
+    expect(panel.locator("#challenge")).to_be_enabled()
+
+
+# ---------------------------------------------------------------------------
+# 3. Challenge appends version 2; version 1 stays.
+# ---------------------------------------------------------------------------
+
+
+def test_a_challenge_appends_a_version_and_keeps_the_old_one(page: Page, server_url: str) -> None:
+    if not page.locator("#panel").is_visible():
+        if not page.locator(".cite").count():
+            ask(page, server_url, QUESTION)
+        open_first_claim(page)
+
+    panel = page.locator("#panel")
+    before = panel.locator(".version").count()
+    assert before >= 1
+    panel.locator("#challenge").click()
+    expect(panel.locator(".version")).to_have_count(before + 1, timeout=TURN_MS)
+    expect(panel.locator(".panel__history")).to_contain_text("v2")
+    expect(panel.locator(".panel__history")).to_contain_text("v1")
+    expect(panel.locator(".panel__note")).to_contain_text("Version 2 added")
+
+
+# ---------------------------------------------------------------------------
+# 4. A finished run loads from the list without running anything.
+# ---------------------------------------------------------------------------
+
+
+def test_a_finished_run_loads_from_the_list_without_new_model_calls(
+    page: Page, server_url: str
+) -> None:
+    run_id = start_run_via_api(server_url, SECOND_QUESTION)
+    before_trace = call_json(f"{server_url}/runs/{run_id}/trace?since_seq=0")
+    before_health = call_json(f"{server_url}/health")
+    before_claims = call_json(f"{server_url}/runs/{run_id}/claims")
+
+    page.goto(f"{server_url}/", wait_until="networkidle")
+    row = page.locator(f'.run[data-run-id="{run_id}"]')
+    expect(row).to_be_visible()
+    expect(row).to_contain_text("finished")
+    row.click()
+
+    expect(page.locator("#answer-body")).to_contain_text(ANSWER_SENTENCE)
+    expect(page.locator(".cite")).to_have_count(CITATION_CHIPS)
+    expect(page.locator("#panel")).to_be_hidden()
+
+    after_trace = call_json(f"{server_url}/runs/{run_id}/trace?since_seq=0")
+    after_health = call_json(f"{server_url}/health")
+    after_claims = call_json(f"{server_url}/runs/{run_id}/claims")
+    assert after_trace["last_seq"] == before_trace["last_seq"], "the replay wrote trace events"
+    assert after_trace["count"] == before_trace["count"]
+    assert after_health["supervisor"] == before_health["supervisor"], "a model call was made"
+    assert after_claims["verdicts"] == before_claims["verdicts"]
+
+
+# ---------------------------------------------------------------------------
+# 5. Two viewports, no horizontal overflow.
+# ---------------------------------------------------------------------------
+
+
+def test_the_page_fits_a_laptop_and_a_phone(page: Page, server_url: str) -> None:
+    if not page.locator(".cite").count():
+        ask(page, server_url, QUESTION)
+
+    for width, height in ((1280, 800), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_timeout(200)
+        overflow = page.evaluate(
+            "() => [document.documentElement.scrollWidth, document.body.scrollWidth, window.innerWidth]"
+        )
+        assert overflow[0] <= overflow[2] + 1, f"document overflows at {width}px: {overflow}"
+        assert overflow[1] <= overflow[2] + 1, f"body overflows at {width}px: {overflow}"
+        assert page.locator("#question").is_visible()
+        assert page.locator("#ask").is_visible()
+        box = page.locator("#ask").bounding_box()
+        assert box is not None and box["x"] + box["width"] <= width + 1
+        # Nothing outside the run rail (which scrolls sideways on purpose) may
+        # cross either edge of the viewport.
+        escapes = page.evaluate(
+            """() => Array.from(document.querySelectorAll('body *'))
+                .filter((el) => !el.closest('.runs') && el.getClientRects().length)
+                .filter((el) => { const r = el.getBoundingClientRect();
+                                  return r.right > innerWidth + 1 || r.left < -1; })
+                .map((el) => el.id || el.className || el.tagName)
+                .slice(0, 5)"""
+        )
+        assert escapes == [], f"elements cross the viewport edge at {width}px: {escapes}"
+
+    # The evidence sheet is the widest thing on a phone; it must fit too.
+    page.locator(".cite").first.click()
+    page.wait_for_selector(".panel__claim", timeout=TURN_MS)
+    sheet = page.locator("#panel").bounding_box()
+    assert sheet is not None
+    assert sheet["x"] >= -1 and sheet["width"] <= 390 + 1
+    page.keyboard.press("Escape")
+    page.set_viewport_size({"width": 1280, "height": 800})

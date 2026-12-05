@@ -148,6 +148,14 @@ class FetchResult(BaseModel):
     extractor_version: str
     extractor_ok: bool
     warnings: tuple[str, ...] = ()
+    title: str = ""
+    """The document's own declared title, when the format carries one.
+
+    Additive to the phase-2a shape: a snapshot taken before this field existed
+    reads as ``""``, and a caller that wants a short name for the capture falls
+    back to its URL. It is never derived from the text - page chrome is not a
+    title, and a guessed one would be a small lie on an evidence panel.
+    """
 
     @field_validator("fetched_at")
     @classmethod
@@ -458,6 +466,7 @@ class _Extraction:
     extractor_version: str
     extractor_ok: bool
     warnings: tuple[str, ...] = ()
+    title: str = ""
 
 
 def _media_type(content_type: str) -> str:
@@ -562,11 +571,21 @@ def _main_root(doc: Element) -> Element:
     return body if body is not None else doc
 
 
+def _document_title(doc: Element) -> str:
+    """The page's own ``<title>``, collapsed and bounded. Never guessed."""
+    try:
+        raw = doc.findtext(".//title") or ""
+    except (AttributeError, etree.LxmlError):  # pragma: no cover - defensive
+        return ""
+    return _collapse(raw)[:300]
+
+
 def _extract_html(body: bytes) -> _Extraction:
     try:
         doc = lxml_html.fromstring(body)
     except (etree.ParserError, etree.XMLSyntaxError, ValueError) as exc:
         return _Extraction("", HTML_EXTRACTOR, False, (f"html parse failed: {exc}",))
+    title = _document_title(doc)
     for tag in _DROP_TAGS:
         for element in list(doc.iter(tag)):
             _drop(element)
@@ -574,7 +593,7 @@ def _extract_html(body: bytes) -> _Extraction:
     warnings: tuple[str, ...] = ()
     if not text:
         warnings = ("no text extracted from the html",)
-    return _Extraction(text, HTML_EXTRACTOR, True, warnings)
+    return _Extraction(text, HTML_EXTRACTOR, True, warnings, title)
 
 
 def _clean_lines(raw: str) -> str:
@@ -685,6 +704,7 @@ def fetch(
         extractor_version=extraction.extractor_version,
         extractor_ok=extraction.extractor_ok,
         warnings=tuple(warnings) + extraction.warnings,
+        title=extraction.title,
     )
 
 
