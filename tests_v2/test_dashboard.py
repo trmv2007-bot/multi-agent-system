@@ -180,13 +180,21 @@ def test_the_page_needs_no_network_of_its_own() -> None:
         assert "cdn." not in text.lower(), name
 
 
-def test_the_vendored_renderer_is_ours_and_unchanged() -> None:
-    """Copied, not rewritten: the dashboard ships the v1 renderer byte for byte."""
+def test_the_vendored_renderer_is_unchanged() -> None:
+    """The dashboard ships one vendored renderer, pinned by its digest.
+
+    v1's copy is gone in 2.0.0, so the digest is the record: an edit to the
+    renderer has to be a deliberate edit here, not a silent replacement.
+    """
+    import hashlib
+
     copied = (DASHBOARD_DIR / "markdown.js").read_bytes()
-    original = (
-        Path(__file__).resolve().parents[1] / "src/dashboard/static/markdown.js"
-    ).read_bytes()
-    assert copied == original
+    # Git checks the file out with CRLF on Windows and LF in CI; the digest is
+    # of the canonical LF content so both platforms pin the same bytes.
+    canonical = copied.replace(b"\r\n", b"\n")
+    assert hashlib.sha256(canonical).hexdigest() == (
+        "a59bc9dd4897edd915aee0606c5b24bfe25deaf0522472371aa86d7d2117f946"
+    )
 
 
 # ---------------------------------------------------------------------------
