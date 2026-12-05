@@ -1,0 +1,235 @@
+"""Build mode in a real browser: a tab per build, its own stream, its own page.
+
+The API is a real uvicorn socket with ``MAS_PROVIDER=stub``: the runtime, the
+trace, the section files, the SSE stream and the artifact CSP are all real. The
+model answers are scripted, so this runs offline.
+
+Three properties matter here and cannot be proven by a Python test:
+
+* a build opens as its own tab and shows its sections, checks, review findings
+  and the assembled page in a sandboxed iframe;
+* switching to another tab does not stop a running build - its stream keeps
+  applying events while its panel is hidden;
+* cancelling one build from its tab does not touch another.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+import urllib.request
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+import uvicorn
+from playwright.sync_api import Browser, Page, expect, sync_playwright
+
+from mas.api.app import create_app
+from mas.api.config import ApiConfig
+from mas.settings import load_settings
+
+REVIEW_BRIEF = "Write a docs page about build mode. [review]"
+SECOND_BRIEF = "Write the second page about testing. [stubborn]"
+THIRD_BRIEF = "Write the third page about cancellation."
+FOURTH_BRIEF = "Write the fourth page that must keep running."
+STARTUP_S = 30
+TURN_MS = 45_000
+
+
+@pytest.fixture(scope="module")
+def server_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    workdir = tmp_path_factory.mktemp("build-e2e")
+    settings = load_settings(
+        env_file=None,
+        environ={
+            "MAS_PROVIDER": "stub",
+            "MAS_TRACE_DIR": str(workdir / "traces"),
+            "MAS_LEDGER_DIR": str(workdir / "ledger"),
+            "MAS_STATE_DIR": str(workdir / "state"),
+            "MAS_BUILD_DIR": str(workdir / "builds"),
+            "MAS_STUB__DELAY_S": "0.2",
+            "MAS_BUDGETS__RUN_DEADLINE_S": "120",
+        },
+    )
+    app = create_app(settings=settings, config=ApiConfig(host="127.0.0.1"))
+    running = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
+    thread = threading.Thread(target=running.run, name="build-e2e", daemon=True)
+    thread.start()
+    try:
+        deadline = time.monotonic() + STARTUP_S
+        while not running.started:
+            if time.monotonic() > deadline:  # pragma: no cover - a stuck server
+                raise RuntimeError("the API did not start")
+            time.sleep(0.05)
+        port = running.servers[0].sockets[0].getsockname()[1]
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        running.should_exit = True
+        thread.join(timeout=STARTUP_S)
+
+
+@pytest.fixture(scope="module")
+def browser() -> Iterator[Browser]:
+    with sync_playwright() as playwright:
+        running = playwright.chromium.launch()
+        try:
+            yield running
+        finally:
+            running.close()
+
+
+@pytest.fixture(scope="module")
+def page(browser: Browser, server_url: str) -> Iterator[Page]:
+    tab = browser.new_page(viewport={"width": 1280, "height": 900})
+    tab.goto(f"{server_url}/", wait_until="networkidle")
+    try:
+        yield tab
+    finally:
+        tab.close()
+
+
+def call_json(url: str, *, method: str = "GET", payload: Any = None) -> Any:
+    data = None if payload is None else json.dumps(payload).encode("utf-8")
+    request = urllib.request.Request(
+        url,
+        data=data,
+        method=method,
+        headers={"Content-Type": "application/json"} if data else {},
+    )
+    with urllib.request.urlopen(request, timeout=STARTUP_S) as response:
+        return json.load(response)
+
+
+def start_build(server_url: str, brief: str) -> str:
+    body = call_json(server_url + "/runs", method="POST", payload={"mode": "build", "brief": brief})
+    return str(body["run_id"])
+
+
+def wait_terminal(server_url: str, run_id: str) -> dict[str, Any]:
+    deadline = time.monotonic() + TURN_MS / 1000
+    while time.monotonic() < deadline:
+        detail = call_json(f"{server_url}/runs/{run_id}")
+        if detail["summary"]["status"] in {"succeeded", "failed", "cancelled", "interrupted"}:
+            return detail
+        time.sleep(0.05)
+    raise AssertionError(f"build {run_id} did not finish")  # pragma: no cover
+
+
+def open_build(page: Page, run_id: str) -> None:
+    row = page.locator(f'#builds-list .run[data-run-id="{run_id}"]')
+    expect(row).to_be_visible(timeout=TURN_MS)
+    row.click()
+    expect(page.locator(".build-panel:not([hidden])")).to_be_visible(timeout=TURN_MS)
+
+
+def active_panel(page: Page):
+    return page.locator(".build-panel:not([hidden])")
+
+
+def test_a_finished_build_tab_shows_sections_checks_review_and_the_page(
+    page: Page, server_url: str
+) -> None:
+    run_id = start_build(server_url, REVIEW_BRIEF)
+    wait_terminal(server_url, run_id)
+    page.goto(f"{server_url}/", wait_until="networkidle")
+    open_build(page, run_id)
+
+    panel = active_panel(page)
+    expect(panel.locator(".build__title")).to_contain_text("build mode")
+    expect(panel.locator(".build__brief")).to_contain_text("docs page about build mode")
+    expect(panel.locator(".section-row")).to_have_count(3)
+    expect(panel.locator('.section-row .chip[data-status="fixed"]')).to_have_count(1)
+    expect(panel.locator(".check-row")).to_have_count(6)
+    expect(panel.locator('.check-row .chip[data-status="failed"]')).to_have_count(0)
+    expect(panel.locator(".finding")).to_have_count(1)
+    expect(panel.locator(".finding")).to_contain_text("fixed")
+    expect(panel.locator(".finding__remaining")).to_have_count(0)
+
+    download = panel.locator(".build__actions a")
+    expect(download).to_have_attribute("download", "page.html")
+    expect(download).to_have_attribute("href", f"/runs/{run_id}/artifacts/page.html")
+
+    frame = page.frame_locator(".build-panel:not([hidden]) .build__frame")
+    expect(frame.locator("h1")).to_contain_text("build mode", timeout=TURN_MS)
+    expect(frame.locator("section[data-section]")).to_have_count(3)
+    # The preview is sandboxed with no tokens: scripts cannot run.
+    sandbox = panel.locator(".build__frame").get_attribute("sandbox")
+    assert sandbox == ""
+
+
+def test_switching_tabs_does_not_stop_a_running_build(page: Page, server_url: str) -> None:
+    first = start_build(server_url, THIRD_BRIEF)
+    second = start_build(server_url, FOURTH_BRIEF)
+    page.goto(f"{server_url}/", wait_until="networkidle")
+    open_build(page, first)
+    before = active_panel(page).locator(".section-row").count()
+    open_build(page, second)
+    expect(page.locator(f'.tab[data-run-id="{first}"] .tab__dot')).to_have_attribute(
+        "data-status", "succeeded", timeout=TURN_MS
+    )
+    page.locator(f'.tab[data-run-id="{first}"]').click()
+    expect(active_panel(page).locator(".section-row")).to_have_count(3, timeout=TURN_MS)
+    after = active_panel(page).locator(".section-row").count()
+    assert after > before
+    expect(active_panel(page).locator(".check-row")).to_have_count(6)
+    # The second build is still allowed to finish; its tab is not broken.
+    wait_terminal(server_url, second)
+
+
+def test_cancelling_one_build_from_its_tab_does_not_touch_another(
+    page: Page, server_url: str
+) -> None:
+    doomed = start_build(server_url, "Write a page that will be cancelled with a long brief.")
+    survivor = start_build(server_url, "Write a page that must finish after the cancel.")
+    page.goto(f"{server_url}/", wait_until="networkidle")
+    open_build(page, doomed)
+    open_build(page, survivor)
+    page.locator(f'.tab[data-run-id="{doomed}"]').click()
+    active_panel(page).locator(".build__actions button").click()
+    expect(page.locator(f'.tab[data-run-id="{doomed}"] .tab__dot')).to_have_attribute(
+        "data-status", "cancelled", timeout=TURN_MS
+    )
+    detail = wait_terminal(server_url, survivor)
+    assert detail["summary"]["status"] == "succeeded"
+    page.locator(f'.tab[data-run-id="{survivor}"]').click()
+    expect(active_panel(page).locator(".check-row")).to_have_count(6, timeout=TURN_MS)
+
+
+def test_closing_the_last_build_tab_restores_the_research_view(page: Page, server_url: str) -> None:
+    research = call_json(
+        server_url + "/runs",
+        method="POST",
+        payload={"question": "What did the 2021 review find?", "mode": "research"},
+    )["run_id"]
+    wait_terminal(server_url, research)
+    build = start_build(server_url, "Write a page about the tab handover.")
+    page.goto(f"{server_url}/", wait_until="networkidle")
+    research_row = page.locator(f'#runs-list .run[data-run-id="{research}"]')
+    expect(research_row).to_be_visible(timeout=TURN_MS)
+    research_row.click()
+    expect(page.locator("#answer")).to_be_visible(timeout=TURN_MS)
+    open_build(page, build)
+    expect(page.locator("#answer")).to_be_hidden()
+    page.locator(f'.tab[data-run-id="{build}"] .tab__close').click()
+    expect(page.locator(f'.tab[data-run-id="{build}"]')).to_have_count(0)
+    expect(page.locator("#answer")).to_be_visible(timeout=TURN_MS)
+
+
+def test_the_build_tab_fits_a_laptop_and_a_phone(page: Page, server_url: str) -> None:
+    run_id = start_build(server_url, "Write a page for the viewport test.")
+    wait_terminal(server_url, run_id)
+    page.goto(f"{server_url}/", wait_until="networkidle")
+    open_build(page, run_id)
+    for width, height in ((1280, 900), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_timeout(250)
+        overflow = page.evaluate(
+            "() => [document.documentElement.scrollWidth, document.body.scrollWidth, window.innerWidth]"
+        )
+        assert overflow[0] <= overflow[2] + 1, f"document overflows at {width}px: {overflow}"
+        assert overflow[1] <= overflow[2] + 1, f"body overflows at {width}px: {overflow}"
+        frame = active_panel(page).locator(".build__frame").bounding_box()
+        assert frame is not None and frame["width"] <= width + 1
+    page.set_viewport_size({"width": 1280, "height": 900})

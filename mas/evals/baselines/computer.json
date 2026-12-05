@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "suite": "computer",
+  "generated_at": "2026-12-05T11:57:23.060741Z",
+  "cases": {
+    "computer.permission_denied": {
+      "status": "pass",
+      "checks": {
+        "denied": "pass",
+        "kind": "pass",
+        "events": "pass",
+        "no_action_events": "pass",
+        "no_backend_call": "pass"
+      }
+    },
+    "computer.action_pairs": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "stop": "pass",
+        "actions": "pass",
+        "requested": "pass",
+        "completed": "pass",
+        "pairs": "pass",
+        "outcomes": "pass",
+        "finish": "pass",
+        "captures": "pass",
+        "clicks": "pass"
+      }
+    },
+    "computer.budget": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "degraded": "pass",
+        "actions": "pass",
+        "stop": "pass",
+        "requested": "pass",
+        "completed": "pass",
+        "finish": "pass",
+        "finish_budget": "pass",
+        "no_third_click": "pass",
+        "note": "pass"
+      }
+    },
+    "computer.unknown_target": {
+      "status": "pass",
+      "checks": {
+        "failed": "pass",
+        "kind": "pass",
+        "decision_rejected": "pass",
+        "reason": "pass",
+        "no_action": "pass",
+        "no_click": "pass"
+      }
+    },
+    "computer.resolution_changed": {
+      "status": "pass",
+      "checks": {
+        "failed": "pass",
+        "kind": "pass",
+        "outcome": "pass",
+        "reason": "pass",
+        "no_click": "pass",
+        "one_requested": "pass",
+        "one_completed": "pass"
+      }
+    },
+    "computer.escape_cancels": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "flag": "pass",
+        "stop": "pass",
+        "terminal": "pass",
+        "by": "pass",
+        "one_action": "pass",
+        "one_decision": "pass",
+        "one_click": "pass"
+      }
+    },
+    "computer.overlay_geometry": {
+      "status": "pass",
+      "checks": {
+        "glide": "pass",
+        "mid_1920": "pass",
+        "end_1920": "pass",
+        "clamp_1920": "pass",
+        "ring_1920": "pass",
+        "mid_1280": "pass",
+        "end_1280": "pass",
+        "clamp_1280": "pass",
+        "ring_1280": "pass",
+        "mid_800": "pass",
+        "end_800": "pass",
+        "clamp_800": "pass",
+        "ring_800": "pass",
+        "arrive_1920": "pass"
+      }
+    },
+    "computer.overlay_disabled": {
+      "status": "pass",
+      "checks": {
+        "none": "pass",
+        "nothing_constructed": "pass",
+        "no_thread": "pass"
+      }
+    },
+    "computer.fake_backend_isolated": {
+      "status": "pass",
+      "checks": {
+        "capture": "pass",
+        "no_pyautogui": "pass",
+        "no_pywinauto": "pass",
+        "no_pyperclip": "pass"
+      }
+    },
+    "computer.voice_501": {
+      "status": "pass",
+      "checks": {
+        "transcribe_status": "pass",
+        "transcribe_kind": "pass",
+        "transcribe_message": "pass",
+        "speak_status": "pass",
+        "speak_kind": "pass",
+        "health": "pass"
+      }
+    }
+  }
+}

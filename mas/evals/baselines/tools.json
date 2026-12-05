@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "suite": "tools",
+  "generated_at": "2026-12-05T11:57:39.603042Z",
+  "cases": {
+    "tools.html_extract": {
+      "status": "pass",
+      "checks": {
+        "ok": "pass",
+        "status": "pass",
+        "extractor": "pass",
+        "extractor_ok": "pass",
+        "article_present": "pass",
+        "heading_present": "pass",
+        "no_script": "pass",
+        "no_style": "pass",
+        "no_nav": "pass",
+        "no_footer": "pass",
+        "no_aside": "pass",
+        "no_form": "pass",
+        "no_noscript": "pass",
+        "no_double_space": "pass",
+        "paragraphs": "pass",
+        "no_warnings": "pass"
+      }
+    },
+    "tools.html_sniffed": {
+      "status": "pass",
+      "checks": {
+        "extractor": "pass",
+        "article_present": "pass",
+        "no_script": "pass"
+      }
+    },
+    "tools.entities_whitespace": {
+      "status": "pass",
+      "checks": {
+        "amp_decoded": "pass",
+        "amp_entity_gone": "pass",
+        "quote_entity_gone": "pass",
+        "nbsp_normalised": "pass",
+        "no_double_space": "pass",
+        "nbsp_line": "pass",
+        "collapsed": "pass",
+        "paragraphs": "pass",
+        "second_paragraph": "pass"
+      }
+    },
+    "tools.json_pretty": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "extractor": "pass",
+        "parses": "pass",
+        "pretty": "pass",
+        "indented": "pass"
+      }
+    },
+    "tools.not_found": {
+      "status": "pass",
+      "checks": {
+        "ok": "pass",
+        "status": "pass",
+        "body_extracted": "pass",
+        "extractor_ok": "pass"
+      }
+    },
+    "tools.oversized_body": {
+      "status": "pass",
+      "checks": {
+        "ok": "pass",
+        "status": "pass",
+        "capped": "pass",
+        "read_a_lot": "pass",
+        "warned": "pass"
+      }
+    },
+    "tools.slow_endpoint": {
+      "status": "pass",
+      "checks": {
+        "ok": "pass",
+        "error_kind": "pass",
+        "did_not_wait_for_the_body": "pass"
+      }
+    },
+    "tools.ssrf_guard": {
+      "status": "pass",
+      "checks": {
+        "loopback_refused": "pass",
+        "localhost_refused": "pass",
+        "metadata_ip_refused": "pass",
+        "metadata_name_refused": "pass",
+        "allowed_with_flag": "pass",
+        "allowed_text": "pass"
+      }
+    },
+    "tools.snapshot_immutable": {
+      "status": "pass",
+      "checks": {
+        "same_sha": "pass",
+        "sha_len": "pass",
+        "text_round_trips": "pass",
+        "chars": "pass",
+        "one_text_object": "pass",
+        "one_meta_object": "pass",
+        "two_index_lines": "pass",
+        "not_rewritten": "pass",
+        "corrupt_refused": "pass",
+        "meta_extractor": "pass",
+        "meta_extractor_ok": "pass",
+        "captured_events": "pass",
+        "event_order": "pass"
+      }
+    },
+    "tools.registry_denied": {
+      "status": "pass",
+      "checks": {
+        "denied_kind": "pass",
+        "no_events": "pass",
+        "policy_can_allow": "pass"
+      }
+    },
+    "tools.registry_order": {
+      "status": "pass",
+      "checks": {
+        "read_value": "pass",
+        "read_events": "pass",
+        "invalid_kind": "pass",
+        "invalid_events": "pass",
+        "timeout_kind": "pass",
+        "timeout_events": "pass",
+        "timeout_result_failed": "pass",
+        "digest_len": "pass",
+        "no_raw_args": "pass",
+        "event_order": "pass"
+      }
+    },
+    "tools.pdf_extract": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "extractor": "pass",
+        "extractor_ok": "pass",
+        "text_present": "pass"
+      }
+    },
+    "tools.pdf_encrypted": {
+      "status": "pass",
+      "checks": {
+        "ok": "pass",
+        "status": "pass",
+        "extractor_ok": "pass",
+        "no_text": "pass",
+        "warned": "pass"
+      }
+    },
+    "tools.pdf_broken": {
+      "status": "pass",
+      "checks": {
+        "ok": "pass",
+        "extractor_ok": "pass",
+        "no_text": "pass",
+        "warned": "pass"
+      }
+    },
+    "tools.binary_body": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "extractor": "pass",
+        "extractor_ok": "pass",
+        "no_text": "pass",
+        "names_the_type": "pass"
+      }
+    }
+  }
+}

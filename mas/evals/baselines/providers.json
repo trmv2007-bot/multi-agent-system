@@ -1,0 +1,187 @@
+{
+  "schema_version": 1,
+  "suite": "providers",
+  "generated_at": "2026-12-05T11:57:28.708532Z",
+  "cases": {
+    "providers.retry_then_ok": {
+      "status": "pass",
+      "checks": {
+        "call_ok": "pass",
+        "attempts": "pass",
+        "provider": "pass",
+        "model_calls": "pass",
+        "retries": "pass",
+        "requests": "pass",
+        "responses": "pass",
+        "no_failures": "pass",
+        "outcome_ok": "pass",
+        "parsed": "pass",
+        "no_gaps": "pass"
+      }
+    },
+    "providers.retry_after_huge": {
+      "status": "pass",
+      "checks": {
+        "call_failed": "pass",
+        "error_kind": "pass",
+        "attempts": "pass",
+        "wall_clock": "pass",
+        "total_wall_clock": "pass",
+        "three_faults": "pass",
+        "model_calls": "pass",
+        "retries": "pass",
+        "one_failure": "pass",
+        "run_failed": "pass"
+      }
+    },
+    "providers.empty_then_fallback": {
+      "status": "pass",
+      "checks": {
+        "call_ok": "pass",
+        "provider": "pass",
+        "fell_back_from": "pass",
+        "failure_kind": "pass",
+        "fell_back_to": "pass",
+        "primary_calls": "pass",
+        "fallback_calls": "pass",
+        "one_repair": "pass",
+        "one_response": "pass"
+      }
+    },
+    "providers.malformed_json_repaired": {
+      "status": "pass",
+      "checks": {
+        "call_ok": "pass",
+        "repaired": "pass",
+        "repair_attempts": "pass",
+        "exactly_one_repair_call": "pass",
+        "repaired_outcome_recorded": "pass",
+        "parsed": "pass",
+        "primary_calls": "pass",
+        "attempts": "pass"
+      }
+    },
+    "providers.malformed_unrepairable": {
+      "status": "pass",
+      "checks": {
+        "call_failed": "pass",
+        "error_kind": "pass",
+        "attempts": "pass",
+        "no_text": "pass",
+        "no_data": "pass",
+        "run_failed": "pass",
+        "trace_failed": "pass",
+        "primary_calls": "pass",
+        "fallback_calls": "pass"
+      }
+    },
+    "providers.timeout_then_fallback": {
+      "status": "pass",
+      "checks": {
+        "call_ok": "pass",
+        "provider": "pass",
+        "failure_kind": "pass",
+        "fell_back_to": "pass",
+        "primary_calls": "pass",
+        "fallback_calls": "pass"
+      }
+    },
+    "providers.everything_fails": {
+      "status": "pass",
+      "checks": {
+        "call_failed": "pass",
+        "error_kind": "pass",
+        "attempts": "pass",
+        "links_tried": "pass",
+        "no_text": "pass",
+        "run_failed": "pass",
+        "trace_failed": "pass",
+        "no_retries": "pass",
+        "two_failures": "pass",
+        "primary_calls": "pass",
+        "fallback_calls": "pass"
+      }
+    },
+    "providers.breaker_opens": {
+      "status": "pass",
+      "checks": {
+        "first_ok": "pass",
+        "second_ok": "pass",
+        "second_zero_primary_calls": "pass",
+        "primary_calls_total": "pass",
+        "fallback_calls_total": "pass",
+        "breaker_open": "pass",
+        "requests": "pass"
+      }
+    },
+    "providers.quality_never_trips_breaker": {
+      "status": "pass",
+      "checks": {
+        "first_ok": "pass",
+        "third_ok": "pass",
+        "fourth_primary": "pass",
+        "primary_calls": "pass",
+        "fallback_calls": "pass",
+        "breaker_closed": "pass",
+        "no_retries": "pass"
+      }
+    },
+    "providers.auth_called_once": {
+      "status": "pass",
+      "checks": {
+        "call_ok": "pass",
+        "provider": "pass",
+        "primary_called_once": "pass",
+        "no_retry": "pass",
+        "one_failure": "pass",
+        "attempts": "pass"
+      }
+    },
+    "providers.unknown_model_moves_on": {
+      "status": "pass",
+      "checks": {
+        "call_ok": "pass",
+        "provider": "pass",
+        "primary_called_once": "pass",
+        "no_retry": "pass",
+        "one_failure": "pass",
+        "failure_kind": "pass",
+        "fell_back_to": "pass",
+        "attempts": "pass"
+      }
+    },
+    "providers.reasoning_only_not_an_answer": {
+      "status": "pass",
+      "checks": {
+        "call_ok": "pass",
+        "provider": "pass",
+        "parsed": "pass",
+        "answer_is_the_fast_model": "pass",
+        "classified_reasoning_only": "pass",
+        "primary_calls": "pass",
+        "fallback_calls": "pass"
+      }
+    },
+    "providers.deadline_respected": {
+      "status": "pass",
+      "checks": {
+        "call_failed": "pass",
+        "error_kind": "pass",
+        "under_deadline": "pass",
+        "used_the_time": "pass",
+        "run_failed": "pass"
+      }
+    },
+    "providers.deterministic_repair_is_ok": {
+      "status": "pass",
+      "checks": {
+        "call_ok": "pass",
+        "outcome_ok": "pass",
+        "no_repair_attempts": "pass",
+        "no_repair_calls": "pass",
+        "parsed": "pass",
+        "one_response": "pass"
+      }
+    }
+  }
+}

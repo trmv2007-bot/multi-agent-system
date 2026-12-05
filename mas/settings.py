@@ -1,0 +1,459 @@
+"""One configuration surface for v2.
+
+Every tunable the supervisor, the adapters and the trace store need lives here,
+with a ``MAS_`` prefix and ``__`` for nesting::
+
+    MAS_GATEWAY__BASE_URL=https://gateway.example/v1
+    MAS_BUDGETS__RUN_DEADLINE_S=600
+    MAS_ROLES='{"write": [{"provider": "gateway"}, {"provider": "ollama"}]}'
+
+The gateway also resolves from the legacy names that already exist on the
+maintainer's machine, so nothing has to be edited to run there::
+
+    KEYPOOL_BASE_URL, KEYPOOL_API_KEY, KEYPOOL_MODEL
+
+Precedence is field by field: an explicit constructor argument wins, then
+``MAS_*``, then the legacy name. ``load_settings`` is the supported entry
+point; it merges ``.env`` with the process environment once and hands the
+result to pydantic-settings, so a test or an eval can run with an empty
+environment and be sure of it.
+
+The API key is a :class:`~pydantic.SecretStr`. It is never logged, never
+traced and never rendered: ``repr(settings)`` shows ``**********`` and
+``settings.masked_api_key`` shows the first four characters plus ``****``.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from contextvars import ContextVar
+from pathlib import Path
+from typing import Any, Final, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic_settings import (
+    BaseSettings,
+    EnvSettingsSource,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
+
+ENV_FILE: Final = ".env"
+_ENV_PREFIX: Final = "MAS_"
+_ENV_DELIMITER: Final = "__"
+
+ENV_ALIASES: Final[dict[str, tuple[str, str]]] = {
+    "KEYPOOL_BASE_URL": ("gateway", "base_url"),
+    "KEYPOOL_API_KEY": ("gateway", "api_key"),
+    "KEYPOOL_MODEL": ("gateway", "model"),
+    # The flat spelling of the switch, alongside MAS_OLLAMA__ENABLED.
+    "MAS_OLLAMA_ENABLED": ("ollama", "enabled"),
+    # The old cursor switch, kept because it is documented in the CLI help.
+    "MAS_CURSOR": ("computer", "cursor"),
+}
+
+
+class _Frozen(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class GatewaySettings(_Frozen):
+    """A non-streaming Chat Completions endpoint (the hosted gateway)."""
+
+    base_url: str = "https://api.openai.com/v1"
+    api_key: SecretStr = SecretStr("")
+    model: str = "pooled-model"
+    timeout_s: float = Field(default=90.0, gt=0)
+    max_concurrent: int = Field(default=4, ge=1)
+    cost_per_1k_input: float | None = None
+    cost_per_1k_output: float | None = None
+
+
+class OllamaSettings(_Frozen):
+    """A local ``/api/chat`` endpoint, disabled by default.
+
+    The product route is the hosted gateway only; Ollama stays in the tree
+    because it is cheap and may come back, but nothing reaches it unless
+    ``MAS_OLLAMA_ENABLED=true`` and a role chain names it.
+    """
+
+    enabled: bool = False
+    base_url: str = "http://127.0.0.1:11434"
+    model: str = "qwen3.5:2b"
+    keep_alive: str = "5m"
+    num_ctx: int = Field(default=8192, ge=512)
+    timeout_s: float = Field(default=120.0, gt=0)
+    max_concurrent: int = Field(default=1, ge=1)
+    cost_per_1k_input: float | None = 0.0
+    cost_per_1k_output: float | None = 0.0
+
+
+class StubSettings(_Frozen):
+    """The scripted provider's knobs (``MAS_PROVIDER=stub``).
+
+    A stub run never reaches the network: the model answers are fixed, and the
+    research graph's search and fetch tools are served from the same fixture
+    corpus (``mas.providers.stub``). It exists so the dashboard can be tested and
+    demoed on a machine with no gateway, and so a run's shape can be exercised
+    end to end without spending a call.
+    """
+
+    model: str = "stub-scripted"
+    delay_s: float = Field(default=0.0, ge=0, le=30)
+    """Pause before every scripted answer, so a live run can be watched or cancelled."""
+
+
+ProviderMode = Literal["gateway", "stub"]
+"""Where model calls go. ``gateway`` is the real route; ``stub`` is scripted."""
+
+
+class BudgetSettings(_Frozen):
+    """The wall clock and attempt caps one run shares across every call."""
+
+    run_deadline_s: float = Field(default=600.0, gt=0)
+    attempt_timeout_s: float = Field(default=90.0, gt=0)
+    max_attempts_per_link: int = Field(default=3, ge=1)
+    max_attempts_per_run: int = Field(default=24, ge=1)
+    backoff_base_s: float = Field(default=0.5, ge=0)
+    backoff_jitter: float = Field(default=0.25, ge=0, le=1)
+
+    def to_budget(self) -> Any:
+        """Build the supervisor's :class:`~mas.supervisor.RunBudget`."""
+        from mas.supervisor import RunBudget
+
+        return RunBudget.from_settings(self)
+
+
+class BreakerSettings(_Frozen):
+    """Per (provider, model) circuit breaker."""
+
+    threshold: int = Field(default=3, ge=1)
+    cooldown_s: float = Field(default=60.0, gt=0)
+
+
+class ConcurrencySettings(_Frozen):
+    """How many calls a provider may run at once.
+
+    The local model is capped at one by default: it shares the one PC's VRAM.
+    """
+
+    default: int = Field(default=4, ge=1)
+    per_provider: dict[str, int] = Field(default_factory=lambda: {"gateway": 4, "ollama": 1})
+
+    def for_provider(self, provider: str) -> int:
+        return self.per_provider.get(provider, self.default)
+
+
+class ComputerSettings(_Frozen):
+    """How computer use looks and how far it may go on this machine.
+
+    Every field defaults to the safe, quiet choice: the real backend only when a
+    run explicitly allows computer use, the cursor overlay on when the CLI is
+    run interactively, twelve actions per run. ``MAS_COMPUTER__BACKEND=fake`` is
+    the offline backend the tests and evals use; ``auto`` selects it too when
+    ``MAS_PROVIDER=stub``, so a demo never touches the desktop by accident.
+    """
+
+    backend: Literal["auto", "fake"] = "auto"
+    """``auto``: the real desktop, except that stub mode uses the fake one."""
+    cursor: bool = True
+    """``--no-cursor`` / ``MAS_CURSOR=0`` disables the overlay; nothing is built."""
+    max_actions: int = Field(default=12, ge=1, le=50)
+    """Actions one computer run may perform. The hard cap (50) is not configurable."""
+    capture_dir: Path = Path(".mas/captures")
+    """One subdirectory per run holds that run's PNGs."""
+    glide_ms: int = Field(default=200, ge=0, le=5_000)
+    settle_ms: int = Field(default=80, ge=0, le=5_000)
+    """How long the overlay has to reach the target before the action fires."""
+
+
+class VoiceSettings(_Frozen):
+    """The optional local voice endpoints (``pip install -e '.[voice]'``).
+
+    Both dependencies are guarded imports: the API starts and answers 501 with
+    a clear message when they are absent, and nothing here is a core dependency.
+    """
+
+    whisper_model: str = "base"
+    language: str = ""
+    device: str = "auto"
+    compute: str = "auto"
+    max_audio_bytes: int = Field(default=25 * 1024 * 1024, ge=1)
+    max_speak_chars: int = Field(default=4_000, ge=1)
+
+
+class RoleLink(_Frozen):
+    """One ``(provider, model)`` link in a role's ordered chain."""
+
+    provider: str = Field(min_length=1)
+    model: str | None = None
+
+
+GATEWAY_PRIMARY: Final = "pooled-model"
+GATEWAY_FAST: Final = "pooled-deepseek"
+
+
+def _chain(*links: tuple[str, str | None]) -> list[RoleLink]:
+    return [RoleLink(provider=provider, model=model) for provider, model in links]
+
+
+def _default_roles() -> dict[str, list[RoleLink]]:
+    """Both links are the gateway: ``pooled-model`` first, ``pooled-deepseek`` second.
+
+    ``pooled-model`` is the bigger model; ``pooled-deepseek`` is faster and is
+    the first link for repair and classify, where latency matters more than
+    depth. No local model is in any default chain.
+
+    ``extract`` and ``validate`` are deliberately opposite families:
+
+    * extraction runs on ``pooled-model`` (a large third-party model), because
+      finding the claim and its supporting sentence is a reading task;
+    * validation runs on ``pooled-deepseek``, a different family, because the
+      two failures that decide whether this system can be trusted are "invented
+      support" and "missed contradiction". Shared weights share blind spots, and
+      an extractor grading its own output is not a check.
+
+    ``validate`` therefore leads with ``pooled-deepseek`` even though it is the
+    smaller model; that is the trade this phase makes on purpose.
+    """
+    heavy = _chain(("gateway", GATEWAY_PRIMARY), ("gateway", GATEWAY_FAST))
+    fast_first = _chain(("gateway", GATEWAY_FAST), ("gateway", GATEWAY_PRIMARY))
+    return {
+        "extract": [link.model_copy() for link in heavy],
+        "research": [link.model_copy() for link in heavy],
+        "analyze": [link.model_copy() for link in heavy],
+        "write": [link.model_copy() for link in heavy],
+        # One desktop step is a planning call over a written observation: the
+        # same heavy chain as research, never the fast validator one.
+        "computer": [link.model_copy() for link in heavy],
+        "validate": [link.model_copy() for link in fast_first],
+        "repair": [link.model_copy() for link in fast_first],
+        "classify": [link.model_copy() for link in fast_first],
+    }
+
+
+_MASK_VISIBLE_CHARS: Final = 4
+_MASK_MIN_LENGTH: Final = 8
+
+
+def mask_secret(value: str) -> str:
+    """Render a secret for human eyes: four characters then ``****``.
+
+    An unset secret renders as an empty string so a settings table can show
+    "not configured" instead of a mask that looks like a key.
+    """
+
+    if not value:
+        return ""
+    if len(value) < _MASK_MIN_LENGTH:
+        return "****"
+    return value[:_MASK_VISIBLE_CHARS] + "****"
+
+
+_ENVIRON: ContextVar[Mapping[str, str] | None] = ContextVar("mas_settings_environ", default=None)
+
+
+def read_environment(env_file: str | Path | None = ENV_FILE) -> dict[str, str]:
+    """Merge ``env_file`` with ``os.environ``. Environment wins over the file."""
+    values: dict[str, str] = {}
+    if env_file is not None:
+        path = Path(env_file)
+        if path.is_file():
+            try:
+                from dotenv import dotenv_values
+            except ImportError:  # pragma: no cover - python-dotenv ships with pydantic-settings
+                dotenv_values = None  # type: ignore[assignment]
+            if dotenv_values is not None:
+                for key, value in dotenv_values(path, encoding="utf-8").items():
+                    if value is not None:
+                        values[key] = value
+    values.update(os.environ)
+    return values
+
+
+def _current_environment() -> Mapping[str, str]:
+    override = _ENVIRON.get()
+    return override if override is not None else read_environment()
+
+
+class _MergedEnvSource(EnvSettingsSource):
+    """``MAS_*`` resolution over one already-merged mapping."""
+
+    def __init__(self, settings_cls: type[BaseSettings], environ: Mapping[str, str]) -> None:
+        self._environ = environ
+        super().__init__(
+            settings_cls,
+            case_sensitive=False,
+            env_prefix=_ENV_PREFIX,
+            env_nested_delimiter=_ENV_DELIMITER,
+        )
+
+    def _load_env_vars(self) -> Mapping[str, str | None]:
+        if self.case_sensitive:
+            return dict(self._environ)
+        return {key.lower(): value for key, value in self._environ.items()}
+
+
+class _AliasSource(PydanticBaseSettingsSource):
+    """Flat aliases: the legacy ``KEYPOOL_*`` names and ``MAS_OLLAMA_ENABLED``.
+
+    Lowest priority of the real sources, so ``MAS_*`` always wins field by field.
+    """
+
+    def __init__(self, settings_cls: type[BaseSettings], environ: Mapping[str, str]) -> None:
+        super().__init__(settings_cls)
+        self._environ = environ
+
+    def get_field_value(
+        self, field: Any, field_name: str
+    ) -> tuple[Any, str, bool]:  # pragma: no cover - required by the base class
+        return None, field_name, False
+
+    def __call__(self) -> dict[str, Any]:
+        values: dict[str, Any] = {}
+        for alias, (field, attribute) in ENV_ALIASES.items():
+            raw = self._environ.get(alias)
+            if not raw:
+                continue
+            values.setdefault(field, {})[attribute] = raw
+        return values
+
+
+class Settings(BaseSettings):
+    """Everything v2 reads from configuration."""
+
+    model_config = SettingsConfigDict(
+        env_prefix=_ENV_PREFIX,
+        env_nested_delimiter=_ENV_DELIMITER,
+        extra="ignore",
+    )
+
+    gateway: GatewaySettings = Field(default_factory=GatewaySettings)
+    ollama: OllamaSettings = Field(default_factory=OllamaSettings)
+    stub: StubSettings = Field(default_factory=StubSettings)
+    provider: ProviderMode = "gateway"
+    """``MAS_PROVIDER``: ``gateway`` (default) or ``stub`` (scripted, offline)."""
+    budgets: BudgetSettings = Field(default_factory=BudgetSettings)
+    breaker: BreakerSettings = Field(default_factory=BreakerSettings)
+    concurrency: ConcurrencySettings = Field(default_factory=ConcurrencySettings)
+    computer: ComputerSettings = Field(default_factory=ComputerSettings)
+    voice: VoiceSettings = Field(default_factory=VoiceSettings)
+    roles: dict[str, list[RoleLink]] = Field(default_factory=_default_roles)
+    trace_dir: Path = Path(".mas/traces")
+    ledger_dir: Path = Path(".mas/ledger")
+    # The resume index for the explicit runtime: one SQLite database holding
+    # each run's latest state and one row per executed node. It is an index over
+    # the trace, not a second record of the run.
+    state_dir: Path = Path(".mas/state")
+    # Build mode's workspace: one directory per run, holding page.html and the
+    # section fragments under sections/. A build never writes outside its own
+    # run directory, and two builds never share one.
+    build_dir: Path = Path(".mas/builds")
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        environ = _current_environment()
+        return (
+            init_settings,
+            _MergedEnvSource(settings_cls, environ),
+            _AliasSource(settings_cls, environ),
+            file_secret_settings,
+        )
+
+    @property
+    def masked_api_key(self) -> str:
+        """The gateway key, safe to print."""
+        return mask_secret(self.gateway.api_key.get_secret_value())
+
+    def role_chain(self, role: str) -> tuple[RoleLink, ...]:
+        """The ordered links for ``role``.
+
+        Raises ``ValueError`` for a role no configuration names: a typo must
+        not silently fall through to some default chain. In stub mode every
+        configured role resolves to the one scripted link, so a run that never
+        touches the network still exercises the whole graph.
+        """
+        links = self.roles.get(role)
+        if not links:
+            known = ", ".join(sorted(self.roles))
+            raise ValueError(f"unknown role {role!r}; configured roles: {known}")
+        if self.provider == "stub":
+            return (RoleLink(provider="stub", model=self.stub.model),)
+        return tuple(links)
+
+    def model_for(self, link: RoleLink) -> str:
+        """Resolve a link's model, falling back to the provider's default."""
+        if link.model:
+            return link.model
+        if link.provider == "gateway":
+            return self.gateway.model
+        if link.provider == "ollama":
+            return self.ollama.model
+        if link.provider == "stub":
+            return self.stub.model
+        raise ValueError(
+            f"link for provider {link.provider!r} names no model and the provider "
+            "has no configured default"
+        )
+
+    def provider_default_model(self, provider: str) -> str | None:
+        if provider == "gateway":
+            return self.gateway.model
+        if provider == "ollama":
+            return self.ollama.model
+        if provider == "stub":
+            return self.stub.model
+        return None
+
+    def provider_timeout_s(self, provider: str) -> float | None:
+        if provider == "gateway":
+            return self.gateway.timeout_s
+        if provider == "ollama":
+            return self.ollama.timeout_s
+        if provider == "stub":
+            return self.gateway.timeout_s
+        return None
+
+    def provider_price(self, provider: str) -> tuple[float | None, float | None]:
+        """``(input_per_1k, output_per_1k)`` or ``(None, None)`` when unknown."""
+        if provider == "gateway":
+            return self.gateway.cost_per_1k_input, self.gateway.cost_per_1k_output
+        if provider == "ollama":
+            return self.ollama.cost_per_1k_input, self.ollama.cost_per_1k_output
+        if provider == "stub":
+            return 0.0, 0.0
+        return None, None
+
+
+def load_settings(
+    *,
+    env_file: str | Path | None = ENV_FILE,
+    environ: Mapping[str, str] | None = None,
+    **overrides: Any,
+) -> Settings:
+    """Load settings from ``env_file`` and ``environ``.
+
+    ``environ`` overrides ``env_file`` field by field. Passing ``environ={}``
+    and ``env_file=None`` guarantees that nothing from the machine leaks in,
+    which is what the tests and evals rely on.
+    """
+    merged = read_environment(env_file)
+    if environ is not None:
+        merged.update(environ)
+    token = _ENVIRON.set(merged)
+    try:
+        return Settings(**overrides)
+    finally:
+        _ENVIRON.reset(token)
+
+
+def clear_caches() -> None:
+    """Compatibility hook: settings hold no module caches, so this is a no-op."""

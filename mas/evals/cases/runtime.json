@@ -1,0 +1,163 @@
+{
+  "cases": [
+    {
+      "id": "runtime.kill_between_nodes",
+      "suite": "runtime",
+      "premise": "A three-node graph persists state after each node; killing the process inside node two and resuming re-runs only the incomplete node.",
+      "input": {
+        "runner": "mas.evals.runtime:run_runtime",
+        "scenario": "kill_between_nodes"
+      },
+      "checks": [
+        {"id": "exit", "predicate": "equals", "path": "child_exit_code", "expected": 86},
+        {"id": "rows", "predicate": "equals", "path": "rows_after_kill", "expected": 1},
+        {"id": "completed", "predicate": "sequence_equals", "path": "completed_after_kill", "expected": ["node1"]},
+        {"id": "state_running", "predicate": "equals", "path": "status_after_kill", "expected": "running"},
+        {"id": "ran_kill", "predicate": "sequence_equals", "path": "ran_after_kill", "expected": ["node1", "node2"]},
+        {"id": "resumed", "predicate": "equals", "path": "status_after_resume", "expected": "succeeded"},
+        {"id": "completed_resume", "predicate": "sequence_equals", "path": "completed_after_resume", "expected": ["node1", "node2", "node3"]},
+        {"id": "node1_once", "predicate": "equals", "path": "runs.node1", "expected": 1},
+        {"id": "node2_twice", "predicate": "equals", "path": "runs.node2", "expected": 2},
+        {"id": "node3_once", "predicate": "equals", "path": "runs.node3", "expected": 1},
+        {"id": "finished", "predicate": "equals", "path": "finished_events", "expected": 1}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "runtime.resume_no_duplicate_claims",
+      "suite": "runtime",
+      "premise": "A crash after a node wrote two claims does not duplicate them on resume: the ledger reuses the same derived claim ids.",
+      "input": {
+        "runner": "mas.evals.runtime:run_runtime",
+        "scenario": "kill_after_claims"
+      },
+      "checks": [
+        {"id": "exit", "predicate": "equals", "path": "child_exit_code", "expected": 87},
+        {"id": "after_kill", "predicate": "equals", "path": "claims_after_kill", "expected": 2},
+        {"id": "after_resume", "predicate": "equals", "path": "claims_after_resume", "expected": 2},
+        {"id": "lines", "predicate": "equals", "path": "claim_lines", "expected": 2},
+        {"id": "status", "predicate": "equals", "path": "status_after_resume", "expected": "succeeded"},
+        {"id": "rows", "predicate": "equals", "path": "extract_rows", "expected": 1},
+        {"id": "ran", "predicate": "sequence_equals", "path": "ran", "expected": ["gather", "extract", "extract", "finish"]}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "runtime.cancel_between_nodes",
+      "suite": "runtime",
+      "premise": "A cancel requested inside node two ends the run cancelled after that node; node three never runs.",
+      "input": {
+        "runner": "mas.evals.runtime:run_runtime",
+        "scenario": "cancel_between_nodes"
+      },
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "cancelled"},
+        {"id": "flag", "predicate": "equals", "path": "cancel_requested", "expected": true},
+        {"id": "ran", "predicate": "sequence_equals", "path": "ran", "expected": ["node1", "node2"]},
+        {"id": "completed", "predicate": "sequence_equals", "path": "completed", "expected": ["node1", "node2"]},
+        {"id": "event", "predicate": "equals", "path": "cancel_events", "expected": 1},
+        {"id": "terminal", "predicate": "sequence_equals", "path": "trace", "expected": ["run.started", "run.cancelled"]}
+      ],
+      "timeout_s": 60
+    },
+    {
+      "id": "runtime.node_failure",
+      "suite": "runtime",
+      "premise": "A node that raises marks the run failed with the node name and emits exactly one run.failed.",
+      "input": {
+        "runner": "mas.evals.runtime:run_runtime",
+        "scenario": "node_failure"
+      },
+      "checks": [
+        {"id": "raised", "predicate": "equals", "path": "raised", "expected": "RunFailed"},
+        {"id": "node", "predicate": "equals", "path": "raised_node", "expected": "node2"},
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "failed"},
+        {"id": "error", "predicate": "contains", "path": "error", "expected": "node2"},
+        {"id": "row", "predicate": "equals", "path": "node2_status", "expected": "failed"},
+        {"id": "row_error", "predicate": "equals", "path": "node2_error", "expected": "scripted explosion"},
+        {"id": "event_message", "predicate": "equals", "path": "run_failed_events.0.message", "expected": "node2: scripted explosion"},
+        {"id": "event_kind", "predicate": "equals", "path": "run_failed_events.0.kind", "expected": "RuntimeError"},
+        {"id": "terminal", "predicate": "sequence_equals", "path": "trace", "expected": ["run.started", "run.failed"]}
+      ],
+      "timeout_s": 60
+    },
+    {
+      "id": "runtime.replay_matches",
+      "suite": "runtime",
+      "premise": "Replaying a recorded run from extract reproduces the same claim ids and verdicts from the recorded responses.",
+      "input": {
+        "runner": "mas.evals.runtime:run_runtime",
+        "scenario": "replay_matches"
+      },
+      "checks": [
+        {"id": "original", "predicate": "equals", "path": "original_claims", "expected": 2},
+        {"id": "ok", "predicate": "equals", "path": "replay.ok", "expected": true},
+        {"id": "status", "predicate": "equals", "path": "replay.status", "expected": "matched"},
+        {"id": "start", "predicate": "equals", "path": "replay.start_node", "expected": "extract"},
+        {"id": "claims", "predicate": "equals", "path": "replay.claims_matched", "expected": 2},
+        {"id": "claims_total", "predicate": "equals", "path": "replay.claims_total", "expected": 2},
+        {"id": "verdicts", "predicate": "equals", "path": "replay.verdicts_matched", "expected": 2},
+        {"id": "verdicts_total", "predicate": "equals", "path": "replay.verdicts_total", "expected": 2},
+        {"id": "event_ok", "predicate": "equals", "path": "replay_events.0.ok", "expected": true},
+        {"id": "events", "predicate": "sequence_equals", "path": "trace", "expected": ["run.started", "replay.started", "replay.finished", "run.finished"]}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "runtime.replay_exhausted",
+      "suite": "runtime",
+      "premise": "A recording shorter than the replay needs raises the typed ReplayExhausted, after replay.finished reports the mismatch and before run.failed ends the replay run.",
+      "input": {
+        "runner": "mas.evals.runtime:run_runtime",
+        "scenario": "replay_exhausted"
+      },
+      "checks": [
+        {"id": "error", "predicate": "equals", "path": "error_type", "expected": "ReplayExhausted"},
+        {"id": "provided", "predicate": "equals", "path": "provided", "expected": 5},
+        {"id": "finished_ok", "predicate": "equals", "path": "replay_finished.0.ok", "expected": false},
+        {"id": "finished_status", "predicate": "equals", "path": "replay_finished.0.status", "expected": "failed"},
+        {"id": "claims", "predicate": "equals", "path": "replay_finished.0.claims_matched", "expected": 2},
+        {"id": "terminal", "predicate": "equals", "path": "replay_terminal", "expected": "run.failed"}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "runtime.writer_strips_unsupported",
+      "suite": "runtime",
+      "premise": "The writer strips a marker naming a contradicted claim, counts it, and records the honest uncited-sentence count.",
+      "input": {
+        "runner": "mas.evals.runtime:run_runtime",
+        "scenario": "writer_strips"
+      },
+      "checks": [
+        {"id": "stripped", "predicate": "equals", "path": "stripped_citations", "expected": 1},
+        {"id": "cited", "predicate": "equals", "path": "cited_is_supported", "expected": true},
+        {"id": "cited_len", "predicate": "length", "path": "cited_claim_ids", "expected": 1},
+        {"id": "marker_gone", "predicate": "equals", "path": "contradicted_marker_present", "expected": false},
+        {"id": "uncited", "predicate": "equals", "path": "uncited_sentences", "expected": 1},
+        {"id": "degraded", "predicate": "equals", "path": "degraded", "expected": true},
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"}
+      ],
+      "timeout_s": 60
+    },
+    {
+      "id": "runtime.zero_supported",
+      "suite": "runtime",
+      "premise": "When every claim is contradicted the run succeeds with an empty answer and a stated reason, and never calls the writer.",
+      "input": {
+        "runner": "mas.evals.runtime:run_runtime",
+        "scenario": "zero_supported"
+      },
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {"id": "text", "predicate": "equals", "path": "answer_text", "expected": ""},
+        {"id": "reason", "predicate": "contains", "path": "answer_reason", "expected": "no evidence"},
+        {"id": "supported", "predicate": "equals", "path": "supported", "expected": 0},
+        {"id": "contradicted", "predicate": "equals", "path": "verdicts.contradicted", "expected": 2},
+        {"id": "write_calls", "predicate": "equals", "path": "write_calls", "expected": 0},
+        {"id": "claims", "predicate": "equals", "path": "claims", "expected": 2}
+      ],
+      "timeout_s": 120
+    }
+  ]
+}

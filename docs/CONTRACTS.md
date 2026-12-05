@@ -1,0 +1,915 @@
+# v2 contracts
+
+Status: phase 0, 2026-12-04. Fixed before the API and dashboard exist so neither
+can drift from the trace later.
+
+The trace is the record of a run. The API serves it, the dashboard renders it and
+the eval suite asserts on it. Anything that happened in a run and is not in the
+trace did not happen as far as v2 is concerned.
+
+Code: `mas/contracts.py` (events), `mas/trace.py` (storage, locking, recovery),
+`mas/providers/types.py` (the provider boundary).
+
+## 1. Event envelope
+
+Every event is one JSON object on one line:
+
+| field | type | rule |
+| --- | --- | --- |
+| `run_id` | string | `run_` + 26-character ULID |
+| `seq` | integer | 1-based, gapless, assigned by the run's single writer |
+| `ts` | string | UTC ISO-8601, `YYYY-MM-DDTHH:MM:SS.ffffffZ` |
+| `kind` | string | one of the kinds in section 3 |
+| `payload` | object | the kind's fields, exactly as declared |
+| `schema_version` | integer | `1` for this contract |
+
+IDs are ULIDs: 48-bit millisecond timestamp plus 80 bits of randomness in
+Crockford base32 (26 characters). The generator is monotonic per process, so
+IDs created in the same millisecond still sort in creation order. Source IDs are
+`s_` + ULID and claim IDs are `c_` + ULID.
+
+Writers validate the payload against the kind's model and reject unknown or
+missing fields. Readers keep the payload as a raw object, so a trace written by
+a newer build still reads here (section 8).
+
+## 2. Run lifecycle
+
+1. `run.started` is always the first event and always has `seq` 1.
+2. Zero or more `phase.*`, `model.*`, `tool.*`, `source.*`, `claim.*`,
+   `answer.*`, `build.*` and `progress` events follow.
+3. Exactly one terminal event ends the run: `run.finished`, `run.failed` or
+   `run.cancelled`. No event may follow a terminal event.
+
+A trace with no terminal event is an open or crashed run. A reader must present
+it as running or interrupted, never as a success.
+
+The API adds two *state* statuses (not trace kinds, so `schema_version` does not
+move): `queued` for a run the API has created but not started, and `interrupted`
+for a run no live writer holds and no terminal event closed. Section 15.
+
+## 3. Event kinds
+
+| kind | payload fields | meaning |
+| --- | --- | --- |
+| `run.started` | `mode`, `input_digest`, `allow_computer?` | A run was created. `input_digest` is the SHA-256 of the input. `allow_computer` (additive, default false) is the permission the run was created with. |
+| `run.finished` | `status`, `duration_ms`, `cost_usd?` | The run completed. `status` is the run's own word for it (`ok`, `degraded`, ...). |
+| `run.failed` | `kind`, `message` | The run ended in a typed failure. `kind` is the failure taxonomy value. |
+| `run.cancelled` | `by` | A person or the supervisor cancelled the run. |
+| `phase.started` | `phase` | A named phase began. |
+| `phase.finished` | `phase`, `ok`, `duration_ms` | That phase ended. |
+| `model.request` | `role`, `provider`, `model`, `attempt`, `prompt_tokens_est` | One attempt is about to be sent. |
+| `model.response` | `role`, `provider`, `model`, `attempt`, `latency_ms`, `prompt_tokens`, `completion_tokens`, `cost_usd?`, `outcome`, `text_sha256?`, `prompt_sha256?` | A usable answer arrived. `outcome` is `ok` or `repaired` (a JSON repair attempt produced it). `text_sha256` addresses the reply text under `<trace_dir>/objects/<sha256>.txt`; `prompt_sha256` addresses the messages that produced it. Both are additive: a reader that ignores them loses replay, not comprehension. |
+| `model.retry` | `role`, `provider`, `model`, `attempt`, `kind`, `delay_ms` | Attempt `attempt` failed with `kind`; the supervisor will wait `delay_ms` and try again. |
+| `model.failure` | `role`, `provider`, `model`, `kind`, `attempts`, `fell_back_to?` | This provider/model link is exhausted. `attempts` counts attempts made on the link; `fell_back_to` names the next link (`provider`, or `provider:model` when the next link is the same provider with a different model), or is null. |
+| `tool.call` | `tool`, `effect`, `args_digest` | A tool is about to run. `effect` is its side-effect class; `args_digest` is the SHA-256 of the arguments. |
+| `tool.result` | `tool`, `ok`, `duration_ms`, `bytes` | The tool returned. `bytes` is the size of its serialised result. |
+| `source.captured` | `source_id`, `url`, `status`, `sha256`, `bytes` | A fetch was persisted as an immutable snapshot. `sha256` addresses the stored text. |
+| `claim.extracted` | `claim_id`, `text`, `source_id` | A claim was extracted from a source. |
+| `claim.verdict` | `claim_id`, `verdict`, `reason`, `validator_model`, `evidence_quote?`, `quote_offset?`, `method?` | A validator graded the claim. `quote_offset` is the character offset of the quote in the captured snapshot. `method` (additive, defaults to `model`) is one of `model`, `guard:quote_not_found`, `guard:invalid_output`, `guard:window`; a reader that ignores it reads a windowed verdict as a full one. |
+| `answer.delta` | `text` | A streaming chunk of the answer. |
+| `answer.final` | `text`, `claims`, `sources` | The answer, with the IDs of the claims and sources it uses. |
+| `build.file` | `path`, `change`, `bytes` | A file was written by build mode. `change` is `created` or `modified`. |
+| `build.check` | `name`, `ok`, `excerpt?`, `status?`, `reason?` | A deterministic check ran over a build. `status` is `passed`, `failed` or `skipped` (additive; absent means pass/fail by `ok`). A skipped check never counts as a pass. |
+| `build.plan` | `title`, `sections` | The planned page. Each section is `{name, heading, brief}`, ordered, at most eight. |
+| `build.review` | `round`, `findings` | One review round. Each finding is `{section, line?, severity, issue, suggested_fix}`. |
+| `build.fix` | `round`, `section`, `issue`, `ok`, `detail?` | The fix node applied (or refused) one blocking finding. |
+| `build.finish` | `rounds`, `remaining`, `checks_ok` | The last round's unresolved blocking findings and whether the checks passed. Emitted before the terminal event. |
+| `progress` | `phase`, `done`, `total`, `label` | Coarse progress for a UI. Never the source of truth for a verdict. |
+| `computer.capture` | `name`, `width`, `height`, `bytes`, `sha256?`, `focused?`, `windows?` | A screenshot was taken. `name` is a file name inside `<capture_dir>/<run_id>/`, never a path. |
+| `computer.decision` | `observation`, `done`, `summary?`, `actions`, `ok?`, `reason?` | One model decision. `ok=false` means code refused it before any action; `reason` is the typed refusal. |
+| `action.requested` | `index`, `action`, `target?`, `x?`, `y?`, `capture_width?`, `capture_height?` | One desktop action is about to run. `index` is 1-based across the run. |
+| `action.completed` | `index`, `action`, `target?`, `ok`, `outcome`, `error?`, `duration_ms?` | Its outcome: `ok`, `refused`, `unsupported` or `failed`. |
+| `computer.finish` | `reason`, `actions`, `budget`, `done?`, `detail?` | Why the loop stopped, and what it spent. Emitted before the terminal event. |
+| `replay.started` | `original_run_id`, `start_node`, `responses` | A replay run began from `start_node`, with `responses` recorded answers at its disposal. |
+| `replay.finished` | `original_run_id`, `ok`, `status`, `claims_total`, `claims_matched`, `verdicts_total`, `verdicts_matched`, `duration_ms`, `detail?` | The comparison is done. `status` is `matched`, `mismatched` or `failed`. Emitted before the replay run's terminal event, because the terminal event must be last. |
+
+The `kind` inside a `run.failed`, `model.retry` or `model.failure` payload is the
+failure kind, not the event kind. The two namespaces are separate.
+
+`attempt` starts at 1 and identifies one send. A retry keeps the same `role` and
+`model` and increments `attempt`.
+
+## 4. Ordering and `seq`
+
+* The first event of a run has `seq` 1.
+* Every later event has exactly `seq - 1` of its predecessor. No gaps, no
+  duplicates, no reordering.
+* The writer assigns `seq` immediately before writing the line, under the run's
+  writer lock.
+* A line with `seq` N is flushed and fsynced before the writer starts event
+  N+1. A trace read from disk is therefore a prefix of the true history: it may
+  be missing its tail, and it can never contain a later event before an earlier
+  one.
+* `TraceStore.last_seq(run_id)` returns the last good `seq` in the file, and
+  `read(run_id, since_seq)` yields every complete event with a greater `seq`.
+
+`seq` is the identity used by SSE (`id:`), by clients resuming a stream and by
+`read()`. It is not a timestamp and must not be compared across runs.
+
+## 5. Crash safety
+
+Windows, one user, and the process can be killed between any two instructions.
+
+* One JSONL file per run: `<base>/runs/<run_id>/events.jsonl`.
+* One writer per run, enforced by an OS-level byte lock on
+  `<base>/runs/<run_id>/writer.lock`. A second writer gets `TraceLockedError`
+  and writes nothing. The lock belongs to the open file handle, so a killed
+  process releases it; there is no stale lock to clear by hand.
+* Every append does one `write`, then `flush`, then `fsync`. When `append()`
+  returns, the event is on disk.
+* Opening a writer scans to the last complete event and truncates any torn final
+  line before appending. Without that step the next append would glue itself
+  onto the fragment and the recovery would lose two events instead of one.
+* Reading never raises on damage at the tail. It returns every complete event
+  before the damage and stops. `last_seq()` reports the last good `seq`.
+* `<base>/index.db` is a derived SQLite index of `(run_id, seq, ts, kind)`. The
+  index row is written after the event line is durable, so the index can lag the
+  file but never lead it. `TraceStore.rebuild_index()` reconstructs it from the
+  files when needed. The file is the truth; the index is a lookup.
+
+## 6. SSE framing
+
+The phase-4 API streams a run's events as Server-Sent Events. The contract:
+
+* Every frame carries an `id:` line. Its value is the event's `seq`, as a
+  decimal integer. A frame without `id:` is a contract violation.
+* `event:` is the event `kind`, so `EventSource`-based clients can listen by
+  kind as well as parse the data.
+* `data:` is the complete `RunEvent` JSON object, one frame per event, with no
+  transformation.
+* A blank line ends each frame.
+
+```
+id: 42
+event: model.response
+data: {"run_id":"run_01M90...","seq":42,"ts":"2026-12-04T14:44:24.123456Z","kind":"model.response","payload":{"role":"writer","provider":"gateway","model":"gpt-x","attempt":2,"latency_ms":850,"prompt_tokens":120,"completion_tokens":40,"cost_usd":0.001,"outcome":"ok"},"schema_version":1}
+
+```
+
+Reconnection:
+
+* A client that reconnects sends `Last-Event-ID: <seq>`.
+* The server replays from that `seq` **inclusive**: the event with that `seq` is
+  sent again, then everything after it. This is deliberate at-least-once
+  delivery: a duplicate is recoverable, a gap is not.
+* Clients must deduplicate by `seq`. Applying an event twice must be idempotent
+  for every kind in this contract.
+* The inclusive replay matches `read(run_id, since_seq=last_event_id - 1)`,
+  since `read` is exclusive.
+* When the run has already finished, the server sends every remaining frame and
+  then closes the stream. There is no synthetic end frame: the terminal event
+  (`run.finished`, `run.failed` or `run.cancelled`) is the end of the stream.
+* If `Last-Event-ID` is missing, the server starts at `seq` 1.
+
+The API must set `Cache-Control: no-cache` and disable proxy buffering on the
+stream. A heartbeat comment (`: keepalive`) may be sent between events; it
+carries no `id:` and must not be counted as an event.
+
+## 7. Claim verdicts
+
+The only verdict values are:
+
+| verdict | meaning |
+| --- | --- |
+| `supported` | The cited snapshot contains the claim at the recorded offsets. |
+| `contradicted` | The cited snapshot says the opposite. |
+| `insufficient_evidence` | The snapshot does not settle the claim either way. |
+| `ambiguous` | The snapshot can be read both ways. |
+
+There are no confidence scores. A score invites the reader to trust a number
+instead of the evidence.
+
+**A claim verdict is never inferred from the absence of an event.** If a claim
+has no `claim.verdict` event, its state is `unvalidated`. It is not
+`insufficient_evidence`, it is not `supported` and it is not a silent pass. The
+API and dashboard must render the absence explicitly. `insufficient_evidence`
+exists as a value precisely because it has to be asserted by a validator that
+looked and could not settle the claim.
+
+A challenge appends a new `claim.verdict` event for the same `claim_id`; it
+never edits or deletes an earlier verdict. The latest verdict for a claim is the
+highest-`seq` event for that `claim_id`. Earlier verdicts remain readable as
+history.
+
+A **post-run** challenge, which is the only kind the API allows, is an append to
+the ledger and not to the trace. The run is terminal by then, and section 2
+forbids an event after the terminal one; the ledger is the append-only evidence
+record, so the new version is durable and readable there. A challenge during a
+live run is refused (409) because it would race the run's own ledger writer.
+
+## 8. Forward compatibility
+
+* **Unknown kinds are preserved.** A kind this build does not know is read as
+  `UnknownEvent`: `kind` and the raw `payload` survive, extra top-level fields
+  survive, and re-serialising reproduces the input. A reader never raises on an
+  unknown kind and never drops it.
+* **Writers reject unknown kinds.** Adding a kind is a deliberate edit to
+  `mas/contracts.py`, not something a caller can invent at runtime.
+* **Payloads are strict on write and opaque on read.** A reader does not
+  validate a known kind's payload until something asks it to
+  (`typed_payload()`), so a newer payload with extra fields still reads.
+* **Breaking a payload shape bumps `schema_version`.** Additive fields do not.
+  A reader must accept every `schema_version` it has seen and treat a higher
+  one as "preserve, do not interpret".
+* Deleting or renaming an event kind is a contract break, not an additive
+  change.
+
+## 9. `summarize()`
+
+`TraceStore.summarize(run_id)` derives, from the JSONL file (not the index):
+
+| field | derivation |
+| --- | --- |
+| `attempts` | count of `model.request` events |
+| `responses` | count of `model.response` events |
+| `retries_by_kind` | `model.retry` grouped by payload `kind` |
+| `failures_by_kind` | `model.failure` grouped by payload `kind` |
+| `prompt_tokens`, `completion_tokens`, `total_tokens` | summed from `model.response` |
+| `cost_usd` | summed from `model.response.cost_usd`; `reported_cost_usd` carries `run.finished.cost_usd` when present |
+| `wall_ms` | last event `ts` minus first event `ts` |
+| `reported_duration_ms` | `run.finished.duration_ms` when present |
+| `status` | the last terminal event's status, else `running` |
+| `seq_gaps` | number of places where `seq` is not exactly previous + 1 |
+
+A non-zero `seq_gaps` means the file was edited or corrupted; the run is not
+trustworthy for eval purposes.
+
+## 10. Provider boundary
+
+Every model call goes through `Provider.complete` and returns a `Completion`
+(`text`, `model`, `prompt_tokens`, `completion_tokens`, `finish_reason`,
+`reasoning`, `raw`). Failures raise `ProviderError` with a `kind`:
+
+* availability: `rate_limit`, `timeout`, `network`, `server_error` — retryable;
+* quality: `empty`, `reasoning_only`, `invalid_json`, `truncated` — the adapter
+  returns a completion that the supervisor must detect and repair, exactly as
+  the real gateway returns a 200 with unusable content;
+* terminal: `context_overflow`, `auth`.
+
+`text=None` with a populated `reasoning` is a real gateway response
+(`reasoning_only`), not an empty answer. `text=""` is `empty`. They are
+different failures and must not be collapsed.
+
+## 11. Supervisor
+
+`mas/supervisor.py` is the only place that sleeps, retries or gives up. A
+caller asks for a role and gets a `SupervisorResult` or a `SupervisorError`;
+there is no third outcome and no partial answer.
+
+* **One budget per run.** `RunBudget` carries the wall deadline and the attempt
+  budget. Pass the same object to every call in a run; `remaining_s()` is the
+  only clock the retry policy reads, so no backoff, sleep or request timeout
+  can outlast the deadline.
+* **Transient faults retry the same link.** `rate_limit`, `timeout`, `network`
+  and `server_error` back off 0.5 s doubling with 0–25 % jitter, capped at the
+  provider's `Retry-After` and at what remains of the deadline.
+* **Terminal faults move on.** `auth` and `context_overflow` are called once per
+  link. A gateway that answers `404` for a model id is in this class: retrying
+  an unknown model can only waste the budget.
+* **Quality faults are repaired once, not retried.** `empty`,
+  `reasoning_only`, `invalid_json` and `truncated` spend at most one call on the
+  `repair` role, with the original prompt, the parse error and the schema.
+  Deterministic cleanup (fences, trailing commas, single-quoted keys, a BOM,
+  prose around the value) happens first and is recorded as `ok`, never as
+  `repaired`.
+* **The breaker counts availability only.** Three consecutive transient
+  failures open a `(provider, model)` link for the cooldown; the next call is a
+  single half-open probe and a success closes it. A quality fault is proof the
+  provider is up and resets the count.
+* **Skipped links emit no `model.*` event.** An open breaker or an exhausted
+  deadline means no attempt was made, and `model.request` is written only
+  before a real attempt. `Supervisor.health().skipped_open` counts the skips.
+  Adding a `model.skipped` kind would be a deliberate contract change.
+* **The default route is the gateway.** `pooled-model` is the first link of the
+  heavy roles and `pooled-deepseek` the second and the first link for `repair`
+  and `classify`. No local model is in a default chain and the Ollama adapter is
+  disabled unless `MAS_OLLAMA_ENABLED=true`.
+
+## 12. Tools, fetching and source snapshots
+
+A run may touch the world only through `mas.tools.registry.Registry`. The
+registry is the seam where a function call becomes an auditable event, and the
+place where phase 7 will put the per-run permission UI.
+
+**A tool** is `Tool(name, fn, description, input_model, effect, timeout_s)`.
+`fn` receives one keyword argument per field of `input_model`, which must set
+`extra="forbid"` — a misspelled field has to fail, not be dropped. `effect` is
+`read`, `write` or `external`; the default policy allows only `read`.
+
+**A call** is `registry.call(name, payload, *, trace=None, run_id=None,
+permissions=None)`. The order is fixed:
+
+1. the tool is resolved (`invalid_input` when it is unknown);
+2. the permissions policy runs on the raw payload (`denied`), before validation,
+   so a refusal does not reveal which shapes the tool would accept;
+3. the payload is validated (`invalid_input`);
+4. `tool.call` is written — `tool`, `effect`, `args_digest`, never the arguments;
+5. the callable runs in a worker thread, bounded by `timeout_s`;
+6. `tool.result` is written — `tool`, `ok`, `duration_ms`, `bytes`;
+7. the value is returned, or a `ToolError` is raised.
+
+Two invariants follow, and a trace reader may rely on them: **`tool.call` is
+written only when the callable is about to run**, so a denied or invalid call
+leaves the trace untouched; and **every `tool.call` is followed by exactly one
+`tool.result`**, with `ok=false, bytes=0` when the call timed out or raised.
+
+`ToolError.kind` is the whole taxonomy: `invalid_input`, `timeout`, `denied`,
+`failed`. A tool's own exception is chained and re-raised as `failed`; it never
+escapes as a bare traceback. A timeout abandons the worker thread (it is a
+daemon) rather than cancelling it — a sync callable cannot be interrupted
+portably.
+
+**`fetch`** is `mas.tools.fetch.fetch(url, *, max_bytes=5_000_000,
+timeout_s=20, allow_private=False) -> FetchResult`, registered as the `fetch`
+tool with `effect="external"` and a 25 s registry timeout. It is `external`, so
+the default policy refuses it and the research phase must grant it explicitly.
+
+`FetchResult` is frozen and carries `url`, `final_url`, `status`,
+`content_type`, `fetched_at` (UTC, serialised with `Z`), `body_sha256` (the
+bytes actually read, after truncation), `text`, `text_chars`,
+`extractor_version`, `extractor_ok`, `warnings`. `text_chars` must equal
+`len(text)`; the model refuses to be constructed otherwise.
+
+**An HTTP response is never an exception.** 404, 500, an empty body, an
+encrypted PDF and a binary blob all come back as a `FetchResult` with `status`,
+`extractor_ok` and `warnings` set. Only transport failures raise `FetchError`,
+with `kind` in `invalid_url`, `blocked_address`, `dns`, `connection`, `tls`,
+`timeout`, `too_many_redirects`, `transport`.
+
+Extractor versions: `lxml-main-v1` (article, then main, then body; script,
+style, noscript, svg, iframe, nav, footer, aside and form are dropped; one block
+element becomes one paragraph), `pypdf-v1` (page by page; encrypted or broken is
+`extractor_ok=false` with a warning), `json-v1` (pretty-printed), `text-v1`, and
+`none-v1` for a body that could not be read as text.
+
+The SSRF guard runs before the request and again on every redirect hop.
+Loopback, RFC1918, CGNAT, link-local, reserved, multicast and cloud-metadata
+addresses are refused both as literals and as every DNS answer for the name;
+`allow_private=True` is the explicit opt-in and only tests and evals use it. The
+check is at resolution time, not connect time, so a rebinding DNS server is out
+of scope.
+
+**A snapshot** is `mas.ledger.snapshots.SnapshotStore(ledger_dir, *,
+trace=None, run_id=None)` over one ledger directory:
+
+```
+objects/<sha256>.txt         the extracted text, UTF-8, never rewritten
+objects/<sha256>.meta.json   url, final_url, status, content_type, fetched_at,
+                             extractor_version, bytes, text_chars,
+                             extractor_ok, warnings, title
+sources.jsonl                one line per capture, append-only
+```
+
+`sha256` addresses the **stored text**, not the response body.
+`put(fetch_result)` writes a temp file in the objects directory, fsyncs it and
+renames it into place, and never replaces an existing object; it returns
+`Snapshot(source_id, sha256, text_path, chars)`. The `source_id` is the capture's
+identity, and it is returned because a claim has to name the source it came from;
+reading it back from the index tail would race the next capture. `get(sha256)` re-hashes what it reads and
+raises `SnapshotCorruptError` rather than returning text that is not the text
+the address names. `sources.jsonl` gets one line per capture with `source_id`
+(`s_<ulid>`), `url`, `final_url`, `sha256`, `fetched_at`, `status` and
+`extractor_version` — the same text captured twice is one object and two
+captures. `put` emits `source.captured` with `source_id`, `url`, `status`,
+`sha256` and `bytes` (the size of the stored text).
+
+**Threading the trace.** Both the registry and the snapshot store take `trace`
+and `run_id` as optional keyword arguments (the store also accepts them at
+construction, as the defaults for every put). A `trace` is anything with
+`TraceStore.append`'s signature; without one the work still happens and no
+events are written. A run gets its ledger directory from `settings.ledger_dir`;
+one ledger serves many runs, which is why the store takes the run id per put as
+an override.
+
+**Dependencies.** v2 imports pydantic, pydantic-settings, httpx, lxml and pypdf,
+and nothing else outside the standard library. The v2 CI job installs exactly
+that list.
+
+## 13. Claims, verdicts and the quote guard
+
+Phase 2b owns the half of the evidence pipeline that decides whether the system
+can be trusted: what a source is said to assert, and whether it really does.
+
+**The verdict policy.** There are four verdicts and no confidence score:
+`supported`, `contradicted`, `insufficient_evidence`, `ambiguous`. A verdict is
+never inferred from the absence of an event; a claim with no verdict is
+`unvalidated`. The distinction a reader can predict:
+
+* `supported` — the source states the claim, including its quantity, date,
+  entity and scope.
+* `contradicted` — the source states a mutually incompatible value, or the
+  opposite, for what is recognisably the same metric, entity, period and scope.
+  A different number is a contradiction only when the comparison can actually be
+  made; "same metric, different period" is not automatically a contradiction.
+* `insufficient_evidence` — the source does not address the claim, or the
+  comparison cannot be made because entity, period, scope or measure differ in a
+  way the excerpt cannot align.
+* `ambiguous` — the source itself reads both ways, or conflicts internally and
+  the excerpt cannot resolve it.
+
+**The quote guard is code, not a request in a prompt.** `mas/ledger/verify.py`
+decides whether a quote exists in a snapshot; `mas/ledger/models.py` is the only
+place that can build a verdict with `method="model"`. The rules:
+
+* Every claim and every verdict carries a verbatim quote and the offset where it
+  starts in the captured text, so a UI can highlight it and a later challenge can
+  re-check it.
+* Matching is whitespace-normalised and case-sensitive. Runs of whitespace
+  (including tabs, newlines and non-breaking spaces) collapse to one space;
+  typographic quotes, en/em dashes and the ellipsis normalise to ASCII;
+  zero-width characters are dropped. Everything else must match exactly.
+* A match maps back to an offset in the **original** text, not in the normalised
+  string, because that offset is what is stored and displayed.
+* A quote under 12 characters is refused (`QuoteTooShortError`) rather than
+  reported as missing: it is too weak to be evidence, and the caller has to be
+  able to say which of the two happened.
+* A quote that only occurs inside a longer word is not a match. `increase` in
+  `increases` is a paraphrase, and the guard says so.
+* `supported` and `contradicted` without a quote become `insufficient_evidence`;
+  a quote that is not in the snapshot becomes `insufficient_evidence` with
+  `method="guard:quote_not_found"`; an unknown verdict, a missing reason or a
+  quote already outside the visible window becomes `insufficient_evidence` with
+  `method="guard:invalid_output"`. The record's constructor refuses to hold a
+  rejecting guard with a real verdict, or a real verdict without evidence.
+* `LedgerStore.add_claim` re-proves the quote against the snapshot before it
+  writes, so a claim cannot enter the ledger with an offset the snapshot
+  disagrees with, even if a caller builds the record by hand.
+
+**Extraction and validation are different model families.** Extraction runs on
+role `extract` (`pooled-model`), validation on role `validate`
+(`pooled-deepseek`, a different family). The two failures that matter are
+inventing support and missing a contradiction; shared weights share blind spots,
+and an extractor grading its own output is not a check. A challenge re-runs
+validation, so a reader can see whether the system changed its mind because a
+different model looked, not only because the source did.
+
+**The window rule.** The validator sees the whole snapshot when it is at most
+12 000 characters. Above that it sees the first 1 200 characters plus 2 000
+characters either side of the extractor's quote, and the verdict records
+`method="guard:window"` so the reader knows exactly what the validator was
+shown. Evidence that exists in the snapshot but outside that window is refused
+(`guard:invalid_output`): a model cannot have read what it was not shown. The
+extractor itself is shown the first 20 000 characters; chunking a longer document
+is a phase-3 decision, and pretending it happened would hide how much of a source
+a run actually read.
+
+**The one honest limitation.** The guard proves that a quote exists, not that it
+entails the claim. A genuinely quoted sentence can be true while the document
+contradicts it elsewhere — or can be cherry-picked from a passage that means the
+opposite in context — and every offset and hash check in this system will still
+pass. The window mitigates this by showing the validator the surrounding text and
+the document's opening, the validator's prompt demands a named check (negation,
+dates, quantities, scope, entity identity, hedging), and a challenge can re-read
+the full snapshot. None of that eliminates it. A verdict is evidence of a reading,
+not proof of a fact.
+
+## 14. The explicit runtime: nodes, state, resume, cancel, replay
+
+Phase 3 replaced the graph framework with a list of nodes and one persisted
+state. Code: `mas/runtime/state.py`, `mas/runtime/engine.py`,
+`mas/runtime/research.py`, `mas/providers/recorded.py`, `mas/agents/writer.py`,
+`mas/tools/search.py`.
+
+**A run is an ordered list of nodes.** A node has a `name` and an
+`async run(state, ctx) -> NodeResult` that returns the new state and an optional
+short progress label. Nodes do their own work (a model call, a fetch, a write)
+and never write SQLite; the engine owns persistence.
+
+**The state is typed and round-trips through JSON.** `RunState` carries
+`run_id, mode, question, phase, status, sources, claims, answer, error,
+counters, started_at, updated_at, completed_nodes, cancel_requested` and a few
+additive fields (`degraded`, `notes`, `queries`). `status` is
+`running | succeeded | failed | cancelled`, plus the API's two additive values
+`queued | interrupted` (section 15). Unknown fields are preserved and every
+field but `run_id` has a default, so a state written by a later build loads here
+with its extras intact.
+
+**Claims are ids, not copies.** `RunState.claims` holds `c_...` identifiers; the
+claim text, its quote and every verdict version live in the run's append-only
+ledger. Embedding them would duplicate the authoritative record, and a later
+challenge would leave every older state snapshot disagreeing with it.
+
+**Claim ids are content-addressed.** `derived_claim_id(source_id, text)` is `c_`
+plus 26 Crockford base32 characters of SHA-256 over the source id and the
+whitespace-normalised claim text. That is a deliberate change from "a ULID per
+claim", and it buys two things the runtime needs: a resume that re-extracts a
+source produces the same ids (so the ledger reuses the claims instead of
+duplicating them), and a replay reproduces the ids the answer's `[c_...]`
+markers name. Source ids stay ULIDs.
+
+**SQLite is the resume index.** `<state_dir>/runs.db`, WAL, `synchronous=FULL`,
+one connection per process, parameterised SQL:
+
+```
+runs(run_id PK, mode, status, phase, created_at, updated_at, state_json,
+     initial_state_json, cancel_requested, cancel_by)
+nodes(run_id, name, seq, status, started_at, finished_at, error, state_json,
+      PRIMARY KEY (run_id, seq))
+```
+
+`initial_state_json` and `nodes.state_json` are additive to the phase-3 sketch
+and are what lets replay rebuild the state at a chosen node without re-executing
+the prefix. A node's row and the run's new state are written in one
+`BEGIN IMMEDIATE` transaction, then the node's `phase.finished` and `progress`
+events are appended. A kill loses at most the node in flight.
+
+**Resume** loads the state, takes `completed_nodes` from SQLite (the authority,
+because a process can die after the row commits), and runs from the first node
+with no completed row. Completed nodes are not re-run. A run that is not
+`running` refuses to resume: failed, succeeded and cancelled are terminal.
+
+**Ledger idempotency on resume.** `LedgerStore.add_claim(..., reuse=True)`
+returns the stored record when the id and every field except `created_at` match,
+and still raises for a genuine conflict; the extractor always passes
+`reuse=True`. `record_extraction` skips an audit identical to one already
+recorded. Without both, a crash in the middle of an extract node would double the
+claim and rejected counts on the next resume.
+
+**Cancellation is a flag, not an interrupt.** `RunStore.request_cancel(run_id)`
+sets `runs.cancel_requested` (and records `cancel_by`) from any process. The
+engine checks it before the first node and after every persisted node, so no
+node starts after the request; the run's `RunBudget` carries the same check and
+refuses a new attempt or a backoff. A node already inside a model call or an
+HTTP request finishes that call: a sync callable cannot be interrupted portably,
+and the state says `cancelled` only after the node it was in has returned.
+
+**Failure.** A node exception persists `status=failed`, `error="<node>: ..."`
+and a failed node row, emits `phase.finished{ok:false}` and `run.failed{kind,
+message}`, and raises `RunFailed(run_id, node, message, kind, cause, state)`.
+`run.failed` is the last event of that trace. `kind` is the supervisor's failure
+kind for a `SupervisorError`, `replay_exhausted` for replay, and the exception
+type name otherwise.
+
+**Replay is against what happened.** The supervisor stores every response text
+once under `<trace_dir>/objects/<sha256>.txt` and puts `text_sha256` and
+`prompt_sha256` on `model.response` (additive, optional). A replay:
+
+1. chooses a start node (default: the first node after the last node that emitted
+   `source.captured`, because a capture is a live fetch that mints a new source
+   id and cannot be replayed);
+2. rebuilds the state at that node from `nodes.state_json` /
+   `initial_state_json`;
+3. starts a new trace run (`mode="replay:<mode>"`) and a new state row, seeds the
+   prefix's claims into the new ledger (and their verdicts only when the start
+   node is after the node that produced them), and emits `replay.started`;
+4. runs the suffix with `RecordedProvider` keyed by `(role, attempt,
+   prompt_sha256)`, with a same-prompt-any-attempt fallback for a call that was
+   retried in the original run;
+5. compares the replay ledger with the original: claim ids and content, and
+   every verdict version. Emits `replay.finished` **before** the replay run's
+   terminal event, because no event may follow a terminal one;
+6. raises `ReplayExhausted` (typed) when the recording holds fewer answers than
+   the replay asks for; a replay whose claims or verdicts differ returns a report
+   with `ok=false` and the mismatches.
+
+A replay starting at the first node of a graph with captures will ask for
+capture-dependent prompts it cannot reproduce; the default start node avoids
+that, and `--node` is explicit about the trade.
+
+**Schema version handling.** Two event kinds and two optional payload fields were
+added. `SCHEMA_VERSION` stays `1`: additive kinds and fields do not break a
+reader (unknown kinds read as `UnknownEvent`, and payloads are opaque on read),
+while a *newer* build reading an older trace sees no `text_sha256` and reports
+"not replayable" instead of inventing answers. Deleting a kind or changing a
+required field is still a breaking change and would bump the version.
+
+**The research graph.** `plan` (one `classify` call; junk falls back to one
+query) -> `gather` (search, fetch up to `max_sources`, snapshot each; a failed
+fetch is a recorded `SourceRef.error`) -> `extract` (claims per source, quotes
+checked by code) -> `validate` (bounded concurrency, default 2, over the claims)
+-> `write` (supported claims only) -> `finish`. A source that fails to fetch or
+extract is recorded and does not stop the run; extract or validate failing on
+*every* item fails the run, because that is the model being unreachable, not the
+sources being empty. Zero supported claims is a successful run with an empty
+answer and a stated reason.
+
+**The writer.** One `write` call with the supported claims, their ids and their
+source URLs. Code then resolves every `[c_...]` marker against the supported
+set: a marker naming a contradicted, ambiguous, insufficient, unvalidated or
+unknown claim is stripped and counted in `stripped_citations`; sentences with no
+marker are counted in `uncited_sentences` and kept; the word cap (220) drops
+whole sentences from the end and never cuts one. `Answer(text, cited_claim_ids,
+uncited_sentences, stripped_citations, word_count, reason?)`. The one thing code
+does not attempt is a substring test of "the answer contains only supported
+claims" — a paraphrase is not a substring — and section 13's honest limitation
+applies here unchanged.
+
+## 15. The phase-4 HTTP API
+
+One process serves the API and runs at most one research run at a time from a
+bounded queue (two waiting runs). A run started through the API writes the same
+trace, ledger and SQLite state a CLI run writes; the API keeps no second copy of
+a run's history.
+
+**Two additive statuses.** A run created by `POST /runs` is `queued` until the
+worker starts it, then `running`. If the API process dies, every run whose
+writer lock is no longer held is marked `interrupted` at the next startup: it
+has no terminal event and nothing will write it again. `interrupted` is
+terminal; resuming it is the explicit `mas-api`-does-not-do-it action
+(`mas.runtime.cli resume`). A run the CLI is still writing holds its writer
+lock, so the API leaves it alone.
+
+**Endpoints.** All JSON except the stream. Errors are
+`{"error": {"kind", "message"}}` with a stable `kind`; no stack trace is ever in
+a body.
+
+| method | path | answer |
+| --- | --- | --- |
+| GET | `/` | the phase-5 dashboard page (HTML; §16) |
+| GET | `/api` | a JSON index naming every endpoint |
+| GET | `/health` | version, provider, breaker states, queue depth, `provider_configured` (never a key) |
+| POST | `/runs` | 202 `{run_id, status}`; `mode="research"` needs `question` (max 2000 chars), `mode="build"` needs `brief` (max 4000); 422 for the wrong or missing field; 429 when the queue is full |
+| GET | `/runs?limit=` | `{runs: [summary], count}` |
+| GET | `/runs/{run_id}` | `{run_id, state: RunState, summary}` |
+| GET | `/runs/{run_id}/stream` | SSE, section 6 |
+| GET | `/runs/{run_id}/claims` | claims with their latest verdict, source id and the answer span of the `[c_...]` marker |
+| GET | `/runs/{run_id}/claims/{claim_id}` | one claim, every verdict version, the evidence quote and offset, the source metadata |
+| POST | `/runs/{run_id}/claims/{claim_id}/challenge` | 200 with the appended verdict version; 409 for a live run |
+| GET | `/runs/{run_id}/sources/{source_id}` | snapshot metadata and text, first 20 000 chars unless `?full=true` |
+| GET | `/runs/{run_id}/trace?since_seq=` | events after `since_seq`, 500 per page, `next_since_seq` as the cursor |
+| POST | `/runs/{run_id}/cancel` | 202 once the flag is set; 409 only when the run was already terminal |
+| GET | `/runs/{run_id}/files` | a build's generated files, relative and sorted, with sizes |
+| GET | `/runs/{run_id}/files/{path}` | one UTF-8 text file, at most 1 MB, path traversal refused (400) |
+| GET | `/runs/{run_id}/artifacts/page.html` | the built page with a `Content-Security-Policy` header and `nosniff`, for a sandboxed iframe and a download |
+| GET | `/runs/{run_id}/actions` | the computer action audit: requested/completed pairs, captures, budget and stop reason |
+| GET | `/runs/{run_id}/captures/{name}` | one PNG the run captured, served by name after the trace proves the name |
+| POST | `/voice/transcribe` | multipart audio -> `{text, chars, filename}`; 501 `voice_unavailable` without the extra |
+| POST | `/voice/speak` | `{text}` -> `audio/wav`; 501 `voice_unavailable` without the extra |
+
+**The stream closes for a run that cannot produce more.** After the terminal
+event the stream closes, as section 6 says. An `interrupted` run will never
+write a terminal event, so its stream closes after a short grace period with no
+synthetic end frame: the client reads the status from `GET /runs/{id}` and must
+not present the run as a success.
+
+`title` is additive on a source snapshot (phase 5): the document's own
+`<title>`, collapsed and bounded, or `""` when the format has none. A claim
+detail's `source` block carries it, so an evidence panel can name a capture
+without guessing from its URL or its first line.
+
+**Local-first.** The server binds `127.0.0.1:8766` by default. A non-loopback
+host requires `MAS_API_TOKEN` and then a bearer token on every route except
+`/health`; the process refuses to start without it. No CORS unless
+`MAS_API_CORS_ORIGINS` names origins, a 1 MB request-body cap, and per-endpoint
+timeouts (the stream is exempt by design).
+
+## 16. The phase-5 dashboard
+
+One page, `GET /`, served by the same process that serves the API: plain ES
+modules and one stylesheet in `mas/dashboard/static/`, no build step, no
+package manager, no CDN. It reads only the endpoints in §15; the client's whole
+configuration surface is `GET /health`, which is why that route never carries
+the key, its masked form, or a credential.
+
+**The page is three regions and one sheet.** Runs on the left, the composer and
+the answer in the middle, and an evidence panel that opens from a citation chip.
+Above 1180 px the panel is a third column, so the claim and its quote are on
+screen together; below that it is an overlay, and below 860 px it is a
+full-screen sheet. The answer is set in a reading serif at a 52ch measure, with
+the citation as a footnote numeral after the sentence's punctuation.
+
+**The stream is the only thing that changes a live run.** `stream.js` opens an
+`EventSource` on `/runs/{id}/stream`, registers one listener per kind (a named
+SSE event never reaches `onmessage`), and applies a frame only when its `seq`
+is greater than the last applied one. That makes the server's inclusive replay
+idempotent. A `seq` that is not `last + 1` is a gap, not a new event: the page
+reloads the run's recorded state rather than pretending the missing events did
+not happen. The terminal event closes the source; a stream that closes without
+one is resolved by asking `GET /runs/{id}` for the status, and an `interrupted`
+run is rendered as interrupted.
+
+**A finished run is read, never re-run.** Selecting it loads `GET /runs/{id}`
+and `/claims`, and reads the trace only to find its terminal event (`kind` for a
+failure, `by` for a cancellation). Loading the same run again makes no model
+call and appends no event; the browser test asserts both.
+
+**Draft and validated are different states, not different shades.** A claim with
+no verdict renders as *checking* (a dashed, muted chip; "checking…" in the
+evidence list) and never as support. `unvalidated` is the store's value, not a
+verdict. The answer's chips use the same claim states, and a chip naming a
+claim that is not `supported` is struck through and labelled as not evidence;
+the writer strips those markers, so the renderer is the second line of defence.
+
+**A challenge appends.** The panel's Challenge button posts to
+`/runs/{id}/claims/{claim_id}/challenge`, then re-reads the claim and renders
+whatever history exists: the new version first, every older version below it,
+with its own reason, quote, validator model and timestamp. The old versions are
+never edited in the page or on disk.
+
+**States, not fallbacks.** Empty (no runs yet: the composer with three example
+questions), live (phase, elapsed, sources, claims, verdict tally, cancel),
+failed (`run.failed.kind` mapped to a sentence, the raw message below it, and
+"Ask this question again"), cancelled ("Cancelled at <phase>", no answer,
+partial evidence still marked unvalidated), interrupted (the resume command,
+never a spinner), and a successful run with no supported claims ("the run did
+not guess"). A run that is green but `degraded` says how many sentences carry no
+citation, next to the answer.
+
+**Stub mode.** `MAS_PROVIDER=stub` resolves every role to `mas.providers.stub`,
+a scripted provider with a three-source corpus, and swaps the research graph's
+`search` and `fetch` tools for the same fixture corpus. The runtime is the real
+one - engine, trace, ledger, quote guard, citation check, SSE - so a run works
+with no gateway, no key and no network. The corpus is a result with a catch:
+three supported claims and one the source appears to state and corrects in the
+same page. Two demo hooks, both local to that module: a question starting with
+`[fail]` makes the writing call fail with `auth`, and `MAS_STUB__DELAY_S` slows
+every answer so a live run can be watched or cancelled.
+
+**One deliberate limitation.** With `MAS_API_TOKEN` set, every route but
+`/health` requires a bearer token, and the page cannot send one on navigation or
+on an `EventSource`. The dashboard is therefore a loopback, no-token surface in
+this phase; a token-protected deployment answers `401` until a later phase adds
+a prompt and a stream that can carry a credential. Nothing is exposed by the
+page itself: it has no embedded configuration and no key.
+
+## 17. Build mode
+
+Phase 6 puts a second graph on the same runtime. A person asks for a page with a
+`brief`; the run plans its sections, writes them, assembles one HTML file,
+checks it deterministically, reviews it, fixes what the review can point at, and
+finishes. `mode="build"` is the trace's and the state's word for it.
+
+**The graph.** `plan` -> `draft_sections` -> `assemble` -> `checks` -> `review`
+-> `fix` -> `finish`. Planning is one `classify` call returning
+`{title, sections:[{heading, brief}]}`; the cap of eight is applied in code, and
+a plan with no usable section fails the run (there is no page to build). Drafting
+is one `write` call per missing section, in plan order, each recorded as a
+`build.file` under `sections/`. `assemble` writes `page.html`. `checks` records
+one `build.check` per deterministic rule. `review` is one `validate` call (a
+different family from the writer) returning typed findings. `fix` applies only
+the blocking findings whose section exists, then re-runs the checks; it performs
+a second review round at most, and never a third. `finish` reports the remaining
+blocking findings and whether the checks passed, sets `degraded` when either is
+non-clean, and lets the engine write the terminal event.
+
+**The workspace.** `<build_dir>/<run_id>/` holds `page.html` and
+`sections/<name>.html`; a build never writes outside it. A section name is a
+slug (`^[a-z0-9][a-z0-9-]{0,63}$`). A path is a POSIX relative path whose
+resolved target is inside the workspace; an absolute path, a drive letter, a
+backslash, or a `.`/`..` component is refused before any read. Two builds never
+share a directory, which is what makes "two builds do not contaminate each
+other" a property instead of a hope.
+
+**Section replacement.** A fragment and its wrapper are separated by marker
+comments, `<!-- build:section:<name>:start -->` and `...:end -->`.
+`mas.runtime.cli build --run-id <id> --section <name>` (the run id defaults to
+the most recent build with a page) rewrites that fragment and splices only the
+bytes between its markers; every other section and the page's scaffold stay
+byte-identical. It is a post-run file edit: the run is terminal, and §2 forbids
+an event after the terminal one, so no event is appended and the supervisor for
+the rewrite is built without a trace.
+
+**Checks, all deterministic.** `html-parses` (every non-void tag closes in
+order), `no-duplicate-ids`, `internal-anchors-resolve` (every `href="#id"` has
+a target), `no-template-syntax` (none of `{{`, `{%`, `${` — RIS-36's class),
+`utf-8` (the bytes decode as UTF-8), `title-non-empty`, and optionally
+`check-command`, a trusted operator-supplied shell command run in the
+workspace with a timeout, whose exit code and last twenty output lines are
+recorded (the local CLI sets it; the HTTP API never accepts it from a request). A check that
+cannot run is `skipped` with its reason and is never `passed`. A failed check
+does not fail the run; it marks it `degraded`, because the page is still
+delivered and the report has to say what a reader must not trust.
+
+**Findings.** A finding is `{section, line?, severity, issue, suggested_fix}`.
+`line` is a 1-based line in the assembled, numbered page and is used to point
+the rewrite; a finding without a line is still applied when its section exists.
+A finding naming a section that is not in the plan is recorded with
+`build.fix` with `ok:false` and reported in `build.finish.remaining`; it is never
+invented into a section. Two review rounds are the ceiling. A build with
+remaining blocking findings or a failed check still succeeds and is marked
+`degraded`.
+
+**Resume.** A build killed while drafting resumes at `draft_sections`; a
+non-empty fragment already on disk is treated as written and skipped. The
+resumed run does not emit a second `build.file` for it and does not call the
+model for it, so a section cannot be duplicated by a resume. The real crash is
+exercised in `mas/evals/build.py` with a child process killed by `os._exit`.
+
+**Mode registration.** A mode is named in four places, and adding one means all
+four: `mas.runtime.cli.MODES` (the `run --mode` choice), the API's
+`SubmitRunRequest.mode` literal, `RunManager._build_graph`'s per-mode factory,
+and the dashboard's composer `<select id="mode">`. The state's `mode` is the
+trace's word and is what `resume` reads to pick a graph. `build` is
+`build_graph`; `research` is `research_graph`; `replay` is research-only and
+refuses a build.
+
+## 18. Computer use, the cursor overlay and voice
+
+Phase 7 lets a run drive the machine it runs on. That is a different risk class
+from a fetch: a fetched page can be wrong, a click on a person's PC can do
+something that cannot be undone by deleting a file. The design is therefore
+permission first, an event for every action, and a stated reason for every stop.
+
+**The permission is the run's, recorded twice.** Every computer tool is
+``effect="external"``, so the registry's default policy refuses it before
+validation and leaves no event. A run may only use them when it was created with
+computer use allowed: ``--allow-computer`` on the CLI, ``allow_computer: true``
+on ``POST /runs``. Both are off by default, and the permission is written to
+``run.started.allow_computer`` and to ``state.allow_computer``; a graph built
+without it raises ``ComputerNotAllowed`` before the first observation. The
+registry's ``Permissions`` policy is the enforcement point (phase 7 uses
+``ComputerPermissions``, which allows ``external`` only when the flag is set);
+the node does not carry a second policy of its own.
+
+**Every action is an audit pair.** ``action.requested`` is written immediately
+before the callable runs, ``action.completed`` immediately after, with
+``outcome`` in ``ok``, ``refused``, ``unsupported`` or ``failed``. A requested
+action always has exactly one completed event, including when it was refused or
+the tool raised, so ``GET /runs/{id}/actions`` can pair by ``index`` and a
+requested event with no completion is visibly an interrupted run rather than a
+silent gap. The event never carries a key or a document, only the action, the
+target label and the normalised point.
+
+**Coordinates are normalised and a resolution change is a refusal.** A
+coordinate-bearing tool takes ``x``/``y`` in 0..1 plus the ``capture_width`` and
+``capture_height`` the pair was computed against. The tool asks the backend for
+the current screen size *before* converting; if it differs, the result is
+``status="refused"`` with ``reason="resolution_changed"`` and no click, move or
+scroll is sent to the backend. Clamping the point into the new space would turn
+a safe refusal into a click on an unknown control.
+
+**The model never invents a coordinate it did not see.** The decision is one
+typed call: ``{done, summary, elements:[{name,x,y}], actions:[...]}``. Code
+validates it before anything runs. ``done`` and ``actions`` together are
+ambiguous (``done_with_actions``); a click/move/scroll target must be an element
+described in the same response (``unknown_target``); that element must match a
+window or control in the observation (``unknown_element``); a type needs text, a
+key needs a key, and a focus needs a window that was observed. The action list
+is capped at three in code. A refusal writes ``computer.decision{ok:false,
+reason}`` and fails the run with kind ``invalid_decision``; no
+``action.requested`` follows, so nothing touched the desktop.
+
+**The budget is stated, never silent.** ``--max-actions`` defaults to 12 and the
+hard cap is 50. The loop stops at the limit with
+``computer.finish{reason:"budget", actions, budget}``, ``state.degraded=true``
+and a note naming the count; the run still succeeds, because a bounded partial
+task is not a crash. ``done``, ``budget``, ``cancelled``, ``empty_decision`` and
+``observation_limit`` are clean stops; anything else (a resolution change, an
+unsupported backend, a failed action) is a typed failure, and ``run.failed.kind``
+is the action's own reason (``resolution_changed``, ``unsupported``, ...), not
+the exception class name.
+
+**Escape is the hatch.** The overlay hides on Escape only after it has armed
+(shown at least once) and calls ``RunStore.request_cancel(by="escape")`` once.
+The action loop checks the cancel flag before every action and before every
+observation, so at most the in-flight action completes; the terminal event is
+``run.cancelled{by:"escape"}``. Escape is never a keyboard shortcut sent to the
+run; it is a local read of the key state by the overlay process.
+
+**The overlay is driven by the trace, not by the agent.** The agent code has no
+UI: it emits the same ``action.*`` events every other step emits. A small
+observer tails the run's trace file, aims the pointer on ``action.requested`` and
+pulses on ``action.completed``. Geometry and timing are pure
+(``mas/overlay/geometry.py``) and the window is a renderer
+(``mas/overlay/window.py``), so the glide, the clamping to three screen sizes,
+the settle and glide durations from settings, and "a disabled overlay constructs
+nothing" are all testable without a display. The Windows layered-window ordering
+is kept from the old overlay: ``WS_EX_TRANSPARENT`` is written **after** the
+window is mapped, because writing it first stops a layered window from
+compositing at all. ``--no-cursor`` / ``MAS_CURSOR=0`` builds no window, no
+thread and no Tk interpreter.
+
+**One node, because a desktop is not resumable.** The engine's resume contract
+re-runs the first node with no completed row. Re-running an observe/act node
+after a crash would repeat an action whose completion may not have been written,
+against a screen that has changed. The observe -> decide -> act loop therefore
+runs inside the single ``computer`` node (each iteration still writes its own
+``computer.capture``, ``computer.decision`` and ``action.*`` events), followed by
+a named ``finish`` node. ``mas.runtime.cli resume`` refuses a computer run with
+that reason; starting a new one is the honest recovery.
+
+**Captures are files under the run, served by name.** ``screen.capture`` writes
+``<capture_dir>/<run_id>/capture-NNNN.png`` and the trace records the name, size,
+digest and the window titles seen. ``GET /runs/{id}/captures/{name}`` accepts a
+plain PNG file name only, and only after a ``computer.capture`` event in that
+run's trace names it; a name the trace does not know is a 404, and a path is a
+400/422. The dashboard's computer tab shows the latest capture, every action with
+its outcome, the actions left, and a red "driving this PC" banner while the run
+is live.
+
+**Voice is an optional extra, never a core dependency.**
+``POST /voice/transcribe`` accepts multipart audio and answers text through
+``faster-whisper``; ``POST /voice/speak`` answers a WAV through ``pyttsx3``
+(SAPI on Windows). Both imports are guarded inside the functions that need them,
+both endpoints answer ``501 voice_unavailable`` with a message naming
+``[voice]`` when the extra is absent, and the API starts and serves every other
+route without it. The multipart body is parsed with the standard library's
+``email`` parser on purpose: ``python-multipart`` is a FastAPI extra, and adding
+it to core to accept an upload would be a dependency the voice feature was not
+allowed to add. Audio is bounded by the API's body cap as well as the module's
+own limit.
+
+**Mode registration.** ``computer`` is named in the same four places as
+``build``: ``mas.runtime.cli.MODES``, ``SubmitRunRequest.mode``,
+``RunManager._build_graph`` and the dashboard's composer ``<select>``. The
+``computer`` model role is a heavy-chain role in ``settings.roles``; stub mode
+resolves it to the scripted provider, whose computer branch is a three-
+observation demo task.
+
+**Lineage.** This is a port of ``src/computer.py``, ``src/overlay.py``,
+``src/cursor_anim.py`` and ``src/voice.py``: the old behaviour (action budget,
+per-action labels, a transient overlay, Whisper's noise-tag cleanup, CUDA-to-CPU
+fallback) without their coupling to the v1 settings, LangChain tools, the
+``src.activity`` bus or a module-level action counter. The old global counter is
+now the run's ``state.computer_actions`` and the per-run budget; the old bus is
+now the trace; the old agent-owned overlay calls are now an observer.

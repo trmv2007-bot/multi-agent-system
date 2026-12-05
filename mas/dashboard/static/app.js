@@ -1,0 +1,1504 @@
+/* The dashboard controller.
+ *
+ * One rule shapes this file: **the stream is the only thing that changes a live
+ * run, and it changes the store, not the DOM**. Events are merged by seq into
+ * the run model; a render pass reads the model. The recorded run is fetched
+ * from the API exactly twice per run - once when it is selected, and once when
+ * it reaches a terminal state, so the ledger's word (which a challenge can
+ * change) wins over the stream's.
+ *
+ * A finished run is *recorded*: selecting it loads its state, answer, claims
+ * and verdict history. Nothing re-executes; no model is called. The trace is
+ * read for the terminal event only, so a failed or cancelled run can say why.
+ */
+
+import { AnswerView } from "./answer.js";
+import { BuildTabs } from "./builds.js";
+import { ComputerView, applyComputerEvent, computerFromActions, emptyComputer } from "./computers.js";
+import { EvidencePanel } from "./evidence.js";
+import * as fmt from "./format.js";
+import { RunsView } from "./runs.js";
+import { createStore, emptyRun, claimEntry } from "./state.js";
+import { openRunStream, TERMINAL_KINDS } from "./stream.js";
+
+const RUN_LIMIT = 30;
+const HEALTH_MS = 15_000;
+const RUNS_MS = 3_000;
+
+const PHASE_WORDS = {
+  created: "starting",
+  plan: "planning queries",
+  gather: "reading sources",
+  extract: "extracting claims",
+  validate: "checking claims",
+  write: "writing the answer",
+  finish: "finishing",
+};
+
+const FAILURE_WORDS = {
+  auth: "The provider rejected the key. No run can succeed until it is fixed.",
+  rate_limit: "The provider is rate-limiting this key; the run gave up after its retries.",
+  timeout: "The provider did not answer in time.",
+  network: "The provider could not be reached.",
+  server_error: "The provider returned a server error.",
+  context_overflow: "The prompt was larger than the model's context.",
+  empty: "The model returned an empty answer.",
+  reasoning_only: "The model returned reasoning and no answer.",
+  invalid_json: "The model returned something that was not the JSON it was asked for.",
+  truncated: "The model's answer was cut off at its output limit.",
+};
+
+const STATUS_BADGE = {
+  supported: "✓",
+  contradicted: "✗",
+  insufficient_evidence: "–",
+  ambiguous: "≈",
+  unvalidated: "…",
+};
+
+/* ── API ───────────────────────────────────────────────────────────────── */
+
+function enc(value) {
+  return encodeURIComponent(String(value));
+}
+
+async function request(path, options = {}) {
+  let response;
+  try {
+    response = await fetch(path, {
+      headers: { Accept: "application/json", ...(options.headers ?? {}) },
+      ...options,
+    });
+  } catch (error) {
+    const failure = new Error("The API is not responding.");
+    failure.kind = "offline";
+    failure.cause = error;
+    throw failure;
+  }
+  let body = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+  if (!response.ok) {
+    const detail = body?.error ?? {};
+    const failure = new Error(detail.message || `The API answered ${response.status}.`);
+    failure.kind = detail.kind || "http_error";
+    failure.status = response.status;
+    throw failure;
+  }
+  return body;
+}
+
+const api = {
+  health: () => request("/health"),
+  runs: () => request(`/runs?limit=${RUN_LIMIT}`),
+  run: (runId) => request(`/runs/${enc(runId)}`),
+  claims: (runId) => request(`/runs/${enc(runId)}/claims`),
+  claim: (runId, claimId) => request(`/runs/${enc(runId)}/claims/${enc(claimId)}`),
+  source: (runId, sourceId, full) =>
+    request(`/runs/${enc(runId)}/sources/${enc(sourceId)}${full ? "?full=true" : ""}`),
+  challenge: (runId, claimId) =>
+    request(`/runs/${enc(runId)}/claims/${enc(claimId)}/challenge`, { method: "POST" }),
+  cancel: (runId) => request(`/runs/${enc(runId)}/cancel`, { method: "POST" }),
+  submit: (question, maxSources, mode = "research", allowComputer = false) =>
+    request("/runs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(
+        mode === "build"
+          ? { mode: "build", brief: question }
+          : mode === "computer"
+            ? { mode: "computer", task: question, allow_computer: Boolean(allowComputer) }
+            : { question, mode: "research", max_sources: maxSources },
+      ),
+    }),
+  files: (runId) => request(`/runs/${enc(runId)}/files`),
+  actions: (runId) => request(`/runs/${enc(runId)}/actions`),
+  artifact: (runId) => `/runs/${enc(runId)}/artifacts/page.html`,
+  trace: (runId, sinceSeq, limit = 500) =>
+    request(`/runs/${enc(runId)}/trace?since_seq=${sinceSeq}&limit=${limit}`),
+};
+
+/* ── store ─────────────────────────────────────────────────────────────── */
+
+const store = createStore({
+  runs: [],
+  loaded: false,
+  selectedId: null,
+  run: emptyRun(),
+  health: null,
+  healthError: null,
+  notice: null,
+  selectedClaim: null,
+  submitting: false,
+  maxSources: Number(localStorage.getItem("mas.maxSources") ?? 4) || 4,
+  mode: ["research", "build", "computer"].includes(localStorage.getItem("mas.mode"))
+    ? localStorage.getItem("mas.mode")
+    : "research",
+  allowComputer: false,
+  activeBuild: null,
+  tick: 0,
+});
+
+store.subscribe(() => scheduleRender());
+
+let stream = null;
+let renderQueued = false;
+let runsTimer = null;
+let healthTimer = null;
+let tickTimer = null;
+
+const $ = (id) => document.getElementById(id);
+const el = {
+  shell: $("shell"),
+  health: $("health"),
+  healthText: $("health").querySelector(".health__text"),
+  runsList: $("runs-list"),
+  runsGroup: $("runs-group"),
+  buildsGroup: $("builds-group"),
+  buildsList: $("builds-list"),
+  computersGroup: $("computers-group"),
+  computersList: $("computers-list"),
+  allowWrap: $("allow-wrap"),
+  allowComputer: $("allow-computer"),
+  computer: $("computer-view"),
+  computerBanner: $("computer-banner"),
+  computerBannerText: $("computer-banner-text"),
+  computerCancel: $("computer-cancel"),
+  computerShot: $("computer-shot"),
+  computerShotMeta: $("computer-shot-meta"),
+  computerBudget: $("computer-budget"),
+  computerMeter: $("computer-meter"),
+  computerEmpty: $("computer-empty"),
+  computerActions: $("computer-actions"),
+  computerStop: $("computer-stop"),
+  runsNone: $("runs-none"),
+  newRun: $("new-run"),
+  composer: $("composer"),
+  question: $("question"),
+  ask: $("ask"),
+  mode: $("mode"),
+  maxSources: $("max-sources"),
+  builds: $("builds"),
+  buildTabs: $("build-tabs"),
+  buildPanels: $("build-panels"),
+  notice: $("notice"),
+  hud: $("hud"),
+  answer: $("answer"),
+  answerBody: $("answer-body"),
+  answerMeta: $("answer-meta"),
+  state: $("state"),
+  claims: $("claims"),
+  claimsList: $("claims-list"),
+  claimsHeading: $("claims-heading"),
+  sources: $("sources"),
+  sourcesList: $("sources-list"),
+  blank: $("blank"),
+  panel: $("panel"),
+  panelBody: $("panel-body"),
+  panelWhere: $("panel-where"),
+  panelClose: $("panel-close"),
+  live: $("live"),
+};
+
+const answer = new AnswerView(el.answerBody, { onOpenClaim: (claimId) => openClaim(claimId) });
+const runsView = new RunsView(el.runsList, { onSelect: (runId) => selectRun(runId) });
+const buildsView = new RunsView(el.buildsList, { onSelect: (runId) => selectRun(runId) });
+const computersView = new RunsView(el.computersList, { onSelect: (runId) => selectRun(runId) });
+const buildTabs = new BuildTabs({
+  tabList: el.buildTabs,
+  panels: el.buildPanels,
+  api,
+  onActivate: (runId) => {
+    store.set({ activeBuild: runId, selectedId: runId, notice: null });
+    scheduleRender();
+  },
+  onDeactivate: () => {
+    store.set({ activeBuild: null });
+    scheduleRender();
+  },
+});
+const computerView = new ComputerView({
+  root: el.computer,
+  banner: el.computerBanner,
+  bannerText: el.computerBannerText,
+  cancel: el.computerCancel,
+  image: el.computerShot,
+  meta: el.computerShotMeta,
+  budget: el.computerBudget,
+  meter: el.computerMeter,
+  list: el.computerActions,
+  stop: el.computerStop,
+  empty: el.computerEmpty,
+});
+el.computerCancel.addEventListener("click", () => cancelRun());
+const panel = new EvidencePanel({
+  panel: el.panel,
+  body: el.panelBody,
+  where: el.panelWhere,
+  closeButton: el.panelClose,
+  api,
+  onClose: (claimId) => restoreFocus(claimId),
+  onChanged: () => refreshActiveRun(),
+});
+
+/* ── small helpers ─────────────────────────────────────────────────────── */
+
+function scheduleRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => {
+    renderQueued = false;
+    render();
+  });
+}
+
+function node(tag, className, text) {
+  const created = document.createElement(tag);
+  if (className) created.className = className;
+  if (text !== undefined) created.textContent = text;
+  return created;
+}
+
+function announce(message) {
+  el.live.textContent = "";
+  window.setTimeout(() => {
+    el.live.textContent = message;
+  }, 30);
+}
+
+function markerOrder(text) {
+  const order = [];
+  const pattern = /\[(c_[0-9A-HJKMNP-TV-Z]{26})\]/g;
+  let match;
+  while ((match = pattern.exec(text)) !== null) {
+    if (!order.includes(match[1])) order.push(match[1]);
+  }
+  return order;
+}
+
+function orderClaims(run) {
+  const seen = new Set();
+  const order = [];
+  for (const claimId of markerOrder(run.answerText)) {
+    if (run.claims.has(claimId) && !seen.has(claimId)) {
+      order.push(claimId);
+      seen.add(claimId);
+    }
+  }
+  for (const claimId of run.claims.keys()) {
+    if (!seen.has(claimId)) order.push(claimId);
+  }
+  run.claimOrder = order;
+}
+
+/* ── run model from the API ────────────────────────────────────────────── */
+
+function runFrom(detail, claims, terminal) {
+  const state = detail.state ?? {};
+  const run = emptyRun();
+  run.id = detail.run_id ?? state.run_id;
+  run.mode = state.mode ?? "research";
+  run.summary = detail.summary ?? null;
+  run.state = state;
+  if (run.mode === "computer") {
+    run.computer = emptyComputer(run.id);
+    run.computer.allowed = Boolean(state.allow_computer);
+  }
+  run.status = state.status ?? "unknown";
+  run.phase = state.phase ?? "";
+  run.question = state.question ?? "";
+  run.startedAt = state.started_at ?? null;
+  run.endedAt = state.updated_at ?? null;
+  run.answerText = state.answer?.text ?? "";
+  run.answerFinal = Boolean(state.answer);
+  run.answerReason = state.answer?.reason ?? null;
+  run.degraded = Boolean(state.degraded);
+  run.notes = Array.isArray(state.notes) ? state.notes : [];
+  run.sources = Array.isArray(state.sources) ? state.sources : [];
+  run.error = state.error ?? null;
+  run.live = fmt.isLive(run.status);
+  run.recording = !run.live;
+
+  for (const item of claims?.claims ?? []) {
+    const entry = claimEntry(item.claim_id, item.text, item.source_id);
+    Object.assign(entry, {
+      state: item.state ?? "unvalidated",
+      quote: item.quote ?? "",
+      quote_offset: item.quote_offset ?? null,
+      source_url: item.source_url ?? "",
+      source_sha256: item.source_sha256 ?? "",
+      cited_in_answer: Boolean(item.cited_in_answer),
+      answer_span: item.answer_span ?? null,
+      verdict: item.latest_verdict ?? null,
+      verdict_count: item.verdict_count ?? 0,
+      challenged: Boolean(item.challenged),
+      checking: false,
+    });
+    run.claims.set(item.claim_id, entry);
+  }
+  orderClaims(run);
+
+  if (terminal) applyTerminal(run, terminal);
+  return run;
+}
+
+function applyTerminal(run, terminal) {
+  const payload = terminal.payload ?? {};
+  if (terminal.kind === "run.finished") {
+    run.status = "succeeded";
+    run.degraded = run.degraded || payload.status === "degraded";
+    run.endedAt = terminal.ts ?? run.endedAt;
+  } else if (terminal.kind === "run.failed") {
+    run.status = "failed";
+    run.failed = { kind: payload.kind ?? "error", message: payload.message ?? "" };
+    run.error = payload.message ?? run.error;
+  } else if (terminal.kind === "run.cancelled") {
+    run.status = "cancelled";
+    run.cancelledBy = payload.by ?? "someone";
+  }
+  run.live = false;
+}
+
+async function terminalEvent(runId) {
+  try {
+    const head = await api.trace(runId, 0, 1);
+    const lastSeq = Number(head?.last_seq ?? 0);
+    if (!lastSeq) return null;
+    const tail = await api.trace(runId, Math.max(0, lastSeq - 1));
+    return (tail?.events ?? []).find((event) => TERMINAL_KINDS.has(event.kind)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/* ── selecting a run ───────────────────────────────────────────────────── */
+
+async function selectRun(runId) {
+  const current = store.get();
+  if (!runId) return;
+  if (current.selectedId === runId && current.activeBuild === runId) {
+    focusComposerIfEmpty();
+    return;
+  }
+  if (
+    current.selectedId === runId &&
+    current.activeBuild === null &&
+    current.run.status !== "idle" &&
+    !current.run.error
+  ) {
+    focusComposerIfEmpty();
+    return;
+  }
+  stopStream();
+  panel.close();
+  store.set({ selectedId: runId, selectedClaim: null, notice: null });
+  try {
+    const detail = await api.run(runId);
+    if (store.get().selectedId !== runId) return;
+    if (detail.state?.mode === "build") {
+      // A build is its own tab. The research model is left exactly as it was,
+      // not replaced with a loading placeholder, so closing the tab restores
+      // the run that was visible before it opened.
+      buildTabs.open(runId);
+      history.replaceState(null, "", `#${runId}`);
+      ensureRunsPoll();
+      scheduleRender();
+      return;
+    }
+    buildTabs.deactivate();
+    const pending = emptyRun();
+    pending.id = runId;
+    pending.status = "loading";
+    store.set({ run: pending });
+    const [claims, actions] = await Promise.all([
+      api.claims(runId),
+      detail.state?.mode === "computer" ? api.actions(runId) : Promise.resolve(null),
+    ]);
+    if (store.get().selectedId !== runId) return;
+    const live = fmt.isLive(detail.state?.status);
+    const terminal = live ? null : await terminalEvent(runId);
+    if (store.get().selectedId !== runId) return;
+    const run = runFrom(detail, claims, terminal);
+    if (actions) run.computer = computerFromActions(actions, detail.state);
+    store.set({ run, selectedClaim: null, activeBuild: null });
+    panel.setRun(runId, { live: run.live });
+    if (run.live) openStream(runId);
+    else ensureNoTicker();
+    history.replaceState(null, "", `#${runId}`);
+    ensureRunsPoll();
+  } catch (error) {
+    if (store.get().selectedId !== runId) return;
+    store.set({ notice: noticeFor(error), run: emptyRun() });
+  }
+  scheduleRender();
+}
+
+async function refreshActiveRun() {
+  const current = store.get();
+  const runId = current.selectedId;
+  if (!runId || current.activeBuild) return;
+  try {
+    const computer = store.get().run.mode === "computer";
+    const [detail, claims, actions] = await Promise.all([
+      api.run(runId),
+      api.claims(runId),
+      computer ? api.actions(runId) : Promise.resolve(null),
+    ]);
+    if (store.get().selectedId !== runId) return;
+    const live = fmt.isLive(detail.state?.status);
+    const terminal = live ? null : await terminalEvent(runId);
+    const run = runFrom(detail, claims, terminal);
+    if (actions) run.computer = computerFromActions(actions, detail.state);
+    if (run.answerText === "" && store.get().run.answerText) run.answerText = store.get().run.answerText;
+    orderClaims(run);
+    store.set({ run });
+    panel.setRun(runId, { live: run.live });
+    if (!live) {
+      ensureNoTicker();
+      loadRuns();
+      loadHealth();
+    }
+    scheduleRender();
+  } catch {
+    /* a refresh that fails leaves the last good view in place */
+  }
+}
+
+/* ── the stream ────────────────────────────────────────────────────────── */
+
+function stopStream() {
+  if (stream) {
+    stream.close();
+    stream = null;
+  }
+  ensureNoTicker();
+}
+
+function openStream(runId) {
+  stopStream();
+  store.update((state) => {
+    state.run.stream = "connecting";
+    state.run.status = state.run.status === "queued" ? "queued" : "running";
+    state.run.live = true;
+  });
+  ensureTicker();
+  stream = openRunStream(runId, {
+    onEvent: (event) => applyEvent(event),
+    onTerminal: (event) => finalise(runId, event),
+    onDisconnect: (reason) => {
+      if (reason === "retrying") {
+        store.update((state) => {
+          state.run.stream = "reconnecting";
+        });
+        scheduleRender();
+        return;
+      }
+      // EventSource has given up (a 404, or a stream that closed without a
+      // terminal frame). Ask the run what it is, and stop pretending it is live
+      // if the answer is terminal.
+      checkRunEnded(runId);
+    },
+    onGap: () => {
+      // A missed seq is not silently accepted: reload the recorded run and let
+      // the stream's own Last-Event-ID replay continue after it.
+      refreshActiveRun();
+    },
+  });
+}
+
+function applyEvent(event) {
+  const run = store.get().run;
+  if (!run || run.id !== event.run_id) return;
+  if (run.lastSeq && event.seq <= run.lastSeq) return;
+  run.lastSeq = event.seq;
+  run.events = (run.events ?? 0) + 1;
+  const payload = event.payload ?? {};
+  run.stream = "live";
+
+  switch (event.kind) {
+    case "run.started":
+      run.status = "running";
+      run.mode = payload.mode ?? run.mode;
+      run.answerShown = false;
+      break;
+    case "phase.started":
+      run.phase = payload.phase ?? run.phase;
+      run.status = "running";
+      break;
+    case "progress":
+      run.progress = payload;
+      break;
+    case "model.response":
+      run.modelCalls = (run.modelCalls ?? 0) + 1;
+      break;
+    case "source.captured": {
+      const exists = run.sources.some((item) => item.source_id === payload.source_id);
+      if (!exists) {
+        run.sources = [
+          ...run.sources,
+          {
+            source_id: payload.source_id,
+            url: payload.url ?? "",
+            final_url: payload.url ?? "",
+            sha256: payload.sha256 ?? "",
+            status: payload.status ?? 0,
+            chars: payload.bytes ?? 0,
+          },
+        ];
+      }
+      break;
+    }
+    case "claim.extracted": {
+      const existing = run.claims.get(payload.claim_id);
+      const entry = existing ?? claimEntry(payload.claim_id, payload.text ?? "", payload.source_id ?? "");
+      entry.text = payload.text ?? entry.text;
+      entry.source_id = payload.source_id ?? entry.source_id;
+      entry.checking = true;
+      run.claims.set(payload.claim_id, entry);
+      orderClaims(run);
+      break;
+    }
+    case "claim.verdict": {
+      const entry =
+        run.claims.get(payload.claim_id) ?? claimEntry(payload.claim_id, "", "");
+      entry.state = payload.verdict ?? "unvalidated";
+      entry.checking = false;
+      entry.verdict_count = (entry.verdict_count ?? 0) + 1;
+      entry.verdict = {
+        verdict: payload.verdict,
+        reason: payload.reason,
+        validator_model: payload.validator_model,
+        evidence_quote: payload.evidence_quote ?? null,
+        evidence_offset: payload.quote_offset ?? null,
+        method: payload.method ?? "model",
+      };
+      entry.quote = payload.evidence_quote ?? entry.quote;
+      entry.quote_offset = payload.quote_offset ?? entry.quote_offset;
+      run.claims.set(payload.claim_id, entry);
+      break;
+    }
+    case "answer.delta":
+      run.answerText = `${run.answerText}${payload.text ?? ""}`;
+      run.answerShown = true;
+      orderClaims(run);
+      break;
+    case "answer.final":
+      run.answerText = payload.text ?? run.answerText;
+      run.answerFinal = true;
+      run.answerShown = true;
+      orderClaims(run);
+      announce("The answer is ready.");
+      break;
+    case "run.finished":
+      applyTerminal(run, event);
+      break;
+    case "run.failed":
+      applyTerminal(run, event);
+      break;
+    case "run.cancelled":
+      applyTerminal(run, event);
+      break;
+    case "computer.capture":
+    case "computer.decision":
+    case "action.requested":
+    case "action.completed":
+    case "computer.finish":
+      if (!run.computer) run.computer = emptyComputer(run.id);
+      applyComputerEvent(run.computer, event);
+      break;
+    default:
+      break;
+  }
+  scheduleRender();
+}
+
+async function checkRunEnded(runId) {
+  try {
+    const detail = await api.run(runId);
+    if (store.get().selectedId !== runId) return;
+    if (fmt.isLive(detail.state?.status)) {
+      store.set({
+        notice: {
+          tone: "warn",
+          text: "The live stream closed. Reload the page to reconnect to this run.",
+        },
+      });
+      return;
+    }
+    await refreshActiveRun();
+  } catch {
+    store.set({
+      notice: { tone: "bad", text: "The run could not be read; it may have been removed." },
+    });
+  }
+}
+
+async function finalise(runId, event) {
+  const run = store.get().run;
+  if (run) {
+    run.lastSeq = Math.max(run.lastSeq, event.seq);
+    run.events = (run.events ?? 0) + 1;
+    applyTerminal(run, event);
+    run.stream = "ended";
+    run.answerShown = run.answerText.length > 0;
+  }
+  ensureNoTicker();
+  scheduleRender();
+  if (event.kind === "run.finished") announce("The run finished.");
+  if (event.kind === "run.failed") announce("The run failed.");
+  if (event.kind === "run.cancelled") announce("The run was cancelled.");
+  await refreshActiveRun();
+  loadRuns();
+  loadHealth();
+  ensureRunsPoll();
+}
+
+/* ── lists ─────────────────────────────────────────────────────────────── */
+
+async function loadRuns() {
+  try {
+    const payload = await api.runs();
+    store.set({ runs: payload?.runs ?? [] });
+    ensureRunsPoll();
+  } catch (error) {
+    if (error.kind === "offline") store.set({ healthError: error });
+  }
+}
+
+async function loadHealth() {
+  try {
+    const health = await api.health();
+    store.set({ health, healthError: null });
+  } catch (error) {
+    store.set({ healthError: error });
+  }
+}
+
+function ensureRunsPoll() {
+  const wanted = store.get().runs.some((run) => fmt.isLive(run.status));
+  if (wanted && !runsTimer) {
+    runsTimer = window.setInterval(loadRuns, RUNS_MS);
+  } else if (!wanted && runsTimer) {
+    window.clearInterval(runsTimer);
+    runsTimer = null;
+  }
+}
+
+function ensureTicker() {
+  if (tickTimer) return;
+  tickTimer = window.setInterval(() => {
+    const run = store.get().run;
+    if (!run.live) {
+      ensureNoTicker();
+      return;
+    }
+    const now = Date.now();
+    if (run.summary) {
+      run.summary.duration_ms = fmt.since(run.startedAt ?? run.summary.created_at, now);
+    }
+    store.set({ tick: store.get().tick + 1 });
+    scheduleRender();
+  }, 1000);
+}
+
+function ensureNoTicker() {
+  if (!tickTimer) return;
+  window.clearInterval(tickTimer);
+  tickTimer = null;
+}
+
+/* ── rendering ─────────────────────────────────────────────────────────── */
+
+const rendered = {
+  runs: "",
+  notice: "",
+  health: "",
+  hud: "",
+  answer: "",
+  state: "",
+  claims: "",
+  sources: "",
+  blank: "",
+  composer: "",
+};
+
+function render() {
+  const state = store.get();
+  const run = state.run;
+  renderRuns(state);
+  renderNotice(state);
+  renderHealth(state);
+  renderComposer(state);
+  renderHud(state);
+  renderAnswer(state);
+  renderState(state);
+  renderClaims(state);
+  renderSources(state);
+  renderBlank(state);
+  renderComputer(state);
+  renderBuildVisibility(state);
+  panel.setRun(state.selectedId, { live: run.live });
+}
+
+function renderComputer(state) {
+  const run = state.run;
+  const isComputer = run.mode === "computer";
+  computerView.render(run);
+  if (!isComputer) return;
+  // The computer panel owns this run's story: there is no answer, no claim and
+  // no source, and a research renderer would say "no supported claims" about a
+  // run that never looked for any.
+  el.answer.hidden = true;
+  el.state.hidden = true;
+  el.claims.hidden = true;
+  el.sources.hidden = true;
+  el.hud.hidden = true;
+}
+
+function renderBuildVisibility(state) {
+  el.builds.hidden = buildTabs.count === 0;
+  // A build tab is the page while it is active. The research regions keep
+  // their own hidden state instead of being clobbered here, so closing the
+  // last tab restores exactly what was visible before it opened.
+  document.body.classList.toggle("build-active", Boolean(state.activeBuild));
+}
+
+function renderNotice(state) {
+  const notice = state.notice;
+  const signature = JSON.stringify(notice);
+  if (signature === rendered.notice) return;
+  rendered.notice = signature;
+  if (!notice) {
+    el.notice.hidden = true;
+    el.notice.replaceChildren();
+    return;
+  }
+  el.notice.hidden = false;
+  el.notice.dataset.tone = notice.tone ?? "bad";
+  el.notice.textContent = notice.text;
+}
+
+function renderRuns(state) {
+  const research = state.runs.filter((run) => run.mode !== "build" && run.mode !== "computer");
+  const builds = state.runs.filter((run) => run.mode === "build");
+  const computers = state.runs.filter((run) => run.mode === "computer");
+  runsView.render(research, { selectedId: state.activeBuild ? null : state.selectedId });
+  buildsView.render(builds, { selectedId: state.activeBuild });
+  computersView.render(computers, { selectedId: state.activeBuild ? null : state.selectedId });
+  el.runsNone.hidden = state.runs.length > 0;
+  el.runsGroup.hidden = research.length === 0;
+  el.buildsGroup.hidden = builds.length === 0;
+  el.computersGroup.hidden = computers.length === 0;
+  el.runsList.hidden = research.length === 0;
+}
+
+function healthText(health) {
+  if (!health) return { text: "API not responding", tone: "bad", title: "" };
+  const queue = health.queue ?? {};
+  const open = (health.breakers ?? []).filter((breaker) => breaker.state !== "closed");
+  const provider = health.provider === "stub" ? "scripted provider" : "gateway";
+  const bits = [];
+  if (!health.provider_configured) {
+    bits.push("no provider configured");
+  } else if (open.length) {
+    bits.push(open.length === 1 ? "1 breaker open" : `${open.length} breakers open`);
+  } else {
+    bits.push(provider);
+  }
+  bits.push(`queue ${queue.depth ?? 0}/${queue.max_queued ?? 0}`);
+  const title = [
+    `API ${health.version ?? ""}`,
+    `provider ${provider}${health.provider_configured ? "" : " (not configured)"}`,
+    `queue depth ${queue.depth ?? 0} of ${queue.max_queued ?? 0}`,
+    ...open.map((breaker) => `${breaker.provider}/${breaker.model}: ${breaker.state}`),
+  ].join("\n");
+  const tone = !health.provider_configured || open.length ? "warn" : "ok";
+  return { text: bits.join(" · "), tone, title };
+}
+
+function renderHealth(state) {
+  const view = state.healthError
+    ? { text: "API not responding", tone: "bad", title: state.healthError.message ?? "" }
+    : healthText(state.health);
+  const signature = JSON.stringify(view);
+  if (signature === rendered.health) return;
+  rendered.health = signature;
+  el.health.dataset.tone = view.tone;
+  el.healthText.textContent = view.text;
+  el.health.title = view.title || view.text;
+}
+
+function renderComposer(state) {
+  const busy = state.submitting;
+  const mode = state.mode;
+  const allow = Boolean(state.allowComputer);
+  const signature = JSON.stringify([busy, mode, allow]);
+  if (signature !== rendered.composer) {
+    rendered.composer = signature;
+    const blocked = mode === "computer" && !allow;
+    el.ask.disabled = busy || blocked;
+    el.ask.textContent = busy
+      ? mode === "build"
+        ? "Building…"
+        : mode === "computer"
+          ? "Driving…"
+          : "Asking…"
+      : mode === "build"
+        ? "Build"
+        : mode === "computer"
+          ? "Drive this PC"
+          : "Ask";
+    el.ask.title = blocked ? "Tick the permission first" : "";
+    el.maxSources.closest(".setting").hidden = mode !== "research";
+    el.allowWrap.hidden = mode !== "computer";
+    el.allowComputer.checked = allow;
+  }
+  if (document.activeElement !== el.mode && el.mode.value !== mode) el.mode.value = mode;
+  if (document.activeElement !== el.question) {
+    el.question.placeholder =
+      mode === "build"
+        ? "Describe the page you need — a docs page, a report, a spec"
+        : mode === "computer"
+          ? "Describe the task — e.g. save the draft, then open the report"
+          : "Ask a question the sources can settle";
+  }
+  if (document.activeElement !== el.question && Number(el.maxSources.value) !== state.maxSources) {
+    el.maxSources.value = String(state.maxSources);
+  }
+}
+
+function hudModel(run) {
+  if (!run.id || !run.live || run.mode === "computer") return null;
+  const phase =
+    run.status === "queued"
+      ? "waiting for the worker"
+      : PHASE_WORDS[run.phase] ?? run.phase ?? "running";
+  const tally = { supported: 0, contradicted: 0, insufficient_evidence: 0, ambiguous: 0, unvalidated: 0 };
+  for (const claim of run.claims.values()) {
+    const key = claim.state ?? "unvalidated";
+    tally[key] = (tally[key] ?? 0) + 1;
+  }
+  return {
+    phase,
+    status: run.status,
+    elapsed: fmt.elapsed(fmt.since(run.startedAt ?? run.summary?.created_at)),
+    sources: run.sources.filter((source) => !source.error).length,
+    claims: run.claims.size,
+    tally,
+    lastSeq: run.lastSeq,
+  };
+}
+
+let hudNodes = null;
+
+function hudShell() {
+  if (hudNodes) return hudNodes;
+  const phase = node("span", "hud__phase");
+  const dot = node("span", "hud__dot");
+  const phaseText = document.createTextNode("");
+  phase.append(dot, phaseText);
+
+  const elapsed = node("span", "hud__stat");
+  const elapsedValue = node("b", "", "0.0s");
+  elapsed.append(elapsedValue, document.createTextNode(" elapsed"));
+
+  const sources = node("span", "hud__stat");
+  const sourcesValue = node("b", "", "0");
+  sources.append(sourcesValue, document.createTextNode(" sources"));
+
+  const claims = node("span", "hud__stat");
+  const claimsValue = node("b", "", "0");
+  claims.append(claimsValue, document.createTextNode(" claims"));
+
+  const tally = node("span", "hud__verdicts");
+  const cancel = node("button", "btn btn--quiet hud__cancel", "Cancel");
+  cancel.type = "button";
+  cancel.addEventListener("click", () => cancelRun());
+
+  hudNodes = { phase, phaseText, elapsedValue, sourcesValue, claimsValue, tally, cancel };
+  el.hud.replaceChildren(phase, elapsed, sources, claims, tally, cancel);
+  return hudNodes;
+}
+
+function renderHud(state) {
+  const model = hudModel(state.run);
+  const signature = model ? JSON.stringify(model) : "";
+  if (signature === rendered.hud) return;
+  rendered.hud = signature;
+  if (!model) {
+    el.hud.hidden = true;
+    return;
+  }
+  el.hud.hidden = false;
+  el.hud.dataset.status = model.status;
+  const nodes = hudShell();
+  nodes.phaseText.textContent = model.phase;
+  nodes.elapsedValue.textContent = model.elapsed;
+  nodes.sourcesValue.textContent = String(model.sources);
+  nodes.claimsValue.textContent = String(model.claims);
+  nodes.tally.replaceChildren();
+  for (const verdict of ["supported", "contradicted", "insufficient_evidence", "ambiguous", "unvalidated"]) {
+    if (!model.tally[verdict]) continue;
+    const cell = node("span", "mark", `${STATUS_BADGE[verdict]}${model.tally[verdict]}`);
+    cell.dataset.verdict = verdict;
+    cell.title = `${model.tally[verdict]} ${fmt.verdictWord(verdict)}`;
+    nodes.tally.append(cell);
+  }
+}
+
+function stat(value, label) {
+  const wrapper = node("span", "hud__stat");
+  wrapper.append(node("b", "", String(value)), document.createTextNode(` ${label}`));
+  return wrapper;
+}
+
+function renderAnswer(state) {
+  const run = state.run;
+  const hasText = run.answerText.trim().length > 0;
+  const signature = JSON.stringify([hasText, run.answerText, run.answerFinal, run.status, run.summary, run.state?.answer ?? null]);
+  if (signature !== rendered.answer) {
+    rendered.answer = signature;
+    el.answer.hidden = !hasText;
+    if (hasText) {
+      answer.setText(run.answerText);
+      answer.setClaims(run.claims);
+      answer.setSelected(state.selectedClaim);
+      renderAnswerMeta(run);
+    } else {
+      answer.clear();
+    }
+  }
+  answer.setClaims(run.claims);
+  answer.setSelected(state.selectedClaim);
+}
+
+function renderAnswerMeta(run) {
+  const recorded = run.state?.answer ?? null;
+  const words = recorded?.word_count ?? run.answerText.trim().split(/\s+/).length;
+  const cited = recorded?.cited_claim_ids?.length ?? markerOrder(run.answerText).length;
+  const uncited = recorded?.uncited_sentences ?? 0;
+  const duration = run.summary?.duration_ms ?? 0;
+  const bits = [fmt.count(words, "word"), fmt.count(cited, "citation")];
+  if (!run.live && duration) bits.push(`finished in ${fmt.elapsed(duration)}`);
+  el.answerMeta.replaceChildren(document.createTextNode(bits.join(" · ")));
+  if (uncited > 0) {
+    el.answerMeta.append(
+      document.createTextNode(" · "),
+      node(
+        "span",
+        "flag",
+        `${uncited} ${uncited === 1 ? "sentence carries" : "sentences carry"} no citation`,
+      ),
+    );
+  } else if (!run.live && recorded) {
+    el.answerMeta.append(document.createTextNode(" · every sentence cites a claim"));
+  }
+}
+
+function renderState(state) {
+  const run = state.run;
+  const signature = JSON.stringify([run.id, run.status, run.failed, run.error, run.phase, run.answerReason, run.notes, run.cancelledBy, run.answerText.length]);
+  if (signature === rendered.state) return;
+  rendered.state = signature;
+  el.state.replaceChildren();
+  const view = stateModel(run);
+  if (!view) {
+    el.state.hidden = true;
+    return;
+  }
+  el.state.hidden = false;
+  el.state.dataset.tone = view.tone ?? "";
+  el.state.append(node("h2", "state__title", view.title));
+  if (view.body) el.state.append(node("p", "state__body", view.body));
+  if (view.detail) el.state.append(node("p", "state__detail", view.detail));
+  if (view.actions?.length) {
+    const actions = node("div", "state__actions");
+    for (const action of view.actions) {
+      const button = node("button", "btn", action.label);
+      button.type = "button";
+      button.addEventListener("click", action.run);
+      actions.append(button);
+    }
+    el.state.append(actions);
+  }
+  if (view.notes?.length) {
+    const details = node("details", "state__notes");
+    details.append(node("summary", "", `What happened (${view.notes.length})`));
+    const list = node("ul");
+    for (const note of view.notes) list.append(node("li", "", note));
+    details.append(list);
+    el.state.append(details);
+  }
+}
+
+function stateModel(run) {
+  if (!run.id) return null;
+  if (run.mode === "computer") return null;
+  const askAgain = {
+    label: "Ask this question again",
+    run: () => {
+      refillComposer(run.question || run.state?.question || run.summary?.question || "");
+      submit();
+    },
+  };
+  if (run.status === "failed") {
+    const kind = run.failed?.kind ?? "error";
+    return {
+      tone: "bad",
+      title: `The run failed at ${run.phase || "its first step"}.`,
+      body: FAILURE_WORDS[kind] ?? `The run stopped with a ${kind} failure.`,
+      detail: run.failed?.message || run.error || "",
+      notes: run.notes,
+      actions: [askAgain],
+    };
+  }
+  if (run.status === "cancelled") {
+    return {
+      tone: "warn",
+      title: `Cancelled at ${run.phase || "the start"}.`,
+      body: "No answer was written. Anything captured before the stop is below, and it stays marked as evidence, not as an answer.",
+      detail: run.error || "",
+      notes: run.notes,
+      actions: [askAgain],
+    };
+  }
+  if (run.status === "interrupted") {
+    return {
+      tone: "warn",
+      title: "This run was interrupted.",
+      body: "The server stopped while the run was working, so nothing will finish it. It can be resumed from a terminal; this page will not do it for you.",
+      detail: `mas.runtime.cli resume ${run.id}`,
+      notes: run.notes,
+      actions: [askAgain],
+    };
+  }
+  if (run.status === "succeeded" && run.answerText.trim() === "") {
+    return {
+      tone: "",
+      title: "No supported claims.",
+      body:
+        run.answerReason ||
+        "None of the captured sources produced a claim the validator supported, so there is nothing to answer with. The run did not guess.",
+      notes: run.notes,
+      actions: [askAgain],
+    };
+  }
+  return null;
+}
+
+function renderClaims(state) {
+  const run = state.run;
+  const claims = run.claimOrder.map((claimId) => run.claims.get(claimId)).filter(Boolean);
+  syncClaimSelection(state.selectedClaim);
+  const signature = JSON.stringify([
+    claims.map((claim) => [
+      claim.claim_id,
+      claim.state,
+      claim.verdict_count,
+      claim.cited_in_answer,
+      claim.text,
+      claim.source_url,
+      claim.checking,
+    ]),
+    run.live,
+  ]);
+  if (signature === rendered.claims) return;
+  rendered.claims = signature;
+  el.claims.hidden = claims.length === 0;
+  const focused = document.activeElement?.closest?.("button.claim")?.dataset.claimId ?? null;
+  el.claimsHeading.replaceChildren(
+    document.createTextNode("Evidence"),
+    node("span", "claims__count", ` · ${fmt.count(claims.length, "claim")}`),
+  );
+  const list = document.createDocumentFragment();
+  claims.forEach((claim, index) => {
+    const item = node("li");
+    const button = node("button", "claim");
+    button.type = "button";
+    button.dataset.claimId = claim.claim_id;
+    button.dataset.state = claim.state ?? "unvalidated";
+    button.append(node("span", "claim__n", String(index + 1)));
+    button.append(node("span", "claim__text", claim.text || "…"));
+    const meta = node("span", "claim__meta");
+    meta.append(verdictChip(claim));
+    if (claim.verdict?.validator_model) {
+      meta.append(node("span", "", `checked by ${claim.verdict.validator_model}`));
+    }
+    const sourceUrl = claim.source_url || run.sources.find((s) => s.source_id === claim.source_id)?.url || "";
+    if (sourceUrl) meta.append(node("span", "", fmt.displays(sourceUrl) || fmt.host(sourceUrl)));
+    const note = claimNote(claim, run);
+    if (note) {
+      const noteNode = node("span", "claim__note", note.text);
+      if (note.tone) noteNode.dataset.tone = note.tone;
+      meta.append(noteNode);
+    }
+    button.append(meta);
+    button.addEventListener("click", () => openClaim(claim.claim_id, index + 1));
+    item.append(button);
+    list.append(item);
+  });
+  el.claimsList.replaceChildren(list);
+  syncClaimSelection(state.selectedClaim);
+  if (focused) {
+    const again = el.claimsList.querySelector(`button.claim[data-claim-id="${focused}"]`);
+    if (again) again.focus({ preventScroll: true });
+  }
+}
+
+function syncClaimSelection(claimId) {
+  for (const row of el.claimsList.querySelectorAll("button.claim")) {
+    if (row.dataset.claimId === claimId) row.setAttribute("aria-current", "true");
+    else row.removeAttribute("aria-current");
+  }
+}
+
+function claimNote(claim, run) {
+  if (claim.state === "contradicted") return { text: "not used in the answer", tone: "bad" };
+  if (claim.state === "insufficient_evidence") return { text: "not used in the answer", tone: "" };
+  if (claim.state === "ambiguous") return { text: "not used in the answer", tone: "" };
+  if (claim.state === "unvalidated") {
+    return { text: run.live ? "checking…" : "not checked", tone: "" };
+  }
+  if (!claim.cited_in_answer && run.answerFinal) return { text: "not cited", tone: "" };
+  return null;
+}
+
+function verdictChip(claim) {
+  const state = claim.state ?? "unvalidated";
+  const badge = node("span", "verdict");
+  badge.dataset.verdict = state;
+  const glyph = node("span", "verdict__mark", STATUS_BADGE[state] ?? "·");
+  glyph.setAttribute("aria-hidden", "true");
+  const word = node(
+    "span",
+    "verdict__word",
+    state === "unvalidated" ? (claim.checking === false ? "no verdict" : "checking") : fmt.verdictWord(state),
+  );
+  badge.append(glyph, word);
+  return badge;
+}
+
+function renderSources(state) {
+  const run = state.run;
+  const sources = run.sources ?? [];
+  const signature = JSON.stringify(sources);
+  if (signature === rendered.sources) return;
+  rendered.sources = signature;
+  el.sources.hidden = sources.length === 0;
+  const list = document.createDocumentFragment();
+  for (const source of sources) {
+    const item = node("li", "source");
+    item.dataset.state = source.error ? "failed" : "ok";
+    const title = source.title || fmt.displays(source.url) || fmt.host(source.url) || "captured source";
+    item.append(node("span", "source__title", title));
+    const meta = node("span", "source__meta");
+    meta.textContent = [
+      source.error ? "failed" : "captured",
+      source.chars ? fmt.chars(source.chars) : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    item.append(meta);
+    const shown = fmt.displays(source.final_url || source.url) || source.url || "";
+    if (shown && shown !== title) item.append(node("span", "source__url", shown));
+    if (source.error) item.append(node("span", "source__error", source.error));
+    list.append(item);
+  }
+  el.sourcesList.replaceChildren(list);
+}
+
+function renderBlank(state) {
+  const show = state.loaded && state.runs.length === 0 && buildTabs.count === 0;
+  const signature = String(show);
+  if (signature === rendered.blank) return;
+  rendered.blank = signature;
+  el.blank.hidden = !show;
+}
+
+/* ── actions ───────────────────────────────────────────────────────────── */
+
+function focusComposer() {
+  el.question.focus();
+  const end = el.question.value.length;
+  el.question.setSelectionRange(end, end);
+}
+
+function focusComposerIfEmpty() {
+  if (document.activeElement === document.body) focusComposer();
+}
+
+function refillComposer(question) {
+  el.question.value = question;
+  growComposer();
+  focusComposer();
+}
+
+function growComposer() {
+  el.question.style.height = "auto";
+  el.question.style.height = `${Math.min(el.question.scrollHeight, 200)}px`;
+}
+
+function noticeFor(error) {
+  if (!error) return null;
+  if (error.kind === "offline") {
+    return { tone: "bad", text: "The API is not responding. Is mas-api still running?" };
+  }
+  if (error.kind === "queue_full") {
+    return { tone: "warn", text: "The queue is full (two runs waiting). Wait for one to finish, then ask again." };
+  }
+  if (error.kind === "unauthorized") {
+    return { tone: "bad", text: "This API requires a bearer token, and the page does not send one." };
+  }
+  if (error.kind === "computer_not_allowed") {
+    return {
+      tone: "bad",
+      text: "Computer use is off: tick “allow this run to drive this PC” before starting it.",
+    };
+  }
+  return { tone: "bad", text: error.message || "The request failed." };
+}
+
+async function submit() {
+  const state = store.get();
+  if (state.submitting) return;
+  const mode = state.mode;
+  const question = el.question.value.trim();
+  if (!question) {
+    focusComposer();
+    return;
+  }
+  if (mode === "computer" && !state.allowComputer) {
+    store.set({
+      notice: {
+        tone: "bad",
+        text: "Computer use is off: tick “allow this run to drive this PC” before starting it.",
+      },
+    });
+    return;
+  }
+  store.set({ submitting: true, notice: null });
+  try {
+    const created = await api.submit(question, state.maxSources, mode, state.allowComputer);
+    el.question.value = "";
+    growComposer();
+    const now = new Date().toISOString();
+    const optimistic = {
+      run_id: created.run_id,
+      question,
+      mode,
+      status: "queued",
+      phase: "created",
+      created_at: now,
+      updated_at: now,
+      duration_ms: 0,
+      claims_total: 0,
+      verdicts: { supported: 0, contradicted: 0, insufficient_evidence: 0, ambiguous: 0, unvalidated: 0 },
+      sources_total: 0,
+      sources_failed: 0,
+      error: null,
+    };
+    store.set({ runs: [optimistic, ...store.get().runs], submitting: false });
+    await selectRun(created.run_id);
+    loadRuns();
+    ensureRunsPoll();
+  } catch (error) {
+    store.set({ submitting: false, notice: noticeFor(error) });
+    announce(error.message || (mode === "build" ? "The build could not be started." : "The question could not be asked."));
+  }
+  scheduleRender();
+}
+
+async function cancelRun() {
+  const run = store.get().run;
+  if (!run.id) return;
+  const button = el.hud.querySelector(".hud__cancel") ?? el.computerCancel;
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Cancelling…";
+  }
+  try {
+    await api.cancel(run.id);
+  } catch (error) {
+    if (error.kind !== "conflict") store.set({ notice: noticeFor(error) });
+    await refreshActiveRun();
+  }
+  scheduleRender();
+}
+
+function openClaim(claimId, number) {
+  const state = store.get();
+  const run = state.run;
+  if (!run.id || !claimId) return;
+  panel.setRun(run.id, { live: run.live });
+  const total = run.claimOrder.length || run.claims.size;
+  const index = number ?? run.claimOrder.indexOf(claimId) + 1;
+  const label = total ? `Claim ${index} of ${total}` : "Evidence";
+  store.set({ selectedClaim: claimId });
+  scheduleRender();
+  panel.open(claimId, { label });
+}
+
+function restoreFocus(claimId) {
+  if (!claimId) return;
+  const chip = [...document.querySelectorAll("button.cite")].find((node) => node.dataset.claim === claimId);
+  const row = [...document.querySelectorAll("button.claim")].find((node) => node.dataset.claimId === claimId);
+  const target = chip ?? row;
+  if (target && document.contains(target)) target.focus({ preventScroll: false });
+  else focusComposerIfEmpty();
+}
+
+function claimElements() {
+  const state = store.get();
+  const chips = new Map();
+  for (const chip of document.querySelectorAll("button.cite")) {
+    if (!chips.has(chip.dataset.claim)) chips.set(chip.dataset.claim, chip);
+  }
+  const rows = new Map();
+  for (const row of document.querySelectorAll("button.claim")) {
+    rows.set(row.dataset.claimId, row);
+  }
+  return state.run.claimOrder
+    .map((claimId) => ({ claimId, node: chips.get(claimId) ?? rows.get(claimId) ?? null }))
+    .filter((entry) => entry.node);
+}
+
+function moveClaim(step) {
+  const entries = claimElements();
+  if (!entries.length) return;
+  const active = document.activeElement?.closest?.("button.cite, button.claim");
+  const activeId = active?.dataset.claim ?? active?.dataset.claimId ?? store.get().selectedClaim;
+  let index = entries.findIndex((entry) => entry.claimId === activeId);
+  if (index < 0) index = step > 0 ? -1 : 0;
+  const next = Math.min(entries.length - 1, Math.max(0, index + step));
+  const target = entries[next];
+  store.set({ selectedClaim: target.claimId });
+  target.node.focus({ preventScroll: false });
+  if (panel.isOpen) openClaim(target.claimId, next + 1);
+  scheduleRender();
+}
+
+/* ── events ────────────────────────────────────────────────────────────── */
+
+el.composer.addEventListener("submit", (event) => {
+  event.preventDefault();
+  submit();
+});
+
+el.question.addEventListener("input", growComposer);
+el.question.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    submit();
+  }
+});
+
+el.maxSources.addEventListener("change", () => {
+  const value = Number(el.maxSources.value) || 4;
+  localStorage.setItem("mas.maxSources", String(value));
+  store.set({ maxSources: value });
+});
+
+el.mode.addEventListener("change", () => {
+  const mode = ["research", "build", "computer"].includes(el.mode.value)
+    ? el.mode.value
+    : "research";
+  localStorage.setItem("mas.mode", mode);
+  store.set({ mode, allowComputer: false });
+  scheduleRender();
+  focusComposer();
+});
+
+el.allowComputer.addEventListener("change", () => {
+  store.set({ allowComputer: el.allowComputer.checked });
+  scheduleRender();
+});
+
+el.newRun.addEventListener("click", () => {
+  el.question.value = "";
+  growComposer();
+  focusComposer();
+  if (window.matchMedia("(max-width: 859px)").matches) el.question.scrollIntoView({ block: "center" });
+});
+
+for (const example of document.querySelectorAll(".example")) {
+  example.addEventListener("click", () => {
+    refillComposer(example.dataset.question ?? "");
+  });
+}
+
+document.addEventListener("keydown", (event) => {
+  const target = event.target;
+  const typing =
+    target instanceof HTMLElement &&
+    (target.matches("input, textarea, select") || target.isContentEditable);
+  if (event.key === "/" && !typing) {
+    event.preventDefault();
+    focusComposer();
+    return;
+  }
+  if (event.key === "Escape" && panel.isOpen) {
+    event.preventDefault();
+    panel.close();
+    return;
+  }
+  if (typing) return;
+  if (store.get().activeBuild) {
+    // The build tab has its own controls; the claim keymap belongs to a
+    // research run and must not act on a hidden claims list.
+    if (["j", "k", "ArrowDown", "ArrowUp", "Enter"].includes(event.key)) return;
+  }
+  const onClaim = Boolean(target.closest?.("button.cite, button.claim"));
+  if (event.key === "j" || event.key === "ArrowDown") {
+    if (event.key === "ArrowDown" && !onClaim && !panel.isOpen) return;
+    event.preventDefault();
+    moveClaim(1);
+    return;
+  }
+  if (event.key === "k" || event.key === "ArrowUp") {
+    if (event.key === "ArrowUp" && !onClaim && !panel.isOpen) return;
+    event.preventDefault();
+    moveClaim(-1);
+    return;
+  }
+  if (event.key === "Enter" && !onClaim && store.get().selectedClaim && !panel.isOpen) {
+    event.preventDefault();
+    openClaim(store.get().selectedClaim);
+  }
+});
+
+/* ── boot ──────────────────────────────────────────────────────────────── */
+
+async function boot() {
+  el.maxSources.value = String(store.get().maxSources);
+  el.mode.value = store.get().mode;
+  el.question.placeholder =
+    store.get().mode === "build"
+      ? "Describe the page you need — a docs page, a report, a spec"
+      : store.get().mode === "computer"
+        ? "Describe the task — e.g. save the draft, then open the report"
+        : "Ask a question the sources can settle";
+  growComposer();
+  el.blank.hidden = false;
+
+  const hash = decodeURIComponent(location.hash.replace(/^#/, ""));
+  await Promise.all([loadHealth(), loadRuns()]);
+  store.set({ loaded: true });
+  scheduleRender();
+
+  const runs = store.get().runs;
+  const wanted = runs.find((run) => run.run_id === hash) ?? runs[0];
+  // A click can land between the first render and this line; the person's
+  // selection wins over the automatic one.
+  if (wanted && !store.get().selectedId) await selectRun(wanted.run_id);
+  ensureRunsPoll();
+  healthTimer = window.setInterval(loadHealth, HEALTH_MS);
+  window.addEventListener("hashchange", () => {
+    const id = decodeURIComponent(location.hash.replace(/^#/, ""));
+    if (id && id !== store.get().selectedId) selectRun(id);
+  });
+}
+
+boot();

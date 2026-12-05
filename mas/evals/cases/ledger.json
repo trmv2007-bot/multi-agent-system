@@ -1,0 +1,861 @@
+{
+  "suite": "ledger",
+  "cases": [
+    {
+      "id": "ledger.extract_fabricated_quote",
+      "suite": "ledger",
+      "premise": "An extractor quote that is not in the snapshot is dropped and counted; the claim whose quote is real is recorded.",
+      "input": {
+        "runner": "mas.evals.ledger:run_ledger",
+        "scenario": "extract_fabricated",
+        "question": "How did Acme's revenue change in 2021?",
+        "scripts": {
+          "extract": [
+            {
+              "payload": {
+                "claims": [
+                  {
+                    "text": "Acme reported revenue of $4.2 billion in 2021.",
+                    "quote": "revenue of $4.2 billion for the fiscal year 2021"
+                  },
+                  {
+                    "text": "Acme revenue tripled in 2021.",
+                    "quote": "Acme revenue tripled in 2021 and profit doubled."
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "snapshot": "Acme Corporation reported revenue of $4.2 billion for the fiscal year 2021, up 12% from 2020. The company said cloud services grew faster than its legacy hardware business. Acme employs about 18,000 people across Europe."
+      },
+      "checks": [
+        {
+          "id": "kept",
+          "predicate": "length",
+          "path": "outcome.claims",
+          "expected": 1
+        },
+        {
+          "id": "rejected_count",
+          "predicate": "equals",
+          "path": "outcome.rejected_count",
+          "expected": 1
+        },
+        {
+          "id": "rejected_quote",
+          "predicate": "equals",
+          "path": "outcome.rejected_by_reason.quote_not_found",
+          "expected": 1
+        },
+        {
+          "id": "rejected_reason",
+          "predicate": "equals",
+          "path": "outcome.rejected.0.reason",
+          "expected": "quote_not_found"
+        },
+        {
+          "id": "rejected_text",
+          "predicate": "equals",
+          "path": "outcome.rejected.0.text",
+          "expected": "Acme revenue tripled in 2021."
+        },
+        {
+          "id": "ledger_claims",
+          "predicate": "equals",
+          "path": "ledger.claims",
+          "expected": 1
+        },
+        {
+          "id": "ledger_rejected",
+          "predicate": "equals",
+          "path": "ledger.rejected_extraction",
+          "expected": 1
+        },
+        {
+          "id": "survivor",
+          "predicate": "equals",
+          "path": "claims.0.text",
+          "expected": "Acme reported revenue of $4.2 billion in 2021."
+        },
+        {
+          "id": "event",
+          "predicate": "contains",
+          "path": "events",
+          "expected": "claim.extracted"
+        }
+      ],
+      "timeout_s": 30
+    },
+    {
+      "id": "ledger.validator_fabricated_quote",
+      "suite": "ledger",
+      "premise": "A validator that answers supported with a quote the snapshot does not contain is downgraded to insufficient_evidence by code.",
+      "input": {
+        "runner": "mas.evals.ledger:run_ledger",
+        "scenario": "validate_fabricated",
+        "question": "How did Acme's revenue change in 2021?",
+        "scripts": {
+          "extract": [
+            {
+              "payload": {
+                "claims": [
+                  {
+                    "text": "Acme reported revenue of $4.2 billion in 2021.",
+                    "quote": "revenue of $4.2 billion for the fiscal year 2021"
+                  }
+                ]
+              }
+            }
+          ],
+          "validate": [
+            {
+              "payload": {
+                "verdict": "supported",
+                "reason": "The quantity check passes: revenue was $4.2 billion.",
+                "evidence_quote": "Acme revenue tripled in 2021, the best year on record."
+              }
+            }
+          ]
+        },
+        "snapshot": "Acme Corporation reported revenue of $4.2 billion for the fiscal year 2021, up 12% from 2020. The company said cloud services grew faster than its legacy hardware business. Acme employs about 18,000 people across Europe."
+      },
+      "checks": [
+        {
+          "id": "verdict",
+          "predicate": "equals",
+          "path": "verdict.verdict",
+          "expected": "insufficient_evidence"
+        },
+        {
+          "id": "method",
+          "predicate": "equals",
+          "path": "verdict.method",
+          "expected": "guard:quote_not_found"
+        },
+        {
+          "id": "no_quote",
+          "predicate": "equals",
+          "path": "verdict.evidence_quote",
+          "expected": null
+        },
+        {
+          "id": "reason_says_absent",
+          "predicate": "contains",
+          "path": "verdict.reason",
+          "expected": "not present in the snapshot"
+        },
+        {
+          "id": "file_has_guard",
+          "predicate": "equals",
+          "path": "file.contains.guard_quote_not_found",
+          "expected": true
+        },
+        {
+          "id": "summary_guard",
+          "predicate": "equals",
+          "path": "ledger.by_method.guard:quote_not_found",
+          "expected": 1
+        },
+        {
+          "id": "summary_verdict",
+          "predicate": "equals",
+          "path": "ledger.by_verdict.insufficient_evidence",
+          "expected": 1
+        },
+        {
+          "id": "not_supported",
+          "predicate": "equals",
+          "path": "ledger.supported",
+          "expected": 0
+        },
+        {
+          "id": "checked_source",
+          "predicate": "equals",
+          "path": "checks.checked_against_source",
+          "expected": true
+        }
+      ],
+      "timeout_s": 30
+    },
+    {
+      "id": "ledger.supported_claim",
+      "suite": "ledger",
+      "premise": "A claim whose validator quote is real ends as supported, is returned by supported_claims(), and both events are in order.",
+      "input": {
+        "runner": "mas.evals.ledger:run_ledger",
+        "scenario": "supported",
+        "question": "How did Acme's revenue change in 2021?",
+        "scripts": {
+          "extract": [
+            {
+              "payload": {
+                "claims": [
+                  {
+                    "text": "Acme reported revenue of $4.2 billion in 2021.",
+                    "quote": "revenue of $4.2 billion for the fiscal year 2021"
+                  }
+                ]
+              }
+            }
+          ],
+          "validate": [
+            {
+              "payload": {
+                "verdict": "supported",
+                "reason": "The quantity and date checks pass: revenue of $4.2 billion for 2021.",
+                "evidence_quote": "revenue of $4.2 billion for the fiscal year 2021"
+              }
+            }
+          ]
+        },
+        "snapshot": "Acme Corporation reported revenue of $4.2 billion for the fiscal year 2021, up 12% from 2020. The company said cloud services grew faster than its legacy hardware business. Acme employs about 18,000 people across Europe."
+      },
+      "checks": [
+        {
+          "id": "verdict",
+          "predicate": "equals",
+          "path": "verdict.verdict",
+          "expected": "supported"
+        },
+        {
+          "id": "method",
+          "predicate": "equals",
+          "path": "verdict.method",
+          "expected": "model"
+        },
+        {
+          "id": "quote",
+          "predicate": "equals",
+          "path": "verdict.evidence_quote",
+          "expected": "revenue of $4.2 billion for the fiscal year 2021"
+        },
+        {
+          "id": "offset",
+          "predicate": "equals",
+          "path": "verdict.evidence_offset",
+          "expected": 26
+        },
+        {
+          "id": "checked_source",
+          "predicate": "equals",
+          "path": "checks.checked_against_source",
+          "expected": true
+        },
+        {
+          "id": "offset_agrees",
+          "predicate": "equals",
+          "path": "checks.evidence_offset_agrees",
+          "expected": true
+        },
+        {
+          "id": "supported_count",
+          "predicate": "equals",
+          "path": "ledger.supported",
+          "expected": 1
+        },
+        {
+          "id": "supported_text",
+          "predicate": "equals",
+          "path": "supported_texts.0",
+          "expected": "Acme reported revenue of $4.2 billion in 2021."
+        },
+        {
+          "id": "events",
+          "predicate": "sequence_equals",
+          "path": "events",
+          "expected": [
+            "run.started",
+            "source.captured",
+            "claim.extracted",
+            "claim.verdict"
+          ]
+        },
+        {
+          "id": "file_method",
+          "predicate": "equals",
+          "path": "file.contains.method_model",
+          "expected": true
+        }
+      ],
+      "timeout_s": 30
+    },
+    {
+      "id": "ledger.challenge_appends_version",
+      "suite": "ledger",
+      "premise": "A challenge appends version 2, version 1 survives byte for byte in the file, and the record says the claim was challenged.",
+      "input": {
+        "runner": "mas.evals.ledger:run_ledger",
+        "scenario": "challenge",
+        "question": "How did Acme's revenue change in 2021?",
+        "scripts": {
+          "extract": [
+            {
+              "payload": {
+                "claims": [
+                  {
+                    "text": "Acme reported revenue of $4.2 billion in 2021.",
+                    "quote": "revenue of $4.2 billion for the fiscal year 2021"
+                  }
+                ]
+              }
+            }
+          ],
+          "validate": [
+            {
+              "payload": {
+                "verdict": "insufficient_evidence",
+                "reason": "The excerpt does not give the growth rate.",
+                "evidence_quote": null
+              }
+            },
+            {
+              "payload": {
+                "verdict": "supported",
+                "reason": "The quantity check passes on a second read.",
+                "evidence_quote": "revenue of $4.2 billion for the fiscal year 2021"
+              }
+            }
+          ]
+        },
+        "snapshot": "Acme Corporation reported revenue of $4.2 billion for the fiscal year 2021, up 12% from 2020. The company said cloud services grew faster than its legacy hardware business. Acme employs about 18,000 people across Europe."
+      },
+      "checks": [
+        {
+          "id": "versions",
+          "predicate": "sequence_equals",
+          "path": "challenge.versions",
+          "expected": [
+            1,
+            2
+          ]
+        },
+        {
+          "id": "v1_preserved",
+          "predicate": "equals",
+          "path": "challenge.v1_line_preserved",
+          "expected": true
+        },
+        {
+          "id": "v1_verdict",
+          "predicate": "equals",
+          "path": "challenge.v1_verdict",
+          "expected": "insufficient_evidence"
+        },
+        {
+          "id": "v2_verdict",
+          "predicate": "equals",
+          "path": "challenge.v2_verdict",
+          "expected": "supported"
+        },
+        {
+          "id": "file_lines",
+          "predicate": "equals",
+          "path": "file.verdict_lines",
+          "expected": 2
+        },
+        {
+          "id": "file_versions",
+          "predicate": "sequence_equals",
+          "path": "file.versions",
+          "expected": [
+            1,
+            2
+          ]
+        },
+        {
+          "id": "challenged",
+          "predicate": "equals",
+          "path": "ledger.challenged",
+          "expected": 1
+        },
+        {
+          "id": "reason_kept",
+          "predicate": "contains",
+          "path": "challenge.reasons.0",
+          "expected": "does not"
+        },
+        {
+          "id": "latest_supported",
+          "predicate": "equals",
+          "path": "supported_texts.0",
+          "expected": "Acme reported revenue of $4.2 billion in 2021."
+        }
+      ],
+      "timeout_s": 30
+    },
+    {
+      "id": "ledger.offsets_survive_whitespace",
+      "suite": "ledger",
+      "premise": "A quote with tabs, double spaces and a paragraph break resolves to the original slice and a byte-exact offset.",
+      "input": {
+        "runner": "mas.evals.ledger:run_ledger",
+        "scenario": "offsets",
+        "question": "How did Acme's revenue change in 2021?",
+        "scripts": {
+          "extract": [
+            {
+              "payload": {
+                "claims": [
+                  {
+                    "text": "Acme reported revenue of $4.2 billion for 2021.",
+                    "quote": "Acme Corporation reported revenue of $4.2 billion for the fiscal year 2021"
+                  }
+                ]
+              }
+            }
+          ],
+          "validate": [
+            {
+              "payload": {
+                "verdict": "supported",
+                "reason": "The quantity and date checks pass.",
+                "evidence_quote": "reported revenue of $4.2 billion for the fiscal year 2021"
+              }
+            }
+          ]
+        },
+        "snapshot": "Acme\tCorporation   reported revenue of $4.2 billion\n\nfor the fiscal year 2021, up 12% from 2020. The company said cloud services grew faster than its legacy hardware business."
+      },
+      "checks": [
+        {
+          "id": "claim_offset",
+          "predicate": "equals",
+          "path": "claims.0.quote_offset",
+          "expected": 0
+        },
+        {
+          "id": "claim_slice",
+          "predicate": "equals",
+          "path": "offsets.claim_slice_matches",
+          "expected": true
+        },
+        {
+          "id": "claim_has_tab",
+          "predicate": "contains",
+          "path": "claims.0.quote",
+          "expected": "\t"
+        },
+        {
+          "id": "claim_has_break",
+          "predicate": "contains",
+          "path": "claims.0.quote",
+          "expected": "\n\n"
+        },
+        {
+          "id": "claim_has_double_space",
+          "predicate": "contains",
+          "path": "claims.0.quote",
+          "expected": "Corporation   reported"
+        },
+        {
+          "id": "verdict_slice",
+          "predicate": "equals",
+          "path": "offsets.verdict_slice_matches",
+          "expected": true
+        },
+        {
+          "id": "verdict_offset",
+          "predicate": "equals",
+          "path": "offsets.verdict_offset",
+          "expected": 19
+        },
+        {
+          "id": "verdict_quoted_the_source",
+          "predicate": "contains",
+          "path": "verdict.evidence_quote",
+          "expected": "\n\n"
+        },
+        {
+          "id": "verdict",
+          "predicate": "equals",
+          "path": "verdict.verdict",
+          "expected": "supported"
+        },
+        {
+          "id": "offset_agrees",
+          "predicate": "equals",
+          "path": "checks.evidence_offset_agrees",
+          "expected": true
+        }
+      ],
+      "timeout_s": 30
+    },
+    {
+      "id": "ledger.short_quote_refused",
+      "suite": "ledger",
+      "premise": "A quote under 12 characters is refused as too weak at extraction and again as the validator's evidence.",
+      "input": {
+        "runner": "mas.evals.ledger:run_ledger",
+        "scenario": "short_quote",
+        "question": "How did Acme's revenue change in 2021?",
+        "scripts": {
+          "extract": [
+            {
+              "payload": {
+                "claims": [
+                  {
+                    "text": "Acme reported revenue of $4.2 billion in 2021.",
+                    "quote": "revenue of $4.2 billion for the fiscal year 2021"
+                  },
+                  {
+                    "text": "Acme's revenue grew.",
+                    "quote": "up 12% from"
+                  }
+                ]
+              }
+            }
+          ],
+          "validate": [
+            {
+              "payload": {
+                "verdict": "supported",
+                "reason": "The quantity check passes.",
+                "evidence_quote": "up 12% from"
+              }
+            }
+          ]
+        },
+        "snapshot": "Acme Corporation reported revenue of $4.2 billion for the fiscal year 2021, up 12% from 2020. The company said cloud services grew faster than its legacy hardware business. Acme employs about 18,000 people across Europe."
+      },
+      "checks": [
+        {
+          "id": "kept",
+          "predicate": "length",
+          "path": "outcome.claims",
+          "expected": 1
+        },
+        {
+          "id": "reason",
+          "predicate": "equals",
+          "path": "outcome.rejected_by_reason.quote_too_short",
+          "expected": 1
+        },
+        {
+          "id": "dropped",
+          "predicate": "equals",
+          "path": "outcome.rejected.0.quote",
+          "expected": "up 12% from"
+        },
+        {
+          "id": "verdict",
+          "predicate": "equals",
+          "path": "verdict.verdict",
+          "expected": "insufficient_evidence"
+        },
+        {
+          "id": "method",
+          "predicate": "equals",
+          "path": "verdict.method",
+          "expected": "guard:quote_not_found"
+        },
+        {
+          "id": "reason_names_weakness",
+          "predicate": "contains",
+          "path": "verdict.reason",
+          "expected": "too weak"
+        },
+        {
+          "id": "not_supported",
+          "predicate": "equals",
+          "path": "ledger.supported",
+          "expected": 0
+        }
+      ],
+      "timeout_s": 30
+    },
+    {
+      "id": "ledger.challenge_snapshot_missing",
+      "suite": "ledger",
+      "premise": "A challenge on a source whose snapshot object is gone fails with a typed error and appends no version.",
+      "input": {
+        "runner": "mas.evals.ledger:run_ledger",
+        "scenario": "challenge_snapshot",
+        "question": "How did Acme's revenue change in 2021?",
+        "scripts": {
+          "extract": [
+            {
+              "payload": {
+                "claims": [
+                  {
+                    "text": "Acme reported revenue of $4.2 billion in 2021.",
+                    "quote": "revenue of $4.2 billion for the fiscal year 2021"
+                  }
+                ]
+              }
+            }
+          ],
+          "validate": [
+            {
+              "payload": {
+                "verdict": "insufficient_evidence",
+                "reason": "The excerpt does not state the growth rate.",
+                "evidence_quote": null
+              }
+            }
+          ]
+        },
+        "snapshot": "Acme Corporation reported revenue of $4.2 billion for the fiscal year 2021, up 12% from 2020. The company said cloud services grew faster than its legacy hardware business. Acme employs about 18,000 people across Europe.",
+        "damage": "missing"
+      },
+      "checks": [
+        {
+          "id": "error_kind",
+          "predicate": "equals",
+          "path": "error.kind",
+          "expected": "LedgerSnapshotError"
+        },
+        {
+          "id": "cause",
+          "predicate": "equals",
+          "path": "error.cause",
+          "expected": "missing"
+        },
+        {
+          "id": "no_append",
+          "predicate": "equals",
+          "path": "challenge_blocked",
+          "expected": true
+        },
+        {
+          "id": "one_verdict",
+          "predicate": "equals",
+          "path": "file.verdict_lines",
+          "expected": 1
+        }
+      ],
+      "timeout_s": 30
+    },
+    {
+      "id": "ledger.challenge_snapshot_corrupt",
+      "suite": "ledger",
+      "premise": "A challenge on a snapshot whose bytes no longer hash to their address fails with a typed error, not a verdict.",
+      "input": {
+        "runner": "mas.evals.ledger:run_ledger",
+        "scenario": "challenge_snapshot",
+        "question": "How did Acme's revenue change in 2021?",
+        "scripts": {
+          "extract": [
+            {
+              "payload": {
+                "claims": [
+                  {
+                    "text": "Acme reported revenue of $4.2 billion in 2021.",
+                    "quote": "revenue of $4.2 billion for the fiscal year 2021"
+                  }
+                ]
+              }
+            }
+          ],
+          "validate": [
+            {
+              "payload": {
+                "verdict": "insufficient_evidence",
+                "reason": "The excerpt does not state the growth rate.",
+                "evidence_quote": null
+              }
+            }
+          ]
+        },
+        "snapshot": "Acme Corporation reported revenue of $4.2 billion for the fiscal year 2021, up 12% from 2020. The company said cloud services grew faster than its legacy hardware business. Acme employs about 18,000 people across Europe.",
+        "damage": "corrupt"
+      },
+      "checks": [
+        {
+          "id": "error_kind",
+          "predicate": "equals",
+          "path": "error.kind",
+          "expected": "LedgerSnapshotError"
+        },
+        {
+          "id": "cause",
+          "predicate": "equals",
+          "path": "error.cause",
+          "expected": "corrupt"
+        },
+        {
+          "id": "no_append",
+          "predicate": "equals",
+          "path": "challenge_blocked",
+          "expected": true
+        }
+      ],
+      "timeout_s": 30
+    },
+    {
+      "id": "ledger.all_extraction_rejected",
+      "suite": "ledger",
+      "premise": "When every quote is fabricated the outcome is zero claims, a summary that says so, and no exception.",
+      "input": {
+        "runner": "mas.evals.ledger:run_ledger",
+        "scenario": "all_rejected",
+        "question": "How did Acme's revenue change in 2021?",
+        "scripts": {
+          "extract": [
+            {
+              "payload": {
+                "claims": [
+                  {
+                    "text": "Acme revenue tripled.",
+                    "quote": "Acme revenue tripled in 2021."
+                  },
+                  {
+                    "text": "Acme is the largest employer in Europe.",
+                    "quote": "Acme is the largest employer in Europe."
+                  },
+                  {
+                    "text": "Acme bought a rival.",
+                    "quote": "Acme acquired a competitor for $1 billion."
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "snapshot": "Acme Corporation reported revenue of $4.2 billion for the fiscal year 2021, up 12% from 2020. The company said cloud services grew faster than its legacy hardware business. Acme employs about 18,000 people across Europe."
+      },
+      "checks": [
+        {
+          "id": "kept",
+          "predicate": "length",
+          "path": "outcome.claims",
+          "expected": 0
+        },
+        {
+          "id": "requested",
+          "predicate": "equals",
+          "path": "outcome.requested",
+          "expected": 3
+        },
+        {
+          "id": "rejected",
+          "predicate": "equals",
+          "path": "outcome.rejected_count",
+          "expected": 3
+        },
+        {
+          "id": "reason",
+          "predicate": "equals",
+          "path": "outcome.rejected_by_reason.quote_not_found",
+          "expected": 3
+        },
+        {
+          "id": "ledger_claims",
+          "predicate": "equals",
+          "path": "ledger.claims",
+          "expected": 0
+        },
+        {
+          "id": "ledger_rejected",
+          "predicate": "equals",
+          "path": "ledger.rejected_extraction",
+          "expected": 3
+        },
+        {
+          "id": "ledger_unvalidated",
+          "predicate": "equals",
+          "path": "ledger.unvalidated",
+          "expected": 0
+        },
+        {
+          "id": "no_claim_event",
+          "predicate": "not_contains",
+          "path": "events",
+          "expected": "claim.extracted"
+        },
+        {
+          "id": "no_error",
+          "predicate": "equals",
+          "path": "error",
+          "expected": null
+        }
+      ],
+      "timeout_s": 30
+    },
+    {
+      "id": "ledger.validator_window",
+      "suite": "ledger",
+      "premise": "Above 12000 characters the validator sees the head and a window around the quote, records guard:window, and is not shown the rest.",
+      "input": {
+        "runner": "mas.evals.ledger:run_ledger",
+        "scenario": "window",
+        "question": "How did Acme's revenue change in 2021?",
+        "scripts": {
+          "extract": [
+            {
+              "payload": {
+                "claims": [
+                  {
+                    "text": "Acme reported revenue of $4.2 billion in 2021.",
+                    "quote": "revenue of $4.2 billion for the fiscal year 2021"
+                  }
+                ]
+              }
+            }
+          ],
+          "validate": [
+            {
+              "payload": {
+                "verdict": "supported",
+                "reason": "The quantity and date checks pass.",
+                "evidence_quote": "revenue of $4.2 billion for the fiscal year 2021"
+              }
+            }
+          ]
+        },
+        "snapshot": "Acme Corporation reported revenue of $4.2 billion for the fiscal year 2021, up 12% from 2020. The company said cloud services grew faster than its legacy hardware business. Acme employs about 18,000 people across Europe.",
+        "long_snapshot": true,
+        "markers": [
+          "HEAD-MARKER",
+          "MIDDLE-MARKER",
+          "TAIL-MARKER"
+        ]
+      },
+      "checks": [
+        {
+          "id": "verdict",
+          "predicate": "equals",
+          "path": "verdict.verdict",
+          "expected": "supported"
+        },
+        {
+          "id": "method",
+          "predicate": "equals",
+          "path": "verdict.method",
+          "expected": "guard:window"
+        },
+        {
+          "id": "file_has_guard",
+          "predicate": "equals",
+          "path": "file.contains.guard_window",
+          "expected": true
+        },
+        {
+          "id": "chars",
+          "predicate": "gte",
+          "path": "source.chars",
+          "expected": 12001
+        },
+        {
+          "id": "head_shown",
+          "predicate": "equals",
+          "path": "markers.HEAD-MARKER",
+          "expected": true
+        },
+        {
+          "id": "middle_hidden",
+          "predicate": "equals",
+          "path": "markers.MIDDLE-MARKER",
+          "expected": false
+        },
+        {
+          "id": "tail_hidden",
+          "predicate": "equals",
+          "path": "markers.TAIL-MARKER",
+          "expected": false
+        }
+      ],
+      "timeout_s": 30
+    }
+  ]
+}

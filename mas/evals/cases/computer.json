@@ -1,0 +1,218 @@
+{
+  "suite": "computer",
+  "cases": [
+    {
+      "id": "computer.permission_denied",
+      "suite": "computer",
+      "premise": "Every computer tool is effect=external, so the default permission policy denies it, the callable never runs and no action event is written.",
+      "input": {
+        "runner": "mas.evals.computer:run_computer_eval",
+        "scenario": "permission_denied"
+      },
+      "timeout_s": 30,
+      "checks": [
+        {"id": "denied", "predicate": "equals", "path": "denied", "expected": true},
+        {"id": "kind", "predicate": "equals", "path": "denied_kind", "expected": "denied"},
+        {"id": "events", "predicate": "sequence_equals", "path": "events", "expected": ["run.started"]},
+        {"id": "no_action_events", "predicate": "length", "path": "action_events", "expected": 0},
+        {"id": "no_backend_call", "predicate": "equals", "path": "backend_calls", "expected": 0}
+      ]
+    },
+    {
+      "id": "computer.action_pairs",
+      "suite": "computer",
+      "premise": "With permission, every action is recorded as one action.requested followed by one action.completed, in order, and the run's desktop is the fake one.",
+      "input": {
+        "runner": "mas.evals.computer:run_computer_eval",
+        "scenario": "action_pairs"
+      },
+      "timeout_s": 60,
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {"id": "stop", "predicate": "equals", "path": "stop_reason", "expected": "done"},
+        {"id": "actions", "predicate": "equals", "path": "actions", "expected": 4},
+        {"id": "requested", "predicate": "equals", "path": "requested", "expected": 4},
+        {"id": "completed", "predicate": "equals", "path": "completed", "expected": 4},
+        {
+          "id": "pairs",
+          "predicate": "sequence_equals",
+          "path": "pairs",
+          "expected": [
+            [1, "mouse.click", true],
+            [2, "mouse.click", true],
+            [3, "keyboard.type", true],
+            [4, "keyboard.key", true]
+          ]
+        },
+        {
+          "id": "outcomes",
+          "predicate": "sequence_equals",
+          "path": "outcomes",
+          "expected": ["ok", "ok", "ok", "ok"]
+        },
+        {"id": "finish", "predicate": "equals", "path": "finish_reason", "expected": "done"},
+        {"id": "captures", "predicate": "equals", "path": "captures", "expected": 3},
+        {"id": "clicks", "predicate": "equals", "path": "clicks", "expected": 2}
+      ]
+    },
+    {
+      "id": "computer.budget",
+      "suite": "computer",
+      "premise": "An action budget of two stops the run after the second action, marks it degraded and states the reason in the trace and the state.",
+      "input": {
+        "runner": "mas.evals.computer:run_computer_eval",
+        "scenario": "budget"
+      },
+      "timeout_s": 60,
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {"id": "degraded", "predicate": "equals", "path": "degraded", "expected": true},
+        {"id": "actions", "predicate": "equals", "path": "actions", "expected": 2},
+        {"id": "stop", "predicate": "equals", "path": "stop_reason", "expected": "budget"},
+        {"id": "requested", "predicate": "equals", "path": "requested", "expected": 2},
+        {"id": "completed", "predicate": "equals", "path": "completed", "expected": 2},
+        {"id": "finish", "predicate": "equals", "path": "finish_reason", "expected": "budget"},
+        {"id": "finish_budget", "predicate": "equals", "path": "finish_budget", "expected": 2},
+        {"id": "no_third_click", "predicate": "equals", "path": "clicks", "expected": 2},
+        {
+          "id": "note",
+          "predicate": "contains",
+          "path": "notes",
+          "expected": "computer: stopped (budget) after 2 of 2 action(s)"
+        }
+      ]
+    },
+    {
+      "id": "computer.unknown_target",
+      "suite": "computer",
+      "premise": "A click whose target is not an element described in the same decision is refused before any action event, and the run fails with invalid_decision.",
+      "input": {
+        "runner": "mas.evals.computer:run_computer_eval",
+        "scenario": "unknown_target"
+      },
+      "timeout_s": 30,
+      "checks": [
+        {"id": "failed", "predicate": "equals", "path": "failed", "expected": true},
+        {"id": "kind", "predicate": "equals", "path": "failed_kind", "expected": "invalid_decision"},
+        {"id": "decision_rejected", "predicate": "equals", "path": "decision_ok", "expected": false},
+        {"id": "reason", "predicate": "equals", "path": "reason", "expected": "unknown_target"},
+        {"id": "no_action", "predicate": "equals", "path": "requested", "expected": 0},
+        {"id": "no_click", "predicate": "equals", "path": "clicks", "expected": 0}
+      ]
+    },
+    {
+      "id": "computer.resolution_changed",
+      "suite": "computer",
+      "premise": "A screen that changes size between the observation and the action is refused, not clamped or guessed, and the refusal is recorded.",
+      "input": {
+        "runner": "mas.evals.computer:run_computer_eval",
+        "scenario": "resolution_changed"
+      },
+      "timeout_s": 30,
+      "checks": [
+        {"id": "failed", "predicate": "equals", "path": "failed", "expected": true},
+        {"id": "kind", "predicate": "equals", "path": "failed_kind", "expected": "resolution_changed"},
+        {"id": "outcome", "predicate": "equals", "path": "outcome", "expected": "refused"},
+        {"id": "reason", "predicate": "contains", "path": "error", "expected": "resolution changed"},
+        {"id": "no_click", "predicate": "equals", "path": "clicks", "expected": 0},
+        {"id": "one_requested", "predicate": "equals", "path": "requested", "expected": 1},
+        {"id": "one_completed", "predicate": "equals", "path": "completed", "expected": 1}
+      ]
+    },
+    {
+      "id": "computer.escape_cancels",
+      "suite": "computer",
+      "premise": "Escape requests cancellation of the run; the engine's action loop notices before the next action, so no further action follows.",
+      "input": {
+        "runner": "mas.evals.computer:run_computer_eval",
+        "scenario": "escape_cancels"
+      },
+      "timeout_s": 30,
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "cancelled"},
+        {"id": "flag", "predicate": "equals", "path": "cancel_requested", "expected": true},
+        {"id": "stop", "predicate": "equals", "path": "stop_reason", "expected": "cancelled"},
+        {"id": "terminal", "predicate": "equals", "path": "terminal", "expected": "run.cancelled"},
+        {"id": "by", "predicate": "equals", "path": "cancelled_by", "expected": "escape"},
+        {"id": "one_action", "predicate": "equals", "path": "requested", "expected": 1},
+        {"id": "one_decision", "predicate": "equals", "path": "decisions", "expected": 1},
+        {"id": "one_click", "predicate": "equals", "path": "clicks", "expected": 1}
+      ]
+    },
+    {
+      "id": "computer.overlay_geometry",
+      "suite": "computer",
+      "premise": "The pointer's glide interpolation and its clamping to the screen are correct at 1920x1080, 1280x720 and 800x600.",
+      "input": {
+        "runner": "mas.evals.computer:run_computer_eval",
+        "scenario": "overlay_geometry"
+      },
+      "timeout_s": 30,
+      "checks": [
+        {"id": "glide", "predicate": "equals", "path": "glide_ms", "expected": 200},
+        {"id": "mid_1920", "predicate": "sequence_equals", "path": "screens.0.mid", "expected": [1680, 945]},
+        {"id": "end_1920", "predicate": "sequence_equals", "path": "screens.0.end", "expected": [1920, 1080]},
+        {"id": "clamp_1920", "predicate": "sequence_equals", "path": "screens.0.clamped", "expected": [1919, 1]},
+        {"id": "ring_1920", "predicate": "equals", "path": "screens.0.ring_inside", "expected": true},
+        {"id": "mid_1280", "predicate": "sequence_equals", "path": "screens.1.mid", "expected": [1120, 630]},
+        {"id": "end_1280", "predicate": "sequence_equals", "path": "screens.1.end", "expected": [1280, 720]},
+        {"id": "clamp_1280", "predicate": "sequence_equals", "path": "screens.1.clamped", "expected": [1279, 1]},
+        {"id": "ring_1280", "predicate": "equals", "path": "screens.1.ring_inside", "expected": true},
+        {"id": "mid_800", "predicate": "sequence_equals", "path": "screens.2.mid", "expected": [700, 525]},
+        {"id": "end_800", "predicate": "sequence_equals", "path": "screens.2.end", "expected": [800, 600]},
+        {"id": "clamp_800", "predicate": "sequence_equals", "path": "screens.2.clamped", "expected": [799, 1]},
+        {"id": "ring_800", "predicate": "equals", "path": "screens.2.ring_inside", "expected": true},
+        {"id": "arrive_1920", "predicate": "equals", "path": "screens.0.arrive_ms", "expected": 200.0}
+      ]
+    },
+    {
+      "id": "computer.overlay_disabled",
+      "suite": "computer",
+      "premise": "A disabled overlay constructs nothing: no window object and no thread.",
+      "input": {
+        "runner": "mas.evals.computer:run_computer_eval",
+        "scenario": "overlay_disabled"
+      },
+      "timeout_s": 30,
+      "checks": [
+        {"id": "none", "predicate": "equals", "path": "is_none", "expected": true},
+        {"id": "nothing_constructed", "predicate": "equals", "path": "constructed", "expected": false},
+        {"id": "no_thread", "predicate": "equals", "path": "threads_added", "expected": 0}
+      ]
+    },
+    {
+      "id": "computer.fake_backend_isolated",
+      "suite": "computer",
+      "premise": "The fake backend captures a screen without importing pyautogui, pywinauto or pyperclip in a fresh interpreter.",
+      "input": {
+        "runner": "mas.evals.computer:run_computer_eval",
+        "scenario": "fake_backend_isolated"
+      },
+      "timeout_s": 60,
+      "checks": [
+        {"id": "capture", "predicate": "equals", "path": "status", "expected": "ok"},
+        {"id": "no_pyautogui", "predicate": "equals", "path": "pyautogui", "expected": false},
+        {"id": "no_pywinauto", "predicate": "equals", "path": "pywinauto", "expected": false},
+        {"id": "no_pyperclip", "predicate": "equals", "path": "pyperclip", "expected": false}
+      ]
+    },
+    {
+      "id": "computer.voice_501",
+      "suite": "computer",
+      "premise": "Both voice endpoints answer 501 with a typed body when the optional extra is absent, and the API still starts and answers /health.",
+      "input": {
+        "runner": "mas.evals.computer:run_computer_eval",
+        "scenario": "voice_501"
+      },
+      "timeout_s": 60,
+      "checks": [
+        {"id": "transcribe_status", "predicate": "equals", "path": "transcribe_status", "expected": 501},
+        {"id": "transcribe_kind", "predicate": "equals", "path": "transcribe_kind", "expected": "voice_unavailable"},
+        {"id": "transcribe_message", "predicate": "contains", "path": "transcribe_message", "expected": "voice"},
+        {"id": "speak_status", "predicate": "equals", "path": "speak_status", "expected": 501},
+        {"id": "speak_kind", "predicate": "equals", "path": "speak_kind", "expected": "voice_unavailable"},
+        {"id": "health", "predicate": "equals", "path": "health_status", "expected": 200}
+      ]
+    }
+  ]
+}

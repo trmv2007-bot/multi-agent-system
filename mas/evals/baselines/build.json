@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "suite": "build",
+  "generated_at": "2026-12-05T11:57:21.076919Z",
+  "cases": {
+    "build.page_has_every_section": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "sections": "pass",
+        "headings": "pass",
+        "html": "pass",
+        "doctype": "pass",
+        "bytes": "pass"
+      }
+    },
+    "build.section_replacement": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "report": "pass",
+        "others": "pass",
+        "target": "pass",
+        "prefix": "pass",
+        "suffix": "pass",
+        "valid": "pass"
+      }
+    },
+    "build.two_concurrent_builds": {
+      "status": "pass",
+      "checks": {
+        "status_a": "pass",
+        "status_b": "pass",
+        "ids": "pass",
+        "alpha": "pass",
+        "alpha_no_beta": "pass",
+        "beta": "pass",
+        "beta_no_alpha": "pass",
+        "pages": "pass"
+      }
+    },
+    "build.template_syntax": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "degraded": "pass",
+        "check": "pass",
+        "ok": "pass",
+        "page": "pass",
+        "reason": "pass"
+      }
+    },
+    "build.duplicate_id": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "check": "pass",
+        "others": "pass",
+        "degraded": "pass"
+      }
+    },
+    "build.missing_anchor": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "check": "pass",
+        "others": "pass",
+        "degraded": "pass"
+      }
+    },
+    "build.skipped_check": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "command": "pass",
+        "ok": "pass",
+        "reason": "pass",
+        "builtin": "pass"
+      }
+    },
+    "build.review_fix": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "rounds": "pass",
+        "round1": "pass",
+        "round2": "pass",
+        "fixes": "pass",
+        "fix_ok": "pass",
+        "fix_section": "pass",
+        "marker": "pass",
+        "checks": "pass",
+        "remaining": "pass",
+        "degraded": "pass"
+      }
+    },
+    "build.two_rounds_cap": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "rounds": "pass",
+        "reviews": "pass",
+        "fix_events": "pass",
+        "remaining": "pass",
+        "degraded": "pass",
+        "notes": "pass"
+      }
+    },
+    "build.resume_no_duplicate_section": {
+      "status": "pass",
+      "checks": {
+        "exit": "pass",
+        "kill_status": "pass",
+        "completed": "pass",
+        "fragments": "pass",
+        "resumed": "pass",
+        "overview_once": "pass",
+        "details_once": "pass",
+        "notes_once": "pass",
+        "max": "pass",
+        "page_sections": "pass",
+        "page": "pass"
+      }
+    },
+    "build.traversal_refused": {
+      "status": "pass",
+      "checks": {
+        "refused": "pass",
+        "valid": "pass",
+        "html": "pass"
+      }
+    }
+  }
+}

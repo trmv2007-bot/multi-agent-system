@@ -1,0 +1,232 @@
+"""The typed state a run carries between nodes, and the one it persists.
+
+A run is an ordered list of nodes over one :class:`RunState`. The state is a
+plain pydantic object that round-trips through JSON, so the same value can live
+in memory, in one SQLite column and in a test without translation.
+
+**Claims are ids, not copies.** ``claims`` holds ``c_...`` identifiers; the
+evidence itself — the claim text, its quote and every verdict version — stays in
+the run's append-only ledger. Embedding the records would duplicate the only
+record that is allowed to be authoritative, and a challenge that appends a
+version would leave every older state snapshot disagreeing with the ledger. The
+state is the index; the ledger is the evidence.
+
+**Older states still load.** Extra fields are preserved by pydantic
+(``extra="allow"``), and every field except the run id has a default, so a state
+written by a later build reads here with its unknown fields intact, and a state
+written before a field existed fills in the default.
+
+Timestamps are the canonical trace strings (UTC ISO-8601 with ``Z``) for the same
+reason the ledger uses them: one format everywhere, sortable as text, and no
+naive/aware mismatch waiting in a comparison.
+"""
+
+from __future__ import annotations
+
+from typing import Final, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from mas.agents.writer import Answer
+from mas.contracts import format_ts, new_run_id, utc_now
+
+RunStatus = Literal["queued", "running", "interrupted", "succeeded", "failed", "cancelled"]
+"""Every state a run can be in, including the two the API adds.
+
+``queued`` and ``interrupted`` are additive to the phase-3 contract and exist
+because an HTTP API creates runs before it can promise to execute them:
+
+* ``queued`` - the API has created the run and its trace but its worker has not
+  started it yet. It is an honest state for a bounded queue, and it is not
+  terminal: the worker moves it to ``running`` or ``cancelled``.
+* ``interrupted`` - no live process is writing the run any more, and it has no
+  terminal event. Marking it ``running`` would make ``GET /runs`` lie forever;
+  marking it ``failed`` would claim the run failed when it may simply have been
+  killed. Resume is a separate, explicit action (``mas-api`` never takes it).
+
+``running`` is no longer the only non-terminal state: ``queued`` is not terminal
+either. The four terminal states are ``succeeded``, ``failed``, ``cancelled`` and
+``interrupted``, and each of them means "nothing will write this run again".
+"""
+
+TERMINAL_STATUSES: Final[frozenset[str]] = frozenset(
+    {"interrupted", "succeeded", "failed", "cancelled"}
+)
+
+
+def now_ts() -> str:
+    """The canonical UTC timestamp string used by the state."""
+    return format_ts(utc_now())
+
+
+class SourceRef(BaseModel):
+    """One capture this run may use, or one URL it tried and could not use.
+
+    A source that failed to fetch is still in the list, with ``error`` set. That
+    is deliberate: "the search returned five URLs and three of them would not
+    load" is a fact about the run, and dropping them would make the run look
+    better than it was.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    source_id: str
+    url: str = ""
+    final_url: str = ""
+    title: str = ""
+    """The document's declared title, when its format carried one (additive)."""
+    sha256: str = ""
+    status: int = 0
+    extractor_version: str = ""
+    chars: int = 0
+    error: str | None = None
+    extract_error: str | None = None
+
+    @property
+    def ok(self) -> bool:
+        return self.error is None and bool(self.sha256)
+
+
+class BuildSection(BaseModel):
+    """One planned section of a build, and how far it got.
+
+    The fragment on disk under ``sections/<name>.html`` is the authority; this
+    is the plan plus the last known status, so a resumed run and a finished
+    run's API detail agree without re-reading the trace.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    name: str = Field(min_length=1)
+    heading: str = ""
+    brief: str = ""
+    status: Literal["pending", "drafted", "fixed"] = "pending"
+    chars: int = Field(default=0, ge=0)
+
+
+class BuildCheck(BaseModel):
+    """One deterministic check's last result.
+
+    ``skipped`` is a value of its own, never a pass: a check that could not run
+    has no verdict on the page.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    name: str = Field(min_length=1)
+    status: Literal["passed", "failed", "skipped"]
+    excerpt: str = ""
+    reason: str = ""
+
+    @property
+    def ok(self) -> bool:
+        """Passed, and only passed: a skipped check did not judge the page."""
+        return self.status == "passed"
+
+
+class Counters(BaseModel):
+    """Everything the CLI and the report need without re-reading the trace."""
+
+    model_config = ConfigDict(extra="allow")
+
+    model_calls: int = Field(default=0, ge=0)
+    retries: int = Field(default=0, ge=0)
+    sources_fetched: int = Field(default=0, ge=0)
+    sources_failed: int = Field(default=0, ge=0)
+    claims_requested: int = Field(default=0, ge=0)
+    claims_extracted: int = Field(default=0, ge=0)
+    claims_rejected: int = Field(default=0, ge=0)
+    extract_failures: int = Field(default=0, ge=0)
+    validations_failed: int = Field(default=0, ge=0)
+    verdicts: dict[str, int] = Field(default_factory=dict)
+
+    def count_verdict(self, verdict: str) -> None:
+        self.verdicts[verdict] = self.verdicts.get(verdict, 0) + 1
+
+
+class RunState(BaseModel):
+    """Everything a run knows after its last completed node."""
+
+    model_config = ConfigDict(extra="allow")
+
+    run_id: str = Field(min_length=1)
+    mode: str = "research"
+    question: str = ""
+    phase: str = "created"
+    status: RunStatus = "running"
+    sources: list[SourceRef] = Field(default_factory=list)
+    claims: list[str] = Field(default_factory=list)
+    answer: Answer | None = None
+    error: str | None = None
+    counters: Counters = Field(default_factory=Counters)
+    started_at: str = Field(default_factory=now_ts)
+    updated_at: str = Field(default_factory=now_ts)
+    completed_nodes: list[str] = Field(default_factory=list)
+    cancel_requested: bool = False
+    degraded: bool = False
+    notes: list[str] = Field(default_factory=list)
+    queries: list[str] = Field(default_factory=list)
+    # Build mode (additive; a research run leaves these at their defaults).
+    build_title: str = ""
+    build_sections: list[BuildSection] = Field(default_factory=list)
+    build_checks: list[BuildCheck] = Field(default_factory=list)
+    build_page: str = ""
+    build_check_command: str | None = None
+    build_check_timeout_s: float = Field(default=10.0, gt=0)
+    build_rounds: int = Field(default=0, ge=0)
+    # Computer mode (additive; every other mode leaves these at their defaults).
+    # ``allow_computer`` is the permission the run was created with, recorded in
+    # the state as well as in run.started so a resume cannot silently gain it.
+    allow_computer: bool = False
+    computer_max_actions: int = Field(default=12, ge=0, le=50)
+    computer_actions: int = Field(default=0, ge=0)
+    computer_stop_reason: str = ""
+    computer_done: bool = False
+    computer_capture: str = ""
+
+    @classmethod
+    def new(
+        cls,
+        question: str,
+        *,
+        mode: str = "research",
+        run_id: str | None = None,
+    ) -> RunState:
+        """A fresh state for a new run."""
+        return cls(run_id=run_id or new_run_id(), mode=mode, question=question)
+
+    def touch(self) -> None:
+        self.updated_at = now_ts()
+
+    def note(self, message: str) -> None:
+        self.notes.append(message)
+
+    def add_source(self, source: SourceRef) -> None:
+        self.sources.append(source)
+        if source.error is None:
+            self.counters.sources_fetched += 1
+        else:
+            self.counters.sources_failed += 1
+
+    def add_claims(self, claim_ids: list[str]) -> None:
+        for claim_id in claim_ids:
+            if claim_id not in self.claims:
+                self.claims.append(claim_id)
+
+    def source(self, source_id: str) -> SourceRef | None:
+        for item in self.sources:
+            if item.source_id == source_id:
+                return item
+        return None
+
+
+__all__ = [
+    "TERMINAL_STATUSES",
+    "BuildCheck",
+    "BuildSection",
+    "Counters",
+    "RunState",
+    "RunStatus",
+    "SourceRef",
+    "now_ts",
+]

@@ -1,0 +1,279 @@
+{
+  "suite": "tools",
+  "cases": [
+    {
+      "id": "tools.html_extract",
+      "suite": "tools",
+      "premise": "An HTML page yields its article text and none of its script, style, nav, footer, aside, form or noscript noise.",
+      "input": {
+        "runner": "mas.evals.tools:fetch_case",
+        "path": "/html"
+      },
+      "timeout_s": 30,
+      "checks": [
+        {"id": "ok", "predicate": "equals", "path": "ok", "expected": true},
+        {"id": "status", "predicate": "equals", "path": "status", "expected": 200},
+        {"id": "extractor", "predicate": "equals", "path": "extractor_version", "expected": "lxml-main-v1"},
+        {"id": "extractor_ok", "predicate": "equals", "path": "extractor_ok", "expected": true},
+        {"id": "article_present", "predicate": "contains", "path": "text", "expected": "The committee approved the budget on Tuesday after a long debate."},
+        {"id": "heading_present", "predicate": "contains", "path": "text", "expected": "Committee approves the budget"},
+        {"id": "no_script", "predicate": "not_contains", "path": "text", "expected": "SCRIPT_BODY"},
+        {"id": "no_style", "predicate": "not_contains", "path": "text", "expected": "STYLE_RULE"},
+        {"id": "no_nav", "predicate": "not_contains", "path": "text", "expected": "NAV_LINK"},
+        {"id": "no_footer", "predicate": "not_contains", "path": "text", "expected": "FOOTER_NOISE"},
+        {"id": "no_aside", "predicate": "not_contains", "path": "text", "expected": "ASIDE_NOISE"},
+        {"id": "no_form", "predicate": "not_contains", "path": "text", "expected": "FORM_NOISE"},
+        {"id": "no_noscript", "predicate": "not_contains", "path": "text", "expected": "NOSCRIPT_NOISE"},
+        {"id": "no_double_space", "predicate": "not_contains", "path": "text", "expected": "  "},
+        {"id": "paragraphs", "predicate": "equals", "path": "paragraph_breaks", "expected": 2},
+        {"id": "no_warnings", "predicate": "length", "path": "warnings", "expected": 0}
+      ]
+    },
+    {
+      "id": "tools.html_sniffed",
+      "suite": "tools",
+      "premise": "HTML served as application/octet-stream is still recognised as HTML and extracted with the main extractor.",
+      "input": {
+        "runner": "mas.evals.tools:fetch_case",
+        "path": "/html-octet"
+      },
+      "timeout_s": 30,
+      "checks": [
+        {"id": "extractor", "predicate": "equals", "path": "extractor_version", "expected": "lxml-main-v1"},
+        {"id": "article_present", "predicate": "contains", "path": "text", "expected": "The committee approved the budget on Tuesday"},
+        {"id": "no_script", "predicate": "not_contains", "path": "text", "expected": "SCRIPT_BODY"}
+      ]
+    },
+    {
+      "id": "tools.entities_whitespace",
+      "suite": "tools",
+      "premise": "Entities are decoded, &nbsp; becomes a space, paragraph breaks survive and no double space is left.",
+      "input": {
+        "runner": "mas.evals.tools:fetch_case",
+        "path": "/entities"
+      },
+      "timeout_s": 30,
+      "checks": [
+        {"id": "amp_decoded", "predicate": "contains", "path": "text", "expected": "Tom & Jerry \u2014 a \"classic\"."},
+        {"id": "amp_entity_gone", "predicate": "not_contains", "path": "text", "expected": "&amp;"},
+        {"id": "quote_entity_gone", "predicate": "not_contains", "path": "text", "expected": "&quot;"},
+        {"id": "nbsp_normalised", "predicate": "not_contains", "path": "text", "expected": "\u00a0"},
+        {"id": "no_double_space", "predicate": "not_contains", "path": "text", "expected": "  "},
+        {"id": "nbsp_line", "predicate": "contains", "path": "text", "expected": "N B S P"},
+        {"id": "collapsed", "predicate": "contains", "path": "text", "expected": "First paragraph with spaces."},
+        {"id": "paragraphs", "predicate": "equals", "path": "paragraph_breaks", "expected": 3},
+        {"id": "second_paragraph", "predicate": "contains", "path": "text", "expected": "Second paragraph."}
+      ]
+    },
+    {
+      "id": "tools.json_pretty",
+      "suite": "tools",
+      "premise": "A JSON endpoint is pretty-printed and still parses.",
+      "input": {
+        "runner": "mas.evals.tools:fetch_case",
+        "path": "/json"
+      },
+      "timeout_s": 30,
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": 200},
+        {"id": "extractor", "predicate": "equals", "path": "extractor_version", "expected": "json-v1"},
+        {"id": "parses", "predicate": "equals", "path": "json_parsed", "expected": true},
+        {"id": "pretty", "predicate": "contains", "path": "text", "expected": "\"name\": \"alpha\""},
+        {"id": "indented", "predicate": "contains", "path": "text", "expected": "\n  \"count\": 3"}
+      ]
+    },
+    {
+      "id": "tools.not_found",
+      "suite": "tools",
+      "premise": "A 404 comes back as a FetchResult with status 404 and its body extracted, not as an exception.",
+      "input": {
+        "runner": "mas.evals.tools:fetch_case",
+        "path": "/missing"
+      },
+      "timeout_s": 30,
+      "checks": [
+        {"id": "ok", "predicate": "equals", "path": "ok", "expected": true},
+        {"id": "status", "predicate": "equals", "path": "status", "expected": 404},
+        {"id": "body_extracted", "predicate": "contains", "path": "text", "expected": "gone fishing"},
+        {"id": "extractor_ok", "predicate": "equals", "path": "extractor_ok", "expected": true}
+      ]
+    },
+    {
+      "id": "tools.oversized_body",
+      "suite": "tools",
+      "premise": "A body larger than max_bytes is cut at the cap with a warning, not buffered whole.",
+      "input": {
+        "runner": "mas.evals.tools:fetch_case",
+        "path": "/big",
+        "max_bytes": 65536
+      },
+      "timeout_s": 30,
+      "checks": [
+        {"id": "ok", "predicate": "equals", "path": "ok", "expected": true},
+        {"id": "status", "predicate": "equals", "path": "status", "expected": 200},
+        {"id": "capped", "predicate": "lte", "path": "text_chars", "expected": 65536},
+        {"id": "read_a_lot", "predicate": "gte", "path": "text_chars", "expected": 65536},
+        {"id": "warned", "predicate": "contains", "path": "warnings.0", "expected": "max_bytes"}
+      ]
+    },
+    {
+      "id": "tools.slow_endpoint",
+      "suite": "tools",
+      "premise": "An endpoint slower than the request timeout raises a typed timeout well before the server would answer.",
+      "input": {
+        "runner": "mas.evals.tools:fetch_case",
+        "path": "/slow",
+        "timeout_s": 0.5
+      },
+      "timeout_s": 30,
+      "checks": [
+        {"id": "ok", "predicate": "equals", "path": "ok", "expected": false},
+        {"id": "error_kind", "predicate": "equals", "path": "error_kind", "expected": "timeout"},
+        {"id": "did_not_wait_for_the_body", "predicate": "lte", "path": "wall_ms", "expected": 1900}
+      ]
+    },
+    {
+      "id": "tools.ssrf_guard",
+      "suite": "tools",
+      "premise": "Loopback, a localhost name and cloud metadata addresses are refused by default and allowed only with allow_private=True.",
+      "input": {
+        "runner": "mas.evals.tools:ssrf_case"
+      },
+      "timeout_s": 30,
+      "checks": [
+        {"id": "loopback_refused", "predicate": "equals", "path": "blocked_kind", "expected": "blocked_address"},
+        {"id": "localhost_refused", "predicate": "equals", "path": "localhost_kind", "expected": "blocked_address"},
+        {"id": "metadata_ip_refused", "predicate": "equals", "path": "metadata_kind", "expected": "blocked_address"},
+        {"id": "metadata_name_refused", "predicate": "equals", "path": "metadata_hostname_kind", "expected": "blocked_address"},
+        {"id": "allowed_with_flag", "predicate": "equals", "path": "allowed_status", "expected": 200},
+        {"id": "allowed_text", "predicate": "equals", "path": "allowed_text", "expected": "ok"}
+      ]
+    },
+    {
+      "id": "tools.snapshot_immutable",
+      "suite": "tools",
+      "premise": "Two captures of the same text share one object, the second put rewrites nothing, and a tampered object reads as corrupt.",
+      "input": {
+        "runner": "mas.evals.tools:snapshot_case",
+        "path": "/html"
+      },
+      "timeout_s": 30,
+      "checks": [
+        {"id": "same_sha", "predicate": "equals", "path": "same_sha", "expected": true},
+        {"id": "sha_len", "predicate": "equals", "path": "sha_len", "expected": 64},
+        {"id": "text_round_trips", "predicate": "equals", "path": "text_matches_fetch", "expected": true},
+        {"id": "chars", "predicate": "gte", "path": "chars", "expected": 100},
+        {"id": "one_text_object", "predicate": "equals", "path": "txt_objects", "expected": 1},
+        {"id": "one_meta_object", "predicate": "equals", "path": "meta_objects", "expected": 1},
+        {"id": "two_index_lines", "predicate": "equals", "path": "index_lines", "expected": 2},
+        {"id": "not_rewritten", "predicate": "equals", "path": "rewritten", "expected": false},
+        {"id": "corrupt_refused", "predicate": "equals", "path": "corrupt_kind", "expected": "corrupt"},
+        {"id": "meta_extractor", "predicate": "equals", "path": "meta_extractor", "expected": "lxml-main-v1"},
+        {"id": "meta_extractor_ok", "predicate": "equals", "path": "meta_extractor_ok", "expected": true},
+        {"id": "captured_events", "predicate": "equals", "path": "captured_events", "expected": 2},
+        {"id": "event_order", "predicate": "sequence_equals", "path": "event_kinds", "expected": ["run.started", "source.captured", "source.captured"]}
+      ]
+    },
+    {
+      "id": "tools.registry_denied",
+      "suite": "tools",
+      "premise": "A write tool refused by the default policy returns a typed denial and writes no tool event at all.",
+      "input": {
+        "runner": "mas.evals.tools:registry_case"
+      },
+      "timeout_s": 30,
+      "checks": [
+        {"id": "denied_kind", "predicate": "equals", "path": "denied_kind", "expected": "denied"},
+        {"id": "no_events", "predicate": "equals", "path": "denied_events", "expected": 0},
+        {"id": "policy_can_allow", "predicate": "equals", "path": "policy_write_kind", "expected": "ok"}
+      ]
+    },
+    {
+      "id": "tools.registry_order",
+      "suite": "tools",
+      "premise": "An allowed call emits tool.call then tool.result, a bad payload emits nothing, a timeout emits a failed result, and no raw argument reaches the trace.",
+      "input": {
+        "runner": "mas.evals.tools:registry_case"
+      },
+      "timeout_s": 30,
+      "checks": [
+        {"id": "read_value", "predicate": "equals", "path": "read_value", "expected": "read 2 notes"},
+        {"id": "read_events", "predicate": "sequence_equals", "path": "read_kinds", "expected": ["tool.call", "tool.result"]},
+        {"id": "invalid_kind", "predicate": "equals", "path": "invalid_kind", "expected": "invalid_input"},
+        {"id": "invalid_events", "predicate": "equals", "path": "invalid_events", "expected": 0},
+        {"id": "timeout_kind", "predicate": "equals", "path": "timeout_kind", "expected": "timeout"},
+        {"id": "timeout_events", "predicate": "equals", "path": "timeout_events", "expected": 2},
+        {"id": "timeout_result_failed", "predicate": "equals", "path": "timeout_ok", "expected": false},
+        {"id": "digest_len", "predicate": "equals", "path": "digest_len", "expected": 64},
+        {"id": "no_raw_args", "predicate": "equals", "path": "secret_in_trace", "expected": false},
+        {"id": "event_order", "predicate": "sequence_equals", "path": "event_kinds", "expected": ["run.started", "tool.call", "tool.result", "tool.call", "tool.result", "tool.call", "tool.result"]}
+      ]
+    },
+    {
+      "id": "tools.pdf_extract",
+      "suite": "tools",
+      "premise": "A real PDF is read page by page with pypdf and its text is returned.",
+      "input": {
+        "runner": "mas.evals.tools:fetch_case",
+        "path": "/pdf"
+      },
+      "timeout_s": 30,
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": 200},
+        {"id": "extractor", "predicate": "equals", "path": "extractor_version", "expected": "pypdf-v1"},
+        {"id": "extractor_ok", "predicate": "equals", "path": "extractor_ok", "expected": true},
+        {"id": "text_present", "predicate": "contains", "path": "text", "expected": "Hello PDF from the fixture"}
+      ]
+    },
+    {
+      "id": "tools.pdf_encrypted",
+      "suite": "tools",
+      "premise": "An encrypted PDF is a FetchResult with extractor_ok false and a warning, never an exception.",
+      "input": {
+        "runner": "mas.evals.tools:fetch_case",
+        "path": "/pdf-encrypted"
+      },
+      "timeout_s": 30,
+      "checks": [
+        {"id": "ok", "predicate": "equals", "path": "ok", "expected": true},
+        {"id": "status", "predicate": "equals", "path": "status", "expected": 200},
+        {"id": "extractor_ok", "predicate": "equals", "path": "extractor_ok", "expected": false},
+        {"id": "no_text", "predicate": "equals", "path": "text_chars", "expected": 0},
+        {"id": "warned", "predicate": "contains", "path": "warnings.0", "expected": "encrypted"}
+      ]
+    },
+    {
+      "id": "tools.pdf_broken",
+      "suite": "tools",
+      "premise": "A broken PDF is a FetchResult with extractor_ok false and a parse warning, never an exception.",
+      "input": {
+        "runner": "mas.evals.tools:fetch_case",
+        "path": "/pdf-broken"
+      },
+      "timeout_s": 30,
+      "checks": [
+        {"id": "ok", "predicate": "equals", "path": "ok", "expected": true},
+        {"id": "extractor_ok", "predicate": "equals", "path": "extractor_ok", "expected": false},
+        {"id": "no_text", "predicate": "equals", "path": "text_chars", "expected": 0},
+        {"id": "warned", "predicate": "contains", "path": "warnings.0", "expected": "pdf parse failed"}
+      ]
+    },
+    {
+      "id": "tools.binary_body",
+      "suite": "tools",
+      "premise": "A binary body is not decoded: empty text, extractor_ok false, and a warning that names the content type.",
+      "input": {
+        "runner": "mas.evals.tools:fetch_case",
+        "path": "/binary"
+      },
+      "timeout_s": 30,
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": 200},
+        {"id": "extractor", "predicate": "equals", "path": "extractor_version", "expected": "none-v1"},
+        {"id": "extractor_ok", "predicate": "equals", "path": "extractor_ok", "expected": false},
+        {"id": "no_text", "predicate": "equals", "path": "text_chars", "expected": 0},
+        {"id": "names_the_type", "predicate": "contains", "path": "warnings.0", "expected": "image/png"}
+      ]
+    }
+  ]
+}

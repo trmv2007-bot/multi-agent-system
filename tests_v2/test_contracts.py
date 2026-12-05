@@ -1,0 +1,413 @@
+"""The event contract: every kind, the envelope, unknown-kind tolerance, ids."""
+
+from __future__ import annotations
+
+import json
+import time
+from datetime import datetime, timedelta
+
+import pytest
+from pydantic import ValidationError
+
+from mas.contracts import (
+    EMPTY_DIGEST,
+    EVENT_KINDS,
+    SCHEMA_VERSION,
+    VERDICTS,
+    PayloadContractError,
+    UnknownEvent,
+    UnknownEventKindError,
+    build_event,
+    digest,
+    new_claim_id,
+    new_run_id,
+    new_source_id,
+    new_ulid,
+    parse_event,
+    payload_type,
+    ulid_time_ms,
+)
+
+EXPECTED_KINDS = [
+    "run.started",
+    "run.finished",
+    "run.failed",
+    "run.cancelled",
+    "phase.started",
+    "phase.finished",
+    "model.request",
+    "model.response",
+    "model.retry",
+    "model.failure",
+    "tool.call",
+    "tool.result",
+    "source.captured",
+    "claim.extracted",
+    "claim.verdict",
+    "answer.delta",
+    "answer.final",
+    "build.file",
+    "build.check",
+    "build.plan",
+    "build.review",
+    "build.fix",
+    "build.finish",
+    "progress",
+    "computer.capture",
+    "computer.decision",
+    "action.requested",
+    "action.completed",
+    "computer.finish",
+    "replay.started",
+    "replay.finished",
+]
+
+SAMPLE_PAYLOADS = {
+    "run.started": {"mode": "pipeline", "input_digest": EMPTY_DIGEST},
+    "run.finished": {"status": "ok", "duration_ms": 1200, "cost_usd": 0.0042},
+    "run.failed": {"kind": "provider_exhausted", "message": "all attempts failed"},
+    "run.cancelled": {"by": "user"},
+    "phase.started": {"phase": "fetch"},
+    "phase.finished": {"phase": "fetch", "ok": True, "duration_ms": 30},
+    "model.request": {
+        "role": "writer",
+        "provider": "gateway",
+        "model": "gpt-x",
+        "attempt": 1,
+        "prompt_tokens_est": 120,
+    },
+    "model.response": {
+        "role": "writer",
+        "provider": "gateway",
+        "model": "gpt-x",
+        "attempt": 1,
+        "latency_ms": 850,
+        "prompt_tokens": 120,
+        "completion_tokens": 40,
+        "cost_usd": 0.001,
+        "outcome": "ok",
+    },
+    "model.retry": {
+        "role": "writer",
+        "provider": "gateway",
+        "model": "gpt-x",
+        "attempt": 1,
+        "kind": "rate_limit",
+        "delay_ms": 250,
+    },
+    "model.failure": {
+        "role": "writer",
+        "provider": "gateway",
+        "model": "gpt-x",
+        "kind": "empty",
+        "attempts": 2,
+        "fell_back_to": "ollama",
+    },
+    "tool.call": {"tool": "search", "effect": "read", "args_digest": "abc123"},
+    "tool.result": {"tool": "search", "ok": True, "duration_ms": 22, "bytes": 4096},
+    "source.captured": {
+        "source_id": "s_01M90RM4WMNRYCF223PDCRZDKG",
+        "url": "https://example.com/a",
+        "status": 200,
+        "sha256": "deadbeef",
+        "bytes": 4096,
+    },
+    "claim.extracted": {
+        "claim_id": "c_01M90RM4WMNRYCF223PDCRZDKG",
+        "text": "the sky is blue",
+        "source_id": "s_01M90RM4WMNRYCF223PDCRZDKG",
+    },
+    "claim.verdict": {
+        "claim_id": "c_01M90RM4WMNRYCF223PDCRZDKG",
+        "verdict": "supported",
+        "reason": "the source says so",
+        "validator_model": "local-validator",
+        "evidence_quote": "the sky is blue",
+        "quote_offset": 12,
+    },
+    "computer.capture": {
+        "name": "capture-0001.png",
+        "width": 1280,
+        "height": 720,
+        "bytes": 6839,
+        "sha256": "deadbeef",
+        "focused": "Fixture Editor",
+        "windows": ["Fixture Editor", "Notes"],
+    },
+    "computer.decision": {
+        "observation": 1,
+        "done": False,
+        "summary": "click save",
+        "actions": 1,
+    },
+    "action.requested": {
+        "index": 1,
+        "action": "mouse.click",
+        "target": "Save button",
+        "x": 0.82,
+        "y": 0.12,
+        "capture_width": 1280,
+        "capture_height": 720,
+    },
+    "action.completed": {
+        "index": 1,
+        "action": "mouse.click",
+        "target": "Save button",
+        "ok": True,
+        "outcome": "ok",
+        "duration_ms": 7,
+    },
+    "computer.finish": {
+        "reason": "done",
+        "actions": 1,
+        "budget": 12,
+        "done": True,
+    },
+    "answer.delta": {"text": "The sky "},
+    "answer.final": {
+        "text": "The sky is blue.",
+        "claims": ["c_01M90RM4WMNRYCF223PDCRZDKG"],
+        "sources": ["s_01M90RM4WMNRYCF223PDCRZDKG"],
+    },
+    "build.file": {"path": "site/index.html", "change": "created", "bytes": 512},
+    "build.check": {
+        "name": "html-parses",
+        "ok": False,
+        "excerpt": "line 4: <div> never closed",
+        "status": "failed",
+        "reason": None,
+    },
+    "build.plan": {
+        "title": "Acme: 2021 in review",
+        "sections": [
+            {"name": "overview", "heading": "Overview", "brief": "What the page covers."},
+            {"name": "details", "heading": "Details", "brief": "The figures."},
+        ],
+    },
+    "build.review": {
+        "round": 1,
+        "findings": [
+            {
+                "section": "details",
+                "line": 31,
+                "severity": "blocking",
+                "issue": "the revenue figure has no period",
+                "suggested_fix": "name fiscal 2021",
+            }
+        ],
+    },
+    "build.fix": {
+        "round": 1,
+        "section": "details",
+        "issue": "the revenue figure has no period",
+        "ok": True,
+        "detail": None,
+    },
+    "build.finish": {
+        "rounds": 2,
+        "remaining": [],
+        "checks_ok": True,
+    },
+    "progress": {"phase": "fetch", "done": 1, "total": 3, "label": "one of three"},
+    "replay.started": {
+        "original_run_id": "run_01M90RM4WMNRYCF223PDCRZDKG",
+        "start_node": "extract",
+        "responses": 4,
+    },
+    "replay.finished": {
+        "original_run_id": "run_01M90RM4WMNRYCF223PDCRZDKG",
+        "ok": True,
+        "status": "matched",
+        "claims_total": 3,
+        "claims_matched": 3,
+        "verdicts_total": 3,
+        "verdicts_matched": 3,
+        "duration_ms": 900,
+        "detail": None,
+    },
+}
+
+
+def test_event_kinds_are_exactly_the_contract() -> None:
+    assert list(EVENT_KINDS) == EXPECTED_KINDS
+
+
+def test_every_kind_has_a_sample_and_every_sample_a_kind() -> None:
+    assert set(SAMPLE_PAYLOADS) == set(EVENT_KINDS)
+
+
+@pytest.mark.parametrize("kind", EXPECTED_KINDS)
+def test_every_known_kind_builds_and_round_trips(kind: str) -> None:
+    event = build_event(run_id="run_test", seq=1, kind=kind, payload=SAMPLE_PAYLOADS[kind])
+    assert event.kind == kind
+    assert event.schema_version == SCHEMA_VERSION
+    line = event.to_json_line()
+    assert "\n" not in line
+    parsed = parse_event(line)
+    assert type(parsed) is type(event)
+    assert parsed.model_dump(mode="json") == event.model_dump(mode="json")
+    assert json.loads(line)["ts"].endswith("Z")
+
+
+def test_payload_type_lookup() -> None:
+    assert payload_type("model.response") is not None
+    assert payload_type("future.thing") is None
+
+
+def test_unknown_kind_round_trips_losslessly() -> None:
+    raw = {
+        "run_id": "run_test",
+        "seq": 7,
+        "ts": "2026-12-04T14:44:24.123456Z",
+        "kind": "future.new_thing",
+        "payload": {"alpha": 1, "nested": {"beta": [1, 2, 3]}},
+        "schema_version": 2,
+        "added_by_a_newer_build": "kept",
+    }
+    event = parse_event(raw)
+    assert isinstance(event, UnknownEvent)
+    assert event.kind == "future.new_thing"
+    assert event.model_dump(mode="json") == raw
+
+
+def test_unknown_kind_from_a_json_line_does_not_raise() -> None:
+    line = (
+        '{"run_id": "run_test", "seq": 2, "ts": "2026-12-04T14:44:24.000000Z", '
+        '"kind": "future.something", "payload": {}, "schema_version": 1}'
+    )
+    event = parse_event(line)
+    assert isinstance(event, UnknownEvent)
+
+
+def test_writer_refuses_an_unknown_kind() -> None:
+    with pytest.raises(UnknownEventKindError):
+        build_event(run_id="run_test", seq=1, kind="future.something", payload={})
+
+
+def test_writer_refuses_a_missing_field() -> None:
+    with pytest.raises(PayloadContractError):
+        build_event(
+            run_id="run_test",
+            seq=1,
+            kind="model.response",
+            payload={"role": "writer", "attempt": 1},
+        )
+
+
+def test_writer_refuses_an_extra_field() -> None:
+    payload = dict(SAMPLE_PAYLOADS["run.started"])
+    payload["typod_mode"] = "typo"
+    with pytest.raises(PayloadContractError):
+        build_event(run_id="run_test", seq=1, kind="run.started", payload=payload)
+
+
+def test_writer_refuses_seq_zero() -> None:
+    with pytest.raises(PayloadContractError):
+        build_event(
+            run_id="run_test",
+            seq=0,
+            kind="run.started",
+            payload=SAMPLE_PAYLOADS["run.started"],
+        )
+
+
+def test_ts_is_normalised_to_utc_z() -> None:
+    raw = {
+        "run_id": "run_test",
+        "seq": 1,
+        "ts": "2026-12-04T20:14:24.500000+05:30",
+        "kind": "run.started",
+        "payload": SAMPLE_PAYLOADS["run.started"],
+        "schema_version": 1,
+    }
+    event = parse_event(raw)
+    assert event.ts_iso() == "2026-12-04T14:44:24.500000Z"
+
+
+def test_naive_timestamp_is_rejected() -> None:
+    with pytest.raises(PayloadContractError):
+        parse_event(
+            {
+                "run_id": "run_test",
+                "seq": 1,
+                "ts": "2026-12-04T14:44:24",
+                "kind": "run.started",
+                "payload": SAMPLE_PAYLOADS["run.started"],
+            }
+        )
+
+
+def test_verdicts_are_exactly_four_values() -> None:
+    assert set(VERDICTS) == {
+        "supported",
+        "contradicted",
+        "insufficient_evidence",
+        "ambiguous",
+    }
+    with pytest.raises(PayloadContractError):
+        build_event(
+            run_id="run_test",
+            seq=1,
+            kind="claim.verdict",
+            payload={
+                "claim_id": "c_1",
+                "verdict": "probably_true",
+                "reason": "a confidence score in disguise",
+                "validator_model": "m",
+            },
+        )
+
+
+def test_payload_models_are_frozen() -> None:
+    event = build_event(
+        run_id="run_test", seq=1, kind="run.started", payload=SAMPLE_PAYLOADS["run.started"]
+    )
+    payload = event.typed_payload()
+    assert payload is not None
+    with pytest.raises(ValidationError):
+        payload.mode = "changed"
+
+
+def test_ulids_are_unique_monotonic_and_26_chars() -> None:
+    ids = [new_ulid() for _ in range(5000)]
+    assert len(set(ids)) == len(ids)
+    assert ids == sorted(ids)
+    assert all(len(value) == 26 for value in ids)
+    assert all(char in "0123456789ABCDEFGHJKMNPQRSTVWXYZ" for value in ids for char in value)
+
+
+def test_ulid_timestamp_is_now() -> None:
+    now_ms = int(time.time() * 1000)
+    assert abs(ulid_time_ms(new_ulid()) - now_ms) < 5000
+
+
+def test_id_helpers_have_the_documented_prefixes() -> None:
+    assert new_run_id().startswith("run_")
+    assert new_source_id().startswith("s_")
+    assert new_claim_id().startswith("c_")
+    assert len(new_run_id()) == len("run_") + 26
+
+
+def test_digest_is_sha256_hex() -> None:
+    assert digest("") == EMPTY_DIGEST
+    assert len(digest("abc")) == 64
+    int(digest("abc"), 16)
+
+
+def test_typed_payload_on_read() -> None:
+    event = build_event(
+        run_id="run_test", seq=1, kind="model.response", payload=SAMPLE_PAYLOADS["model.response"]
+    )
+    parsed = parse_event(event.to_json_line())
+    typed = parsed.typed_payload()
+    assert typed is not None
+    assert typed.model_dump()["outcome"] == "ok"
+
+
+def test_ts_helper_matches_wire_format() -> None:
+    event = build_event(
+        run_id="run_test", seq=1, kind="run.started", payload=SAMPLE_PAYLOADS["run.started"]
+    )
+    assert event.ts_iso().endswith("Z")
+    parsed = datetime.fromisoformat(event.ts_iso().replace("Z", "+00:00"))
+    assert parsed.utcoffset() == timedelta(0)

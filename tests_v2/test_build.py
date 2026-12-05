@@ -1,0 +1,445 @@
+"""Build mode: plan, sections, assembly, deterministic checks, review and fix.
+
+Every test here runs offline with the scripted provider. The runtime is the real
+one: the engine, the trace, the resume index and the section files are all real.
+The only fixed inputs are the model's answers.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+import pytest
+
+from mas.contracts import BuildReviewEvent
+from mas.runtime.build import (
+    CHECK_ANCHORS,
+    CHECK_COMMAND,
+    CHECK_DUPLICATE_IDS,
+    CHECK_TEMPLATE_SYNTAX,
+    CHECK_TITLE,
+    CHECK_UTF8,
+    HTML_CHECK_NAMES,
+    AssembleNode,
+    BuildPathError,
+    BuildPlanError,
+    DraftSectionsNode,
+    FixNode,
+    PlanPayload,
+    PlanSectionPayload,
+    build_context,
+    build_workspace,
+    normalise_plan,
+    rebuild_section,
+    resolve_workspace_file,
+    run_build,
+    run_checks,
+    safe_section_name,
+    section_fragment_path,
+    section_spans,
+)
+from mas.runtime.engine import Graph, RunStore
+from mas.runtime.state import BuildCheck, RunState
+from mas.settings import Settings, load_settings
+from mas.trace import TraceStore
+
+
+def build_settings(workdir: Path) -> Settings:
+    return load_settings(
+        env_file=None,
+        environ={
+            "MAS_PROVIDER": "stub",
+            "MAS_TRACE_DIR": str(workdir / "traces"),
+            "MAS_LEDGER_DIR": str(workdir / "ledger"),
+            "MAS_STATE_DIR": str(workdir / "state"),
+            "MAS_BUILD_DIR": str(workdir / "builds"),
+            "MAS_BUDGETS__RUN_DEADLINE_S": "60",
+        },
+    )
+
+
+@contextmanager
+def open_stores(settings: Settings) -> Iterator[tuple[TraceStore, RunStore]]:
+    trace = TraceStore(settings.trace_dir)
+    store = RunStore(settings.state_dir)
+    try:
+        yield trace, store
+    finally:
+        store.close()
+        trace.close()
+
+
+def run_one(
+    workdir: Path, brief: str, *, check_command: str | None = None
+) -> tuple[RunState, TraceStore, RunStore, Settings]:
+    settings = build_settings(workdir)
+    trace = TraceStore(settings.trace_dir)
+    store = RunStore(settings.state_dir)
+    state = asyncio.run(
+        run_build(
+            brief,
+            settings=settings,
+            trace=trace,
+            store=store,
+            check_command=check_command,
+            check_timeout_s=0.3 if check_command else 10.0,
+        )
+    )
+    return state, trace, store, settings
+
+
+def events_of(trace: TraceStore, run_id: str, kind: str) -> list[object]:
+    return [event for event in trace.read(run_id) if event.kind == kind]
+
+
+def checks_by_name(state: RunState) -> dict[str, str]:
+    return {check.name: check.status for check in state.build_checks}
+
+
+# ---------------------------------------------------------------------------
+# A whole build
+# ---------------------------------------------------------------------------
+
+
+def test_a_build_writes_every_planned_section_and_a_valid_page(tmp_path: Path) -> None:
+    state, trace, store, settings = run_one(tmp_path, "Write a docs page about the build runtime.")
+    try:
+        assert state.status == "succeeded"
+        assert state.mode == "build"
+        assert state.build_title
+        assert [section.name for section in state.build_sections] == [
+            "overview",
+            "details",
+            "notes",
+        ]
+        workspace = build_workspace(settings, state.run_id)
+        page = (workspace / "page.html").read_text(encoding="utf-8")
+        for section in state.build_sections:
+            assert section.heading in page
+            assert (workspace / "sections" / f"{section.name}.html").is_file()
+        assert checks_by_name(state) == {
+            "html-parses": "passed",
+            "no-duplicate-ids": "passed",
+            "internal-anchors-resolve": "passed",
+            "no-template-syntax": "passed",
+            "utf-8": "passed",
+            "title-non-empty": "passed",
+        }
+        kinds = [event.kind for event in trace.read(state.run_id)]
+        assert kinds[0] == "run.started"
+        assert kinds[-1] == "run.finished"
+        assert kinds.count("build.plan") == 1
+        assert kinds.count("build.review") == 1
+        assert kinds.count("build.finish") == 1
+        files = [event for event in trace.read(state.run_id) if event.kind == "build.file"]
+        paths = [event.payload.path for event in files]  # type: ignore[attr-defined]
+        assert "page.html" in paths
+        assert "sections/overview.html" in paths
+    finally:
+        store.close()
+        trace.close()
+
+
+def test_section_replacement_changes_only_the_named_section(tmp_path: Path) -> None:
+    state, trace, store, settings = run_one(tmp_path, "Write a docs page about the build runtime.")
+    try:
+        workspace = build_workspace(settings, state.run_id)
+        before = (workspace / "page.html").read_text(encoding="utf-8")
+        before_spans = section_spans(before)
+        report = rebuild_section(
+            settings,
+            run_id=state.run_id,
+            section="details",
+            store=store,
+            trace=trace,
+        )
+        after = (workspace / "page.html").read_text(encoding="utf-8")
+        after_spans = section_spans(after)
+        assert report.others_identical is True
+        for name in before_spans:
+            if name == "details":
+                continue
+            assert before_spans[name] == after_spans[name], name
+        start_token = "<!-- build:section:details:start -->"
+        end_token = "<!-- build:section:details:end -->"
+        assert before[: before.find(start_token)] == after[: after.find(start_token)]
+        assert before[before.find(end_token) :] == after[after.find(end_token) :]
+        assert before_spans["details"] != after_spans["details"]
+    finally:
+        store.close()
+        trace.close()
+
+
+def test_two_concurrent_builds_do_not_share_state(tmp_path: Path) -> None:
+    settings = build_settings(tmp_path)
+    trace = TraceStore(settings.trace_dir)
+    store = RunStore(settings.state_dir)
+
+    async def both() -> tuple[RunState, RunState]:
+        return await asyncio.gather(
+            run_build(
+                "Write the Alpha page about alpha things.",
+                settings=settings,
+                trace=trace,
+                store=store,
+            ),
+            run_build(
+                "Write the Beta page about beta things.",
+                settings=settings,
+                trace=trace,
+                store=store,
+            ),
+        )
+
+    try:
+        alpha, beta = asyncio.run(both())
+        assert alpha.run_id != beta.run_id
+        alpha_dir = build_workspace(settings, alpha.run_id)
+        beta_dir = build_workspace(settings, beta.run_id)
+        alpha_page = (alpha_dir / "page.html").read_text(encoding="utf-8")
+        beta_page = (beta_dir / "page.html").read_text(encoding="utf-8")
+        assert "Alpha" in alpha_page and "Alpha" not in beta_page
+        assert "Beta" in beta_page and "Beta" not in alpha_page
+        for section in alpha.build_sections:
+            assert (alpha_dir / "sections" / f"{section.name}.html").is_file()
+            assert (beta_dir / "sections" / f"{section.name}.html").is_file()
+        assert alpha_page != beta_page
+    finally:
+        store.close()
+        trace.close()
+
+
+# ---------------------------------------------------------------------------
+# Checks
+# ---------------------------------------------------------------------------
+
+
+def _page(workspace: Path, body: str, *, title: str = "A page") -> tuple[str, Path]:
+    page = (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        f"<title>{title}</title></head><body>{body}</body></html>"
+    )
+    path = workspace / "page.html"
+    path.write_text(page, encoding="utf-8")
+    return page, path
+
+
+def test_duplicate_ids_and_dead_anchors_fail_their_checks(tmp_path: Path) -> None:
+    page, path = _page(
+        tmp_path,
+        '<section id="one"></section><section id="one"></section>'
+        '<p><a href="#missing">gone</a><a href="#one">present</a></p>',
+    )
+    results = {item.name: item for item in run_checks(page, workspace=tmp_path, page_path=path)}
+    assert results[CHECK_DUPLICATE_IDS].status == "failed"
+    assert results[CHECK_ANCHORS].status == "failed"
+    assert results[CHECK_TEMPLATE_SYNTAX].status == "passed"
+
+
+def test_unrendered_template_syntax_fails_ris36(tmp_path: Path) -> None:
+    page, path = _page(tmp_path, "<p>The {{ title }} never rendered.</p>")
+    results = {item.name: item for item in run_checks(page, workspace=tmp_path, page_path=path)}
+    assert results[CHECK_TEMPLATE_SYNTAX].status == "failed"
+    assert "RIS-36" in results[CHECK_TEMPLATE_SYNTAX].reason
+
+
+@pytest.mark.parametrize("sequence", ["{{", "{%", "${"])
+def test_each_template_opener_is_caught(tmp_path: Path, sequence: str) -> None:
+    page, path = _page(tmp_path, f"<p>left {sequence} x }} behind</p>")
+    results = {item.name: item for item in run_checks(page, workspace=tmp_path, page_path=path)}
+    assert results[CHECK_TEMPLATE_SYNTAX].status == "failed"
+
+
+def test_utf8_and_title_checks(tmp_path: Path) -> None:
+    page, path = _page(tmp_path, "<p>ok</p>", title="  ")
+    results = {item.name: item for item in run_checks(page, workspace=tmp_path, page_path=path)}
+    assert results[CHECK_TITLE].status == "failed"
+    assert results[CHECK_UTF8].status == "passed"
+    path.write_bytes(b"<title>x</title>\xff")
+    raw = path.read_bytes().decode("utf-8", errors="replace")
+    results = {item.name: item for item in run_checks(raw, workspace=tmp_path, page_path=path)}
+    assert results[CHECK_UTF8].status == "failed"
+
+
+def test_a_check_that_cannot_run_is_skipped_never_passed(tmp_path: Path) -> None:
+    page, path = _page(tmp_path, "<p>ok</p>")
+    command = f'"{sys.executable}" -c "import time; time.sleep(1)"'
+    results = {
+        item.name: item
+        for item in run_checks(
+            page,
+            workspace=tmp_path,
+            page_path=path,
+            check_command=command,
+            timeout_s=0.3,
+        )
+    }
+    assert results[CHECK_COMMAND].status == "skipped"
+    assert results[CHECK_COMMAND].ok is False
+    assert "did not finish" in results[CHECK_COMMAND].reason
+
+
+def test_the_page_check_outcome_survives_into_state_and_events(tmp_path: Path) -> None:
+    state, trace, store, _settings = run_one(tmp_path, "Write a docs page. [risk36]")
+    try:
+        check = next(item for item in state.build_checks if item.name == CHECK_TEMPLATE_SYNTAX)
+        assert check.status == "failed"
+        assert state.degraded is True
+        payloads = [
+            event.payload
+            for event in trace.read(state.run_id)
+            if event.kind == "build.check" and event.payload.name == CHECK_TEMPLATE_SYNTAX  # type: ignore[attr-defined]
+        ]
+        assert payloads and payloads[-1].status == "failed"  # type: ignore[attr-defined]
+        assert payloads[-1].ok is False  # type: ignore[attr-defined]
+    finally:
+        store.close()
+        trace.close()
+
+
+# ---------------------------------------------------------------------------
+# Review and fix
+# ---------------------------------------------------------------------------
+
+
+def test_review_fix_rewrites_the_section_and_records_the_fix(tmp_path: Path) -> None:
+    state, trace, store, settings = run_one(tmp_path, "Write a docs page. [review]")
+    try:
+        reviews = [
+            event for event in trace.read(state.run_id) if isinstance(event, BuildReviewEvent)
+        ]
+        assert [event.payload.round for event in reviews] == [1, 2]
+        assert len(reviews[0].payload.findings) == 1
+        assert reviews[0].payload.findings[0].severity == "blocking"
+        assert reviews[1].payload.findings == []
+        fixes = [event.payload for event in trace.read(state.run_id) if event.kind == "build.fix"]
+        assert [(fix.round, fix.section, fix.ok) for fix in fixes] == [(1, "details", True)]  # type: ignore[attr-defined]
+        page = (build_workspace(settings, state.run_id) / "page.html").read_text(encoding="utf-8")
+        assert "[review-me]" not in page
+        assert all(check.status == "passed" for check in state.build_checks)
+        finishes = [event for event in trace.read(state.run_id) if event.kind == "build.finish"]
+        assert finishes[0].payload.remaining == []  # type: ignore[attr-defined]
+        assert finishes[0].payload.checks_ok is True  # type: ignore[attr-defined]
+    finally:
+        store.close()
+        trace.close()
+
+
+def test_two_review_rounds_do_not_loop_and_remaining_is_reported(tmp_path: Path) -> None:
+    state, trace, store, _settings = run_one(tmp_path, "Write a docs page. [stubborn]")
+    try:
+        reviews = [
+            event for event in trace.read(state.run_id) if isinstance(event, BuildReviewEvent)
+        ]
+        assert [event.payload.round for event in reviews] == [1, 2]
+        assert len(reviews) == 2
+        finishes = [event for event in trace.read(state.run_id) if event.kind == "build.finish"]
+        remaining = finishes[0].payload.remaining  # type: ignore[attr-defined]
+        assert [finding.section for finding in remaining] == ["ghost"]
+        assert state.degraded is True
+        assert state.status == "succeeded"
+        assert "remain" in " ".join(state.notes)
+    finally:
+        store.close()
+        trace.close()
+
+
+# ---------------------------------------------------------------------------
+# Resume and paths
+# ---------------------------------------------------------------------------
+
+
+def test_a_resumed_fix_reruns_checks_instead_of_trusting_stale_ones(tmp_path: Path) -> None:
+    state, trace, store, settings = run_one(tmp_path, "Write a docs page. [stubborn]")
+    try:
+        assert state.build_rounds == 2
+        assert all(check.status == "passed" for check in state.build_checks)
+        # A kill between the last rewrite and its re-check leaves the fixes in
+        # the trace and the checks from before them in state.
+        state.build_checks = [
+            BuildCheck(
+                name="html-parses", status="failed", excerpt="stale", reason="before the fix"
+            )
+        ]
+        store.save_state(state)
+        ctx = build_context(settings, trace=trace, store=store, run_id=state.run_id)
+        asyncio.run(FixNode().run(state, ctx))
+        assert [check.status for check in state.build_checks] == ["passed"] * len(HTML_CHECK_NAMES)
+        reviews = [
+            event for event in trace.read(state.run_id) if isinstance(event, BuildReviewEvent)
+        ]
+        assert len(reviews) == 2
+        assert state.build_rounds == 2
+    finally:
+        store.close()
+        trace.close()
+
+
+def test_a_fragment_already_on_disk_is_not_written_again(tmp_path: Path) -> None:
+    settings = build_settings(tmp_path)
+    trace = TraceStore(settings.trace_dir)
+    store = RunStore(settings.state_dir)
+    try:
+        run_id = trace.start_run("build", "digest")
+        title, sections, _dropped = normalise_plan(
+            PlanPayload(
+                title="A page",
+                sections=[
+                    PlanSectionPayload(heading="Overview", brief="one"),
+                    PlanSectionPayload(heading="Details", brief="two"),
+                    PlanSectionPayload(heading="Notes", brief="three"),
+                ],
+            ),
+            "a page",
+        )
+        state = RunState.new("a page", mode="build", run_id=run_id)
+        state.build_title = title
+        state.build_sections = sections
+        workspace = build_workspace(settings, run_id)
+        (workspace / "sections").mkdir(parents=True)
+        first = section_fragment_path(workspace, "overview")
+        first.write_text("<h2>Overview</h2><p>already here</p>", encoding="utf-8")
+        ctx = build_context(settings, trace=trace, store=store, run_id=run_id)
+        final = asyncio.run(Graph([DraftSectionsNode(), AssembleNode()], ctx).run(state))
+        assert final.status == "succeeded"
+        files = [event.payload.path for event in trace.read(run_id) if event.kind == "build.file"]
+        assert files.count("sections/overview.html") == 0
+        assert files.count("sections/details.html") == 1
+        assert files.count("sections/notes.html") == 1
+        page = (workspace / "page.html").read_text(encoding="utf-8")
+        assert "already here" in page
+        assert page.count('data-section="overview"') == 1
+    finally:
+        store.close()
+        trace.close()
+
+
+def test_path_traversal_in_a_section_or_file_is_refused(tmp_path: Path) -> None:
+    workspace = tmp_path / "builds" / "run_x"
+    workspace.mkdir(parents=True)
+    for bad in ("../evil", "..\\evil", "/etc/passwd", "C:/Windows/win.ini", "a/../b"):
+        with pytest.raises(BuildPathError):
+            safe_section_name(bad)
+        with pytest.raises(BuildPathError):
+            resolve_workspace_file(workspace, bad)
+    assert section_fragment_path(workspace, "details").name == "details.html"
+    assert resolve_workspace_file(workspace, "sections/details.html").parent.name == "sections"
+
+
+def test_an_empty_plan_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(BuildPlanError, match="no sections"):
+        normalise_plan(PlanPayload(title="", sections=[]), "a brief")
+
+
+def test_the_plan_is_capped_at_eight_sections() -> None:
+    payload = PlanPayload(
+        title="A page",
+        sections=[PlanSectionPayload(heading=f"Part {index}", brief="x") for index in range(12)],
+    )
+    _title, sections, dropped = normalise_plan(payload, "a brief")
+    assert len(sections) == 8
+    assert dropped == 4

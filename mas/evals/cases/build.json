@@ -1,0 +1,186 @@
+{
+  "comment": "Build mode's acceptance list. Every case runs offline with the scripted provider; the bracket flags in a brief are the suite's local hooks, not real briefs.",
+  "cases": [
+    {
+      "id": "build.page_has_every_section",
+      "suite": "build",
+      "premise": "A build plans ordered sections, writes each one, assembles one page, and the page is valid HTML containing every planned heading.",
+      "input": {"runner": "mas.evals.build:run_build_eval", "scenario": "page_has_every_section"},
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {"id": "sections", "predicate": "equals", "path": "section_count", "expected": 3},
+        {"id": "headings", "predicate": "equals", "path": "headings_present", "expected": true},
+        {"id": "html", "predicate": "equals", "path": "html_parses", "expected": "passed"},
+        {"id": "doctype", "predicate": "equals", "path": "page_has_doctype", "expected": true},
+        {"id": "bytes", "predicate": "gte", "path": "page_bytes", "expected": 1000}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "build.section_replacement",
+      "suite": "build",
+      "premise": "Rebuilding one section splices it into the page and leaves every other section, and the scaffold around them, byte-identical.",
+      "input": {"runner": "mas.evals.build:run_build_eval", "scenario": "section_replacement"},
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {"id": "report", "predicate": "equals", "path": "report_others_identical", "expected": true},
+        {"id": "others", "predicate": "equals", "path": "all_others_identical", "expected": true},
+        {"id": "target", "predicate": "equals", "path": "target_changed", "expected": true},
+        {"id": "prefix", "predicate": "equals", "path": "prefix_identical", "expected": true},
+        {"id": "suffix", "predicate": "equals", "path": "suffix_identical", "expected": true},
+        {"id": "valid", "predicate": "equals", "path": "page_valid_after", "expected": "passed"}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "build.two_concurrent_builds",
+      "suite": "build",
+      "premise": "Two builds running at the same time keep their pages and section files in their own workspaces; neither page contains the other's subject.",
+      "input": {"runner": "mas.evals.build:run_build_eval", "scenario": "concurrent_builds"},
+      "checks": [
+        {"id": "status_a", "predicate": "equals", "path": "status_a", "expected": "succeeded"},
+        {"id": "status_b", "predicate": "equals", "path": "status_b", "expected": "succeeded"},
+        {"id": "ids", "predicate": "equals", "path": "ids_differ", "expected": true},
+        {"id": "alpha", "predicate": "equals", "path": "alpha_has_alpha", "expected": true},
+        {"id": "alpha_no_beta", "predicate": "equals", "path": "alpha_has_beta", "expected": false},
+        {"id": "beta", "predicate": "equals", "path": "beta_has_beta", "expected": true},
+        {"id": "beta_no_alpha", "predicate": "equals", "path": "beta_has_alpha", "expected": false},
+        {"id": "pages", "predicate": "equals", "path": "pages_differ", "expected": true}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "build.template_syntax",
+      "suite": "build",
+      "premise": "An unrendered template opener injected into a section fails the check named no-template-syntax. This is RIS-36's regression test.",
+      "input": {"runner": "mas.evals.build:run_build_eval", "scenario": "template_syntax"},
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {"id": "degraded", "predicate": "equals", "path": "degraded", "expected": true},
+        {"id": "check", "predicate": "equals", "path": "check_status", "expected": "failed"},
+        {"id": "ok", "predicate": "equals", "path": "check_ok", "expected": false},
+        {"id": "page", "predicate": "equals", "path": "page_has_opener", "expected": true},
+        {"id": "reason", "predicate": "contains", "path": "reason", "expected": "RIS-36"}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "build.duplicate_id",
+      "suite": "build",
+      "premise": "A duplicate element id fails no-duplicate-ids while every other deterministic check still passes.",
+      "input": {
+        "runner": "mas.evals.build:run_build_eval",
+        "scenario": "defect_check",
+        "check": "no-duplicate-ids",
+        "flag": "[dup-id]"
+      },
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {"id": "check", "predicate": "equals", "path": "check_status", "expected": "failed"},
+        {"id": "others", "predicate": "equals", "path": "other_checks_passed", "expected": true},
+        {"id": "degraded", "predicate": "equals", "path": "degraded", "expected": true}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "build.missing_anchor",
+      "suite": "build",
+      "premise": "An internal anchor with no target id fails internal-anchors-resolve while every other deterministic check still passes.",
+      "input": {
+        "runner": "mas.evals.build:run_build_eval",
+        "scenario": "defect_check",
+        "check": "internal-anchors-resolve",
+        "flag": "[missing-anchor]"
+      },
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {"id": "check", "predicate": "equals", "path": "check_status", "expected": "failed"},
+        {"id": "others", "predicate": "equals", "path": "other_checks_passed", "expected": true},
+        {"id": "degraded", "predicate": "equals", "path": "degraded", "expected": true}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "build.skipped_check",
+      "suite": "build",
+      "premise": "A check command that cannot finish is reported skipped with its reason, never passed, and the built-in checks still run.",
+      "input": {"runner": "mas.evals.build:run_build_eval", "scenario": "skipped_check"},
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {"id": "command", "predicate": "equals", "path": "command_status", "expected": "skipped"},
+        {"id": "ok", "predicate": "equals", "path": "command_ok", "expected": false},
+        {"id": "reason", "predicate": "contains", "path": "reason", "expected": "did not finish"},
+        {"id": "builtin", "predicate": "equals", "path": "builtin_passed", "expected": true}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "build.review_fix",
+      "suite": "build",
+      "premise": "The reviewer finds a blocking issue, the fix node rewrites that section, the re-check passes, and the finding is recorded as fixed.",
+      "input": {"runner": "mas.evals.build:run_build_eval", "scenario": "review_fix"},
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {"id": "rounds", "predicate": "sequence_equals", "path": "review_rounds", "expected": [1, 2]},
+        {"id": "round1", "predicate": "equals", "path": "round1_findings", "expected": 1},
+        {"id": "round2", "predicate": "equals", "path": "round2_findings", "expected": 0},
+        {"id": "fixes", "predicate": "length", "path": "fixes", "expected": 1},
+        {"id": "fix_ok", "predicate": "equals", "path": "fixes.0.ok", "expected": true},
+        {"id": "fix_section", "predicate": "equals", "path": "fixes.0.section", "expected": "details"},
+        {"id": "marker", "predicate": "equals", "path": "marker_gone", "expected": true},
+        {"id": "checks", "predicate": "equals", "path": "checks_all_passed", "expected": true},
+        {"id": "remaining", "predicate": "equals", "path": "finish_remaining", "expected": 0},
+        {"id": "degraded", "predicate": "equals", "path": "degraded", "expected": false}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "build.two_rounds_cap",
+      "suite": "build",
+      "premise": "A page that keeps producing blocking findings gets exactly two review rounds, then stops and reports the finding it cannot fix.",
+      "input": {"runner": "mas.evals.build:run_build_eval", "scenario": "two_rounds"},
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {"id": "rounds", "predicate": "sequence_equals", "path": "review_rounds", "expected": [1, 2]},
+        {"id": "reviews", "predicate": "equals", "path": "review_events", "expected": 2},
+        {"id": "fix_events", "predicate": "equals", "path": "fix_events", "expected": 4},
+        {"id": "remaining", "predicate": "sequence_equals", "path": "remaining_sections", "expected": ["ghost"]},
+        {"id": "degraded", "predicate": "equals", "path": "degraded", "expected": true},
+        {"id": "notes", "predicate": "equals", "path": "notes_mention_remaining", "expected": true}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "build.resume_no_duplicate_section",
+      "suite": "build",
+      "premise": "A build killed while drafting a section resumes at the incomplete node; the section already on disk is not written a second time.",
+      "input": {"runner": "mas.evals.build:run_build_eval", "scenario": "resume_after_kill"},
+      "checks": [
+        {"id": "exit", "predicate": "equals", "path": "child_exit_code", "expected": 88},
+        {"id": "kill_status", "predicate": "equals", "path": "status_after_kill", "expected": "running"},
+        {"id": "completed", "predicate": "sequence_equals", "path": "completed_after_kill", "expected": ["plan"]},
+        {"id": "fragments", "predicate": "sequence_equals", "path": "fragments_after_kill", "expected": ["overview"]},
+        {"id": "resumed", "predicate": "equals", "path": "status_after_resume", "expected": "succeeded"},
+        {"id": "overview_once", "predicate": "equals", "path": "overview_events", "expected": 1},
+        {"id": "details_once", "predicate": "equals", "path": "details_events", "expected": 1},
+        {"id": "notes_once", "predicate": "equals", "path": "notes_events", "expected": 1},
+        {"id": "max", "predicate": "equals", "path": "max_events_per_section", "expected": 1},
+        {"id": "page_sections", "predicate": "equals", "path": "page_sections", "expected": 3},
+        {"id": "page", "predicate": "equals", "path": "page_has_every_section", "expected": true}
+      ],
+      "timeout_s": 180
+    },
+    {
+      "id": "build.traversal_refused",
+      "suite": "build",
+      "premise": "A section name or file path that would escape the run's workspace is refused, and a plain section name still resolves.",
+      "input": {"runner": "mas.evals.build:run_build_eval", "scenario": "traversal_refused"},
+      "checks": [
+        {"id": "refused", "predicate": "equals", "path": "all_refused", "expected": true},
+        {"id": "valid", "predicate": "equals", "path": "valid_section_resolves", "expected": true},
+        {"id": "html", "predicate": "equals", "path": "html_parses", "expected": "passed"}
+      ],
+      "timeout_s": 120
+    }
+  ]
+}
