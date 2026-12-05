@@ -49,6 +49,8 @@ ENV_ALIASES: Final[dict[str, tuple[str, str]]] = {
     "KEYPOOL_MODEL": ("gateway", "model"),
     # The flat spelling of the switch, alongside MAS_OLLAMA__ENABLED.
     "MAS_OLLAMA_ENABLED": ("ollama", "enabled"),
+    # The old cursor switch, kept because it is documented in the CLI help.
+    "MAS_CURSOR": ("computer", "cursor"),
 }
 
 
@@ -143,6 +145,44 @@ class ConcurrencySettings(_Frozen):
         return self.per_provider.get(provider, self.default)
 
 
+class ComputerSettings(_Frozen):
+    """How computer use looks and how far it may go on this machine.
+
+    Every field defaults to the safe, quiet choice: the real backend only when a
+    run explicitly allows computer use, the cursor overlay on when the CLI is
+    run interactively, twelve actions per run. ``MAS_COMPUTER__BACKEND=fake`` is
+    the offline backend the tests and evals use; ``auto`` selects it too when
+    ``MAS_PROVIDER=stub``, so a demo never touches the desktop by accident.
+    """
+
+    backend: Literal["auto", "fake"] = "auto"
+    """``auto``: the real desktop, except that stub mode uses the fake one."""
+    cursor: bool = True
+    """``--no-cursor`` / ``MAS_CURSOR=0`` disables the overlay; nothing is built."""
+    max_actions: int = Field(default=12, ge=1, le=50)
+    """Actions one computer run may perform. The hard cap (50) is not configurable."""
+    capture_dir: Path = Path(".mas/captures")
+    """One subdirectory per run holds that run's PNGs."""
+    glide_ms: int = Field(default=200, ge=0, le=5_000)
+    settle_ms: int = Field(default=80, ge=0, le=5_000)
+    """How long the overlay has to reach the target before the action fires."""
+
+
+class VoiceSettings(_Frozen):
+    """The optional local voice endpoints (``pip install -e '.[voice]'``).
+
+    Both dependencies are guarded imports: the API starts and answers 501 with
+    a clear message when they are absent, and nothing here is a core dependency.
+    """
+
+    whisper_model: str = "base"
+    language: str = ""
+    device: str = "auto"
+    compute: str = "auto"
+    max_audio_bytes: int = Field(default=25 * 1024 * 1024, ge=1)
+    max_speak_chars: int = Field(default=4_000, ge=1)
+
+
 class RoleLink(_Frozen):
     """One ``(provider, model)`` link in a role's ordered chain."""
 
@@ -184,6 +224,9 @@ def _default_roles() -> dict[str, list[RoleLink]]:
         "research": [link.model_copy() for link in heavy],
         "analyze": [link.model_copy() for link in heavy],
         "write": [link.model_copy() for link in heavy],
+        # One desktop step is a planning call over a written observation: the
+        # same heavy chain as research, never the fast validator one.
+        "computer": [link.model_copy() for link in heavy],
         "validate": [link.model_copy() for link in fast_first],
         "repair": [link.model_copy() for link in fast_first],
         "classify": [link.model_copy() for link in fast_first],
@@ -294,6 +337,8 @@ class Settings(BaseSettings):
     budgets: BudgetSettings = Field(default_factory=BudgetSettings)
     breaker: BreakerSettings = Field(default_factory=BreakerSettings)
     concurrency: ConcurrencySettings = Field(default_factory=ConcurrencySettings)
+    computer: ComputerSettings = Field(default_factory=ComputerSettings)
+    voice: VoiceSettings = Field(default_factory=VoiceSettings)
     roles: dict[str, list[RoleLink]] = Field(default_factory=_default_roles)
     trace_dir: Path = Path(".mas/traces")
     ledger_dir: Path = Path(".mas/ledger")

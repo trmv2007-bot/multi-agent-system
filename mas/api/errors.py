@@ -231,3 +231,26 @@ __all__ = [
     "UnknownSourceError",
     "error_body",
 ]
+
+
+class UnknownCaptureError(ApiError):
+    """No capture with that name was recorded for this run."""
+
+    status_code = 404
+    kind = "not_found"
+
+    def __init__(self, run_id: str, name: str) -> None:
+        super().__init__(f"run {run_id!r} has no capture named {name!r}")
+
+
+class ComputerNotAllowedError(ApiError):
+    """A computer run was requested without the explicit permission."""
+
+    status_code = 403
+    kind = "computer_not_allowed"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "computer use is off for this API request: send "
+            '{"mode": "computer", "task": ..., "allow_computer": true} explicitly'
+        )

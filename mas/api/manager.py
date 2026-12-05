@@ -28,6 +28,7 @@ import asyncio
 import json
 import logging
 import queue
+import re
 import threading
 import time
 from collections.abc import AsyncIterator, Callable
@@ -55,6 +56,7 @@ from mas.api.errors import (
     SnapshotDamagedError,
     SnapshotMissingError,
     SourceNotCapturedError,
+    UnknownCaptureError,
     UnknownClaimError,
     UnknownRunError,
     UnknownSourceError,
@@ -76,6 +78,7 @@ from mas.runtime.build import (
     build_workspace,
     resolve_workspace_file,
 )
+from mas.runtime.computer import COMPUTER_MODE, computer_graph
 from mas.runtime.engine import Graph, RunFailed, RunStore
 from mas.runtime.engine import RunNotFoundError as StateNotFoundError
 from mas.runtime.research import DEFAULT_MAX_SOURCES, research_graph
@@ -100,6 +103,9 @@ DEFAULT_MAX_QUEUED: Final[int] = 2
 TRACE_PAGE_LIMIT: Final[int] = 500
 SOURCE_TEXT_PREVIEW_CHARS: Final[int] = 20_000
 """How much snapshot text ``GET /sources/{id}`` returns by default."""
+
+CAPTURE_NAME_RE: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.png$")
+"""A capture is served only by a plain PNG name, never a path."""
 
 WORKER_JOIN_S: Final[float] = 5.0
 BUILD_FILE_MAX_BYTES: Final[int] = 1_000_000
@@ -242,7 +248,7 @@ def _count_verdicts(records: list[ClaimRecord]) -> VerdictCounts:
 class _Job:
     """One queued run: the id its trace/state row already have, and its knobs."""
 
-    __slots__ = ("check_command", "max_sources", "mode", "run_id")
+    __slots__ = ("allow_computer", "check_command", "max_actions", "max_sources", "mode", "run_id")
 
     def __init__(
         self,
@@ -251,11 +257,15 @@ class _Job:
         *,
         mode: str = "research",
         check_command: str | None = None,
+        allow_computer: bool = False,
+        max_actions: int = 12,
     ) -> None:
         self.run_id = run_id
         self.max_sources = max_sources
         self.mode = mode
         self.check_command = check_command
+        self.allow_computer = allow_computer
+        self.max_actions = max_actions
 
 
 class RunManager:
@@ -401,6 +411,8 @@ class RunManager:
         brief: str | None = None,
         max_sources: int = DEFAULT_MAX_SOURCES,
         check_command: str | None = None,
+        allow_computer: bool = False,
+        max_actions: int = 12,
     ) -> Submission:
         """Create the run now, queue it, and answer without waiting for it.
 
@@ -415,6 +427,12 @@ class RunManager:
         show what the person asked for.
         """
         text = (brief if mode == BUILD_MODE and brief else question).strip()
+        if mode == COMPUTER_MODE and not allow_computer:
+            raise ApiError(
+                "computer use is off: a computer run needs allow_computer=true",
+                kind="computer_not_allowed",
+                status_code=403,
+            )
         trace = self.trace
         store = self.store
         with self._lock:
@@ -425,11 +443,16 @@ class RunManager:
             self._depth += 1
         run_id = ""
         try:
-            run_id = trace.start_run(mode, digest(text))
+            run_id = trace.start_run(
+                mode, digest(text), allow_computer=bool(allow_computer)
+            )
             state = RunState.new(text, mode=mode, run_id=run_id)
             state.status = "queued"
             if mode == BUILD_MODE:
                 state.build_check_command = check_command or None
+            if mode == COMPUTER_MODE:
+                state.allow_computer = True
+                state.computer_max_actions = max(1, min(int(max_actions), 50))
             state.touch()
             store.create_run(state)
         except BaseException:
@@ -443,6 +466,8 @@ class RunManager:
                 max(1, max_sources),
                 mode=mode,
                 check_command=check_command,
+                allow_computer=allow_computer,
+                max_actions=max(1, min(int(max_actions), 50)),
             )
         )
         return Submission(run_id=run_id, status="queued")
@@ -522,6 +547,15 @@ class RunManager:
                 self.trace.close_run(run_id)
 
     def _build_graph(self, job: _Job) -> Graph:
+        if job.mode == COMPUTER_MODE:
+            return computer_graph(
+                self.settings,
+                trace=self.trace,
+                store=self.store,
+                run_id=job.run_id,
+                allow_computer=job.allow_computer,
+                max_actions=job.max_actions,
+            )
         if job.mode == BUILD_MODE:
             factory = self._build_factory or build_graph
             return factory(
@@ -798,6 +832,136 @@ class RunManager:
             return None
 
     # -- read path: claims, verdicts, evidence -----------------------------
+
+    # -- read path: computer runs ------------------------------------------
+
+    def actions(self, run_id: str) -> dict[str, Any]:
+        """The action audit: requested/completed pairs, captures and the budget.
+
+        Pairs are keyed by the action's 1-based ``index`` across the whole run,
+        so a requested event with no completed one (a kill or a cancel between
+        the two writes) is visible as ``status: "requested"`` rather than
+        disappearing. The budget comes from ``computer.finish`` when the run
+        reached it, else from the state the run was created with.
+        """
+        state = self.state(run_id)
+        rows: dict[int, dict[str, Any]] = {}
+        captures: list[dict[str, Any]] = []
+        finish: dict[str, Any] | None = None
+        try:
+            events = list(self.trace.read(run_id))
+        except TraceNotFoundError as exc:
+            raise UnknownRunError(run_id) from exc
+        for event in events:
+            payload = event.typed_payload()
+            if payload is None:
+                continue
+            if event.kind == "action.requested":
+                index = int(getattr(payload, "index", 0))
+                rows[index] = {
+                    "index": index,
+                    "action": str(getattr(payload, "action", "")),
+                    "target": str(getattr(payload, "target", "") or ""),
+                    "x": getattr(payload, "x", None),
+                    "y": getattr(payload, "y", None),
+                    "capture_width": getattr(payload, "capture_width", None),
+                    "capture_height": getattr(payload, "capture_height", None),
+                    "status": "requested",
+                    "ok": None,
+                    "outcome": None,
+                    "error": None,
+                    "duration_ms": None,
+                    "requested_seq": event.seq,
+                    "completed_seq": None,
+                }
+            elif event.kind == "action.completed":
+                index = int(getattr(payload, "index", 0))
+                row = rows.get(index)
+                if row is None:  # a completed event with no requested one is damage
+                    row = {
+                        "index": index,
+                        "action": str(getattr(payload, "action", "")),
+                        "target": str(getattr(payload, "target", "") or ""),
+                        "x": None,
+                        "y": None,
+                        "capture_width": None,
+                        "capture_height": None,
+                        "requested_seq": None,
+                    }
+                    rows[index] = row
+                row.update(
+                    status="completed",
+                    ok=bool(getattr(payload, "ok", False)),
+                    outcome=str(getattr(payload, "outcome", "")),
+                    error=getattr(payload, "error", None),
+                    duration_ms=getattr(payload, "duration_ms", 0),
+                    completed_seq=event.seq,
+                )
+            elif event.kind == "computer.capture":
+                name = str(getattr(payload, "name", ""))
+                captures.append(
+                    {
+                        "name": name,
+                        "width": int(getattr(payload, "width", 0)),
+                        "height": int(getattr(payload, "height", 0)),
+                        "bytes": int(getattr(payload, "bytes", 0)),
+                        "sha256": str(getattr(payload, "sha256", "")),
+                        "url": f"/runs/{run_id}/captures/{name}",
+                    }
+                )
+            elif event.kind == "computer.finish":
+                finish = {
+                    "reason": str(getattr(payload, "reason", "")),
+                    "actions": int(getattr(payload, "actions", 0)),
+                    "budget": int(getattr(payload, "budget", 0)),
+                    "done": bool(getattr(payload, "done", False)),
+                    "detail": str(getattr(payload, "detail", "") or ""),
+                }
+        budget = finish["budget"] if finish is not None else state.computer_max_actions
+        used = sum(1 for row in rows.values() if row.get("outcome") == "ok")
+        return {
+            "run_id": run_id,
+            "mode": state.mode,
+            "allowed": state.allow_computer,
+            "actions": [rows[index] for index in sorted(rows)],
+            "budget": {"max": budget, "used": used, "remaining": max(0, budget - used)},
+            "captures": captures,
+            "stop_reason": state.computer_stop_reason
+            or (finish["reason"] if finish is not None else ""),
+            "done": state.computer_done,
+            "finish": finish,
+        }
+
+    def capture(self, run_id: str, name: str) -> FilePath:
+        """One capture PNG, after the trace proves it belongs to this run."""
+        state = self.state(run_id)
+        if state.mode != COMPUTER_MODE:
+            raise ApiError("this run took no captures", kind="not_found", status_code=404)
+        if not CAPTURE_NAME_RE.fullmatch(name) or ".." in name:
+            raise ApiError(
+                "a capture name is a plain PNG file name",
+                kind="invalid_request",
+                status_code=400,
+            )
+        if not self._capture_recorded(run_id, name):
+            raise UnknownCaptureError(run_id, name)
+        directory = (self.settings.computer.capture_dir / run_id).resolve()
+        path = (directory / name).resolve()
+        if directory not in path.parents or not path.is_file():
+            raise UnknownCaptureError(run_id, name)
+        return path
+
+    def _capture_recorded(self, run_id: str, name: str) -> bool:
+        try:
+            for event in self.trace.read(run_id):
+                if event.kind != "computer.capture":
+                    continue
+                payload = event.typed_payload()
+                if payload is not None and str(getattr(payload, "name", "")) == name:
+                    return True
+        except TraceNotFoundError:
+            return False
+        return False
 
     def _ledger(self, run_id: str) -> LedgerStore:
         # The snapshot store is wired even for read-only paths: a challenge

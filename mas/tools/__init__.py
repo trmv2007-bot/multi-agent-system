@@ -9,6 +9,16 @@ it explicitly.
 
 from __future__ import annotations
 
+from mas.tools.computer import (
+    ActionResult,
+    ComputerBackend,
+    ComputerSession,
+    FakeBackend,
+    PyAutoGuiBackend,
+    WindowInfo,
+    computer_registry,
+    resolve_backend,
+)
 from mas.tools.fetch import (
     DEFAULT_MAX_BYTES,
     DEFAULT_TIMEOUT_S,
@@ -49,12 +59,17 @@ __all__ = [
     "DEFAULT_TIMEOUT_S",
     "FETCH_TOOL",
     "SEARCH_TOOL",
+    "ActionResult",
+    "ComputerBackend",
+    "ComputerSession",
     "DefaultPermissions",
+    "FakeBackend",
     "FetchError",
     "FetchErrorKind",
     "FetchInput",
     "FetchResult",
     "Permissions",
+    "PyAutoGuiBackend",
     "Registry",
     "SearchError",
     "SearchHit",
@@ -70,9 +85,12 @@ __all__ = [
     "ToolTimeoutError",
     "TraceSink",
     "UnknownToolError",
+    "WindowInfo",
+    "computer_registry",
     "default_registry",
     "emit_event",
     "fetch",
+    "resolve_backend",
     "search",
 ]
 

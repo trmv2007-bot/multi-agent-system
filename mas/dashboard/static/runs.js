@@ -19,6 +19,13 @@ const PHASE_WORDS = {
   finish: "finishing",
 };
 
+const COMPUTER_PHASE_WORDS = {
+  created: "starting",
+  computer: "driving the desktop",
+  finish: "finishing",
+  done: "finished driving",
+};
+
 const BUILD_PHASE_WORDS = {
   created: "starting",
   plan: "planning sections",
@@ -31,6 +38,15 @@ const BUILD_PHASE_WORDS = {
 };
 
 function phrase(summary) {
+  if (summary.mode === "computer") {
+    if (summary.status === "running") {
+      return COMPUTER_PHASE_WORDS[summary.phase] ?? summary.phase ?? "driving the desktop";
+    }
+    if (summary.status === "queued") return "waiting for the worker";
+    if (summary.status === "interrupted") return "stopped before it finished";
+    if (summary.status === "cancelled") return "cancelled on request";
+    return "";
+  }
   if (summary.mode === "build") {
     if (summary.status === "running") {
       return BUILD_PHASE_WORDS[summary.phase] ?? summary.phase ?? "building";

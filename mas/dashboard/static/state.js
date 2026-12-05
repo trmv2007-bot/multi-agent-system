@@ -44,8 +44,10 @@ export function createStore(initial) {
 export function emptyRun() {
   return {
     id: null,
+    mode: "research",
     summary: null,
     state: null,
+    computer: null,
     claims: new Map(),
     claimOrder: [],
     sources: [],

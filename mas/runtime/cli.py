@@ -20,6 +20,7 @@ from typing import Final
 
 from mas.contracts import BuildFinishEvent, BuildFixEvent, BuildReviewEvent, digest
 from mas.ledger.store import LedgerStore
+from mas.overlay import attach_overlay
 from mas.runtime.build import (
     BUILD_MODE,
     DEFAULT_CHECK_TIMEOUT_S,
@@ -27,6 +28,12 @@ from mas.runtime.build import (
     build_workspace,
     rebuild_section,
     run_build,
+)
+from mas.runtime.computer import (
+    COMPUTER_MODE,
+    DEFAULT_MAX_ACTIONS,
+    MAX_ACTIONS_HARD_CAP,
+    computer_graph,
 )
 from mas.runtime.engine import (
     ReplayReport,
@@ -42,7 +49,7 @@ from mas.settings import Settings, load_settings
 from mas.trace import RunNotFoundError as TraceRunNotFoundError
 from mas.trace import TraceStore
 
-MODES: Final[tuple[str, ...]] = ("research", "build")
+MODES: Final[tuple[str, ...]] = ("research", "build", "computer")
 
 
 def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911 - one branch per command
@@ -115,6 +122,31 @@ def _parser() -> argparse.ArgumentParser:
         default=DEFAULT_CHECK_TIMEOUT_S,
         help="timeout for --check-command (a timeout is skipped, not passed)",
     )
+    run_parser.add_argument(
+        "--allow-computer",
+        action="store_true",
+        help="allow a computer run to drive this PC's desktop (off by default)",
+    )
+    run_parser.add_argument(
+        "--max-actions",
+        type=int,
+        default=None,
+        help=f"actions a computer run may perform (default {DEFAULT_MAX_ACTIONS}, max "
+        f"{MAX_ACTIONS_HARD_CAP})",
+    )
+    run_parser.add_argument(
+        "--cursor",
+        dest="cursor",
+        action="store_true",
+        default=None,
+        help="show the cursor overlay for a computer run (default: from settings)",
+    )
+    run_parser.add_argument(
+        "--no-cursor",
+        dest="cursor",
+        action="store_false",
+        help="never build the cursor overlay",
+    )
 
     build_parser = subparsers.add_parser(
         "build", help="start a build, or rebuild one section in an existing build"
@@ -161,6 +193,14 @@ def _parser() -> argparse.ArgumentParser:
 
 def _run(settings: Settings, args: argparse.Namespace) -> int:
     settings = _with_deadline(settings, args.deadline_s)
+    if args.mode == COMPUTER_MODE:
+        return _run_computer(
+            settings,
+            args.question,
+            allow_computer=args.allow_computer,
+            max_actions=args.max_actions,
+            cursor=args.cursor,
+        )
     if args.mode == BUILD_MODE:
         return _run_build(
             settings,
@@ -194,6 +234,113 @@ def _run(settings: Settings, args: argparse.Namespace) -> int:
     finally:
         store.close()
         trace.close()
+
+
+def _run_computer(
+    settings: Settings,
+    task: str,
+    *,
+    allow_computer: bool,
+    max_actions: int | None,
+    cursor: bool | None,
+) -> int:
+    """A computer run, with the overlay observing the trace it writes."""
+    if not allow_computer:
+        print(
+            "computer use is off: pass --allow-computer to let this run drive the "
+            "desktop. It is off by default on purpose."
+        )
+        return 2
+    cap = max(1, min(int(max_actions or settings.computer.max_actions), MAX_ACTIONS_HARD_CAP))
+    trace = TraceStore(settings.trace_dir)
+    store = RunStore(settings.state_dir)
+    observer = None
+    try:
+        run_id = trace.start_run(COMPUTER_MODE, digest(task), allow_computer=True)
+        state = RunState.new(task, mode=COMPUTER_MODE, run_id=run_id)
+        state.allow_computer = True
+        state.computer_max_actions = cap
+        print(f"run      {run_id}")
+        print(f"task     {task}")
+        print(f"actions  at most {cap}")
+        enabled = settings.computer.cursor if cursor is None else cursor
+        observer = attach_overlay(
+            settings=settings,
+            trace=trace,
+            run_id=run_id,
+            store=store,
+            enabled=enabled,
+        )
+        if enabled:
+            print("cursor   on (Escape cancels the run)")
+        try:
+            graph = computer_graph(
+                settings,
+                trace=trace,
+                store=store,
+                run_id=run_id,
+                allow_computer=True,
+                max_actions=cap,
+            )
+            state = asyncio.run(graph.run(state))
+        except RunFailed as exc:
+            print(f"FAILED   {exc}")
+            _print_computer_report(settings, run_id, trace)
+            return 1
+        _print_computer_report(settings, run_id, trace)
+        return 0
+    finally:
+        if observer is not None:
+            observer.stop()
+        store.close()
+        trace.close()
+
+
+def _print_computer_report(settings: Settings, run_id: str, trace: TraceStore) -> None:
+    """The action audit, read from the trace after the run, never from memory."""
+    rows: dict[int, list[str]] = {}
+    captures: list[str] = []
+    finish: dict[str, object] = {}
+    for event in trace.read(run_id):
+        payload = event.typed_payload()
+        if payload is None:
+            continue
+        if event.kind == "action.requested":
+            index = int(getattr(payload, "index", 0))
+            rows[index] = [
+                str(index),
+                str(getattr(payload, "action", "")),
+                str(getattr(payload, "target", "") or ""),
+                "requested",
+                "",
+            ]
+        elif event.kind == "action.completed":
+            index = int(getattr(payload, "index", 0))
+            row = rows.get(index) or [str(index), str(getattr(payload, "action", "")), "", "", ""]
+            row[3] = str(getattr(payload, "outcome", ""))
+            row[4] = str(getattr(payload, "error", "") or "")
+            rows[index] = row
+        elif event.kind == "computer.capture":
+            captures.append(str(getattr(payload, "name", "")))
+        elif event.kind == "computer.finish":
+            finish = {
+                "reason": getattr(payload, "reason", ""),
+                "actions": getattr(payload, "actions", 0),
+                "budget": getattr(payload, "budget", 0),
+            }
+    print(
+        _table(
+            ("#", "ACTION", "TARGET", "OUTCOME", "ERROR"),
+            [tuple(rows[index]) for index in sorted(rows)] or [("-", "no actions", "", "", "")],
+        )
+    )
+    print(
+        f"actions  {finish.get('actions', 0)}/{finish.get('budget', 0)}  "
+        f"stopped: {finish.get('reason', 'unknown')}"
+    )
+    if captures:
+        directory = settings.computer.capture_dir / run_id
+        print(f"capture  {directory / captures[-1]}")
 
 
 def _build(settings: Settings, args: argparse.Namespace) -> int:
@@ -303,6 +450,13 @@ def _resume(settings: Settings, run_id: str, *, max_sources: int) -> int:
         state = store.load_state(run_id)
         if state.status != "running":
             print(f"cannot resume {run_id}: it is {state.status}")
+            return 1
+        if state.mode == COMPUTER_MODE:
+            print(
+                f"cannot resume {run_id}: it is a computer run. The desktop it saw is "
+                "gone, so resuming would repeat actions against a different screen; "
+                "start a new computer run instead."
+            )
             return 1
         graph = (
             build_graph(settings, trace=trace, store=store, run_id=run_id)

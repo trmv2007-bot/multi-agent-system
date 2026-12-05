@@ -389,6 +389,8 @@ class StubProvider:
             if "<<<BUILD_PAGE" in prompt:
                 return json.dumps(_build_review(prompt))
             return json.dumps(self._verdict(prompt))
+        if role == "computer":
+            return json.dumps(_computer_decision(prompt))
         if role == "write":
             if "<<<FINDING" in prompt:
                 return _build_fix(prompt)
@@ -459,6 +461,48 @@ def _pick(claims: list[tuple[str, str]], needle: str) -> str:
 
 def _same_text(left: str, right: str) -> bool:
     return " ".join(left.split()).casefold() == " ".join(right.split()).casefold()
+
+
+_CONTROL_LINE: Final = re.compile(
+    r"^- (?P<name>.+?)(?: \([^()]*\))? at \((?P<x>[0-9.]+), (?P<y>[0-9.]+)\)$"
+)
+
+
+def _computer_decision(prompt: str) -> dict[str, Any]:
+    """A three-observation scripted desktop task, for the demo and the dashboard.
+
+    It names controls that the fake backend reports, so the decision passes the
+    same target/element validation a real model's answer does. Observation 1
+    clicks Save; observation 2 clicks, types and presses Enter; observation 3
+    says done.
+    """
+    match = re.search(r"observation (?P<number>[0-9]+)", prompt)
+    number = int(match.group("number")) if match is not None else 1
+    controls = {
+        found.group("name").strip(): (float(found.group("x")), float(found.group("y")))
+        for found in _CONTROL_LINE.finditer(prompt)
+    }
+    save = controls.get("Save button", (0.82, 0.12))
+    search = controls.get("Search field", (0.35, 0.08))
+    if number == 1:
+        return {
+            "done": False,
+            "summary": "Click Save to store the draft",
+            "elements": [{"name": "Save button", "x": save[0], "y": save[1]}],
+            "actions": [{"action": "click", "target": "Save button"}],
+        }
+    if number == 2:
+        return {
+            "done": False,
+            "summary": "Find the report and open it",
+            "elements": [{"name": "Search field", "x": search[0], "y": search[1]}],
+            "actions": [
+                {"action": "click", "target": "Search field"},
+                {"action": "type", "target": "Search field", "text": "quarterly report"},
+                {"action": "key", "key": "enter"},
+            ],
+        }
+    return {"done": True, "summary": "The draft is saved and the report is open", "elements": [], "actions": []}
 
 
 def _prompt_text(messages: Messages) -> str:

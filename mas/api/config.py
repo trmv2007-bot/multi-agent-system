@@ -81,6 +81,8 @@ class ApiConfig:
     max_body_bytes: int = DEFAULT_MAX_BODY_BYTES
     default_timeout_s: float = 30.0
     challenge_timeout_s: float = 300.0
+    voice_timeout_s: float = 600.0
+    """A first whisper load can take minutes; the endpoint is not a read."""
     heartbeat_s: float = 15.0
     poll_s: float = 0.2
     terminal_grace_s: float = 2.0
