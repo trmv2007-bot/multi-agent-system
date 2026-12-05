@@ -9,7 +9,6 @@ which is also true on every CI runner.
 
 from __future__ import annotations
 
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -24,7 +23,6 @@ from mas.overlay import (
     ease_out,
     label_placement,
     lerp,
-    ramp,
     ring_around,
     ring_bounds,
 )
@@ -126,7 +124,7 @@ def test_the_durations_come_from_the_settings() -> None:
 
 
 def test_a_disabled_overlay_constructs_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
-    import mas.overlay.window as window
+    from mas.overlay import window
 
     class Never:
         def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -193,7 +191,9 @@ def test_the_observer_animates_from_the_trace_not_the_agent() -> None:
     trace = FakeTrace(
         [
             _event(1, "run.started", mode="computer"),
-            _event(2, "action.requested", action="mouse.click", target="Save button", x=0.5, y=0.25),
+            _event(
+                2, "action.requested", action="mouse.click", target="Save button", x=0.5, y=0.25
+            ),
             _event(3, "action.completed", action="mouse.click", target="Save button", ok=True),
         ]
     )
@@ -223,9 +223,7 @@ def test_the_observer_stops_on_the_terminal_event() -> None:
 def test_escape_requests_cancel_once_and_hides() -> None:
     driver = FakeDriver()
     store = FakeStore()
-    observer = OverlayObserver(
-        trace=FakeTrace([]), run_id="run_1", driver=driver, store=store
-    )
+    observer = OverlayObserver(trace=FakeTrace([]), run_id="run_1", driver=driver, store=store)
     observer.escape()
     observer.escape()
     assert driver.hides == 1

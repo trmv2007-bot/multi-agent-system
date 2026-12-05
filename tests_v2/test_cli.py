@@ -79,3 +79,33 @@ def test_the_table_pads_columns() -> None:
 def test_an_unknown_mode_is_rejected() -> None:
     with pytest.raises(SystemExit):
         cli.main(["run", "q", "--mode", "team"])
+
+
+def test_a_computer_run_refuses_without_the_flag(
+    runtime_dirs: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["run", "save the draft", "--mode", "computer"]) == 2
+    out = capsys.readouterr().out
+    assert "--allow-computer" in out
+    # Nothing was created: no trace, no state row.
+    store = RunStore(runtime_dirs / "state")
+    try:
+        assert store.list_runs() == []
+    finally:
+        store.close()
+
+
+def test_resume_refuses_a_computer_run(
+    runtime_dirs: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    store = RunStore(runtime_dirs / "state")
+    try:
+        state = RunState.new("save the draft", mode="computer", run_id=RUN)
+        state.allow_computer = True
+        store.create_run(state)
+    finally:
+        store.close()
+    assert cli.main(["resume", RUN]) == 1
+    out = capsys.readouterr().out
+    assert "cannot resume" in out
+    assert "computer run" in out

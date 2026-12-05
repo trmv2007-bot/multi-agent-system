@@ -17,7 +17,6 @@ import asyncio
 import json
 import subprocess
 import sys
-import tempfile
 import threading
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
@@ -30,8 +29,8 @@ from mas.api.app import create_app
 from mas.api.config import ApiConfig
 from mas.overlay import OverlayTiming, PointerState, build_overlay, ring_around
 from mas.providers.types import Completion
-from mas.runtime.computer import ComputerDecision, computer_graph
-from mas.runtime.engine import Graph, RunFailed, RunStore
+from mas.runtime.computer import computer_graph
+from mas.runtime.engine import RunFailed, RunStore
 from mas.runtime.state import RunState
 from mas.settings import Settings, load_settings
 from mas.supervisor import Supervisor
@@ -80,6 +79,8 @@ def open_stores(settings: Settings) -> Iterator[tuple[TraceStore, RunStore]]:
 
 
 class _DecisionProvider:
+    name = "stub"
+
     def __init__(self, decisions: list[dict[str, Any]]) -> None:
         self.decisions = decisions
         self.calls = 0
@@ -355,7 +356,9 @@ def escape_cancels(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
         "cancel_requested": bool(final.cancel_requested) if final is not None else False,
         "stop_reason": final.computer_stop_reason if final is not None else "",
         "terminal": terminal.kind if terminal is not None else "",
-        "cancelled_by": terminal.payload.by if terminal is not None and terminal.kind == "run.cancelled" else "",
+        "cancelled_by": terminal.payload.by
+        if terminal is not None and terminal.kind == "run.cancelled"
+        else "",
         "requested": sum(1 for event in events if event.kind == "action.requested"),
         "decisions": sum(1 for event in events if event.kind == "computer.decision"),
         "clicks": sum(1 for call in backend.calls if call[0] == "click"),
@@ -387,7 +390,10 @@ def overlay_geometry(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any
                 "mid": [round(mid[0]), round(mid[1])],
                 "end": [round(end[0]), round(end[1])],
                 "clamped": [round(clamped[0]), round(clamped[1])],
-                "ring_inside": ring[0] >= 0.0 and ring[1] >= 0.0 and ring[2] <= width and ring[3] <= height,
+                "ring_inside": ring[0] >= 0.0
+                and ring[1] >= 0.0
+                and ring[2] <= width
+                and ring[3] <= height,
                 "arrive_ms": state.arrives_at(),
             }
         )
@@ -401,7 +407,7 @@ def overlay_geometry(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any
 
 @scenario("overlay_disabled")
 def overlay_disabled(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
-    import mas.overlay.window as window
+    from mas.overlay import window
 
     constructed: list[int] = []
 
@@ -411,13 +417,13 @@ def overlay_disabled(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any
             raise AssertionError("a disabled overlay must not construct a window")
 
     original = window.CursorOverlay
-    window.CursorOverlay = Sentinel  # type: ignore[assignment]
+    setattr(window, "CursorOverlay", Sentinel)
     threads_before = threading.active_count()
     try:
         overlay = build_overlay(enabled=False)
         disabled_is_none = overlay is None
     finally:
-        window.CursorOverlay = original  # type: ignore[assignment]
+        setattr(window, "CursorOverlay", original)
     threads_after = threading.active_count()
     return {
         "is_none": disabled_is_none,
@@ -450,6 +456,7 @@ def fake_backend_isolated(spec: Mapping[str, Any], workdir: Path) -> Mapping[str
         capture_output=True,
         text=True,
         timeout=60,
+        check=False,
     )
     if finished.returncode != 0:
         return {
@@ -460,7 +467,7 @@ def fake_backend_isolated(spec: Mapping[str, Any], workdir: Path) -> Mapping[str
             "stderr": finished.stderr[-500:],
         }
     payload = json.loads(finished.stdout.strip().splitlines()[-1])
-    return payload
+    return {str(key): value for key, value in payload.items()}
 
 
 # ---------------------------------------------------------------------------

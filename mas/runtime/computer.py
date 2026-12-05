@@ -68,14 +68,12 @@ from mas.supervisor import RunBudget, Supervisor
 from mas.tools.computer import (
     ActionResult,
     ComputerBackend,
-    ControlInfo,
     ScreenCapture,
-    WindowInfo,
     WindowList,
     computer_registry,
     resolve_backend,
 )
-from mas.tools.registry import Permissions, Registry, Tool, ToolError
+from mas.tools.registry import Registry, Tool, ToolError
 from mas.trace import TraceStore
 
 COMPUTER_MODE: Final = "computer"
@@ -218,7 +216,9 @@ class Observation:
         ]
         for row in self.windows.windows:
             mark = " (focused)" if row.focused else ""
-            lines.append(f"- {row.title}{mark} rect=({row.left},{row.top},{row.right},{row.bottom})")
+            lines.append(
+                f"- {row.title}{mark} rect=({row.left},{row.top},{row.right},{row.bottom})"
+            )
         lines.append("controls in the focused window (normalised centres from the capture):")
         if not self.windows.controls:
             lines.append("- (none reported)")
@@ -261,7 +261,7 @@ def _find_element(target: str, elements: list[ComputerElement]) -> ComputerEleme
     return None
 
 
-def validate_decision(
+def validate_decision(  # noqa: C901 - one linear rule per refusal
     decision: ComputerDecision,
     observation: Observation,
 ) -> list[ResolvedAction]:
@@ -448,7 +448,9 @@ class ComputerNode:
         self.settle_ms = max(0, int(settle_ms))
         self._sleep = sleep
 
-    async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
+    async def run(  # noqa: C901, PLR0912, PLR0915 - the loop's branches are the contract
+        self, state: RunState, ctx: RunContext
+    ) -> NodeResult:
         if not state.allow_computer:
             raise ComputerNotAllowed()
         budget = _clamp_actions(state.computer_max_actions or self.max_actions)
@@ -536,6 +538,9 @@ class ComputerNode:
         state.computer_actions = actions
         state.computer_stop_reason = reason or "error"
         if reason == "cancelled":
+            # The terminal event is run.cancelled, written by the engine; this
+            # records why the desktop loop stopped before it.
+            self._finish(state, ctx, "cancelled", actions, budget, False, "")
             state.touch()
             return NodeResult(state, label=f"cancelled after {actions} action(s)")
         if reason != "done":
@@ -671,7 +676,7 @@ class ComputerNode:
             error=error,
         )
 
-    def _finish(
+    def _finish(  # noqa: PLR0913, PLR0917 - one keyword per part of the record
         self,
         state: RunState,
         ctx: RunContext,
@@ -744,9 +749,7 @@ class FinishNode:
 # ---------------------------------------------------------------------------
 
 
-def computer_nodes(
-    *, max_actions: int = DEFAULT_MAX_ACTIONS, settle_ms: int = 0
-) -> list[Node]:
+def computer_nodes(*, max_actions: int = DEFAULT_MAX_ACTIONS, settle_ms: int = 0) -> list[Node]:
     return [
         ComputerNode(max_actions=max_actions, settle_ms=settle_ms),
         FinishNode(),
@@ -771,9 +774,7 @@ def computer_context(  # noqa: PLR0913 - the wiring is deliberately explicit
     snapshots = SnapshotStore(settings.ledger_dir, trace=trace, run_id=run_id)
     ledger = LedgerStore(settings.ledger_dir, run_id, trace=trace, snapshots=snapshots)
     budget: RunBudget = settings.budgets.to_budget()
-    cap = _clamp_actions(
-        settings.computer.max_actions if max_actions is None else max_actions
-    )
+    cap = _clamp_actions(settings.computer.max_actions if max_actions is None else max_actions)
     # One decide call per action at most, plus the final done observation and
     # room for a repair: a desktop loop that runs longer than this is stuck.
     budget.max_attempts_per_run = max(budget.max_attempts_per_run, cap + 2)

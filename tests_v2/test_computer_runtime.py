@@ -20,7 +20,7 @@ import pytest
 
 from mas.providers.types import Completion
 from mas.runtime.computer import ComputerNotAllowed, computer_graph, run_computer
-from mas.runtime.engine import Graph, RunFailed, RunStore
+from mas.runtime.engine import RunFailed, RunStore
 from mas.runtime.state import RunState
 from mas.settings import Settings, load_settings
 from mas.supervisor import Supervisor
@@ -58,6 +58,7 @@ def open_stores(settings: Settings) -> Iterator[tuple[TraceStore, RunStore]]:
 class _DecisionProvider:
     """A provider that returns one scripted decision per call, in order."""
 
+    name = "stub"
     decisions: list[dict[str, Any]]
     calls: int = field(default=0, init=False)
 

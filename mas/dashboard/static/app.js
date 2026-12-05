@@ -233,6 +233,7 @@ const computerView = new ComputerView({
   stop: el.computerStop,
   empty: el.computerEmpty,
 });
+el.computerCancel.addEventListener("click", () => cancelRun());
 const panel = new EvidencePanel({
   panel: el.panel,
   body: el.panelBody,

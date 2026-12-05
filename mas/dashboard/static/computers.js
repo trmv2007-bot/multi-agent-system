@@ -202,6 +202,7 @@ export class ComputerView {
     this.stop = stop;
     this.empty = empty;
     this._signature = "";
+    this._cancelShown = false;
   }
 
   render(run) {
@@ -224,11 +225,17 @@ export class ComputerView {
     this._signature = signature;
 
     const live = Boolean(run.live) && run.status !== "failed" && run.status !== "cancelled";
-    this.banner.hidden = !(live && model.allowed);
-    this.bannerText.textContent = live
+    const showBanner = live && model.allowed;
+    if (showBanner && !this._cancelShown) {
+      this.cancel.textContent = "Cancel this run";
+      this.cancel.disabled = false;
+    }
+    this._cancelShown = showBanner;
+    this.banner.hidden = !showBanner;
+    this.bannerText.textContent = showBanner
       ? "Driving this PC. This run can move the mouse and type. Press Escape on the machine, or Cancel here, to stop it."
       : "";
-    this.cancel.hidden = !(live && model.allowed);
+    this.cancel.hidden = !showBanner;
 
     if (model.capture) {
       this.image.src = model.capture.url;
@@ -276,7 +283,11 @@ export class ComputerView {
       this.list.append(item);
     }
 
-    const finish = model.finish;
+    const finish =
+      model.finish ??
+      (run.state?.computer_stop_reason
+        ? { reason: run.state.computer_stop_reason, detail: "" }
+        : null);
     if (finish) {
       const sentence =
         STOP_SENTENCES[finish.reason] ?? `The run stopped with reason ${finish.reason ?? "unknown"}.`;

@@ -22,9 +22,7 @@ import time
 from collections.abc import Callable, Iterable
 from typing import Any, Final, Protocol, runtime_checkable
 
-TERMINAL_KINDS: Final[frozenset[str]] = frozenset(
-    {"run.finished", "run.failed", "run.cancelled"}
-)
+TERMINAL_KINDS: Final[frozenset[str]] = frozenset({"run.finished", "run.failed", "run.cancelled"})
 ACTION_REQUESTED: Final = "action.requested"
 ACTION_COMPLETED: Final = "action.completed"
 POLL_S: Final = 0.04
@@ -78,7 +76,7 @@ def action_label(payload: Any) -> str:
 class OverlayObserver:
     """Tails one run's trace and drives one cursor driver."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - one keyword per collaborator
         self,
         *,
         trace: TraceReader,
@@ -205,6 +203,6 @@ __all__ = [
     "CursorDriver",
     "OverlayObserver",
     "TraceReader",
-    "attach_overlay",
     "action_label",
+    "attach_overlay",
 ]

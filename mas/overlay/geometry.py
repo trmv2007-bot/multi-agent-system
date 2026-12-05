@@ -209,7 +209,9 @@ class PointerState:
     at three resolutions in a test.
     """
 
-    def __init__(self, timing: OverlayTiming | None = None, *, x: float = 0.0, y: float = 0.0) -> None:
+    def __init__(
+        self, timing: OverlayTiming | None = None, *, x: float = 0.0, y: float = 0.0
+    ) -> None:
         self.timing = timing or OverlayTiming()
         self._here: Point = (x, y)
         self._from: Point = (x, y)
@@ -225,7 +227,7 @@ class PointerState:
 
     # -- the beat ----------------------------------------------------------
 
-    def aim(
+    def aim(  # noqa: PLR0913 - one keyword per part of the beat
         self,
         point: Point | None,
         text: str,
@@ -343,10 +345,10 @@ class PointerState:
 __all__ = [
     "LABEL_ALPHA",
     "MIN_RING",
-    "OverlayTiming",
-    "PointerState",
     "RING_PEAK",
     "RING_REST",
+    "OverlayTiming",
+    "PointerState",
     "Sample",
     "centre",
     "clamp",

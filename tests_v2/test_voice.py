@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -41,7 +41,7 @@ def small_settings() -> Any:
 
 
 class FakeModel:
-    constructed: list[dict[str, Any]] = []
+    constructed: ClassVar[list[dict[str, Any]]] = []
 
     def __init__(self, name: str, *, device: str, compute_type: str) -> None:
         FakeModel.constructed.append({"name": name, "device": device, "compute": compute_type})
@@ -68,7 +68,9 @@ def importer_for(name: str) -> Any:
 async def test_transcribe_cleans_the_whisper_noise_tags() -> None:
     forget_model()
     FakeModel.constructed.clear()
-    text = await transcribe(b"audio-bytes", "speech.webm", settings=default_settings(), importer=importer_for)
+    text = await transcribe(
+        b"audio-bytes", "speech.webm", settings=default_settings(), importer=importer_for
+    )
     assert text == "Hello world"
     assert [item["name"] for item in FakeModel.constructed] == ["tiny-test"]
     assert FakeModel.constructed[0]["device"] in {"cpu", "cuda"}
@@ -114,7 +116,7 @@ async def test_speak_writes_a_real_wav(tmp_path: Path) -> None:
         def runAndWait(self) -> None:
             return None
 
-    module = SimpleNamespace(init=lambda: Engine())
+    module = SimpleNamespace(init=Engine)
 
     def importer(name: str) -> Any:
         assert name == "pyttsx3"

@@ -2046,6 +2046,10 @@ body.build-active #blank {
 
 /* ── computer use ───────────────────────────────────────────────────────── */
 
+.setting[hidden] {
+  display: none;
+}
+
 .setting--danger {
   color: var(--bad);
   font-weight: 600;
@@ -2072,6 +2076,10 @@ body.build-active #blank {
   color: var(--bad);
   font-weight: 650;
   letter-spacing: 0.01em;
+}
+
+.computer__banner[hidden] {
+  display: none;
 }
 
 .computer__dot {
@@ -2132,6 +2140,10 @@ body.build-active #blank {
   border-radius: 6px;
   background: var(--sheet-2);
   overflow: hidden;
+}
+
+.computer__shot img[hidden] {
+  display: none;
 }
 
 .computer__shot img {

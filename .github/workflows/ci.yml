@@ -148,6 +148,12 @@ jobs:
       - name: Evals (build, baseline)
         run: python -m mas.evals.runner --suite build --baseline
 
+      # Computer use, offline with the fake desktop: the permission gate, the
+      # action audit, the budget, refusals, Escape, overlay geometry and the
+      # voice 501s. Nothing in this step can touch a runner's desktop.
+      - name: Evals (computer, baseline)
+        run: python -m mas.evals.runner --suite computer --baseline
+
       # The live suite must be unmeasured here: no network, no gateway, no key.
       # --expect-unmeasured turns that into a passing step and fails if a case
       # ever measures itself in CI, which would mean the network gate leaked.

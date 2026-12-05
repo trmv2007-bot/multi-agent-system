@@ -51,7 +51,7 @@ for a run no live writer holds and no terminal event closed. Section 15.
 
 | kind | payload fields | meaning |
 | --- | --- | --- |
-| `run.started` | `mode`, `input_digest` | A run was created. `input_digest` is the SHA-256 of the input. |
+| `run.started` | `mode`, `input_digest`, `allow_computer?` | A run was created. `input_digest` is the SHA-256 of the input. `allow_computer` (additive, default false) is the permission the run was created with. |
 | `run.finished` | `status`, `duration_ms`, `cost_usd?` | The run completed. `status` is the run's own word for it (`ok`, `degraded`, ...). |
 | `run.failed` | `kind`, `message` | The run ended in a typed failure. `kind` is the failure taxonomy value. |
 | `run.cancelled` | `by` | A person or the supervisor cancelled the run. |
@@ -75,6 +75,11 @@ for a run no live writer holds and no terminal event closed. Section 15.
 | `build.fix` | `round`, `section`, `issue`, `ok`, `detail?` | The fix node applied (or refused) one blocking finding. |
 | `build.finish` | `rounds`, `remaining`, `checks_ok` | The last round's unresolved blocking findings and whether the checks passed. Emitted before the terminal event. |
 | `progress` | `phase`, `done`, `total`, `label` | Coarse progress for a UI. Never the source of truth for a verdict. |
+| `computer.capture` | `name`, `width`, `height`, `bytes`, `sha256?`, `focused?`, `windows?` | A screenshot was taken. `name` is a file name inside `<capture_dir>/<run_id>/`, never a path. |
+| `computer.decision` | `observation`, `done`, `summary?`, `actions`, `ok?`, `reason?` | One model decision. `ok=false` means code refused it before any action; `reason` is the typed refusal. |
+| `action.requested` | `index`, `action`, `target?`, `x?`, `y?`, `capture_width?`, `capture_height?` | One desktop action is about to run. `index` is 1-based across the run. |
+| `action.completed` | `index`, `action`, `target?`, `ok`, `outcome`, `error?`, `duration_ms?` | Its outcome: `ok`, `refused`, `unsupported` or `failed`. |
+| `computer.finish` | `reason`, `actions`, `budget`, `done?`, `detail?` | Why the loop stopped, and what it spent. Emitted before the terminal event. |
 | `replay.started` | `original_run_id`, `start_node`, `responses` | A replay run began from `start_node`, with `responses` recorded answers at its disposal. |
 | `replay.finished` | `original_run_id`, `ok`, `status`, `claims_total`, `claims_matched`, `verdicts_total`, `verdicts_matched`, `duration_ms`, `detail?` | The comparison is done. `status` is `matched`, `mismatched` or `failed`. Emitted before the replay run's terminal event, because the terminal event must be last. |
 
@@ -626,6 +631,10 @@ a body.
 | GET | `/runs/{run_id}/files` | a build's generated files, relative and sorted, with sizes |
 | GET | `/runs/{run_id}/files/{path}` | one UTF-8 text file, at most 1 MB, path traversal refused (400) |
 | GET | `/runs/{run_id}/artifacts/page.html` | the built page with a `Content-Security-Policy` header and `nosniff`, for a sandboxed iframe and a download |
+| GET | `/runs/{run_id}/actions` | the computer action audit: requested/completed pairs, captures, budget and stop reason |
+| GET | `/runs/{run_id}/captures/{name}` | one PNG the run captured, served by name after the trace proves the name |
+| POST | `/voice/transcribe` | multipart audio -> `{text, chars, filename}`; 501 `voice_unavailable` without the extra |
+| POST | `/voice/speak` | `{text}` -> `audio/wav`; 501 `voice_unavailable` without the extra |
 
 **The stream closes for a run that cannot produce more.** After the terminal
 event the stream closes, as section 6 says. An `interrupted` run will never
@@ -783,3 +792,124 @@ and the dashboard's composer `<select id="mode">`. The state's `mode` is the
 trace's word and is what `resume` reads to pick a graph. `build` is
 `build_graph`; `research` is `research_graph`; `replay` is research-only and
 refuses a build.
+
+## 18. Computer use, the cursor overlay and voice
+
+Phase 7 lets a run drive the machine it runs on. That is a different risk class
+from a fetch: a fetched page can be wrong, a click on a person's PC can do
+something that cannot be undone by deleting a file. The design is therefore
+permission first, an event for every action, and a stated reason for every stop.
+
+**The permission is the run's, recorded twice.** Every computer tool is
+``effect="external"``, so the registry's default policy refuses it before
+validation and leaves no event. A run may only use them when it was created with
+computer use allowed: ``--allow-computer`` on the CLI, ``allow_computer: true``
+on ``POST /runs``. Both are off by default, and the permission is written to
+``run.started.allow_computer`` and to ``state.allow_computer``; a graph built
+without it raises ``ComputerNotAllowed`` before the first observation. The
+registry's ``Permissions`` policy is the enforcement point (phase 7 uses
+``ComputerPermissions``, which allows ``external`` only when the flag is set);
+the node does not carry a second policy of its own.
+
+**Every action is an audit pair.** ``action.requested`` is written immediately
+before the callable runs, ``action.completed`` immediately after, with
+``outcome`` in ``ok``, ``refused``, ``unsupported`` or ``failed``. A requested
+action always has exactly one completed event, including when it was refused or
+the tool raised, so ``GET /runs/{id}/actions`` can pair by ``index`` and a
+requested event with no completion is visibly an interrupted run rather than a
+silent gap. The event never carries a key or a document, only the action, the
+target label and the normalised point.
+
+**Coordinates are normalised and a resolution change is a refusal.** A
+coordinate-bearing tool takes ``x``/``y`` in 0..1 plus the ``capture_width`` and
+``capture_height`` the pair was computed against. The tool asks the backend for
+the current screen size *before* converting; if it differs, the result is
+``status="refused"`` with ``reason="resolution_changed"`` and no click, move or
+scroll is sent to the backend. Clamping the point into the new space would turn
+a safe refusal into a click on an unknown control.
+
+**The model never invents a coordinate it did not see.** The decision is one
+typed call: ``{done, summary, elements:[{name,x,y}], actions:[...]}``. Code
+validates it before anything runs. ``done`` and ``actions`` together are
+ambiguous (``done_with_actions``); a click/move/scroll target must be an element
+described in the same response (``unknown_target``); that element must match a
+window or control in the observation (``unknown_element``); a type needs text, a
+key needs a key, and a focus needs a window that was observed. The action list
+is capped at three in code. A refusal writes ``computer.decision{ok:false,
+reason}`` and fails the run with kind ``invalid_decision``; no
+``action.requested`` follows, so nothing touched the desktop.
+
+**The budget is stated, never silent.** ``--max-actions`` defaults to 12 and the
+hard cap is 50. The loop stops at the limit with
+``computer.finish{reason:"budget", actions, budget}``, ``state.degraded=true``
+and a note naming the count; the run still succeeds, because a bounded partial
+task is not a crash. ``done``, ``budget``, ``cancelled``, ``empty_decision`` and
+``observation_limit`` are clean stops; anything else (a resolution change, an
+unsupported backend, a failed action) is a typed failure, and ``run.failed.kind``
+is the action's own reason (``resolution_changed``, ``unsupported``, ...), not
+the exception class name.
+
+**Escape is the hatch.** The overlay hides on Escape only after it has armed
+(shown at least once) and calls ``RunStore.request_cancel(by="escape")`` once.
+The action loop checks the cancel flag before every action and before every
+observation, so at most the in-flight action completes; the terminal event is
+``run.cancelled{by:"escape"}``. Escape is never a keyboard shortcut sent to the
+run; it is a local read of the key state by the overlay process.
+
+**The overlay is driven by the trace, not by the agent.** The agent code has no
+UI: it emits the same ``action.*`` events every other step emits. A small
+observer tails the run's trace file, aims the pointer on ``action.requested`` and
+pulses on ``action.completed``. Geometry and timing are pure
+(``mas/overlay/geometry.py``) and the window is a renderer
+(``mas/overlay/window.py``), so the glide, the clamping to three screen sizes,
+the settle and glide durations from settings, and "a disabled overlay constructs
+nothing" are all testable without a display. The Windows layered-window ordering
+is kept from the old overlay: ``WS_EX_TRANSPARENT`` is written **after** the
+window is mapped, because writing it first stops a layered window from
+compositing at all. ``--no-cursor`` / ``MAS_CURSOR=0`` builds no window, no
+thread and no Tk interpreter.
+
+**One node, because a desktop is not resumable.** The engine's resume contract
+re-runs the first node with no completed row. Re-running an observe/act node
+after a crash would repeat an action whose completion may not have been written,
+against a screen that has changed. The observe -> decide -> act loop therefore
+runs inside the single ``computer`` node (each iteration still writes its own
+``computer.capture``, ``computer.decision`` and ``action.*`` events), followed by
+a named ``finish`` node. ``mas.runtime.cli resume`` refuses a computer run with
+that reason; starting a new one is the honest recovery.
+
+**Captures are files under the run, served by name.** ``screen.capture`` writes
+``<capture_dir>/<run_id>/capture-NNNN.png`` and the trace records the name, size,
+digest and the window titles seen. ``GET /runs/{id}/captures/{name}`` accepts a
+plain PNG file name only, and only after a ``computer.capture`` event in that
+run's trace names it; a name the trace does not know is a 404, and a path is a
+400/422. The dashboard's computer tab shows the latest capture, every action with
+its outcome, the actions left, and a red "driving this PC" banner while the run
+is live.
+
+**Voice is an optional extra, never a core dependency.**
+``POST /voice/transcribe`` accepts multipart audio and answers text through
+``faster-whisper``; ``POST /voice/speak`` answers a WAV through ``pyttsx3``
+(SAPI on Windows). Both imports are guarded inside the functions that need them,
+both endpoints answer ``501 voice_unavailable`` with a message naming
+``[voice]`` when the extra is absent, and the API starts and serves every other
+route without it. The multipart body is parsed with the standard library's
+``email`` parser on purpose: ``python-multipart`` is a FastAPI extra, and adding
+it to core to accept an upload would be a dependency the voice feature was not
+allowed to add. Audio is bounded by the API's body cap as well as the module's
+own limit.
+
+**Mode registration.** ``computer`` is named in the same four places as
+``build``: ``mas.runtime.cli.MODES``, ``SubmitRunRequest.mode``,
+``RunManager._build_graph`` and the dashboard's composer ``<select>``. The
+``computer`` model role is a heavy-chain role in ``settings.roles``; stub mode
+resolves it to the scripted provider, whose computer branch is a three-
+observation demo task.
+
+**Lineage.** This is a port of ``src/computer.py``, ``src/overlay.py``,
+``src/cursor_anim.py`` and ``src/voice.py``: the old behaviour (action budget,
+per-action labels, a transient overlay, Whisper's noise-tag cleanup, CUDA-to-CPU
+fallback) without their coupling to the v1 settings, LangChain tools, the
+``src.activity`` bus or a module-level action counter. The old global counter is
+now the run's ``state.computer_actions`` and the per-run budget; the old bus is
+now the trace; the old agent-owned overlay calls are now an observer.

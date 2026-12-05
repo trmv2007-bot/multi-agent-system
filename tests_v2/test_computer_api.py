@@ -78,9 +78,7 @@ def test_a_computer_run_without_permission_is_403(tmp_path: Path) -> None:
 
 def test_a_computer_run_needs_a_task_and_rejects_a_question(tmp_path: Path) -> None:
     with stub_client(tmp_path) as client:
-        missing = client.post(
-            "/runs", json={"mode": "computer", "allow_computer": True}
-        )
+        missing = client.post("/runs", json={"mode": "computer", "allow_computer": True})
         assert missing.status_code == 422
         wrong = client.post(
             "/runs",
@@ -91,9 +89,7 @@ def test_a_computer_run_needs_a_task_and_rejects_a_question(tmp_path: Path) -> N
 
 def test_allow_computer_is_refused_on_a_research_run(tmp_path: Path) -> None:
     with stub_client(tmp_path) as client:
-        response = client.post(
-            "/runs", json={"question": "what?", "allow_computer": True}
-        )
+        response = client.post("/runs", json={"question": "what?", "allow_computer": True})
         assert response.status_code == 422
 
 

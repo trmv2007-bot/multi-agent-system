@@ -236,6 +236,7 @@ def test_fake_backend_never_imports_a_desktop_library() -> None:
         capture_output=True,
         text=True,
         timeout=60,
+        check=False,
     )
     assert finished.returncode == 0, finished.stderr
     payload = json.loads(finished.stdout.strip().splitlines()[-1])

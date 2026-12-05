@@ -375,7 +375,7 @@ class StubProvider:
     def close(self) -> None:
         """Nothing to close; a scripted provider holds no socket."""
 
-    def _answer(self, role: str, prompt: str) -> str:  # noqa: PLR0911 - one branch per role
+    def _answer(self, role: str, prompt: str) -> str:  # noqa: C901, PLR0911 - one branch per role
         if role == "classify":
             if "<<<BUILD_BRIEF" in prompt:
                 return json.dumps(_build_plan(prompt))
@@ -463,6 +463,7 @@ def _same_text(left: str, right: str) -> bool:
     return " ".join(left.split()).casefold() == " ".join(right.split()).casefold()
 
 
+SECOND_OBSERVATION: Final = 2
 _CONTROL_LINE: Final = re.compile(
     r"^- (?P<name>.+?)(?: \([^()]*\))? at \((?P<x>[0-9.]+), (?P<y>[0-9.]+)\)$"
 )
@@ -491,7 +492,7 @@ def _computer_decision(prompt: str) -> dict[str, Any]:
             "elements": [{"name": "Save button", "x": save[0], "y": save[1]}],
             "actions": [{"action": "click", "target": "Save button"}],
         }
-    if number == 2:
+    if number == SECOND_OBSERVATION:
         return {
             "done": False,
             "summary": "Find the report and open it",
@@ -502,7 +503,12 @@ def _computer_decision(prompt: str) -> dict[str, Any]:
                 {"action": "key", "key": "enter"},
             ],
         }
-    return {"done": True, "summary": "The draft is saved and the report is open", "elements": [], "actions": []}
+    return {
+        "done": True,
+        "summary": "The draft is saved and the report is open",
+        "elements": [],
+        "actions": [],
+    }
 
 
 def _prompt_text(messages: Messages) -> str:

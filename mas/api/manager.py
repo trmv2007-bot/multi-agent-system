@@ -250,7 +250,7 @@ class _Job:
 
     __slots__ = ("allow_computer", "check_command", "max_actions", "max_sources", "mode", "run_id")
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - one keyword per knob
         self,
         run_id: str,
         max_sources: int,
@@ -403,7 +403,7 @@ class RunManager:
 
     # -- submit / cancel ---------------------------------------------------
 
-    def submit(
+    def submit(  # noqa: PLR0913 - one keyword per knob
         self,
         question: str,
         *,
@@ -443,9 +443,7 @@ class RunManager:
             self._depth += 1
         run_id = ""
         try:
-            run_id = trace.start_run(
-                mode, digest(text), allow_computer=bool(allow_computer)
-            )
+            run_id = trace.start_run(mode, digest(text), allow_computer=bool(allow_computer))
             state = RunState.new(text, mode=mode, run_id=run_id)
             state.status = "queued"
             if mode == BUILD_MODE:
@@ -932,7 +930,7 @@ class RunManager:
             "finish": finish,
         }
 
-    def capture(self, run_id: str, name: str) -> FilePath:
+    def capture(self, run_id: str, name: str) -> Path:
         """One capture PNG, after the trace proves it belongs to this run."""
         state = self.state(run_id)
         if state.mode != COMPUTER_MODE:

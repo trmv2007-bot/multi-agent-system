@@ -30,7 +30,6 @@ by name after checking the trace recorded that name for that run.
 from __future__ import annotations
 
 import struct
-import time
 import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -232,7 +231,9 @@ class PyAutoGuiBackend:
         rows.sort(key=lambda row: not row.focused)
         return rows[:MAX_WINDOWS]
 
-    def controls(self, limit: int = MAX_CONTROLS) -> tuple[str, list[ControlInfo]]:
+    def controls(  # noqa: C901 - one guarded walk of an accessibility tree
+        self, limit: int = MAX_CONTROLS
+    ) -> tuple[str, list[ControlInfo]]:
         try:
             windows = self._desktop().windows()
         except Exception:
@@ -512,7 +513,7 @@ class ComputerSession:
             detail="" if focused else f"no window matching {title!r}",
         )
 
-    def _pixels(
+    def _pixels(  # noqa: PLR0913 - one keyword per part of the point
         self,
         action: str,
         *,
@@ -552,7 +553,7 @@ class ComputerSession:
         py = min(capture[1] - 1, max(0, round(y * (capture[1] - 1))))
         return (px, py), capture
 
-    def point_action(
+    def point_action(  # noqa: PLR0913 - one keyword per part of an action
         self,
         action: str,
         *,
@@ -583,7 +584,7 @@ class ComputerSession:
             capture=capture,
         )
 
-    def click(
+    def click(  # noqa: PLR0913 - one keyword per part of an action
         self,
         *,
         x: float,
@@ -620,10 +621,10 @@ class ComputerSession:
             capture_width=capture_width,
             capture_height=capture_height,
             target=target,
-            run=lambda px, py: self.backend.move(px, py),
+            run=self.backend.move,
         )
 
-    def scroll(
+    def scroll(  # noqa: PLR0913 - one keyword per part of an action
         self,
         *,
         amount: int,
@@ -765,8 +766,7 @@ def computer_registry(
             name="mouse.move",
             fn=session.move,
             description=(
-                "Move the pointer to a normalised (0..1) point from a capture of the "
-                "given size."
+                "Move the pointer to a normalised (0..1) point from a capture of the given size."
             ),
             input_model=PointInput,
             effect="external",
@@ -883,17 +883,17 @@ def _desktop_png(width: int, height: int) -> bytes:
 
 
 __all__ = [
-    "ActionResult",
     "CAPTURE_TIMEOUT_S",
+    "MAX_CONTROLS",
+    "MAX_WINDOWS",
+    "ActionResult",
+    "ClickInput",
     "ComputerBackend",
     "ComputerSession",
     "ControlInfo",
-    "FakeBackend",
-    "ClickInput",
     "EmptyInput",
+    "FakeBackend",
     "KeyInput",
-    "MAX_CONTROLS",
-    "MAX_WINDOWS",
     "PointInput",
     "PyAutoGuiBackend",
     "ScreenCapture",

@@ -303,9 +303,9 @@ async def _audio_part(request: Request) -> tuple[bytes, str]:
     body = await request.body()
     if not body:
         raise ApiError("no audio received", kind="invalid_request", status_code=422)
-    head = (
-        "Content-Type: " + content_type + CRLF + "MIME-Version: 1.0" + CRLF + CRLF
-    ).encode("latin-1")
+    head = ("Content-Type: " + content_type + CRLF + "MIME-Version: 1.0" + CRLF + CRLF).encode(
+        "latin-1"
+    )
     try:
         message = BytesParser(policy=policy.default).parsebytes(head + body)
     except Exception as exc:
@@ -318,7 +318,8 @@ async def _audio_part(request: Request) -> tuple[bytes, str]:
     for part in message.walk():
         if part.get_content_maintype() == "multipart":
             continue
-        data = part.get_payload(decode=True) or b""
+        decoded = part.get_payload(decode=True)
+        data = decoded if isinstance(decoded, bytes) else b""
         if not data:
             continue
         filename = part.get_filename() or ""
@@ -332,7 +333,7 @@ async def _audio_part(request: Request) -> tuple[bytes, str]:
     )
 
 
-def _routes() -> APIRouter:  # noqa: C901 - one route per endpoint, no branching
+def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no branching
     router = APIRouter()
 
     @router.get("/", include_in_schema=False)

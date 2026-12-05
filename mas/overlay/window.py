@@ -344,9 +344,7 @@ class CursorOverlay:
             points = rounded_rect((1.0, 1.0, width - 1.0, height - 1.0), radius=14.0)
 
             def draw_ring(inner: Any) -> None:
-                inner.create_polygon(
-                    points, fill="", outline=POINTER_COLOR, width=2, smooth=True
-                )
+                inner.create_polygon(points, fill="", outline=POINTER_COLOR, width=2, smooth=True)
 
             panel.paint(key, draw_ring)
         if panel.fade(sample.ring_alpha * RING_PANEL_ALPHA):
@@ -455,8 +453,8 @@ def _escape_pressed() -> bool:
 
 
 __all__ = [
-    "CursorOverlay",
     "FRAME_MS",
+    "CursorOverlay",
     "Panel",
     "build_overlay",
 ]

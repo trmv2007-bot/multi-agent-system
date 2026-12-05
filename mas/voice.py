@@ -25,8 +25,9 @@ import os
 import re
 import sysconfig
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable, Final
+from typing import Any, Final
 
 from mas.settings import Settings, load_settings
 
@@ -130,7 +131,7 @@ def _load_model(settings: Settings, *, importer: Importer | None = None) -> Any:
         raise VoiceUnavailable(
             "stt",
             "speech-to-text needs the optional voice extra: "
-            "pip install -e \".[voice]\" (faster-whisper is not installed)",
+            'pip install -e ".[voice]" (faster-whisper is not installed)',
         ) from error
     model_class = getattr(module, "WhisperModel")
     device, compute = _choose_device(settings)
@@ -180,17 +181,14 @@ async def transcribe(
     if len(audio) > resolved.voice.max_audio_bytes:
         raise VoiceUnavailable(
             "input",
-            f"audio is too large ({len(audio)} bytes; the cap is "
-            f"{resolved.voice.max_audio_bytes})",
+            f"audio is too large ({len(audio)} bytes; the cap is {resolved.voice.max_audio_bytes})",
         )
     suffix = Path(filename).suffix or ".webm"
     handle, path = tempfile.mkstemp(suffix=suffix)
     os.close(handle)
     try:
         Path(path).write_bytes(audio)
-        text = await asyncio.to_thread(
-            _transcribe_file, path, resolved, importer=importer
-        )
+        text = await asyncio.to_thread(_transcribe_file, path, resolved, importer=importer)
     finally:
         try:
             Path(path).unlink()
@@ -217,15 +215,14 @@ def synthesize(
     if len(spoken) > resolved.voice.max_speak_chars:
         raise VoiceUnavailable(
             "input",
-            f"text is too long ({len(spoken)} chars; the cap is "
-            f"{resolved.voice.max_speak_chars})",
+            f"text is too long ({len(spoken)} chars; the cap is {resolved.voice.max_speak_chars})",
         )
     try:
         engine_module = (importer or _import)("pyttsx3")
     except Exception as error:
         raise VoiceUnavailable(
             "tts",
-            "speech needs the optional voice extra: pip install -e \".[voice]\" "
+            'speech needs the optional voice extra: pip install -e ".[voice]" '
             "(pyttsx3 is not installed)",
         ) from error
     handle, path = tempfile.mkstemp(suffix=".wav")

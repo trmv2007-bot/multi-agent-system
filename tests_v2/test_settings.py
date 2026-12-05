@@ -161,7 +161,9 @@ def test_the_api_key_never_reaches_a_trace_file(tmp_path: Path) -> None:
     provider = FaultyProvider(name="gateway")
     with TraceStore(tmp_path / "trace") as store:
         run_id = store.start_run("key-canary")
-        supervisor = Supervisor(settings, providers={"gateway": provider}, trace=store, run_id=run_id)
+        supervisor = Supervisor(
+            settings, providers={"gateway": provider}, trace=store, run_id=run_id
+        )
         supervisor.call("write", [{"role": "user", "content": "hi"}])
     raw = (tmp_path / "trace" / "runs" / run_id / "events.jsonl").read_text(encoding="utf-8")
     assert secret not in raw
