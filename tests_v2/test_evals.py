@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from mas.evals import runner as eval_runner
 from mas.evals.harness import (
     EXIT_PASS,
     EXIT_REGRESSION,
@@ -19,6 +20,7 @@ from mas.evals.harness import (
     HarnessError,
     exit_code,
 )
+from mas.evals.suites import LIVE_SUITES, mode_of
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -72,9 +74,7 @@ def test_a_passing_tmp_case_exits_zero(tmp_path: Path) -> None:
 
 
 def test_a_failing_check_is_reported_and_exits_two(tmp_path: Path) -> None:
-    checks = [
-        {"id": "status", "predicate": "equals", "path": "summary.status", "expected": "nope"}
-    ]
+    checks = [{"id": "status", "predicate": "equals", "path": "summary.status", "expected": "nope"}]
     harness, _ = _harness(tmp_path, [_case(checks=checks)])
     result = harness.run("suite")
     assert result.status == "fail"
@@ -149,9 +149,7 @@ def test_baseline_round_trip_and_regression_detection(tmp_path: Path) -> None:
     assert harness.compare(first, baseline) == []
 
     failing = _case(
-        checks=[
-            {"id": "status", "predicate": "equals", "path": "summary.status", "expected": "no"}
-        ]
+        checks=[{"id": "status", "predicate": "equals", "path": "summary.status", "expected": "no"}]
     )
     (cases_dir / "suite.json").write_text(json.dumps([failing]), encoding="utf-8")
     second = harness.run("suite")
@@ -237,3 +235,75 @@ def test_cli_reports_a_missing_baseline_as_unmeasured(tmp_path: Path) -> None:
     )
     assert process.returncode == EXIT_UNMEASURED
     assert "UNMEASURED" in process.stdout
+
+
+def _fake_outcome(suite: str, code: int) -> Any:
+    from mas.evals.harness import CaseResult, SuiteResult
+
+    result = SuiteResult(
+        suite=suite,
+        generated_at="2026-12-05T00:00:00.000000Z",
+        status="pass",
+        cases=[
+            CaseResult(
+                id=f"{suite}.one",
+                suite=suite,
+                premise="a fake case",
+                status="pass",
+                checks=[],
+            )
+        ],
+    )
+    return eval_runner._Outcome(result=result, code=code, baseline_note="match")
+
+
+def test_list_prints_every_suite_with_its_count_and_mode(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code = eval_runner.main(["--list"])
+    out = capsys.readouterr().out
+    assert code == EXIT_PASS
+    suites = Harness().suite_names()
+    lines = {
+        line.split()[0]: line
+        for line in out.splitlines()
+        if line.strip() and line.split()[0] in suites
+    }
+    assert set(lines) == set(suites)
+    for suite in suites:
+        columns = lines[suite].split()
+        assert columns[1] == str(len(Harness().load_cases(suite)))
+        assert mode_of(suite) in lines[suite]
+    assert "live" in out
+    assert "offline" in out
+
+
+def test_suite_all_runs_every_offline_suite_and_never_a_live_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[str] = []
+
+    def fake(harness: Harness, suite: str, args: Any) -> Any:
+        seen.append(suite)
+        return _fake_outcome(suite, EXIT_PASS)
+
+    monkeypatch.setattr(eval_runner, "_run_suite", fake)
+    code = eval_runner.main(["--suite", "all", "--baseline"])
+    assert code == EXIT_PASS
+    assert set(seen) == {name for name in Harness().suite_names() if mode_of(name) == "offline"}
+    assert not set(seen) & LIVE_SUITES
+
+
+def test_suite_all_takes_the_worst_exit_code(monkeypatch: pytest.MonkeyPatch) -> None:
+    codes = {"smoke": EXIT_UNMEASURED, "providers": EXIT_REGRESSION}
+
+    def fake(harness: Harness, suite: str, args: Any) -> Any:
+        return _fake_outcome(suite, codes.get(suite, EXIT_PASS))
+
+    monkeypatch.setattr(eval_runner, "_run_suite", fake)
+    assert eval_runner.main(["--suite", "all"]) == EXIT_REGRESSION
+
+
+def test_suite_all_refuses_expect_unmeasured() -> None:
+    with pytest.raises(SystemExit):
+        eval_runner.main(["--suite", "all", "--expect-unmeasured"])

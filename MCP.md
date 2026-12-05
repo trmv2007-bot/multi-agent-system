@@ -1,125 +1,59 @@
-# Using this system from other AI agents (MCP)
+# MCP — there is no MCP server in 2.0
 
-The server speaks MCP over stdio, so any MCP client can start it as a subprocess
-and call the agents like local tools: Claude Desktop, Claude Code, Hermes, or your
-own agent loop.
+v1 shipped an MCP server (`src/mcp/`, launched by `run_mcp.py` or the
+`multi-agent-mcp` console script). It exposed `research_report`, `team_task`,
+`web_search`, `fetch_url`, `search_github` and `get_current_time` over stdio and
+HTTP.
 
-## What it exposes
+**v1 is deleted in 2.0.0, and v2 has no MCP adapter.** `grep -rn "mcp" mas/`
+returns nothing: no server, no client, no dependency, no console script. There
+is nothing in this repository to point Claude Desktop, Claude Code or another
+MCP client at.
 
-| Tool | What it does | Typical time |
-|---|---|---|
-| `research_report` | Runs the research → analysis → fact-check → write pipeline and returns one cited report | 30-90s |
-| `team_task` | Plans the task, runs specialist subagents in parallel with tools, synthesizes one answer | 30-90s |
-| `web_search` | Live DuckDuckGo results (title, URL, snippet) | 1-3s |
-| `fetch_url` | Fetch a page and return its text | 1-5s |
-| `search_github` | GitHub repository or issue search | 1-3s |
-| `get_current_time` | Current UTC time | instant |
+## Why it was removed
 
-`research_report` returns `{answer, sources, validation, timings}`; `team_task`
-returns `{answer, plan, workers, timings}`. The calling agent gets the answer plus
-enough of the trace to judge it.
+- **No consumer.** Nothing in v2 imports the v1 server, and no v2 test or eval
+  starts it. The v1 server wrapped the v1 engine; keeping it would mean
+  maintaining a second engine behind a second protocol.
+- **No tests that mean anything here.** v1 tested its own plumbing. v2's
+  integration surface is the HTTP API, and that is what the tests and browser
+  suite exercise.
+- **One auth model.** The API is loopback-only by default and requires a bearer
+  token before it will bind to a non-loopback host. An MCP server would repeat
+  that rule or weaken it.
 
-## Requirements
+The decision is recorded in [docs/adr/0004-delete-a2a-demote-mcp.md](adr/0004-delete-a2a-demote-mcp.md).
 
-The server needs the project's `.env`, which is where the KeyPool key lives, and
-your KeyPool gateway must be running (`python -c "from src.config import check_keypool; print(check_keypool())"`).
-`run_mcp.py` changes into the project directory on start, so `.env` loads whichever
-directory the client launches it from.
+## What to use instead
 
-## Claude Desktop
+The integration surface is the API `mas-api` serves on `127.0.0.1:8766`:
 
-Add this to `%APPDATA%\Claude\claude_desktop_config.json` (create the file if it
-does not exist), then restart Claude:
+| Call | What it gives you |
+| --- | --- |
+| `POST /runs` | `{"question": "..."}` starts a research run; `{"mode": "build", "brief": "..."}` a build; `{"mode": "computer", "task": "...", "allow_computer": true}` a computer run. 202 with the run row. |
+| `GET /runs/{run_id}` | status, mode, timings, counters |
+| `GET /runs/{run_id}/stream` | SSE: `id:` is the event `seq`, `event:` is the kind, `data:` is the full event JSON |
+| `GET /runs/{run_id}/claims` | every claim with its verdict history, quote and offset |
+| `GET /runs/{run_id}/sources/{source_id}` | the captured snapshot and its metadata |
+| `GET /runs/{run_id}/trace` | the whole event log |
+| `POST /runs/{run_id}/claims/{claim_id}/challenge` | append a post-run verdict version |
 
-```json
-{
-  "mcpServers": {
-    "multi-agent": {
-      "command": "C:\\Users\\rishi\\AppData\\Local\\Programs\\Python\\Python313\\python.exe",
-      "args": ["C:\\Users\\rishi\\multi-agent-system\\run_mcp.py"]
-    }
-  }
-}
-```
+The CLI is the other path: `mas run "question"` prints the same evidence table
+and answer without a server.
 
-## Claude Code
+## If you want MCP anyway
 
-Add it to the project, which writes `.mcp.json` in the repository root:
+Write the adapter **outside** `mas/`, as a thin MCP server that calls the HTTP
+API. It should:
 
-```bash
-cd C:\Users\rishi\multi-agent-system
-claude mcp add multi-agent -- "C:\Users\rishi\AppData\Local\Programs\Python\Python313\python.exe" "C:\Users\rishi\multi-agent-system\run_mcp.py"
-```
+1. `POST /runs` with the question and return the run id immediately;
+2. follow `GET /runs/{id}/stream` (or poll `GET /runs/{id}`) until a terminal
+   event, then read `GET /runs/{id}` for the answer and `GET /runs/{id}/claims`
+   for the evidence;
+3. return `{answer, claims, sources, run_id}` — not a prose summary that drops
+   the claim IDs, because the IDs are what make the answer checkable;
+4. never re-implement research, validation or the writer, and never talk to the
+   gateway itself. Two engines would drift.
 
-Or commit this `.mcp.json` so every session in the repo gets it:
-
-```json
-{
-  "mcpServers": {
-    "multi-agent": {
-      "type": "stdio",
-      "command": "C:\\Users\\rishi\\AppData\\Local\\Programs\\Python\\Python313\\python.exe",
-      "args": ["C:\\Users\\rishi\\multi-agent-system\\run_mcp.py"]
-    }
-  }
-}
-```
-
-## Any other MCP client
-
-Two options, both tested:
-
-**stdio** - launch `python C:\Users\rishi\multi-agent-system\run_mcp.py` and speak
-JSON-RPC over its stdin/stdout. If the client needs a single executable, install
-the entry point once with `pip install -e .` and use `multi-agent-mcp` instead.
-
-**HTTP** - start the server as a long-running process:
-
-```bash
-python -m src.mcp.server --http
-```
-
-That serves JSON-RPC at `POST http://127.0.0.1:8001/mcp` with `tools/list` and
-`tools/call`, plus `GET /health`. Useful for agents that cannot spawn subprocesses.
-
-The HTTP transport listens on loopback only. That is deliberate: these tools
-include `team_task` and `research_report`, which run agents, and with
-`COMPUTER_USE=true` those agents can move the mouse and type. Anything that can
-reach the port can drive them.
-
-To listen beyond this machine, set a shared token as well as the host:
-
-```bash
-# .env
-MCP_SERVER_HOST=0.0.0.0
-SERVER_AUTH_TOKEN=<long-random-string>
-```
-
-The server refuses to start on a non-loopback host when `SERVER_AUTH_TOKEN` is
-unset, and names the variable to set. With a token configured, every request
-needs it, or it gets `401`:
-
-```bash
-curl -s http://127.0.0.1:8001/mcp   -H "Authorization: Bearer $SERVER_AUTH_TOKEN"   -H "Content-Type: application/json"   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
-```
-
-A token does not make the server a safe public endpoint: put it behind a
-firewall, a VPN, or a TLS-terminating proxy, and never expose it to the internet.
-
-## Checking the connection without an agent
-
-Run the test suite, which starts the server the same way a client does and calls
-its tools:
-
-```bash
-pytest tests/ -q -k mcp
-```
-
-## Cost and latency
-
-Every `research_report` call is five model calls (researcher, analyst, two
-validators' checks, writer); every `team_task` call is one planning call, one per
-subtask, and one synthesis. A four-subtask team asks your gateway for six
-completions. If the gateway is rate-limiting, calls back off and retry before
-failing, so a slow answer is normal and an error means the pool was empty for the
-whole retry window.
+That adapter does not exist in this repository today. The v1 MCP server is not
+it, and is gone.

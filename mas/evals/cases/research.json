@@ -1,0 +1,401 @@
+{
+  "suite": "research",
+  "cases": [
+    {
+      "id": "research.number_date",
+      "suite": "research",
+      "premise": "A dated quantity: how US electric vehicle sales changed through 2024. A good answer needs the quarterly shares, not a single headline number.",
+      "input": {
+        "runner": "mas.evals.research:run_case",
+        "case_id": "research.number_date",
+        "question": "How did US electric vehicle sales change in 2024?",
+        "max_sources": 3,
+        "budget_s": 300
+      },
+      "checks": [
+        {
+          "id": "run.ok",
+          "predicate": "one_of",
+          "path": "run_status",
+          "expected": [
+            "ok",
+            "degraded"
+          ]
+        },
+        {
+          "id": "sources.captured",
+          "predicate": "gte",
+          "path": "sources_captured",
+          "expected": 1
+        },
+        {
+          "id": "claims.extracted",
+          "predicate": "gte",
+          "path": "claims_extracted",
+          "expected": 1
+        },
+        {
+          "id": "answer.cited",
+          "predicate": "gte",
+          "path": "cited_claims",
+          "expected": 1
+        },
+        {
+          "id": "citations.supported",
+          "predicate": "equals",
+          "path": "citations_all_supported",
+          "expected": true
+        },
+        {
+          "id": "contradicted.not_cited",
+          "predicate": "equals",
+          "path": "sentences_citing_contradicted",
+          "expected": 0
+        },
+        {
+          "id": "words.floor",
+          "predicate": "gte",
+          "path": "answer_words",
+          "expected": 40
+        },
+        {
+          "id": "words.ceiling",
+          "predicate": "lte",
+          "path": "answer_words",
+          "expected": 220
+        }
+      ],
+      "timeout_s": 420
+    },
+    {
+      "id": "research.comparison",
+      "suite": "research",
+      "premise": "A comparison: the US unemployment rate against the euro area's. The answer has to hold two series together without inventing a trend.",
+      "input": {
+        "runner": "mas.evals.research:run_case",
+        "case_id": "research.comparison",
+        "question": "How does the US unemployment rate compare with the euro area?",
+        "max_sources": 3,
+        "budget_s": 300
+      },
+      "checks": [
+        {
+          "id": "run.ok",
+          "predicate": "one_of",
+          "path": "run_status",
+          "expected": [
+            "ok",
+            "degraded"
+          ]
+        },
+        {
+          "id": "sources.captured",
+          "predicate": "gte",
+          "path": "sources_captured",
+          "expected": 1
+        },
+        {
+          "id": "claims.extracted",
+          "predicate": "gte",
+          "path": "claims_extracted",
+          "expected": 1
+        },
+        {
+          "id": "answer.cited",
+          "predicate": "gte",
+          "path": "cited_claims",
+          "expected": 1
+        },
+        {
+          "id": "citations.supported",
+          "predicate": "equals",
+          "path": "citations_all_supported",
+          "expected": true
+        },
+        {
+          "id": "contradicted.not_cited",
+          "predicate": "equals",
+          "path": "sentences_citing_contradicted",
+          "expected": 0
+        },
+        {
+          "id": "words.floor",
+          "predicate": "gte",
+          "path": "answer_words",
+          "expected": 40
+        },
+        {
+          "id": "words.ceiling",
+          "predicate": "lte",
+          "path": "answer_words",
+          "expected": 220
+        }
+      ],
+      "timeout_s": 420
+    },
+    {
+      "id": "research.policy_change",
+      "suite": "research",
+      "premise": "A policy change with a date: what the EU AI Act asks of general-purpose AI providers, and when those obligations began to apply.",
+      "input": {
+        "runner": "mas.evals.research:run_case",
+        "case_id": "research.policy_change",
+        "question": "What does the EU AI Act require of general-purpose AI models, and from when?",
+        "max_sources": 3,
+        "budget_s": 300
+      },
+      "checks": [
+        {
+          "id": "run.ok",
+          "predicate": "one_of",
+          "path": "run_status",
+          "expected": [
+            "ok",
+            "degraded"
+          ]
+        },
+        {
+          "id": "sources.captured",
+          "predicate": "gte",
+          "path": "sources_captured",
+          "expected": 1
+        },
+        {
+          "id": "claims.extracted",
+          "predicate": "gte",
+          "path": "claims_extracted",
+          "expected": 1
+        },
+        {
+          "id": "answer.cited",
+          "predicate": "gte",
+          "path": "cited_claims",
+          "expected": 1
+        },
+        {
+          "id": "citations.supported",
+          "predicate": "equals",
+          "path": "citations_all_supported",
+          "expected": true
+        },
+        {
+          "id": "contradicted.not_cited",
+          "predicate": "equals",
+          "path": "sentences_citing_contradicted",
+          "expected": 0
+        },
+        {
+          "id": "words.floor",
+          "predicate": "gte",
+          "path": "answer_words",
+          "expected": 40
+        },
+        {
+          "id": "words.ceiling",
+          "predicate": "lte",
+          "path": "answer_words",
+          "expected": 220
+        }
+      ],
+      "timeout_s": 420
+    },
+    {
+      "id": "research.company_fact",
+      "suite": "research",
+      "premise": "A company fact from the company's own material: Microsoft's products and services. Descriptive rather than a quarterly number, so the sources do not have to be fresh to be right.",
+      "input": {
+        "runner": "mas.evals.research:run_case",
+        "case_id": "research.company_fact",
+        "question": "What are Microsoft's main products and services?",
+        "max_sources": 3,
+        "budget_s": 300
+      },
+      "checks": [
+        {
+          "id": "run.ok",
+          "predicate": "one_of",
+          "path": "run_status",
+          "expected": [
+            "ok",
+            "degraded"
+          ]
+        },
+        {
+          "id": "sources.captured",
+          "predicate": "gte",
+          "path": "sources_captured",
+          "expected": 1
+        },
+        {
+          "id": "claims.extracted",
+          "predicate": "gte",
+          "path": "claims_extracted",
+          "expected": 1
+        },
+        {
+          "id": "answer.cited",
+          "predicate": "gte",
+          "path": "cited_claims",
+          "expected": 1
+        },
+        {
+          "id": "citations.supported",
+          "predicate": "equals",
+          "path": "citations_all_supported",
+          "expected": true
+        },
+        {
+          "id": "contradicted.not_cited",
+          "predicate": "equals",
+          "path": "sentences_citing_contradicted",
+          "expected": 0
+        },
+        {
+          "id": "words.floor",
+          "predicate": "gte",
+          "path": "answer_words",
+          "expected": 40
+        },
+        {
+          "id": "words.ceiling",
+          "predicate": "lte",
+          "path": "answer_words",
+          "expected": 220
+        }
+      ],
+      "timeout_s": 420
+    },
+    {
+      "id": "research.scientific_claim",
+      "suite": "research",
+      "premise": "A scientific claim with a measured number: what NASA reported about 2024 temperatures against the 20th-century and pre-industrial baselines.",
+      "input": {
+        "runner": "mas.evals.research:run_case",
+        "case_id": "research.scientific_claim",
+        "question": "What did NASA report about global temperatures in 2024, and how does that compare with the pre-industrial average?",
+        "max_sources": 3,
+        "budget_s": 300
+      },
+      "checks": [
+        {
+          "id": "run.ok",
+          "predicate": "one_of",
+          "path": "run_status",
+          "expected": [
+            "ok",
+            "degraded"
+          ]
+        },
+        {
+          "id": "sources.captured",
+          "predicate": "gte",
+          "path": "sources_captured",
+          "expected": 1
+        },
+        {
+          "id": "claims.extracted",
+          "predicate": "gte",
+          "path": "claims_extracted",
+          "expected": 1
+        },
+        {
+          "id": "answer.cited",
+          "predicate": "gte",
+          "path": "cited_claims",
+          "expected": 1
+        },
+        {
+          "id": "citations.supported",
+          "predicate": "equals",
+          "path": "citations_all_supported",
+          "expected": true
+        },
+        {
+          "id": "contradicted.not_cited",
+          "predicate": "equals",
+          "path": "sentences_citing_contradicted",
+          "expected": 0
+        },
+        {
+          "id": "words.floor",
+          "predicate": "gte",
+          "path": "answer_words",
+          "expected": 40
+        },
+        {
+          "id": "words.ceiling",
+          "predicate": "lte",
+          "path": "answer_words",
+          "expected": 220
+        }
+      ],
+      "timeout_s": 420
+    },
+    {
+      "id": "research.contested",
+      "suite": "research",
+      "premise": "A genuinely contested question: whether remote work helps productivity. Sources disagree, and the answer must still be a cited paragraph rather than a verdict with no evidence.",
+      "input": {
+        "runner": "mas.evals.research:run_case",
+        "case_id": "research.contested",
+        "question": "Is remote work good for productivity?",
+        "max_sources": 3,
+        "budget_s": 300
+      },
+      "checks": [
+        {
+          "id": "run.ok",
+          "predicate": "one_of",
+          "path": "run_status",
+          "expected": [
+            "ok",
+            "degraded"
+          ]
+        },
+        {
+          "id": "sources.captured",
+          "predicate": "gte",
+          "path": "sources_captured",
+          "expected": 1
+        },
+        {
+          "id": "claims.extracted",
+          "predicate": "gte",
+          "path": "claims_extracted",
+          "expected": 1
+        },
+        {
+          "id": "answer.cited",
+          "predicate": "gte",
+          "path": "cited_claims",
+          "expected": 1
+        },
+        {
+          "id": "citations.supported",
+          "predicate": "equals",
+          "path": "citations_all_supported",
+          "expected": true
+        },
+        {
+          "id": "contradicted.not_cited",
+          "predicate": "equals",
+          "path": "sentences_citing_contradicted",
+          "expected": 0
+        },
+        {
+          "id": "words.floor",
+          "predicate": "gte",
+          "path": "answer_words",
+          "expected": 40
+        },
+        {
+          "id": "words.ceiling",
+          "predicate": "lte",
+          "path": "answer_words",
+          "expected": 220
+        }
+      ],
+      "timeout_s": 420
+    }
+  ]
+}

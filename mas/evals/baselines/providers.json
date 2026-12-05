@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite": "providers",
-  "generated_at": "2026-12-04T15:56:30.350805Z",
+  "generated_at": "2026-12-05T11:57:28.708532Z",
   "cases": {
     "providers.retry_then_ok": {
       "status": "pass",

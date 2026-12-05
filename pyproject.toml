@@ -79,6 +79,8 @@ multi-agent-dashboard = "src.dashboard.server:main"
 multi-agent-demo = "src.demo:main"
 # The v2 API on its own port (8766); the v1 dashboard keeps 8765.
 mas-api = "mas.api.cli:main"
+# The v2 runtime: run, build, resume, replay, cancel, runs.
+mas = "mas.runtime.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["src*", "mas*"]
