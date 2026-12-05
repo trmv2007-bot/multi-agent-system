@@ -93,9 +93,7 @@ def search(
     except httpx.HTTPError as exc:
         raise SearchError(f"the search request failed: {type(exc).__name__}: {exc}") from exc
     if response.status_code >= HTTP_ERROR_THRESHOLD:
-        raise SearchError(
-            f"the search endpoint answered HTTP {response.status_code} for {query!r}"
-        )
+        raise SearchError(f"the search endpoint answered HTTP {response.status_code} for {query!r}")
     results = parse_duckduckgo(response.text, max_results)
     return SearchOutcome(
         query=query,

@@ -127,8 +127,7 @@ def messages_digest(messages: Sequence[Mapping[str, Any]]) -> str:
     do not.
     """
     canonical = [
-        [str(message.get("role", "")), str(message.get("content", ""))]
-        for message in messages
+        [str(message.get("role", "")), str(message.get("content", ""))] for message in messages
     ]
     body = json.dumps(canonical, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(body).hexdigest()

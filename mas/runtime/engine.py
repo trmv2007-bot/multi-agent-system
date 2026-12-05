@@ -336,9 +336,7 @@ class RunStore:
 
     def run_row(self, run_id: str) -> RunRow | None:
         with self._lock:
-            row = self._db.execute(
-                f"{self._RUN_COLUMNS} WHERE r.run_id = ?", (run_id,)
-            ).fetchone()
+            row = self._db.execute(f"{self._RUN_COLUMNS} WHERE r.run_id = ?", (run_id,)).fetchone()
         return None if row is None else _run_row(row)
 
     def load_state(self, run_id: str) -> RunState:
@@ -593,9 +591,7 @@ class Graph:
         self.ctx.store.save_state(state)
         return await self.run(state, nodes=nodes)
 
-    async def _run_nodes(
-        self, state: RunState, nodes: Sequence[Node], ctx: RunContext
-    ) -> RunState:
+    async def _run_nodes(self, state: RunState, nodes: Sequence[Node], ctx: RunContext) -> RunState:
         seq = ctx.store.max_seq(state.run_id)
         completed = set(state.completed_nodes) | set(ctx.store.completed_nodes(state.run_id))
         total = len(nodes)
@@ -789,10 +785,12 @@ class Graph:
         except RunFailed as exc:
             failure = exc
             state = exc.state or state
-        claims_total, claims_matched, verdicts_total, verdicts_matched, mismatches = (
-            self._compare(run_id, replay_ctx)
+        claims_total, claims_matched, verdicts_total, verdicts_matched, mismatches = self._compare(
+            run_id, replay_ctx
         )
-        status = "failed" if failure is not None else ("matched" if not mismatches else "mismatched")
+        status = (
+            "failed" if failure is not None else ("matched" if not mismatches else "mismatched")
+        )
         detail = "; ".join(mismatches[:5]) or None
         if failure is not None:
             detail = failure.message if detail is None else f"{failure.message}; {detail}"
@@ -825,9 +823,7 @@ class Graph:
             )
         return report
 
-    def _finish_replay(
-        self, state: RunState, ctx: RunContext, failure: RunFailed | None
-    ) -> None:
+    def _finish_replay(self, state: RunState, ctx: RunContext, failure: RunFailed | None) -> None:
         if failure is not None and state.status != "cancelled":
             state.status = "failed"
         state.touch()

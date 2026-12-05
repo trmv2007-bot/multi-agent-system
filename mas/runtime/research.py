@@ -55,9 +55,7 @@ PLAN_MAX_TOKENS: Final = 220
 DEFAULT_MAX_SOURCES: Final = 4
 HTTP_ERROR_THRESHOLD: Final = 400
 
-EXTERNAL_PERMISSIONS: Final = DefaultPermissions(
-    allowed_effects=frozenset({"read", "external"})
-)
+EXTERNAL_PERMISSIONS: Final = DefaultPermissions(allowed_effects=frozenset({"read", "external"}))
 """The research graph reads the web; the default policy would refuse it."""
 
 _PLAN_SYSTEM: Final = """\
@@ -203,7 +201,9 @@ class GatherNode:
             return False
         if not isinstance(result, FetchResult):  # pragma: no cover - a bug in a fake
             state.add_source(
-                SourceRef(source_id=new_source_id(), url=url, error="the fetch tool returned a bad value")
+                SourceRef(
+                    source_id=new_source_id(), url=url, error="the fetch tool returned a bad value"
+                )
             )
             return False
         if (
@@ -218,7 +218,9 @@ class GatherNode:
                 if not result.extractor_ok
                 else "the page had no text"
             )
-            state.add_source(SourceRef(source_id=new_source_id(), url=url, status=result.status, error=reason))
+            state.add_source(
+                SourceRef(source_id=new_source_id(), url=url, status=result.status, error=reason)
+            )
             state.note(f"gather: {url} was not usable ({reason})")
             return False
         snapshot = ctx.snapshots.put(result, trace=ctx.trace, run_id=ctx.run_id)

@@ -369,9 +369,7 @@ SCENARIOS: dict[str, Callable[[Mapping[str, Any], Path], Mapping[str, Any]]] = {
 def scenario(
     name: str,
 ) -> Callable[[Callable[..., Mapping[str, Any]]], Callable[..., Mapping[str, Any]]]:
-    def register(
-        fn: Callable[..., Mapping[str, Any]]
-    ) -> Callable[..., Mapping[str, Any]]:
+    def register(fn: Callable[..., Mapping[str, Any]]) -> Callable[..., Mapping[str, Any]]:
         SCENARIOS[name] = fn
         return fn
 
@@ -571,9 +569,7 @@ def _kill_after_claims(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, A
             "claims_after_resume": reopened.summary().claims,
             "claim_lines": claim_lines,
             "status_after_resume": final.status,
-            "extract_rows": len(
-                [row for row in store.node_rows(run_id) if row.name == "extract"]
-            ),
+            "extract_rows": len([row for row in store.node_rows(run_id) if row.name == "extract"]),
             "ran": _read_ran(workdir),
         }
 
@@ -737,9 +733,7 @@ def _replay_exhausted(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, An
         recorded = recorded_from_trace(trace, run_id)
         error: BaseException | None = None
         try:
-            asyncio.run(
-                Graph(research_nodes(), ctx).replay(run_id, recorded=recorded[:-1])
-            )
+            asyncio.run(Graph(research_nodes(), ctx).replay(run_id, recorded=recorded[:-1]))
         except BaseException as exc:  # the case reports the typed failure
             error = exc
         replay_run = next(

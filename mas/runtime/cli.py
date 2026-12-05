@@ -241,9 +241,7 @@ def _runs(settings: Settings, *, limit: int) -> int:
 # ---------------------------------------------------------------------------
 
 
-def _print_report(
-    settings: Settings, run_id: str, trace: TraceStore, store: RunStore
-) -> None:
+def _print_report(settings: Settings, run_id: str, trace: TraceStore, store: RunStore) -> None:
     try:
         state = store.load_state(run_id)
     except RunStateError:  # pragma: no cover - the row was just written
@@ -330,8 +328,7 @@ def _table(headers: tuple[str, ...], rows: Sequence[tuple[str, ...]]) -> str:
         widths = [max(width, len(value)) for width, value in zip(widths, row)]
     lines = ["  ".join(value.ljust(width) for value, width in zip(headers, widths)).rstrip()]
     lines.extend(
-        "  ".join(value.ljust(width) for value, width in zip(row, widths)).rstrip()
-        for row in rows
+        "  ".join(value.ljust(width) for value, width in zip(row, widths)).rstrip() for row in rows
     )
     return "\n".join(lines)
 
