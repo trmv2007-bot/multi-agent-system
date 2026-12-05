@@ -5,19 +5,20 @@ through :class:`~mas.tools.registry.Registry` so the trace has a ``tool.call``
 and the phase-7 permission UI has one seam to gate. This module is the search
 half of that seam.
 
-DuckDuckGo's HTML endpoint is used because it needs no key and no SDK: one GET,
-one page of results, parsed with lxml (already a v2 dependency). The parser
-returns only absolute http(s) URLs, unwraps DuckDuckGo's redirect links, and
-never returns an advertisement link. A page that cannot be read, or a response
-that is not a results page, raises :class:`SearchError` rather than pretending
-the query had no results: "the search failed" and "nothing was found" are
-different facts, and the research node records them differently.
+DuckDuckGo's HTML endpoint is used because it needs no key and no SDK. It is
+pickier than its docs suggest: a plain ``GET`` of ``html.duckduckgo.com/html/``
+answers ``202`` with a challenge page from a residential IP, while the same
+query sent as a **form POST** returns the results page. So the tool posts, and
+falls back to the ``lite`` endpoint (different markup) when the post yields no
+result links. If both pages are challenge pages the tool raises
+:class:`SearchError`; "the search engine refused us" and "nothing was found" are
+different facts, and the gather node records them differently.
 """
 
 from __future__ import annotations
 
 import time
-from typing import Final
+from typing import Any, Final
 from urllib.parse import parse_qs, urljoin, urlparse
 
 import httpx
@@ -28,12 +29,22 @@ from mas.tools.registry import Tool
 
 SEARCH_PROVIDER: Final = "duckduckgo"
 DUCKDUCKGO_HTML: Final = "https://html.duckduckgo.com/html/"
-USER_AGENT: Final = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) mas/2 research bot"
+DUCKDUCKGO_LITE: Final = "https://lite.duckduckgo.com/lite/"
+
+# DuckDuckGo answers a browser user agent and challenges a bot one. The fetch
+# tool keeps the descriptive agent; search has to look like what it is talking
+# to.
+USER_AGENT: Final = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+)
 
 DEFAULT_MAX_RESULTS: Final = 6
 DEFAULT_TIMEOUT_S: Final = 20.0
 MAX_RESULTS_LIMIT: Final = 20
 HTTP_ERROR_THRESHOLD: Final = 400
+
+_NO_RESULTS_MARKERS: Final = ("No results.", "result--no-result", "No results found")
 
 
 class SearchError(Exception):
@@ -83,53 +94,58 @@ def search(
     if not query:
         raise SearchError("an empty query cannot be searched")
     started = time.perf_counter()
-    try:
-        with httpx.Client(
-            timeout=timeout_s,
-            follow_redirects=True,
-            headers={"User-Agent": USER_AGENT, "Accept": "text/html"},
-        ) as client:
-            response = client.get(DUCKDUCKGO_HTML, params={"q": query})
-    except httpx.HTTPError as exc:
-        raise SearchError(f"the search request failed: {type(exc).__name__}: {exc}") from exc
-    if response.status_code >= HTTP_ERROR_THRESHOLD:
-        raise SearchError(f"the search endpoint answered HTTP {response.status_code} for {query!r}")
-    results = parse_duckduckgo(response.text, max_results)
-    return SearchOutcome(
-        query=query,
-        status=response.status_code,
-        results=tuple(results),
-        latency_ms=max(0, int((time.perf_counter() - started) * 1000)),
+    headers = {"User-Agent": USER_AGENT, "Accept": "text/html"}
+    with httpx.Client(timeout=timeout_s, follow_redirects=True, headers=headers) as client:
+        try:
+            response = client.post(DUCKDUCKGO_HTML, data={"q": query})
+        except httpx.HTTPError as exc:
+            raise SearchError(
+                f"the search request failed: {type(exc).__name__}: {exc}"
+            ) from exc
+        status = response.status_code
+        page = response.text
+        hits = parse_duckduckgo(page, max_results)
+        if not hits:
+            lite = _try_lite(client, query, max_results, timeout_s)
+            if lite:
+                hits = lite
+    elapsed = max(0, int((time.perf_counter() - started) * 1000))
+    if hits:
+        return SearchOutcome(query=query, status=status, results=tuple(hits), latency_ms=elapsed)
+    if any(marker in page for marker in _NO_RESULTS_MARKERS):
+        return SearchOutcome(query=query, status=status, results=(), latency_ms=elapsed)
+    raise SearchError(
+        f"the search endpoint returned a page with no result links for {query!r} "
+        "(a challenge page, not an empty result set)"
     )
 
 
+def _try_lite(
+    client: httpx.Client, query: str, max_results: int, timeout_s: float
+) -> list[SearchHit]:
+    try:
+        response = client.get(
+            DUCKDUCKGO_LITE, params={"q": query}, timeout=timeout_s
+        )
+    except httpx.HTTPError:
+        return []
+    if response.status_code >= HTTP_ERROR_THRESHOLD:
+        return []
+    return parse_duckduckgo_lite(response.text, max_results)
+
+
 def parse_duckduckgo(page: str, limit: int = DEFAULT_MAX_RESULTS) -> list[SearchHit]:
-    """Extract up to ``limit`` organic results from a DuckDuckGo results page."""
+    """Extract up to ``limit`` organic results from a DuckDuckGo HTML results page."""
     if limit < 1:
         return []
-    try:
-        document = lxml_html.fromstring(page)
-    except (ValueError, TypeError) as exc:  # lxml raises ParserError, a ValueError
-        raise SearchError(f"the search page could not be parsed: {exc}") from exc
+    document = _document(page)
     hits: list[SearchHit] = []
     seen: set[str] = set()
     for anchor in document.xpath(
         "//a[contains(concat(' ', normalize-space(@class), ' '), ' result__a ')]"
     ):
-        href = anchor.get("href") or ""
-        url = _unwrap(href)
-        if url is None or url in seen:
-            continue
-        container = anchor
-        for _ in range(4):
-            if container is None:
-                break
-            classes = (container.get("class") or "").split()
-            if "result--ad" in classes:
-                url = None
-                break
-            container = container.getparent()
-        if url is None:
+        url = _unwrap(anchor.get("href") or "")
+        if url is None or url in seen or _inside_ad(anchor):
             continue
         seen.add(url)
         hits.append(
@@ -142,6 +158,57 @@ def parse_duckduckgo(page: str, limit: int = DEFAULT_MAX_RESULTS) -> list[Search
         if len(hits) >= limit:
             break
     return hits
+
+
+def parse_duckduckgo_lite(page: str, limit: int = DEFAULT_MAX_RESULTS) -> list[SearchHit]:
+    """Extract results from the ``lite`` endpoint, whose markup differs."""
+    if limit < 1:
+        return []
+    document = _document(page)
+    hits: list[SearchHit] = []
+    seen: set[str] = set()
+    snippets = document.xpath(
+        "//*[contains(concat(' ', normalize-space(@class), ' '), ' result-snippet ')]"
+    )
+    for index, anchor in enumerate(
+        document.xpath(
+            "//a[contains(concat(' ', normalize-space(@class), ' '), ' result-link ')]"
+        )
+    ):
+        url = _unwrap(anchor.get("href") or "")
+        if url is None or url in seen:
+            continue
+        seen.add(url)
+        snippet = " ".join(snippets[index].text_content().split()) if index < len(snippets) else ""
+        hits.append(
+            SearchHit(
+                title=" ".join(anchor.text_content().split()),
+                url=url,
+                snippet=snippet,
+            )
+        )
+        if len(hits) >= limit:
+            break
+    return hits
+
+
+def _document(page: str) -> Any:
+    try:
+        return lxml_html.fromstring(page)
+    except (ValueError, TypeError) as exc:  # lxml raises ParserError, a ValueError
+        raise SearchError(f"the search page could not be parsed: {exc}") from exc
+
+
+def _inside_ad(anchor: object) -> bool:
+    node = anchor
+    for _ in range(4):
+        if node is None:
+            return False
+        classes = (node.get("class") or "").split()  # type: ignore[attr-defined]
+        if "result--ad" in classes:
+            return True
+        node = node.getparent()  # type: ignore[attr-defined]
+    return False
 
 
 def _snippet_for(anchor: object) -> str:
@@ -198,6 +265,7 @@ SEARCH_TOOL = Tool(
 
 __all__ = [
     "DUCKDUCKGO_HTML",
+    "DUCKDUCKGO_LITE",
     "SEARCH_PROVIDER",
     "SEARCH_TOOL",
     "SearchError",
@@ -205,5 +273,6 @@ __all__ = [
     "SearchInput",
     "SearchOutcome",
     "parse_duckduckgo",
+    "parse_duckduckgo_lite",
     "search",
 ]

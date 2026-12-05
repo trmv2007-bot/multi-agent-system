@@ -463,6 +463,7 @@ class RunContext:
     supervisor: Supervisor
     budget: RunBudget
     max_sources: int = 4
+    max_claims_per_source: int = 4
     concurrency: int = 2
     clock: Callable[[], float] = time.monotonic
 

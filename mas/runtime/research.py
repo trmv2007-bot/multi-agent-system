@@ -53,6 +53,13 @@ MAX_QUERIES: Final = 3
 MAX_QUERY_CHARS: Final = 300
 PLAN_MAX_TOKENS: Final = 220
 DEFAULT_MAX_SOURCES: Final = 4
+MAX_CLAIMS_PER_SOURCE: Final = 4
+"""How many claims one source may contribute to the answer.
+
+The extractor's own ceiling is 12; a research run asks for fewer because every
+claim costs a validation call and the answer is capped at 220 words, where four
+well-supported claims are already more than a paragraph can cite.
+"""
 HTTP_ERROR_THRESHOLD: Final = 400
 
 EXTERNAL_PERMISSIONS: Final = DefaultPermissions(allowed_effects=frozenset({"read", "external"}))
@@ -256,7 +263,12 @@ class ExtractNode:
             attempted += 1
             try:
                 text = ctx.snapshots.get(source.sha256)
-                outcome = extract_claims(ctx.agent(), state.question, _snapshot(source, text))
+                outcome = extract_claims(
+                    ctx.agent(),
+                    state.question,
+                    _snapshot(source, text),
+                    max_claims=ctx.max_claims_per_source,
+                )
             except (SupervisorError, OSError, SnapshotError, LedgerError) as exc:
                 failed += 1
                 source.extract_error = f"{type(exc).__name__}: {exc}"
@@ -384,6 +396,7 @@ def research_context(  # noqa: PLR0913 - the wiring is deliberately explicit
     registry: Registry | None = None,
     supervisor: Supervisor | None = None,
     max_sources: int = DEFAULT_MAX_SOURCES,
+    max_claims_per_source: int = MAX_CLAIMS_PER_SOURCE,
     concurrency: int = 2,
 ) -> RunContext:
     """The live context for one research run: real gateway, real tools, real stores."""
@@ -395,6 +408,12 @@ def research_context(  # noqa: PLR0913 - the wiring is deliberately explicit
         snapshots=snapshots,
     )
     budget: RunBudget = settings.budgets.to_budget()
+    # The attempt ceiling is a backstop against a retry storm, not the run's
+    # working plan: one plan call, one extract per source, one validate per
+    # claim and one write, with room for a repair on each. A run whose graph is
+    # bigger than the default 24 attempts gets a budget that fits its graph.
+    needed = 4 + 2 * max_sources + max_sources * max_claims_per_source
+    budget.max_attempts_per_run = max(budget.max_attempts_per_run, needed)
     budget.stop_check = lambda: store.cancel_requested(run_id)
     if supervisor is None:
         supervisor = Supervisor(settings, trace=trace, run_id=run_id)
@@ -412,6 +431,7 @@ def research_context(  # noqa: PLR0913 - the wiring is deliberately explicit
         supervisor=supervisor,
         budget=budget,
         max_sources=max_sources,
+        max_claims_per_source=max_claims_per_source,
         concurrency=concurrency,
     )
 
