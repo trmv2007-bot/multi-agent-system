@@ -925,7 +925,14 @@ def _check_command(
     workspace: Path,
     timeout_s: float,
 ) -> CheckResult:
-    """Run the caller's command; a command that cannot finish is ``skipped``."""
+    """Run the caller's command; a command that cannot finish is ``skipped``.
+
+    The command is trusted operator input: the local CLI's ``--check-command``
+    or an embedding caller sets it, and the HTTP API never accepts it from a
+    request. ``shell=True`` is deliberate - a check is often a pipeline - and
+    the workspace is its working directory. A timeout or a command that cannot
+    start is ``skipped``, never ``passed``.
+    """
     started = time.monotonic()
     try:
         completed = subprocess.run(

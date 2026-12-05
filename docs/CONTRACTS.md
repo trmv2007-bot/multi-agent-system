@@ -754,8 +754,9 @@ the rewrite is built without a trace.
 order), `no-duplicate-ids`, `internal-anchors-resolve` (every `href="#id"` has
 a target), `no-template-syntax` (none of `{{`, `{%`, `${` — RIS-36's class),
 `utf-8` (the bytes decode as UTF-8), `title-non-empty`, and optionally
-`check-command`, a caller-named shell command run in the workspace with a
-timeout, whose exit code and last twenty output lines are recorded. A check that
+`check-command`, a trusted operator-supplied shell command run in the
+workspace with a timeout, whose exit code and last twenty output lines are
+recorded (the local CLI sets it; the HTTP API never accepts it from a request). A check that
 cannot run is `skipped` with its reason and is never `passed`. A failed check
 does not fail the run; it marks it `degraded`, because the page is still
 delivered and the report has to say what a reader must not trust.
