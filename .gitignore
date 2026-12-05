@@ -185,3 +185,6 @@ mas/evals/results/
 
 # v2 runtime artefacts: traces, ledger snapshots and the resume index.
 .mas/
+
+# Local verification artefacts (screenshots live in the captain drive, not the repo)
+/renders/
