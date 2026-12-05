@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite": "computer",
-  "generated_at": "2026-12-05T11:23:41.572974Z",
+  "generated_at": "2026-12-05T11:57:23.060741Z",
   "cases": {
     "computer.permission_denied": {
       "status": "pass",

@@ -361,6 +361,17 @@ class Harness:
                 raise HarnessError(f"invalid case in {path.name}: {exc}") from exc
         return cases
 
+    def suite_names(self) -> list[str]:
+        """Every suite that has at least one case, sorted by name."""
+        if not self.cases_dir.is_dir():
+            raise HarnessError(f"cases directory does not exist: {self.cases_dir}")
+        names: set[str] = set()
+        for path in sorted(self.cases_dir.glob("*.json")):
+            names.update(case.suite for case in self._read_case_file(path))
+        if not names:
+            raise HarnessError(f"no cases found in {self.cases_dir}")
+        return sorted(names)
+
     def load_cases(self, suite: str) -> list[Case]:
         if not self.cases_dir.is_dir():
             raise HarnessError(f"cases directory does not exist: {self.cases_dir}")
@@ -395,9 +406,7 @@ class Harness:
                 duration_ms=_elapsed_ms(started),
                 reason=f"cannot load runner: {exc}",
             )
-        with tempfile.TemporaryDirectory(
-            prefix="mas-eval-", ignore_cleanup_errors=True
-        ) as tmp:
+        with tempfile.TemporaryDirectory(prefix="mas-eval-", ignore_cleanup_errors=True) as tmp:
             result, problem = _execute(runner, spec, Path(tmp), case.timeout_s)
         duration = _elapsed_ms(started)
         if problem is not None:
@@ -493,9 +502,7 @@ class Harness:
         for case_id, base_case in baseline.cases.items():
             case = current.get(case_id)
             if case is None:
-                regressions.append(
-                    Regression(case_id=case_id, reason="case missing from this run")
-                )
+                regressions.append(Regression(case_id=case_id, reason="case missing from this run"))
                 continue
             explained_by_a_check = any(
                 check.status == "fail" and base_case.checks.get(check.id) == "pass"

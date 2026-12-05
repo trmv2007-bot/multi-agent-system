@@ -160,6 +160,12 @@ jobs:
       - name: Evals (verify-live, unmeasured offline)
         run: python -m mas.evals.runner --suite verify-live --expect-unmeasured
 
+      # The research suite runs the whole product, live. In CI it must be
+      # unmeasured for the same reason: a green live case here would mean the
+      # network gate leaked, and a measured one would mean CI spent money.
+      - name: Evals (research, unmeasured offline)
+        run: python -m mas.evals.runner --suite research --expect-unmeasured
+
   # The phase-5 dashboard in a browser, against a real uvicorn socket with
   # MAS_PROVIDER=stub: the whole runtime runs (engine, trace, ledger, quote
   # guard, SSE), and only the model's answers and the fetched pages are

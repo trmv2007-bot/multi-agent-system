@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite": "runtime",
-  "generated_at": "2026-12-05T08:28:45.803508Z",
+  "generated_at": "2026-12-05T11:57:32.305176Z",
   "cases": {
     "runtime.kill_between_nodes": {
       "status": "pass",
