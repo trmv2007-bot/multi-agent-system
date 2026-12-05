@@ -43,6 +43,10 @@ a newer build still reads here (section 8).
 A trace with no terminal event is an open or crashed run. A reader must present
 it as running or interrupted, never as a success.
 
+The API adds two *state* statuses (not trace kinds, so `schema_version` does not
+move): `queued` for a run the API has created but not started, and `interrupted`
+for a run no live writer holds and no terminal event closed. Section 15.
+
 ## 3. Event kinds
 
 | kind | payload fields | meaning |
@@ -177,6 +181,12 @@ A challenge appends a new `claim.verdict` event for the same `claim_id`; it
 never edits or deletes an earlier verdict. The latest verdict for a claim is the
 highest-`seq` event for that `claim_id`. Earlier verdicts remain readable as
 history.
+
+A **post-run** challenge, which is the only kind the API allows, is an append to
+the ledger and not to the trace. The run is terminal by then, and section 2
+forbids an event after the terminal one; the ledger is the append-only evidence
+record, so the new version is durable and readable there. A challenge during a
+live run is refused (409) because it would race the run's own ledger writer.
 
 ## 8. Forward compatibility
 
@@ -459,10 +469,11 @@ and never write SQLite; the engine owns persistence.
 **The state is typed and round-trips through JSON.** `RunState` carries
 `run_id, mode, question, phase, status, sources, claims, answer, error,
 counters, started_at, updated_at, completed_nodes, cancel_requested` and a few
-additive fields (`degraded`, `notes`, `queries`). `status` is exactly
-`running | succeeded | failed | cancelled`. Unknown fields are preserved and
-every field but `run_id` has a default, so a state written by a later build
-loads here with its extras intact.
+additive fields (`degraded`, `notes`, `queries`). `status` is
+`running | succeeded | failed | cancelled`, plus the API's two additive values
+`queued | interrupted` (section 15). Unknown fields are preserved and every
+field but `run_id` has a default, so a state written by a later build loads here
+with its extras intact.
 
 **Claims are ids, not copies.** `RunState.claims` holds `c_...` identifiers; the
 claim text, its quote and every verdict version live in the run's append-only
@@ -573,3 +584,49 @@ uncited_sentences, stripped_citations, word_count, reason?)`. The one thing code
 does not attempt is a substring test of "the answer contains only supported
 claims" — a paraphrase is not a substring — and section 13's honest limitation
 applies here unchanged.
+
+## 15. The phase-4 HTTP API
+
+One process serves the API and runs at most one research run at a time from a
+bounded queue (two waiting runs). A run started through the API writes the same
+trace, ledger and SQLite state a CLI run writes; the API keeps no second copy of
+a run's history.
+
+**Two additive statuses.** A run created by `POST /runs` is `queued` until the
+worker starts it, then `running`. If the API process dies, every run whose
+writer lock is no longer held is marked `interrupted` at the next startup: it
+has no terminal event and nothing will write it again. `interrupted` is
+terminal; resuming it is the explicit `mas-api`-does-not-do-it action
+(`mas.runtime.cli resume`). A run the CLI is still writing holds its writer
+lock, so the API leaves it alone.
+
+**Endpoints.** All JSON except the stream. Errors are
+`{"error": {"kind", "message"}}` with a stable `kind`; no stack trace is ever in
+a body.
+
+| method | path | answer |
+| --- | --- | --- |
+| GET | `/` | a JSON index naming every endpoint |
+| GET | `/health` | version, breaker states, queue depth, `provider_configured` (never a key) |
+| POST | `/runs` | 202 `{run_id, status}`; 422 for an empty question or one over 2000 chars; 429 when the queue is full |
+| GET | `/runs?limit=` | `{runs: [summary], count}` |
+| GET | `/runs/{run_id}` | `{run_id, state: RunState, summary}` |
+| GET | `/runs/{run_id}/stream` | SSE, section 6 |
+| GET | `/runs/{run_id}/claims` | claims with their latest verdict, source id and the answer span of the `[c_...]` marker |
+| GET | `/runs/{run_id}/claims/{claim_id}` | one claim, every verdict version, the evidence quote and offset, the source metadata |
+| POST | `/runs/{run_id}/claims/{claim_id}/challenge` | 200 with the appended verdict version; 409 for a live run |
+| GET | `/runs/{run_id}/sources/{source_id}` | snapshot metadata and text, first 20 000 chars unless `?full=true` |
+| GET | `/runs/{run_id}/trace?since_seq=` | events after `since_seq`, 500 per page, `next_since_seq` as the cursor |
+| POST | `/runs/{run_id}/cancel` | 202 once the flag is set; 409 only when the run was already terminal |
+
+**The stream closes for a run that cannot produce more.** After the terminal
+event the stream closes, as section 6 says. An `interrupted` run will never
+write a terminal event, so its stream closes after a short grace period with no
+synthetic end frame: the client reads the status from `GET /runs/{id}` and must
+not present the run as a success.
+
+**Local-first.** The server binds `127.0.0.1:8766` by default. A non-loopback
+host requires `MAS_API_TOKEN` and then a bearer token on every route except
+`/health`; the process refuses to start without it. No CORS unless
+`MAS_API_CORS_ORIGINS` names origins, a 1 MB request-body cap, and per-endpoint
+timeouts (the stream is exempt by design).

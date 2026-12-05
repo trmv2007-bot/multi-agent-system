@@ -1,0 +1,977 @@
+"""The one process that serves the API and runs at most one research run.
+
+Role model: a browser asks for a run, the API answers immediately with a run id,
+and a single worker thread executes the run in the background. The run writes
+the same trace and ledger the CLI writes, so a run started from the API and a run
+started from ``python -m mas.runtime.cli`` are indistinguishable afterwards.
+
+Why one worker and a queue of two:
+
+* a research run is CPU-light but model-heavy, and the interesting limit is
+  gateway concurrency and the person's budget, not this machine's cores;
+* :class:`~mas.runtime.engine.RunStore` is one SQLite connection per process
+  (WAL, ``synchronous=FULL``). One run at a time means one writer, no
+  ``SQLITE_BUSY`` retries on a Windows box, and a worker that never holds the
+  connection across a request - every write is a short, locked transaction.
+
+The manager is also the honest place to recover from a killed process. A run
+whose SQLite row says ``running`` but whose trace writer lock is not held is not
+running: nothing is writing its events, and it will never reach a terminal state
+on its own. On startup it is marked ``interrupted`` so ``GET /runs`` does not
+lie. Resume stays an explicit action (``mas.runtime.cli resume``); the API never
+restarts a run behind a person's back.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import queue
+import threading
+import time
+from collections.abc import AsyncIterator, Callable
+from contextlib import suppress
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Final
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from mas import __version__
+from mas.api.errors import (
+    ApiError,
+    ChallengeUnavailableError,
+    ManagerClosedError,
+    QueueFullError,
+    RunActiveError,
+    RunFinishedError,
+    SnapshotDamagedError,
+    SnapshotMissingError,
+    SourceNotCapturedError,
+    UnknownClaimError,
+    UnknownRunError,
+    UnknownSourceError,
+)
+from mas.api.sse import event_stream
+from mas.contracts import digest
+from mas.ledger.models import ClaimRecord
+from mas.ledger.snapshots import (
+    SnapshotCorruptError,
+    SnapshotMeta,
+    SnapshotNotFoundError,
+    SnapshotStore,
+)
+from mas.ledger.store import LedgerError, LedgerStore, VerdictFn
+from mas.runtime.engine import Graph, RunFailed, RunStore
+from mas.runtime.engine import RunNotFoundError as StateNotFoundError
+from mas.runtime.research import DEFAULT_MAX_SOURCES, research_graph
+from mas.runtime.state import TERMINAL_STATUSES, RunState, SourceRef, now_ts
+from mas.settings import Settings
+from mas.supervisor import HealthReport, Supervisor
+from mas.trace import RunNotFoundError as TraceNotFoundError
+from mas.trace import TraceError, TraceStore
+
+log = logging.getLogger("mas.api")
+
+VERDICT_STATES: Final[tuple[str, ...]] = (
+    "supported",
+    "contradicted",
+    "insufficient_evidence",
+    "ambiguous",
+    "unvalidated",
+)
+"""Every value a claim's *latest* state can take. ``unvalidated`` is not a verdict."""
+
+DEFAULT_MAX_QUEUED: Final[int] = 2
+TRACE_PAGE_LIMIT: Final[int] = 500
+SOURCE_TEXT_PREVIEW_CHARS: Final[int] = 20_000
+"""How much snapshot text ``GET /sources/{id}`` returns by default."""
+
+WORKER_JOIN_S: Final[float] = 5.0
+
+GraphFactory = Callable[..., Graph]
+ValidatorFactory = Callable[[Settings, str], VerdictFn]
+
+
+# ---------------------------------------------------------------------------
+# Response models
+# ---------------------------------------------------------------------------
+
+
+class VerdictCounts(BaseModel):
+    """Claims by their *latest* verdict, with absence counted explicitly."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    supported: int = Field(default=0, ge=0)
+    contradicted: int = Field(default=0, ge=0)
+    insufficient_evidence: int = Field(default=0, ge=0)
+    ambiguous: int = Field(default=0, ge=0)
+    unvalidated: int = Field(default=0, ge=0)
+
+
+class RunSummary(BaseModel):
+    """One row of ``GET /runs``. Phase 5 renders this shape directly."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: str
+    question: str
+    mode: str
+    status: str
+    phase: str
+    created_at: str
+    updated_at: str
+    duration_ms: int = Field(ge=0)
+    claims_total: int = Field(ge=0)
+    verdicts: VerdictCounts
+    sources_total: int = Field(ge=0)
+    sources_failed: int = Field(ge=0)
+    error: str | None = None
+
+
+@dataclass(frozen=True)
+class Submission:
+    """What ``POST /runs`` returns: the id and the run's status right now."""
+
+    run_id: str
+    status: str
+
+
+class QueueState(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    depth: int = Field(ge=0)
+    max_queued: int = Field(ge=0)
+    active_run_id: str | None = None
+
+
+class BreakerState(BaseModel):
+    """One ``(provider, model)`` link's circuit breaker, safe to publish."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider: str
+    model: str
+    state: str
+    consecutive_failures: int = 0
+    opens: int = 0
+    skipped_open: int = 0
+
+
+class SupervisorSnapshot(BaseModel):
+    """The last run's supervisor counters. Counters only, never a credential."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    calls: int = 0
+    attempts: int = 0
+    responses: int = 0
+    retries: int = 0
+    failures: int = 0
+    repairs: int = 0
+    skipped_open: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    cost_usd: float = 0.0
+
+
+class Health(BaseModel):
+    """``GET /health``: enough to answer "can this serve a run", and no more.
+
+    Deliberately absent: the gateway key, its masked form, the base URL's
+    credentials and any token. ``provider_configured`` is the one bit a caller
+    needs and the one bit that is safe.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: str = "ok"
+    version: str = __version__
+    provider_configured: bool
+    queue: QueueState
+    breakers: list[BreakerState] = Field(default_factory=list)
+    supervisor: SupervisorSnapshot = Field(default_factory=SupervisorSnapshot)
+
+
+# ---------------------------------------------------------------------------
+# The manager
+# ---------------------------------------------------------------------------
+
+
+def _ms_between(start: str, end: str) -> int:
+    try:
+        first = datetime.fromisoformat(start.replace("Z", "+00:00"))
+        second = datetime.fromisoformat(end.replace("Z", "+00:00"))
+    except ValueError:
+        return 0
+    return max(0, int((second - first).total_seconds() * 1000))
+
+
+def _json(model: BaseModel) -> dict[str, Any]:
+    return model.model_dump(mode="json")
+
+
+def _count_verdicts(records: list[ClaimRecord]) -> VerdictCounts:
+    tally: dict[str, int] = {state: 0 for state in VERDICT_STATES}
+    for record in records:
+        state = record.state
+        if state in tally:
+            tally[state] += 1
+    return VerdictCounts(**tally)
+
+
+class _Job:
+    """One queued run: the id its trace/state row already have, and its knobs."""
+
+    __slots__ = ("max_sources", "run_id")
+
+    def __init__(self, run_id: str, max_sources: int) -> None:
+        self.run_id = run_id
+        self.max_sources = max_sources
+
+
+class RunManager:
+    """A bounded queue, one worker thread, and the stores the API reads.
+
+    Threading contract:
+
+    * ``start()`` opens the stores and the worker; the stores are closed only
+      after the worker has stopped, so a request never sees a closed connection.
+    * every write is a short locked transaction inside :class:`RunStore`; the
+      worker never holds the connection while a node runs or a model call is in
+      flight, so a request can always read.
+    * ``close()`` is safe to call twice and safe to call while a run is active:
+      the worker is a daemon, and if it does not stop within a few seconds the
+      stores are left open rather than yanked from under it.
+    """
+
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        graph_factory: GraphFactory | None = None,
+        validator_factory: ValidatorFactory | None = None,
+        max_queued: int = DEFAULT_MAX_QUEUED,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        if max_queued < 0:
+            raise ValueError("max_queued must not be negative")
+        self.settings = settings
+        self.max_queued = max_queued
+        self._graph_factory = graph_factory
+        self._validator_factory = validator_factory
+        self._clock = clock
+        self._queue: queue.Queue[_Job | None] = queue.Queue()
+        self._lock = threading.Lock()
+        self._lifecycle = threading.Lock()
+        self._depth = 0
+        self._active: str | None = None
+        self._worker: threading.Thread | None = None
+        self._trace: TraceStore | None = None
+        self._store: RunStore | None = None
+        self._started = False
+        self._closed = False
+        self._health: HealthReport | None = None
+        # A challenge appends a version computed from what is on disk. Two
+        # concurrent challenges would both read version N and both write N+1, so
+        # they are serialised for the whole process. A run's ledger has one
+        # writer during the run; this is the same rule after the run.
+        self._challenge_lock = threading.Lock()
+
+    # -- lifecycle ---------------------------------------------------------
+
+    def start(self) -> None:
+        """Open the stores, retire stale runs, and start the worker."""
+        with self._lifecycle:
+            if self._started:
+                return
+            if self._closed:
+                raise ManagerClosedError()
+            trace = TraceStore(self.settings.trace_dir)
+            try:
+                store = RunStore(self.settings.state_dir)
+            except BaseException:
+                trace.close()
+                raise
+            self._trace = trace
+            self._store = store
+            try:
+                self._interrupt_stale_runs()
+            except Exception:  # pragma: no cover - a corrupt store must not stop the API
+                log.exception("could not scan for interrupted runs")
+            self._worker = threading.Thread(target=self._work, name="mas-api-worker", daemon=True)
+            self._worker.start()
+            self._started = True
+            log.info(
+                "mas-api started: trace=%s state=%s max_queued=%d",
+                self.settings.trace_dir,
+                self.settings.state_dir,
+                self.max_queued,
+            )
+
+    def close(self) -> None:
+        """Stop the worker and close the stores if the worker stopped in time."""
+        with self._lifecycle:
+            if self._closed:
+                return
+            self._closed = True
+        self._queue.put(None)
+        worker = self._worker
+        if worker is not None:
+            worker.join(timeout=WORKER_JOIN_S)
+            if worker.is_alive():
+                log.warning(
+                    "mas-api worker did not stop within %.1fs; leaving its stores open",
+                    WORKER_JOIN_S,
+                )
+                return
+        trace, store = self._trace, self._store
+        self._trace = None
+        self._store = None
+        if trace is not None:
+            with suppress(Exception):
+                trace.close()
+        if store is not None:
+            with suppress(Exception):
+                store.close()
+
+    # -- properties --------------------------------------------------------
+
+    @property
+    def trace(self) -> TraceStore:
+        trace = self._trace
+        if trace is None:
+            raise ManagerClosedError()
+        return trace
+
+    @property
+    def store(self) -> RunStore:
+        store = self._store
+        if store is None:
+            raise ManagerClosedError()
+        return store
+
+    @property
+    def queue_depth(self) -> int:
+        with self._lock:
+            return self._depth
+
+    @property
+    def active_run_id(self) -> str | None:
+        with self._lock:
+            return self._active
+
+    # -- submit / cancel ---------------------------------------------------
+
+    def submit(
+        self,
+        question: str,
+        *,
+        mode: str = "research",
+        max_sources: int = DEFAULT_MAX_SOURCES,
+    ) -> Submission:
+        """Create the run now, queue it, and answer without waiting for it.
+
+        The state row exists before this returns, so the run is visible in
+        ``GET /runs`` with status ``queued`` even when the worker is busy. A full
+        queue is refused with 429 rather than silently accepting work this
+        process cannot start.
+        """
+        trace = self.trace
+        store = self.store
+        with self._lock:
+            if self._closed:
+                raise ManagerClosedError()
+            if self._depth >= self.max_queued:
+                raise QueueFullError(self._depth, self.max_queued)
+            self._depth += 1
+        run_id = ""
+        try:
+            run_id = trace.start_run(mode, digest(question))
+            state = RunState.new(question, mode=mode, run_id=run_id)
+            state.status = "queued"
+            state.touch()
+            store.create_run(state)
+        except BaseException:
+            with self._lock:
+                self._depth = max(0, self._depth - 1)
+            self._abandon_submit(trace, run_id)
+            raise
+        self._queue.put(_Job(run_id, max(1, max_sources)))
+        return Submission(run_id=run_id, status="queued")
+
+    def _abandon_submit(self, trace: TraceStore, run_id: str) -> None:
+        """Close a trace whose run never got a state row, with a terminal event."""
+        if not run_id:
+            return
+        with suppress(Exception):
+            trace.append(
+                run_id, "run.failed", {"kind": "submit_failed", "message": "submit failed"}
+            )
+        with suppress(Exception):
+            trace.close_run(run_id)
+
+    def cancel(self, run_id: str) -> str:
+        """Request cancellation; returns the run's status at the time of asking.
+
+        The flag is read by the engine between nodes and by the run's
+        ``RunBudget`` before a retry, so a run inside a model call finishes that
+        call and then stops. The response says "cancel requested", not
+        "cancelled": the terminal ``run.cancelled`` event is written by the
+        worker, and the stream carries it.
+
+        Only a run that is *already* terminal before the request is a 409. A
+        run that reaches ``cancelled`` between the status check and the flag
+        write is still a success: this request is what asked it to stop, and
+        answering 409 would tell a client its cancel did nothing.
+        """
+        state = self.state(run_id)
+        if state.status in TERMINAL_STATUSES:
+            raise RunFinishedError(run_id, state.status)
+        self.store.request_cancel(run_id)
+        return state.status
+
+    # -- the worker --------------------------------------------------------
+
+    def _work(self) -> None:
+        while True:
+            job = self._queue.get()
+            if job is None:
+                return
+            with self._lock:
+                self._depth = max(0, self._depth - 1)
+                self._active = job.run_id
+            try:
+                self._run_job(job)
+            except Exception:  # pragma: no cover - the worker must never die
+                log.exception("mas-api worker caught an unexpected error")
+            finally:
+                with self._lock:
+                    self._active = None
+
+    def _run_job(self, job: _Job) -> None:
+        run_id = job.run_id
+        graph: Graph | None = None
+        try:
+            state = self.store.load_state(run_id)
+            if state.status in TERMINAL_STATUSES:
+                return
+            if self.store.cancel_requested(run_id):
+                self._cancel_before_start(run_id, state)
+                return
+            state.status = "running"
+            state.touch()
+            self.store.save_state(state)
+            graph = self._build_graph(job)
+            asyncio.run(graph.run(state))
+        except RunFailed:
+            # The engine already persisted the failed state and wrote run.failed.
+            log.warning("run %s failed", run_id)
+        except Exception as exc:
+            self._record_failure(run_id, exc)
+        finally:
+            self._remember_health(graph)
+            with suppress(Exception):
+                self.trace.close_run(run_id)
+
+    def _build_graph(self, job: _Job) -> Graph:
+        if self._graph_factory is not None:
+            return self._graph_factory(
+                self.settings,
+                trace=self.trace,
+                store=self.store,
+                run_id=job.run_id,
+                max_sources=job.max_sources,
+            )
+        return research_graph(
+            self.settings,
+            trace=self.trace,
+            store=self.store,
+            run_id=job.run_id,
+            max_sources=job.max_sources,
+        )
+
+    def _cancel_before_start(self, run_id: str, state: RunState) -> None:
+        """Honour a cancel that arrived while the job was queued."""
+        state.cancel_requested = True
+        state.status = "cancelled"
+        state.touch()
+        self.store.save_state(state)
+        by = self.store.cancel_by(run_id) or "api"
+        self.trace.append(run_id, "run.cancelled", {"by": by})
+
+    def _record_failure(self, run_id: str, exc: BaseException) -> None:
+        """Record a failure the engine did not, and never take the worker down."""
+        kind = type(exc).__name__
+        message = self._redact(str(exc))
+        log.error("run %s stopped with %s", run_id, kind, exc_info=exc)
+        try:
+            state = self.store.load_state(run_id)
+            if state.status in TERMINAL_STATUSES:
+                return
+            state.status = "failed"
+            state.error = f"{kind}: {message}"
+            state.touch()
+            self.store.save_state(state)
+            if self._has_terminal_event(run_id):
+                return
+            self.trace.append(run_id, "run.failed", {"kind": kind, "message": message})
+        except Exception:  # pragma: no cover - a failure to record a failure
+            log.exception("could not record the failure of run %s", run_id)
+
+    def _redact(self, text: str) -> str:
+        """Strip the gateway key from an error message before it is stored.
+
+        An exception should never carry a credential, and this is the cheap wall
+        that makes "the key is in no response body or trace event" true even if
+        a provider someday puts a request header into a message.
+        """
+        secret = self.settings.gateway.api_key.get_secret_value()
+        if secret and secret in text:
+            return text.replace(secret, "[redacted]")
+        return text
+
+    def _has_terminal_event(self, run_id: str) -> bool:
+        try:
+            return self.trace.summarize(run_id).status != "running"
+        except TraceError:
+            return False
+
+    def _remember_health(self, graph: Graph | None) -> None:
+        if graph is None:
+            return
+        supervisor = getattr(getattr(graph, "ctx", None), "supervisor", None)
+        health = getattr(supervisor, "health", None)
+        if not callable(health):
+            return
+        try:
+            report = health()
+        except Exception:  # pragma: no cover - health is a diagnostic, not a dependency
+            return
+        if isinstance(report, HealthReport):
+            self._health = report
+
+    # -- startup recovery --------------------------------------------------
+
+    def _interrupt_stale_runs(self) -> None:
+        """Mark runs no live process is writing as ``interrupted``.
+
+        The signal is the trace writer lock, not the clock: a long run is still
+        live while a killed one is not, and a timestamp heuristic cannot tell
+        them apart. A run started by the CLI on the same machine is left alone
+        while the CLI holds the lock.
+        """
+        interrupted: list[str] = []
+        for row in self.store.list_runs(limit=10_000):
+            if row.status not in {"running", "queued"}:
+                continue
+            try:
+                live = self.trace.run_is_live(row.run_id)
+            except TraceError:
+                live = False
+            if live:
+                continue
+            try:
+                state = self.store.load_state(row.run_id)
+            except StateNotFoundError:  # pragma: no cover - list_runs came from the same rows
+                continue
+            state.status = "interrupted"
+            state.note(
+                "interrupted: no live trace writer held this run when mas-api started, "
+                "so it cannot reach a terminal state on its own; resume it explicitly"
+            )
+            state.touch()
+            self.store.save_state(state)
+            interrupted.append(row.run_id)
+        if interrupted:
+            log.warning("marked %d stale run(s) interrupted: %s", len(interrupted), interrupted)
+
+    # -- read path: runs ---------------------------------------------------
+
+    def state(self, run_id: str) -> RunState:
+        try:
+            return self.store.load_state(run_id)
+        except StateNotFoundError as exc:
+            raise UnknownRunError(run_id) from exc
+
+    def summary(self, state: RunState) -> RunSummary:
+        records = self._ledger_records(state.run_id)
+        counts = _count_verdicts(records)
+        end = state.updated_at if state.status in TERMINAL_STATUSES else now_ts()
+        return RunSummary(
+            run_id=state.run_id,
+            question=state.question,
+            mode=state.mode,
+            status=state.status,
+            phase=state.phase,
+            created_at=state.started_at,
+            updated_at=state.updated_at,
+            duration_ms=_ms_between(state.started_at, end),
+            claims_total=len(records),
+            verdicts=counts,
+            sources_total=len(state.sources),
+            sources_failed=state.counters.sources_failed,
+            error=state.error,
+        )
+
+    def list_runs(self, limit: int = 50) -> list[RunSummary]:
+        summaries: list[RunSummary] = []
+        for row in self.store.list_runs(limit):
+            try:
+                summaries.append(self.summary(self.store.load_state(row.run_id)))
+            except StateNotFoundError:  # pragma: no cover - a row without a state
+                continue
+        return summaries
+
+    def detail(self, run_id: str) -> dict[str, Any]:
+        """The full ``RunState`` plus the summary block, for phase 5's detail page."""
+        state = self.state(run_id)
+        return {
+            "run_id": state.run_id,
+            "state": state.model_dump(mode="json"),
+            "summary": _json(self.summary(state)),
+        }
+
+    def health(self) -> Health:
+        report = self._health
+        breakers: list[BreakerState] = []
+        snapshot = SupervisorSnapshot()
+        if report is not None:
+            breakers = [
+                BreakerState(
+                    provider=link.provider,
+                    model=link.model,
+                    state=link.state,
+                    consecutive_failures=link.consecutive_failures,
+                    opens=link.opens,
+                    skipped_open=link.skipped_open,
+                )
+                for link in report.links
+            ]
+            snapshot = SupervisorSnapshot(
+                calls=report.calls,
+                attempts=report.attempts,
+                responses=report.responses,
+                retries=report.retries,
+                failures=report.failures,
+                repairs=report.repairs,
+                skipped_open=report.skipped_open,
+                prompt_tokens=report.prompt_tokens,
+                completion_tokens=report.completion_tokens,
+                cost_usd=report.cost_usd,
+            )
+        return Health(
+            provider_configured=bool(self.settings.gateway.api_key.get_secret_value().strip()),
+            queue=QueueState(
+                depth=self.queue_depth,
+                max_queued=self.max_queued,
+                active_run_id=self.active_run_id,
+            ),
+            breakers=breakers,
+            supervisor=snapshot,
+        )
+
+    # -- read path: trace and the SSE stream -------------------------------
+
+    def trace_page(
+        self, run_id: str, *, since_seq: int = 0, limit: int = TRACE_PAGE_LIMIT
+    ) -> dict[str, Any]:
+        """One page of events after ``since_seq``, capped at ``limit``."""
+        self.state(run_id)
+        capped = max(1, min(limit, TRACE_PAGE_LIMIT))
+        page: list[dict[str, Any]] = []
+        has_more = False
+        try:
+            for event in self.trace.read(run_id, since_seq=since_seq):
+                if len(page) >= capped:
+                    has_more = True
+                    break
+                page.append(json.loads(event.to_json_line()))
+            last_seq = self.trace.last_seq(run_id)
+        except TraceNotFoundError as exc:
+            raise UnknownRunError(run_id) from exc
+        except TraceError as exc:
+            raise ApiError(str(exc), kind="invalid_request") from exc
+        return {
+            "run_id": run_id,
+            "events": page,
+            "count": len(page),
+            "has_more": has_more,
+            "next_since_seq": page[-1]["seq"] if has_more and page else None,
+            "last_seq": last_seq,
+        }
+
+    def events(
+        self,
+        run_id: str,
+        *,
+        last_event_id: int | None,
+        heartbeat_s: float = 15.0,
+        poll_s: float = 0.2,
+        terminal_grace_s: float = 2.0,
+    ) -> AsyncIterator[str]:
+        """The SSE frame iterator for a run. ``last_event_id`` replays inclusively."""
+        self.state(run_id)
+        try:
+            self.trace.last_seq(run_id)  # proves the trace directory exists
+        except TraceNotFoundError as exc:
+            raise UnknownRunError(run_id) from exc
+        except TraceError as exc:
+            raise ApiError(str(exc), kind="invalid_request") from exc
+        start = 0 if last_event_id is None else max(0, last_event_id - 1)
+        return event_stream(
+            self.trace,
+            run_id,
+            start_seq=start,
+            status_of=self._status_of,
+            is_terminal_status=lambda status: status in TERMINAL_STATUSES,
+            poll_s=poll_s,
+            heartbeat_s=heartbeat_s,
+            terminal_grace_s=terminal_grace_s,
+            clock=self._clock,
+        )
+
+    def _status_of(self, run_id: str) -> str | None:
+        try:
+            return self.store.load_state(run_id).status
+        except StateNotFoundError:
+            return None
+
+    # -- read path: claims, verdicts, evidence -----------------------------
+
+    def _ledger(self, run_id: str) -> LedgerStore:
+        # The snapshot store is wired even for read-only paths: a challenge
+        # re-reads the snapshot before it appends, and a ledger without one
+        # refuses to challenge rather than guessing.
+        return LedgerStore(self.settings.ledger_dir, run_id, snapshots=self._snapshots())
+
+    def _ledger_records(self, run_id: str) -> list[ClaimRecord]:
+        try:
+            return self._ledger(run_id).records()
+        except LedgerError:
+            return []
+
+    def _source_ref(self, state: RunState, source_id: str) -> SourceRef:
+        ref = state.source(source_id)
+        if ref is None:
+            raise UnknownSourceError(source_id)
+        return ref
+
+    def _answer_span(self, state: RunState, claim_id: str) -> dict[str, Any] | None:
+        answer = state.answer
+        if answer is None or not answer.text:
+            return None
+        marker = f"[{claim_id}]"
+        start = answer.text.find(marker)
+        if start < 0:
+            return None
+        return {"start": start, "end": start + len(marker), "marker": marker}
+
+    def claims(self, run_id: str) -> dict[str, Any]:
+        """Every claim with its latest verdict, source id and position in the answer."""
+        state = self.state(run_id)
+        records = self._ledger_records(run_id)
+        sources = {item.source_id: item for item in state.sources}
+        cited = set(state.answer.cited_claim_ids) if state.answer is not None else set()
+        items: list[dict[str, Any]] = []
+        for record in records:
+            claim = record.claim
+            source = sources.get(claim.source_id)
+            latest = record.latest()
+            items.append(
+                {
+                    "claim_id": claim.claim_id,
+                    "text": claim.text,
+                    "state": record.state,
+                    "source_id": claim.source_id,
+                    "source_url": source.url if source is not None else "",
+                    "source_sha256": claim.source_sha256,
+                    "quote": claim.quote,
+                    "quote_offset": claim.quote_offset,
+                    "extracted_by": claim.extracted_by,
+                    "created_at": claim.created_at,
+                    "latest_verdict": None if latest is None else _json(latest),
+                    "verdict_count": len(record.versions),
+                    "challenged": len(record.versions) > 1,
+                    "cited_in_answer": claim.claim_id in cited,
+                    "answer_span": self._answer_span(state, claim.claim_id),
+                }
+            )
+        counts = _count_verdicts(records)
+        return {
+            "run_id": run_id,
+            "claims": items,
+            "count": len(items),
+            "verdicts": _json(counts),
+        }
+
+    def claim(self, run_id: str, claim_id: str) -> dict[str, Any]:
+        """One claim, every verdict version, and the evidence it was judged against."""
+        state = self.state(run_id)
+        record = self._ledger(run_id).record(claim_id)
+        if record is None:
+            raise UnknownClaimError(claim_id)
+        claim = record.claim
+        source = state.source(claim.source_id)
+        meta = self._read_meta(claim.source_sha256)
+        latest = record.latest()
+        cited = set(state.answer.cited_claim_ids) if state.answer is not None else set()
+        evidence: dict[str, Any] = {
+            "quote": claim.quote,
+            "offset": claim.quote_offset,
+            "source_id": claim.source_id,
+            "sha256": claim.source_sha256,
+        }
+        if meta is not None:
+            evidence["href"] = meta.final_url or meta.url
+        return {
+            "run_id": run_id,
+            "claim": {
+                **_json(claim),
+                "state": record.state,
+                "cited_in_answer": claim.claim_id in cited,
+                "answer_span": self._answer_span(state, claim.claim_id),
+            },
+            "verdicts": [_json(version) for version in record.versions],
+            "latest_verdict": None if latest is None else _json(latest),
+            "evidence": evidence,
+            "source": self._source_metadata(claim.source_id, source, meta),
+        }
+
+    def challenge(self, run_id: str, claim_id: str) -> dict[str, Any]:
+        """Re-validate a claim against its stored snapshot and append a version.
+
+        The challenge never edits an earlier verdict: the ledger's
+        :meth:`~mas.ledger.store.LedgerStore.challenge` computes the next version
+        from what is on disk and appends. The run's trace is deliberately not
+        written to: the run is terminal, and no event may follow a terminal one.
+        The ledger is the evidence record and is append-only, so the new version
+        is still durable and still readable by the stream's replay-free endpoint.
+        """
+        state = self.state(run_id)
+        if state.status not in TERMINAL_STATUSES:
+            raise RunActiveError(run_id, state.status)
+        with self._challenge_lock:
+            ledger = self._ledger(run_id)
+            record = ledger.record(claim_id)
+            if record is None:
+                raise UnknownClaimError(claim_id)
+            try:
+                validator = self._validator(run_id)
+            except Exception as exc:
+                raise ChallengeUnavailableError(
+                    f"no validator could be built for a challenge: {type(exc).__name__}"
+                ) from exc
+            try:
+                version = ledger.with_validator(validator).challenge(record.claim)
+            except LedgerError as exc:
+                raise ApiError(
+                    f"the challenge could not be recorded: {exc}",
+                    kind="challenge_failed",
+                    status_code=409,
+                ) from exc
+            return {
+                "run_id": run_id,
+                "claim_id": claim_id,
+                "verdict": _json(version),
+                "versions": len(record.versions) + 1,
+            }
+
+    def _validator(self, run_id: str) -> VerdictFn:
+        if self._validator_factory is not None:
+            return self._validator_factory(self.settings, run_id)
+        from mas.agents.context import AgentContext
+        from mas.agents.validator import make_validator
+
+        supervisor = Supervisor(self.settings, trace=None, run_id=run_id)
+        context = AgentContext(
+            supervisor=supervisor,
+            settings=self.settings,
+            trace=None,
+            run_id=run_id,
+            ledger=None,
+            budget=self.settings.budgets.to_budget(),
+        )
+        return make_validator(context)
+
+    # -- read path: source snapshots ---------------------------------------
+
+    def _snapshots(self) -> SnapshotStore:
+        return SnapshotStore(self.settings.ledger_dir)
+
+    def _read_meta(self, sha256: str) -> SnapshotMeta | None:
+        if not sha256:
+            return None
+        try:
+            return self._snapshots().read_meta(sha256)
+        except (SnapshotNotFoundError, SnapshotCorruptError):
+            return None
+
+    def _source_metadata(
+        self, source_id: str, ref: SourceRef | None, meta: SnapshotMeta | None
+    ) -> dict[str, Any]:
+        return {
+            "source_id": source_id,
+            "url": meta.url if meta is not None else (ref.url if ref is not None else ""),
+            "final_url": (
+                meta.final_url if meta is not None else (ref.final_url if ref is not None else "")
+            ),
+            "sha256": ref.sha256 if ref is not None else "",
+            "fetch_status": ref.status if ref is not None else 0,
+            "fetch_error": ref.error if ref is not None else None,
+            "extractor_version": (
+                meta.extractor_version
+                if meta is not None
+                else (ref.extractor_version if ref is not None else "")
+            ),
+            "chars": ref.chars if ref is not None else 0,
+            "fetched_at": meta.fetched_at if meta is not None else "",
+            "content_type": meta.content_type if meta is not None else "",
+            "extractor_ok": meta.extractor_ok if meta is not None else None,
+            "warnings": list(meta.warnings) if meta is not None else [],
+        }
+
+    def source(self, run_id: str, source_id: str, *, full: bool = False) -> dict[str, Any]:
+        """Snapshot metadata and the stored text, truncated unless ``full``."""
+        state = self.state(run_id)
+        ref = self._source_ref(state, source_id)
+        sha256 = ref.sha256
+        if not sha256:
+            raise SourceNotCapturedError(source_id, ref.error)
+        snapshots = self._snapshots()
+        try:
+            text = snapshots.get(sha256)
+        except SnapshotNotFoundError as exc:
+            raise SnapshotMissingError(sha256) from exc
+        except SnapshotCorruptError as exc:
+            raise SnapshotDamagedError(sha256, exc.detail) from exc
+        meta = self._read_meta(sha256)
+        total = len(text)
+        limit = total if full else min(total, SOURCE_TEXT_PREVIEW_CHARS)
+        return {
+            "run_id": run_id,
+            "source": self._source_metadata(source_id, ref, meta),
+            "text": text[:limit],
+            "text_chars": limit,
+            "total_chars": total,
+            "truncated": limit < total,
+        }
+
+
+__all__ = [
+    "DEFAULT_MAX_QUEUED",
+    "SOURCE_TEXT_PREVIEW_CHARS",
+    "TRACE_PAGE_LIMIT",
+    "BreakerState",
+    "GraphFactory",
+    "Health",
+    "QueueState",
+    "RunManager",
+    "RunSummary",
+    "Submission",
+    "SupervisorSnapshot",
+    "ValidatorFactory",
+    "VerdictCounts",
+]

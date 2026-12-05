@@ -30,10 +30,28 @@ from pydantic import BaseModel, ConfigDict, Field
 from mas.agents.writer import Answer
 from mas.contracts import format_ts, new_run_id, utc_now
 
-RunStatus = Literal["running", "succeeded", "failed", "cancelled"]
-"""The four states a run can be in. ``running`` is the only non-terminal one."""
+RunStatus = Literal["queued", "running", "interrupted", "succeeded", "failed", "cancelled"]
+"""Every state a run can be in, including the two the API adds.
 
-TERMINAL_STATUSES: Final[frozenset[str]] = frozenset({"succeeded", "failed", "cancelled"})
+``queued`` and ``interrupted`` are additive to the phase-3 contract and exist
+because an HTTP API creates runs before it can promise to execute them:
+
+* ``queued`` - the API has created the run and its trace but its worker has not
+  started it yet. It is an honest state for a bounded queue, and it is not
+  terminal: the worker moves it to ``running`` or ``cancelled``.
+* ``interrupted`` - no live process is writing the run any more, and it has no
+  terminal event. Marking it ``running`` would make ``GET /runs`` lie forever;
+  marking it ``failed`` would claim the run failed when it may simply have been
+  killed. Resume is a separate, explicit action (``mas-api`` never takes it).
+
+``running`` is no longer the only non-terminal state: ``queued`` is not terminal
+either. The four terminal states are ``succeeded``, ``failed``, ``cancelled`` and
+``interrupted``, and each of them means "nothing will write this run again".
+"""
+
+TERMINAL_STATUSES: Final[frozenset[str]] = frozenset(
+    {"interrupted", "succeeded", "failed", "cancelled"}
+)
 
 
 def now_ts() -> str:

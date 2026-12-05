@@ -1,0 +1,491 @@
+"""The v2 HTTP API: runs, claims, evidence, trace and the SSE stream.
+
+The contract is ``docs/CONTRACTS.md``; this module implements it rather than
+inventing a second shape. Everything a browser sees is read from the run's own
+state, its trace and its ledger - the API never keeps a parallel copy of a run's
+history that could drift from what the CLI wrote.
+
+Two surfaces are deliberately different from the rest:
+
+* ``GET /runs/{run_id}/stream`` is Server-Sent Events (contract §6): one frame
+  per trace event, ``id:`` is the event ``seq``, ``event:`` is the kind, and
+  ``data:`` is the complete event object. It closes after the terminal event.
+* ``GET /health`` is the only route that answers without a token when one is
+  configured. It reports a boolean ``provider_configured`` and never the key,
+  the base URL's credentials or a token.
+
+Local-first security is the default: bind loopback, no CORS, a 1 MB body cap
+and typed errors instead of stack traces. A non-loopback bind is refused unless
+``MAS_API_TOKEN`` is set, and then every route except ``/health`` requires
+``Authorization: Bearer <token>``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import secrets
+from collections.abc import AsyncIterator, Mapping, Sequence
+from contextlib import asynccontextmanager
+from typing import Annotated, Any
+
+from fastapi import APIRouter, FastAPI, Path, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from mas import __version__
+from mas.api.config import ApiConfig
+from mas.api.errors import ApiError, ManagerClosedError, error_body
+from mas.api.manager import DEFAULT_MAX_QUEUED, RunManager
+from mas.api.sse import parse_last_event_id
+from mas.runtime.research import DEFAULT_MAX_SOURCES
+from mas.settings import Settings, load_settings
+
+log = logging.getLogger("mas.api")
+
+RUN_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+CLAIM_ID_PATTERN = r"^c_[0-9A-HJKMNP-TV-Z]{26}$"
+SOURCE_ID_PATTERN = r"^s_[0-9A-HJKMNP-TV-Z]{26}$"
+QUESTION_MAX_CHARS = 2_000
+MAX_SOURCES_CAP = 10
+MAX_QUESTION_FIELD = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=QUESTION_MAX_CHARS)
+]
+RunId = Annotated[str, Path(pattern=RUN_ID_PATTERN)]
+ClaimId = Annotated[str, Path(pattern=CLAIM_ID_PATTERN)]
+SourceId = Annotated[str, Path(pattern=SOURCE_ID_PATTERN)]
+
+
+class SubmitRunRequest(BaseModel):
+    """``POST /runs``: the question is required; everything else has a default."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    question: MAX_QUESTION_FIELD
+    mode: str = Field(default="research", pattern=r"^research$")
+    max_sources: int = Field(default=DEFAULT_MAX_SOURCES, ge=1, le=MAX_SOURCES_CAP)
+
+
+class _BodyTooLarge(Exception):
+    """Internal: the request body crossed the cap while being read."""
+
+
+def _error_response(
+    status_code: int,
+    kind: str,
+    message: str,
+    *,
+    fields: list[dict[str, Any]] | None = None,
+    headers: Mapping[str, str] | None = None,
+) -> JSONResponse:
+    return JSONResponse(
+        error_body(kind, message, fields=fields),
+        status_code=status_code,
+        headers=dict(headers) if headers else None,
+    )
+
+
+class TokenAuthMiddleware:
+    """Require ``Authorization: Bearer <token>`` on every route but ``/health``."""
+
+    def __init__(self, app: ASGIApp, *, token: str) -> None:
+        self.app = app
+        self._token = token
+        self._exempt = frozenset({"/health"})
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        if scope.get("path") in self._exempt:
+            await self.app(scope, receive, send)
+            return
+        headers = dict(scope.get("headers") or [])
+        raw = headers.get(b"authorization", b"").decode("latin-1")
+        scheme, _, value = raw.partition(" ")
+        if scheme.lower() != "bearer" or not secrets.compare_digest(value.strip(), self._token):
+            response = _error_response(
+                401,
+                "unauthorized",
+                "this API requires a bearer token",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+            await response(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
+class BodyLimitMiddleware:
+    """Refuse a request body above ``max_bytes`` even without a Content-Length."""
+
+    def __init__(self, app: ASGIApp, *, max_bytes: int) -> None:
+        self.app = app
+        self._max = max_bytes
+
+    async def __call__(  # noqa: C901 - one linear read of the ASGI stream
+        self, scope: Scope, receive: Receive, send: Send
+    ) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        headers = dict(scope.get("headers") or [])
+        declared = headers.get(b"content-length")
+        if declared is not None:
+            try:
+                if int(declared) > self._max:
+                    await self._refuse(scope, receive, send)
+                    return
+            except ValueError:
+                await self._refuse(scope, receive, send)
+                return
+        received = 0
+        started = False
+
+        async def counted() -> Message:
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > self._max:
+                    raise _BodyTooLarge
+            return message
+
+        async def tracked(message: Message) -> None:
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, counted, tracked)
+        except _BodyTooLarge:
+            if started:  # pragma: no cover - the body is read before any response
+                return
+            await self._refuse(scope, receive, send)
+
+    async def _refuse(self, scope: Scope, receive: Receive, send: Send) -> None:
+        response = _error_response(
+            413,
+            "payload_too_large",
+            f"request body exceeds the {self._max}-byte cap",
+        )
+        await response(scope, receive, send)
+
+
+class TimeoutMiddleware:
+    """Bound a request's handler time, except for the long-lived SSE stream.
+
+    The timeout is a backstop against a wedged handler, not a latency policy:
+    reads are local files. A challenge may spend minutes in a model call, so it
+    gets its own, larger cap. The stream is exempt by design - it is supposed to
+    stay open for the length of a run.
+    """
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        default_s: float,
+        overrides: Mapping[str, float] | None = None,
+        exempt_suffixes: Sequence[str] = ("/stream",),
+    ) -> None:
+        self.app = app
+        self._default = default_s
+        self._overrides = dict(overrides or {})
+        self._exempt = tuple(exempt_suffixes)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path = str(scope.get("path", ""))
+        if any(path.endswith(suffix) for suffix in self._exempt):
+            await self.app(scope, receive, send)
+            return
+        timeout = self._default
+        for suffix, value in self._overrides.items():
+            if path.endswith(suffix):
+                timeout = value
+                break
+        started = False
+
+        async def tracked(message: Message) -> None:
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await asyncio.wait_for(self.app(scope, receive, tracked), timeout=timeout)
+        except TimeoutError:
+            if started:  # pragma: no cover - a response already went out
+                return
+            response = _error_response(
+                504,
+                "timeout",
+                f"the handler did not finish within {timeout:g}s",
+            )
+            await response(scope, receive, send)
+
+
+def _manager(request: Request) -> RunManager:
+    manager = getattr(request.app.state, "manager", None)
+    if not isinstance(manager, RunManager):
+        raise ManagerClosedError()
+    return manager
+
+
+def _config(request: Request) -> ApiConfig:
+    config = getattr(request.app.state, "config", None)
+    if not isinstance(config, ApiConfig):  # pragma: no cover - create_app always sets it
+        raise ApiError("the server has no configuration", status_code=500, kind="internal")
+    return config
+
+
+def _routes() -> APIRouter:  # noqa: C901 - one route per endpoint, no branching
+    router = APIRouter()
+
+    @router.get("/")
+    async def index() -> dict[str, Any]:
+        """The API's own map, rendered by phase 5's dashboard later."""
+        return {
+            "name": "mas-api",
+            "version": __version__,
+            "endpoints": [
+                {"method": "GET", "path": "/", "description": "this index"},
+                {"method": "GET", "path": "/health", "description": "version, breakers, queue"},
+                {"method": "POST", "path": "/runs", "description": "start a run"},
+                {"method": "GET", "path": "/runs", "description": "list runs"},
+                {"method": "GET", "path": "/runs/{run_id}", "description": "one run"},
+                {
+                    "method": "GET",
+                    "path": "/runs/{run_id}/stream",
+                    "description": "SSE; Last-Event-ID replays inclusively",
+                },
+                {
+                    "method": "GET",
+                    "path": "/runs/{run_id}/claims",
+                    "description": "claims with latest verdicts",
+                },
+                {
+                    "method": "GET",
+                    "path": "/runs/{run_id}/claims/{claim_id}",
+                    "description": "one claim and every verdict version",
+                },
+                {
+                    "method": "POST",
+                    "path": "/runs/{run_id}/claims/{claim_id}/challenge",
+                    "description": "append a verdict version",
+                },
+                {
+                    "method": "GET",
+                    "path": "/runs/{run_id}/sources/{source_id}",
+                    "description": "snapshot metadata and text",
+                },
+                {
+                    "method": "GET",
+                    "path": "/runs/{run_id}/trace",
+                    "description": "events, 500 per page, cursor by seq",
+                },
+                {
+                    "method": "POST",
+                    "path": "/runs/{run_id}/cancel",
+                    "description": "ask a run to stop",
+                },
+            ],
+        }
+
+    @router.get("/health")
+    async def health(request: Request) -> Any:
+        return _manager(request).health()
+
+    @router.post("/runs", status_code=202)
+    async def create_run(payload: SubmitRunRequest, request: Request) -> dict[str, Any]:
+        manager = _manager(request)
+        submission = await asyncio.to_thread(
+            manager.submit,
+            payload.question,
+            mode=payload.mode,
+            max_sources=payload.max_sources,
+        )
+        return {"run_id": submission.run_id, "status": submission.status}
+
+    @router.get("/runs")
+    async def list_runs(
+        request: Request, limit: int = Query(default=50, ge=1, le=200)
+    ) -> dict[str, Any]:
+        runs = _manager(request).list_runs(limit)
+        return {"runs": [run.model_dump(mode="json") for run in runs], "count": len(runs)}
+
+    @router.get("/runs/{run_id}")
+    async def run_detail(request: Request, run_id: RunId) -> dict[str, Any]:
+        return _manager(request).detail(run_id)
+
+    @router.get("/runs/{run_id}/stream")
+    async def stream_run(request: Request, run_id: RunId) -> StreamingResponse:
+        manager = _manager(request)
+        try:
+            last_event_id = parse_last_event_id(request.headers.get("last-event-id"))
+        except ValueError as exc:
+            raise ApiError(str(exc), kind="invalid_last_event_id") from exc
+        config = _config(request)
+        frames = manager.events(
+            run_id,
+            last_event_id=last_event_id,
+            heartbeat_s=config.heartbeat_s,
+            poll_s=config.poll_s,
+            terminal_grace_s=config.terminal_grace_s,
+        )
+        return StreamingResponse(
+            frames,
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
+    @router.get("/runs/{run_id}/claims")
+    async def list_claims(request: Request, run_id: RunId) -> dict[str, Any]:
+        return _manager(request).claims(run_id)
+
+    @router.get("/runs/{run_id}/claims/{claim_id}")
+    async def claim_detail(request: Request, run_id: RunId, claim_id: ClaimId) -> dict[str, Any]:
+        return _manager(request).claim(run_id, claim_id)
+
+    @router.post("/runs/{run_id}/claims/{claim_id}/challenge")
+    async def challenge_claim(request: Request, run_id: RunId, claim_id: ClaimId) -> dict[str, Any]:
+        manager = _manager(request)
+        return await asyncio.to_thread(manager.challenge, run_id, claim_id)
+
+    @router.get("/runs/{run_id}/sources/{source_id}")
+    async def source_snapshot(
+        request: Request,
+        run_id: RunId,
+        source_id: SourceId,
+        full: bool = Query(default=False),
+    ) -> dict[str, Any]:
+        return _manager(request).source(run_id, source_id, full=full)
+
+    @router.get("/runs/{run_id}/trace")
+    async def run_trace(
+        request: Request,
+        run_id: RunId,
+        since_seq: int = Query(default=0, ge=0),
+        limit: int = Query(default=500, ge=1, le=500),
+    ) -> dict[str, Any]:
+        return _manager(request).trace_page(run_id, since_seq=since_seq, limit=limit)
+
+    @router.post("/runs/{run_id}/cancel", status_code=202)
+    async def cancel_run(request: Request, run_id: RunId) -> dict[str, Any]:
+        status = _manager(request).cancel(run_id)
+        return {"run_id": run_id, "status": status, "cancel_requested": True}
+
+    return router
+
+
+def create_app(  # noqa: C901 - the wiring is deliberately visible in one place
+    *,
+    settings: Settings | None = None,
+    config: ApiConfig | None = None,
+    manager: RunManager | None = None,
+) -> FastAPI:
+    """Build the app. Tests pass their own settings, config and manager."""
+    resolved_settings = settings or load_settings()
+    resolved_config = config or ApiConfig.from_env()
+    resolved_config.validate()
+    resolved_manager = manager or RunManager(resolved_settings, max_queued=DEFAULT_MAX_QUEUED)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        resolved_manager.start()
+        try:
+            yield
+        finally:
+            resolved_manager.close()
+
+    app = FastAPI(
+        title="mas-api",
+        version=__version__,
+        description="The v2 research runtime's read/write API and event stream.",
+        lifespan=lifespan,
+    )
+    app.state.settings = resolved_manager.settings
+    app.state.config = resolved_config
+    app.state.manager = resolved_manager
+
+    app.add_middleware(
+        TimeoutMiddleware,
+        default_s=resolved_config.default_timeout_s,
+        overrides={"/challenge": resolved_config.challenge_timeout_s},
+    )
+    app.add_middleware(BodyLimitMiddleware, max_bytes=resolved_config.max_body_bytes)
+    if resolved_config.token:
+        app.add_middleware(TokenAuthMiddleware, token=resolved_config.token)
+    if resolved_config.cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(resolved_config.cors_origins),
+            allow_methods=["GET", "POST"],
+            allow_headers=["Authorization", "Content-Type", "Last-Event-ID"],
+            max_age=600,
+        )
+
+    app.include_router(_routes())
+
+    async def handle_api_error(request: Request, exc: Exception) -> JSONResponse:
+        if not isinstance(exc, ApiError):  # pragma: no cover - typed by registration
+            raise exc
+        return _error_response(
+            exc.status_code,
+            exc.kind,
+            exc.message,
+            fields=exc.fields,
+            headers=exc.headers,
+        )
+
+    async def handle_validation_error(_: Request, exc: Exception) -> JSONResponse:
+        fields: list[dict[str, Any]] = []
+        if isinstance(exc, RequestValidationError):
+            for error in exc.errors():
+                location = ".".join(str(part) for part in error.get("loc", ()))
+                fields.append({"loc": location, "message": str(error.get("msg", "invalid"))})
+        message = fields[0]["message"] if fields else "the request is not valid"
+        return _error_response(422, "invalid_request", message, fields=fields)
+
+    async def handle_http_error(_: Request, exc: Exception) -> JSONResponse:
+        detail = getattr(exc, "detail", None)
+        status_code = int(getattr(exc, "status_code", 500))
+        if not isinstance(detail, str):  # pragma: no cover - FastAPI details are strings
+            detail = "request failed"
+        kinds = {404: "not_found", 405: "method_not_allowed", 401: "unauthorized"}
+        return _error_response(status_code, kinds.get(status_code, "http_error"), detail)
+
+    async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+        # The traceback stays in this process's log; the client gets a typed body.
+        log.error(
+            "unhandled error on %s %s: %s",
+            request.method,
+            request.url.path,
+            type(exc).__name__,
+            exc_info=exc,
+        )
+        return _error_response(500, "internal", "internal error")
+
+    app.add_exception_handler(ApiError, handle_api_error)
+    app.add_exception_handler(RequestValidationError, handle_validation_error)
+    app.add_exception_handler(StarletteHTTPException, handle_http_error)
+    app.add_exception_handler(Exception, handle_unexpected_error)
+    return app
+
+
+__all__ = [
+    "BodyLimitMiddleware",
+    "TimeoutMiddleware",
+    "TokenAuthMiddleware",
+    "create_app",
+]
