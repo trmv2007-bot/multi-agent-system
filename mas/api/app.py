@@ -30,13 +30,15 @@ import logging
 import secrets
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
+from email import policy
+from email.parser import BytesParser
 from pathlib import Path as FilePath
 from typing import Annotated, Any, Final
 
 from fastapi import APIRouter, FastAPI, Path, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -50,6 +52,7 @@ from mas.api.sse import parse_last_event_id
 from mas.dashboard import STATIC_DIR
 from mas.runtime.research import DEFAULT_MAX_SOURCES
 from mas.settings import Settings, load_settings
+from mas.voice import VoiceUnavailable, synthesize, transcribe
 
 log = logging.getLogger("mas.api")
 
@@ -57,6 +60,8 @@ DASHBOARD_DIR: Final[FilePath] = STATIC_DIR
 """The phase-5 page and its assets: plain files, served as they sit on disk."""
 
 RUN_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+CRLF: Final = chr(13) + chr(10)
+CAPTURE_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.png$"
 CLAIM_ID_PATTERN = r"^c_[0-9A-HJKMNP-TV-Z]{26}$"
 SOURCE_ID_PATTERN = r"^s_[0-9A-HJKMNP-TV-Z]{26}$"
 QUESTION_MAX_CHARS = 2_000
@@ -69,24 +74,38 @@ MAX_BRIEF_FIELD = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=BRIEF_MAX_CHARS)
 ]
 RunId = Annotated[str, Path(pattern=RUN_ID_PATTERN)]
+CaptureName = Annotated[str, Path(pattern=CAPTURE_PATTERN)]
 ClaimId = Annotated[str, Path(pattern=CLAIM_ID_PATTERN)]
 SourceId = Annotated[str, Path(pattern=SOURCE_ID_PATTERN)]
 
 
 class SubmitRunRequest(BaseModel):
-    """``POST /runs``: a question for research, a brief for a build.
+    """``POST /runs``: a question for research, a brief for a build, a task for a computer run.
 
-    The two fields are separate on purpose. A build's brief is not a question
-    and is allowed to be longer; accepting one in the other's field would make
-    ``GET /runs`` rows lie about what a run was asked for.
+    The three fields are separate on purpose. A build's brief is not a question
+    and is allowed to be longer; a computer task is not a question either. A run
+    that could put one into another's field would make ``GET /runs`` rows lie
+    about what a run was asked for. ``allow_computer`` is the explicit
+    permission: mode ``computer`` without it is a 403 with a typed body.
     """
 
     model_config = ConfigDict(extra="forbid")
 
     question: MAX_QUESTION_FIELD | None = None
     brief: MAX_BRIEF_FIELD | None = None
-    mode: str = Field(default="research", pattern=r"^(research|build)$")
+    task: MAX_QUESTION_FIELD | None = None
+    mode: str = Field(default="research", pattern=r"^(research|build|computer)$")
     max_sources: int = Field(default=DEFAULT_MAX_SOURCES, ge=1, le=MAX_SOURCES_CAP)
+    allow_computer: bool = False
+    max_actions: int = Field(default=12, ge=1, le=50)
+
+
+class SpeakRequest(BaseModel):
+    """``POST /voice/speak``: the text to read aloud."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(min_length=1, max_length=4_000)
 
 
 class _BodyTooLarge(Exception):
@@ -265,7 +284,56 @@ def _config(request: Request) -> ApiConfig:
     return config
 
 
-def _routes() -> APIRouter:  # noqa: C901 - one route per endpoint, no branching
+async def _audio_part(request: Request) -> tuple[bytes, str]:
+    """The first file part of a multipart request, parsed with the stdlib.
+
+    ``python-multipart`` is a FastAPI extra, not a v2 dependency, so an
+    ``UploadFile`` parameter would make this endpoint need an install step that
+    pyproject does not declare. The ``email`` parser reads a normal multipart
+    body (which httpx and a browser both produce), and a body that is not
+    multipart gets a typed 415 instead of a stack trace.
+    """
+    content_type = request.headers.get("content-type", "")
+    if not content_type.lower().startswith("multipart/form-data"):
+        raise ApiError(
+            'send the audio as multipart/form-data in a field named "audio"',
+            kind="invalid_request",
+            status_code=415,
+        )
+    body = await request.body()
+    if not body:
+        raise ApiError("no audio received", kind="invalid_request", status_code=422)
+    head = ("Content-Type: " + content_type + CRLF + "MIME-Version: 1.0" + CRLF + CRLF).encode(
+        "latin-1"
+    )
+    try:
+        message = BytesParser(policy=policy.default).parsebytes(head + body)
+    except Exception as exc:
+        raise ApiError(
+            "the multipart body could not be read", kind="invalid_request", status_code=422
+        ) from exc
+    if not message.is_multipart():
+        raise ApiError("the body is not multipart", kind="invalid_request", status_code=422)
+    fallback: tuple[bytes, str] | None = None
+    for part in message.walk():
+        if part.get_content_maintype() == "multipart":
+            continue
+        decoded = part.get_payload(decode=True)
+        data = decoded if isinstance(decoded, bytes) else b""
+        if not data:
+            continue
+        filename = part.get_filename() or ""
+        if filename or part.get_content_type().startswith("audio/"):
+            return data, filename or "speech.webm"
+        fallback = fallback or (data, "speech.webm")
+    if fallback is not None:
+        return fallback
+    raise ApiError(
+        "no audio part found in the multipart body", kind="invalid_request", status_code=422
+    )
+
+
+def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no branching
     router = APIRouter()
 
     @router.get("/", include_in_schema=False)
@@ -342,6 +410,26 @@ def _routes() -> APIRouter:  # noqa: C901 - one route per endpoint, no branching
                     "path": "/runs/{run_id}/artifacts/page.html",
                     "description": "the built page, for a sandboxed preview",
                 },
+                {
+                    "method": "GET",
+                    "path": "/runs/{run_id}/actions",
+                    "description": "a computer run's action audit, captures and budget",
+                },
+                {
+                    "method": "GET",
+                    "path": "/runs/{run_id}/captures/{name}",
+                    "description": "one PNG a computer run captured",
+                },
+                {
+                    "method": "POST",
+                    "path": "/voice/transcribe",
+                    "description": "multipart audio to text (501 without the voice extra)",
+                },
+                {
+                    "method": "POST",
+                    "path": "/voice/speak",
+                    "description": "text to WAV (501 without the voice extra)",
+                },
             ],
         }
 
@@ -352,6 +440,41 @@ def _routes() -> APIRouter:  # noqa: C901 - one route per endpoint, no branching
     @router.post("/runs", status_code=202)
     async def create_run(payload: SubmitRunRequest, request: Request) -> dict[str, Any]:
         manager = _manager(request)
+        if payload.mode == "computer":
+            if payload.question is not None or payload.brief is not None:
+                raise ApiError(
+                    "a computer run takes a task, not a question or a brief",
+                    kind="invalid_request",
+                    status_code=422,
+                )
+            task = (payload.task or "").strip()
+            if not task:
+                raise ApiError(
+                    'a computer run needs a task: send {"mode": "computer", "task": ...}',
+                    kind="invalid_request",
+                    status_code=422,
+                )
+            if not payload.allow_computer:
+                raise ApiError(
+                    "computer use is off for this API request: add "
+                    '"allow_computer": true to allow this run to drive the desktop',
+                    kind="computer_not_allowed",
+                    status_code=403,
+                )
+            submission = await asyncio.to_thread(
+                manager.submit,
+                task,
+                mode="computer",
+                allow_computer=True,
+                max_actions=payload.max_actions,
+            )
+            return {"run_id": submission.run_id, "status": submission.status}
+        if payload.allow_computer or payload.task is not None:
+            raise ApiError(
+                "allow_computer and task are only used by a computer run",
+                kind="invalid_request",
+                status_code=422,
+            )
         if payload.mode == "build":
             brief = (payload.brief or payload.question or "").strip()
             if not brief:
@@ -426,6 +549,51 @@ def _routes() -> APIRouter:  # noqa: C901 - one route per endpoint, no branching
                 "X-Content-Type-Options": "nosniff",
                 "Cache-Control": "no-store",
             },
+        )
+
+    @router.get("/runs/{run_id}/actions")
+    async def run_actions(request: Request, run_id: RunId) -> dict[str, Any]:
+        """The action audit: requested/completed pairs, captures and the budget."""
+        return _manager(request).actions(run_id)
+
+    @router.get("/runs/{run_id}/captures/{capture_name}")
+    async def run_capture(
+        request: Request, run_id: RunId, capture_name: CaptureName
+    ) -> FileResponse:
+        """One PNG the run captured, served by name after the trace proves it."""
+        path = _manager(request).capture(run_id, capture_name)
+        return FileResponse(
+            path,
+            media_type="image/png",
+            headers={
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
+    @router.post("/voice/transcribe")
+    async def voice_transcribe(request: Request) -> dict[str, Any]:
+        """Multipart audio in, text out. 501 when the optional extra is absent."""
+        audio, filename = await _audio_part(request)
+        settings = _manager(request).settings
+        try:
+            text = await transcribe(audio, filename, settings=settings)
+        except VoiceUnavailable as exc:
+            raise ApiError(exc.message, kind="voice_unavailable", status_code=501) from exc
+        return {"text": text, "chars": len(text), "filename": filename}
+
+    @router.post("/voice/speak")
+    async def voice_speak(payload: SpeakRequest, request: Request) -> Response:
+        """Text in, WAV out. 501 when the optional extra is absent."""
+        settings = _manager(request).settings
+        try:
+            data = await asyncio.to_thread(synthesize, payload.text, settings=settings)
+        except VoiceUnavailable as exc:
+            raise ApiError(exc.message, kind="voice_unavailable", status_code=501) from exc
+        return Response(
+            content=data,
+            media_type="audio/wav",
+            headers={"Cache-Control": "no-store"},
         )
 
     @router.get("/runs/{run_id}/stream")
@@ -524,7 +692,11 @@ def create_app(  # noqa: C901 - the wiring is deliberately visible in one place
     app.add_middleware(
         TimeoutMiddleware,
         default_s=resolved_config.default_timeout_s,
-        overrides={"/challenge": resolved_config.challenge_timeout_s},
+        overrides={
+            "/challenge": resolved_config.challenge_timeout_s,
+            "/voice/transcribe": resolved_config.voice_timeout_s,
+            "/voice/speak": resolved_config.voice_timeout_s,
+        },
     )
     app.add_middleware(BodyLimitMiddleware, max_bytes=resolved_config.max_body_bytes)
     if resolved_config.token:

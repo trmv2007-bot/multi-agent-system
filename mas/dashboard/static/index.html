@@ -38,6 +38,10 @@
       <h3 class="runs__subtitle">Builds</h3>
       <ol class="runs__list" id="builds-list"></ol>
     </div>
+    <div class="runs__group" id="computers-group" hidden>
+      <h3 class="runs__subtitle">Computer</h3>
+      <ol class="runs__list" id="computers-list"></ol>
+    </div>
     <p class="runs__none" id="runs-none">No runs yet. The first one starts above.</p>
   </nav>
 
@@ -55,6 +59,7 @@
           <select class="setting__select" id="mode">
             <option value="research">research</option>
             <option value="build">build</option>
+            <option value="computer">computer</option>
           </select>
         </label>
         <label class="setting" for="max-sources">
@@ -68,6 +73,10 @@
             <option value="10">10</option>
           </select>
         </label>
+        <label class="setting setting--danger" id="allow-wrap" hidden for="allow-computer">
+          <input type="checkbox" id="allow-computer">
+          <span class="setting__name">allow this run to drive this PC</span>
+        </label>
         <span class="composer__hint" id="composer-hint">Press / to come back here</span>
       </div>
     </form>
@@ -77,6 +86,30 @@
     <section class="builds" id="builds" hidden aria-label="Builds">
       <div class="tabs" id="build-tabs" role="tablist" aria-label="Open builds"></div>
       <div class="build-panels" id="build-panels"></div>
+    </section>
+
+    <section class="computer" id="computer-view" hidden aria-label="Computer use">
+      <p class="computer__banner" id="computer-banner" hidden role="alert">
+        <span class="computer__dot" aria-hidden="true"></span>
+        <span id="computer-banner-text">Driving this PC.</span>
+        <button class="computer__cancel" id="computer-cancel" type="button">Cancel this run</button>
+      </p>
+      <div class="computer__grid">
+        <figure class="computer__shot">
+          <img id="computer-shot" alt="" hidden>
+          <figcaption class="computer__shot-meta" id="computer-shot-meta"></figcaption>
+        </figure>
+        <div class="computer__side">
+          <div class="computer__budget-head">
+            <h2 class="computer__heading">Actions</h2>
+            <p class="computer__budget" id="computer-budget"></p>
+          </div>
+          <div class="computer__track" aria-hidden="true"><span id="computer-meter"></span></div>
+          <p class="computer__empty" id="computer-empty">No action has run yet.</p>
+          <ol class="computer__actions" id="computer-actions"></ol>
+          <p class="computer__stop" id="computer-stop" hidden></p>
+        </div>
+      </div>
     </section>
 
     <section class="hud" id="hud" hidden aria-label="Run progress"></section>

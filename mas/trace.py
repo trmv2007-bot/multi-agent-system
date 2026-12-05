@@ -302,8 +302,18 @@ class TraceStore:
 
     # -- write path --------------------------------------------------------
 
-    def start_run(self, mode: str, input_digest: str | None = None) -> str:
-        """Create a run, hold its writer lock and append ``run.started``."""
+    def start_run(
+        self,
+        mode: str,
+        input_digest: str | None = None,
+        **extra: Any,
+    ) -> str:
+        """Create a run, hold its writer lock and append ``run.started``.
+
+        ``extra`` adds fields to the first event's payload; the contract decides
+        which ones exist (phase 7 adds ``allow_computer``). A typo fails here,
+        before a run exists, because the writer validates the payload.
+        """
         if self._closed:
             raise TraceError("store is closed")
         run_id = new_run_id()
@@ -311,10 +321,12 @@ class TraceStore:
         run_dir.mkdir(parents=True, exist_ok=False)
         writer = _RunWriter(run_dir, run_id, self._index_event)
         try:
-            writer.append(
-                "run.started",
-                {"mode": mode, "input_digest": input_digest or EMPTY_DIGEST},
-            )
+            payload: dict[str, Any] = {
+                "mode": mode,
+                "input_digest": input_digest or EMPTY_DIGEST,
+            }
+            payload.update(extra)
+            writer.append("run.started", payload)
         except BaseException:
             writer.close()
             with suppress(OSError):

@@ -974,6 +974,12 @@ def _verdict_key(record: ClaimRecord) -> tuple[tuple[object, ...], ...]:
 def _failure_kind(exc: BaseException) -> str:
     if isinstance(exc, SupervisorError):
         return exc.last_kind
+    # A node that knows its own failure taxonomy names it here. Phase 7's
+    # ComputerRefused uses this so run.failed.kind says "resolution_changed"
+    # rather than the exception class name.
+    explicit = getattr(exc, "error_kind", None)
+    if isinstance(explicit, str) and explicit:
+        return explicit
     if isinstance(exc, ReplayExhausted):
         return "replay_exhausted"
     if isinstance(exc, TraceError):

@@ -14,6 +14,7 @@
 
 import { AnswerView } from "./answer.js";
 import { BuildTabs } from "./builds.js";
+import { ComputerView, applyComputerEvent, computerFromActions, emptyComputer } from "./computers.js";
 import { EvidencePanel } from "./evidence.js";
 import * as fmt from "./format.js";
 import { RunsView } from "./runs.js";
@@ -101,17 +102,20 @@ const api = {
   challenge: (runId, claimId) =>
     request(`/runs/${enc(runId)}/claims/${enc(claimId)}/challenge`, { method: "POST" }),
   cancel: (runId) => request(`/runs/${enc(runId)}/cancel`, { method: "POST" }),
-  submit: (question, maxSources, mode = "research") =>
+  submit: (question, maxSources, mode = "research", allowComputer = false) =>
     request("/runs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(
         mode === "build"
           ? { mode: "build", brief: question }
-          : { question, mode: "research", max_sources: maxSources },
+          : mode === "computer"
+            ? { mode: "computer", task: question, allow_computer: Boolean(allowComputer) }
+            : { question, mode: "research", max_sources: maxSources },
       ),
     }),
   files: (runId) => request(`/runs/${enc(runId)}/files`),
+  actions: (runId) => request(`/runs/${enc(runId)}/actions`),
   artifact: (runId) => `/runs/${enc(runId)}/artifacts/page.html`,
   trace: (runId, sinceSeq, limit = 500) =>
     request(`/runs/${enc(runId)}/trace?since_seq=${sinceSeq}&limit=${limit}`),
@@ -130,7 +134,10 @@ const store = createStore({
   selectedClaim: null,
   submitting: false,
   maxSources: Number(localStorage.getItem("mas.maxSources") ?? 4) || 4,
-  mode: localStorage.getItem("mas.mode") === "build" ? "build" : "research",
+  mode: ["research", "build", "computer"].includes(localStorage.getItem("mas.mode"))
+    ? localStorage.getItem("mas.mode")
+    : "research",
+  allowComputer: false,
   activeBuild: null,
   tick: 0,
 });
@@ -152,6 +159,21 @@ const el = {
   runsGroup: $("runs-group"),
   buildsGroup: $("builds-group"),
   buildsList: $("builds-list"),
+  computersGroup: $("computers-group"),
+  computersList: $("computers-list"),
+  allowWrap: $("allow-wrap"),
+  allowComputer: $("allow-computer"),
+  computer: $("computer-view"),
+  computerBanner: $("computer-banner"),
+  computerBannerText: $("computer-banner-text"),
+  computerCancel: $("computer-cancel"),
+  computerShot: $("computer-shot"),
+  computerShotMeta: $("computer-shot-meta"),
+  computerBudget: $("computer-budget"),
+  computerMeter: $("computer-meter"),
+  computerEmpty: $("computer-empty"),
+  computerActions: $("computer-actions"),
+  computerStop: $("computer-stop"),
   runsNone: $("runs-none"),
   newRun: $("new-run"),
   composer: $("composer"),
@@ -184,6 +206,7 @@ const el = {
 const answer = new AnswerView(el.answerBody, { onOpenClaim: (claimId) => openClaim(claimId) });
 const runsView = new RunsView(el.runsList, { onSelect: (runId) => selectRun(runId) });
 const buildsView = new RunsView(el.buildsList, { onSelect: (runId) => selectRun(runId) });
+const computersView = new RunsView(el.computersList, { onSelect: (runId) => selectRun(runId) });
 const buildTabs = new BuildTabs({
   tabList: el.buildTabs,
   panels: el.buildPanels,
@@ -197,6 +220,20 @@ const buildTabs = new BuildTabs({
     scheduleRender();
   },
 });
+const computerView = new ComputerView({
+  root: el.computer,
+  banner: el.computerBanner,
+  bannerText: el.computerBannerText,
+  cancel: el.computerCancel,
+  image: el.computerShot,
+  meta: el.computerShotMeta,
+  budget: el.computerBudget,
+  meter: el.computerMeter,
+  list: el.computerActions,
+  stop: el.computerStop,
+  empty: el.computerEmpty,
+});
+el.computerCancel.addEventListener("click", () => cancelRun());
 const panel = new EvidencePanel({
   panel: el.panel,
   body: el.panelBody,
@@ -263,8 +300,13 @@ function runFrom(detail, claims, terminal) {
   const state = detail.state ?? {};
   const run = emptyRun();
   run.id = detail.run_id ?? state.run_id;
+  run.mode = state.mode ?? "research";
   run.summary = detail.summary ?? null;
   run.state = state;
+  if (run.mode === "computer") {
+    run.computer = emptyComputer(run.id);
+    run.computer.allowed = Boolean(state.allow_computer);
+  }
   run.status = state.status ?? "unknown";
   run.phase = state.phase ?? "";
   run.question = state.question ?? "";
@@ -371,12 +413,16 @@ async function selectRun(runId) {
     pending.id = runId;
     pending.status = "loading";
     store.set({ run: pending });
-    const claims = await api.claims(runId);
+    const [claims, actions] = await Promise.all([
+      api.claims(runId),
+      detail.state?.mode === "computer" ? api.actions(runId) : Promise.resolve(null),
+    ]);
     if (store.get().selectedId !== runId) return;
     const live = fmt.isLive(detail.state?.status);
     const terminal = live ? null : await terminalEvent(runId);
     if (store.get().selectedId !== runId) return;
     const run = runFrom(detail, claims, terminal);
+    if (actions) run.computer = computerFromActions(actions, detail.state);
     store.set({ run, selectedClaim: null, activeBuild: null });
     panel.setRun(runId, { live: run.live });
     if (run.live) openStream(runId);
@@ -395,11 +441,17 @@ async function refreshActiveRun() {
   const runId = current.selectedId;
   if (!runId || current.activeBuild) return;
   try {
-    const [detail, claims] = await Promise.all([api.run(runId), api.claims(runId)]);
+    const computer = store.get().run.mode === "computer";
+    const [detail, claims, actions] = await Promise.all([
+      api.run(runId),
+      api.claims(runId),
+      computer ? api.actions(runId) : Promise.resolve(null),
+    ]);
     if (store.get().selectedId !== runId) return;
     const live = fmt.isLive(detail.state?.status);
     const terminal = live ? null : await terminalEvent(runId);
     const run = runFrom(detail, claims, terminal);
+    if (actions) run.computer = computerFromActions(actions, detail.state);
     if (run.answerText === "" && store.get().run.answerText) run.answerText = store.get().run.answerText;
     orderClaims(run);
     store.set({ run });
@@ -549,6 +601,14 @@ function applyEvent(event) {
     case "run.cancelled":
       applyTerminal(run, event);
       break;
+    case "computer.capture":
+    case "computer.decision":
+    case "action.requested":
+    case "action.completed":
+    case "computer.finish":
+      if (!run.computer) run.computer = emptyComputer(run.id);
+      applyComputerEvent(run.computer, event);
+      break;
     default:
       break;
   }
@@ -678,8 +738,24 @@ function render() {
   renderClaims(state);
   renderSources(state);
   renderBlank(state);
+  renderComputer(state);
   renderBuildVisibility(state);
   panel.setRun(state.selectedId, { live: run.live });
+}
+
+function renderComputer(state) {
+  const run = state.run;
+  const isComputer = run.mode === "computer";
+  computerView.render(run);
+  if (!isComputer) return;
+  // The computer panel owns this run's story: there is no answer, no claim and
+  // no source, and a research renderer would say "no supported claims" about a
+  // run that never looked for any.
+  el.answer.hidden = true;
+  el.state.hidden = true;
+  el.claims.hidden = true;
+  el.sources.hidden = true;
+  el.hud.hidden = true;
 }
 
 function renderBuildVisibility(state) {
@@ -706,13 +782,16 @@ function renderNotice(state) {
 }
 
 function renderRuns(state) {
-  const research = state.runs.filter((run) => run.mode !== "build");
+  const research = state.runs.filter((run) => run.mode !== "build" && run.mode !== "computer");
   const builds = state.runs.filter((run) => run.mode === "build");
+  const computers = state.runs.filter((run) => run.mode === "computer");
   runsView.render(research, { selectedId: state.activeBuild ? null : state.selectedId });
   buildsView.render(builds, { selectedId: state.activeBuild });
+  computersView.render(computers, { selectedId: state.activeBuild ? null : state.selectedId });
   el.runsNone.hidden = state.runs.length > 0;
   el.runsGroup.hidden = research.length === 0;
   el.buildsGroup.hidden = builds.length === 0;
+  el.computersGroup.hidden = computers.length === 0;
   el.runsList.hidden = research.length === 0;
 }
 
@@ -755,25 +834,36 @@ function renderHealth(state) {
 function renderComposer(state) {
   const busy = state.submitting;
   const mode = state.mode;
-  const signature = JSON.stringify([busy, mode]);
+  const allow = Boolean(state.allowComputer);
+  const signature = JSON.stringify([busy, mode, allow]);
   if (signature !== rendered.composer) {
     rendered.composer = signature;
-    el.ask.disabled = busy;
+    const blocked = mode === "computer" && !allow;
+    el.ask.disabled = busy || blocked;
     el.ask.textContent = busy
       ? mode === "build"
         ? "Building…"
-        : "Asking…"
+        : mode === "computer"
+          ? "Driving…"
+          : "Asking…"
       : mode === "build"
         ? "Build"
-        : "Ask";
-    el.maxSources.closest(".setting").hidden = mode === "build";
+        : mode === "computer"
+          ? "Drive this PC"
+          : "Ask";
+    el.ask.title = blocked ? "Tick the permission first" : "";
+    el.maxSources.closest(".setting").hidden = mode !== "research";
+    el.allowWrap.hidden = mode !== "computer";
+    el.allowComputer.checked = allow;
   }
   if (document.activeElement !== el.mode && el.mode.value !== mode) el.mode.value = mode;
   if (document.activeElement !== el.question) {
     el.question.placeholder =
       mode === "build"
         ? "Describe the page you need — a docs page, a report, a spec"
-        : "Ask a question the sources can settle";
+        : mode === "computer"
+          ? "Describe the task — e.g. save the draft, then open the report"
+          : "Ask a question the sources can settle";
   }
   if (document.activeElement !== el.question && Number(el.maxSources.value) !== state.maxSources) {
     el.maxSources.value = String(state.maxSources);
@@ -781,7 +871,7 @@ function renderComposer(state) {
 }
 
 function hudModel(run) {
-  if (!run.id || !run.live) return null;
+  if (!run.id || !run.live || run.mode === "computer") return null;
   const phase =
     run.status === "queued"
       ? "waiting for the worker"
@@ -946,6 +1036,7 @@ function renderState(state) {
 
 function stateModel(run) {
   if (!run.id) return null;
+  if (run.mode === "computer") return null;
   const askAgain = {
     label: "Ask this question again",
     run: () => {
@@ -1161,6 +1252,12 @@ function noticeFor(error) {
   if (error.kind === "unauthorized") {
     return { tone: "bad", text: "This API requires a bearer token, and the page does not send one." };
   }
+  if (error.kind === "computer_not_allowed") {
+    return {
+      tone: "bad",
+      text: "Computer use is off: tick “allow this run to drive this PC” before starting it.",
+    };
+  }
   return { tone: "bad", text: error.message || "The request failed." };
 }
 
@@ -1173,9 +1270,18 @@ async function submit() {
     focusComposer();
     return;
   }
+  if (mode === "computer" && !state.allowComputer) {
+    store.set({
+      notice: {
+        tone: "bad",
+        text: "Computer use is off: tick “allow this run to drive this PC” before starting it.",
+      },
+    });
+    return;
+  }
   store.set({ submitting: true, notice: null });
   try {
-    const created = await api.submit(question, state.maxSources, mode);
+    const created = await api.submit(question, state.maxSources, mode, state.allowComputer);
     el.question.value = "";
     growComposer();
     const now = new Date().toISOString();
@@ -1208,7 +1314,7 @@ async function submit() {
 async function cancelRun() {
   const run = store.get().run;
   if (!run.id) return;
-  const button = el.hud.querySelector(".hud__cancel");
+  const button = el.hud.querySelector(".hud__cancel") ?? el.computerCancel;
   if (button) {
     button.disabled = true;
     button.textContent = "Cancelling…";
@@ -1296,14 +1402,18 @@ el.maxSources.addEventListener("change", () => {
 });
 
 el.mode.addEventListener("change", () => {
-  const mode = el.mode.value === "build" ? "build" : "research";
+  const mode = ["research", "build", "computer"].includes(el.mode.value)
+    ? el.mode.value
+    : "research";
   localStorage.setItem("mas.mode", mode);
-  store.set({ mode });
-  el.question.placeholder =
-    mode === "build"
-      ? "Describe the page you need — a docs page, a report, a spec"
-      : "Ask a question the sources can settle";
+  store.set({ mode, allowComputer: false });
+  scheduleRender();
   focusComposer();
+});
+
+el.allowComputer.addEventListener("change", () => {
+  store.set({ allowComputer: el.allowComputer.checked });
+  scheduleRender();
 });
 
 el.newRun.addEventListener("click", () => {
@@ -1367,7 +1477,9 @@ async function boot() {
   el.question.placeholder =
     store.get().mode === "build"
       ? "Describe the page you need — a docs page, a report, a spec"
-      : "Ask a question the sources can settle";
+      : store.get().mode === "computer"
+        ? "Describe the task — e.g. save the draft, then open the report"
+        : "Ask a question the sources can settle";
   growComposer();
   el.blank.hidden = false;
 

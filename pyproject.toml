@@ -90,12 +90,17 @@ include = ["src*", "mas*"]
 "mas.dashboard" = ["static/*"]
 
 [project.optional-dependencies]
+# The voice extra is two guarded imports: speech-to-text (faster-whisper) and
+# speech (pyttsx3, whose Windows driver is SAPI). Neither is a core dependency;
+# without them the voice endpoints answer 501 and the API runs as usual.
 voice = [
     "faster-whisper>=1.0.0",
+    "pyttsx3>=2.90",
 ]
 
 voice-gpu = [
     "faster-whisper>=1.0.0",
+    "pyttsx3>=2.90",
     "nvidia-cublas-cu12",
     "nvidia-cudnn-cu12",
 ]

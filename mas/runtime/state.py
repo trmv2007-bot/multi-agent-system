@@ -174,6 +174,15 @@ class RunState(BaseModel):
     build_check_command: str | None = None
     build_check_timeout_s: float = Field(default=10.0, gt=0)
     build_rounds: int = Field(default=0, ge=0)
+    # Computer mode (additive; every other mode leaves these at their defaults).
+    # ``allow_computer`` is the permission the run was created with, recorded in
+    # the state as well as in run.started so a resume cannot silently gain it.
+    allow_computer: bool = False
+    computer_max_actions: int = Field(default=12, ge=0, le=50)
+    computer_actions: int = Field(default=0, ge=0)
+    computer_stop_reason: str = ""
+    computer_done: bool = False
+    computer_capture: str = ""
 
     @classmethod
     def new(

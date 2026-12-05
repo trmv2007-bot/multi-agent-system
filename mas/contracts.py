@@ -201,6 +201,10 @@ class _Payload(BaseModel):
 class RunStartedPayload(_Payload):
     mode: str
     input_digest: str
+    # Additive (phase 7): whether this run was created with computer use
+    # explicitly allowed. False is the default and the only value a research or
+    # build run can have; a computer run records True here and in its state.
+    allow_computer: bool = False
 
 
 class RunFinishedPayload(_Payload):
@@ -405,6 +409,86 @@ class ProgressPayload(_Payload):
     label: str
 
 
+class ComputerCapturePayload(_Payload):
+    """One screenshot the run took, and the desktop it saw through the window list.
+
+    ``name`` is a file name inside ``<capture_dir>/<run_id>/`` and never a path.
+    The digest addresses the PNG bytes, so the API can serve a capture and a
+    reader can tell two captures of the same name apart.
+    """
+
+    name: str
+    width: int = Field(ge=1)
+    height: int = Field(ge=1)
+    bytes: int = Field(ge=0)
+    sha256: str = ""
+    focused: str = ""
+    windows: list[str] = Field(default_factory=list)
+
+
+class ComputerDecisionPayload(_Payload):
+    """One model decision about the desktop.
+
+    ``ok=False`` is a decision code refused before any action: the reason is a
+    typed value (``unknown_target``, ``unknown_element``, ...), and no action
+    event follows. ``actions`` counts the accepted actions, not the refused
+    ones.
+    """
+
+    observation: int = Field(ge=0)
+    done: bool = False
+    summary: str = ""
+    actions: int = Field(default=0, ge=0)
+    ok: bool = True
+    reason: str = ""
+
+
+class ActionRequestedPayload(_Payload):
+    """One desktop action is about to run.
+
+    Coordinates are the normalised 0..1 pair the decision named and the capture
+    size they were computed against, so a reader can reconstruct the pixel point
+    without trusting a second observation. ``index`` is 1-based within the run.
+    """
+
+    index: int = Field(ge=1)
+    action: str
+    target: str = ""
+    x: float | None = Field(default=None, ge=0, le=1)
+    y: float | None = Field(default=None, ge=0, le=1)
+    capture_width: int | None = Field(default=None, ge=1)
+    capture_height: int | None = Field(default=None, ge=1)
+
+
+class ActionCompletedPayload(_Payload):
+    """The outcome of one desktop action: the audit's second half."""
+
+    index: int = Field(ge=1)
+    action: str
+    target: str = ""
+    ok: bool
+    outcome: Literal["ok", "refused", "unsupported", "failed"]
+    error: str | None = None
+    duration_ms: int = Field(default=0, ge=0)
+
+
+class ComputerFinishPayload(_Payload):
+    """Why a computer run stopped, and what it spent.
+
+    ``reason`` is the run's own word: ``done`` (the model said so), ``budget``
+    (the action budget was spent), ``cancelled`` (the person or Escape asked),
+    ``refused`` (a resolution change or a missing backend stopped it) or
+    ``error``. A budget stop is never silent: this event and the state's
+    ``computer_stop_reason`` both carry it.
+    """
+
+    reason: str
+    actions: int = Field(ge=0)
+    budget: int = Field(ge=0)
+    done: bool = False
+    detail: str = ""
+
+
 class ReplayStartedPayload(_Payload):
     original_run_id: str
     start_node: str
@@ -598,6 +682,31 @@ class ProgressEvent(RunEvent):
     payload: ProgressPayload
 
 
+class ComputerCaptureEvent(RunEvent):
+    kind: Literal["computer.capture"] = "computer.capture"
+    payload: ComputerCapturePayload
+
+
+class ComputerDecisionEvent(RunEvent):
+    kind: Literal["computer.decision"] = "computer.decision"
+    payload: ComputerDecisionPayload
+
+
+class ActionRequestedEvent(RunEvent):
+    kind: Literal["action.requested"] = "action.requested"
+    payload: ActionRequestedPayload
+
+
+class ActionCompletedEvent(RunEvent):
+    kind: Literal["action.completed"] = "action.completed"
+    payload: ActionCompletedPayload
+
+
+class ComputerFinishEvent(RunEvent):
+    kind: Literal["computer.finish"] = "computer.finish"
+    payload: ComputerFinishPayload
+
+
 class ReplayStartedEvent(RunEvent):
     kind: Literal["replay.started"] = "replay.started"
     payload: ReplayStartedPayload
@@ -633,6 +742,11 @@ KnownEvent = Annotated[
     | BuildFixEvent
     | BuildFinishEvent
     | ProgressEvent
+    | ComputerCaptureEvent
+    | ComputerDecisionEvent
+    | ActionRequestedEvent
+    | ActionCompletedEvent
+    | ComputerFinishEvent
     | ReplayStartedEvent
     | ReplayFinishedEvent,
     Field(discriminator="kind"),
