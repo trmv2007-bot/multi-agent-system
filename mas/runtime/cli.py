@@ -1,0 +1,347 @@
+"""The phase-3 command line: run, resume, replay, cancel, list.
+
+``python -m mas.runtime.cli run "question" --max-sources 4`` is the whole
+product in one command: it reads the gateway from settings (never printing the
+key), runs the research graph, and prints one compact table plus the answer.
+
+The table is deliberately the same shape for a fresh run, a resume and a replay,
+so two runs can be compared by eye. Everything in it is read from the run's own
+trace and ledger after the fact — nothing is remembered in this process and
+printed as if it were evidence.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import sys
+from collections.abc import Sequence
+from typing import Final
+
+from mas.contracts import digest
+from mas.ledger.store import LedgerStore
+from mas.runtime.engine import (
+    ReplayReport,
+    RunFailed,
+    RunNotResumableError,
+    RunStateError,
+    RunStore,
+    request_cancel,
+)
+from mas.runtime.research import DEFAULT_MAX_SOURCES, research_graph
+from mas.runtime.state import RunState
+from mas.settings import Settings, load_settings
+from mas.trace import RunNotFoundError as TraceRunNotFoundError
+from mas.trace import TraceStore
+
+MODES: Final[tuple[str, ...]] = ("research",)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = _parser()
+    args = parser.parse_args(list(argv) if argv is not None else None)
+    settings = load_settings()
+    if args.command == "run":
+        return _run(settings, args)
+    if args.command == "resume":
+        return _resume(settings, args.run_id, max_sources=args.max_sources)
+    if args.command == "replay":
+        return _replay(settings, args.run_id, node=args.node)
+    if args.command == "cancel":
+        return _cancel(settings, args.run_id)
+    if args.command == "runs":
+        return _runs(settings, limit=args.limit)
+    parser.error(f"unknown command {args.command!r}")
+    return 2
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="python -m mas.runtime.cli",
+        description="Run, resume, replay and inspect v2 research runs.",
+    )
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    run_parser = subparsers.add_parser("run", help="start a research run")
+    run_parser.add_argument("question", help="the question to answer")
+    run_parser.add_argument("--mode", default="research", choices=MODES)
+    run_parser.add_argument(
+        "--max-sources",
+        type=int,
+        default=DEFAULT_MAX_SOURCES,
+        help=f"how many pages to capture (default {DEFAULT_MAX_SOURCES})",
+    )
+    run_parser.add_argument(
+        "--deadline-s",
+        type=float,
+        default=None,
+        help="override the run's wall deadline in seconds",
+    )
+
+    resume_parser = subparsers.add_parser("resume", help="continue a crashed run")
+    resume_parser.add_argument("run_id")
+    resume_parser.add_argument("--max-sources", type=int, default=DEFAULT_MAX_SOURCES)
+
+    replay_parser = subparsers.add_parser("replay", help="re-run a recorded run's nodes")
+    replay_parser.add_argument("run_id")
+    replay_parser.add_argument(
+        "--node",
+        default=None,
+        help="where to start (default: the first node after the last capture)",
+    )
+
+    cancel_parser = subparsers.add_parser("cancel", help="ask a run to stop")
+    cancel_parser.add_argument("run_id")
+
+    runs_parser = subparsers.add_parser("runs", help="list runs")
+    runs_parser.add_argument("--limit", type=int, default=20)
+    return parser
+
+
+# ---------------------------------------------------------------------------
+# Commands
+# ---------------------------------------------------------------------------
+
+
+def _run(settings: Settings, args: argparse.Namespace) -> int:
+    settings = _with_deadline(settings, args.deadline_s)
+    trace = TraceStore(settings.trace_dir)
+    store = RunStore(settings.state_dir)
+    run_id = ""
+    try:
+        run_id = trace.start_run("research", digest(args.question))
+        state = RunState.new(args.question, mode="research", run_id=run_id)
+        graph = research_graph(
+            settings,
+            trace=trace,
+            store=store,
+            run_id=run_id,
+            max_sources=max(1, args.max_sources),
+        )
+        print(f"run      {run_id}")
+        print(f"question {args.question}")
+        try:
+            state = asyncio.run(graph.run(state))
+        except RunFailed as exc:
+            print(f"FAILED   {exc}")
+            _print_report(settings, run_id, trace, store)
+            return 1
+        _print_report(settings, run_id, trace, store)
+        return 0
+    finally:
+        store.close()
+        trace.close()
+
+
+def _resume(settings: Settings, run_id: str, *, max_sources: int) -> int:
+    trace = TraceStore(settings.trace_dir)
+    store = RunStore(settings.state_dir)
+    try:
+        state = store.load_state(run_id)
+        if state.status != "running":
+            print(f"cannot resume {run_id}: it is {state.status}")
+            return 1
+        graph = research_graph(
+            settings,
+            trace=trace,
+            store=store,
+            run_id=run_id,
+            max_sources=max(1, max_sources),
+        )
+        print(f"run      {run_id} (resume)")
+        try:
+            state = asyncio.run(graph.resume(run_id))
+        except (RunFailed, RunNotResumableError, RunStateError) as exc:
+            print(f"FAILED   {exc}")
+            _print_report(settings, run_id, trace, store)
+            return 1
+        _print_report(settings, run_id, trace, store)
+        return 0
+    except (RunStateError, TraceRunNotFoundError) as exc:
+        print(f"no such run: {exc}")
+        return 1
+    finally:
+        store.close()
+        trace.close()
+
+
+def _replay(settings: Settings, run_id: str, *, node: str | None) -> int:
+    trace = TraceStore(settings.trace_dir)
+    store = RunStore(settings.state_dir)
+    try:
+        state = store.load_state(run_id)
+        graph = research_graph(
+            settings,
+            trace=trace,
+            store=store,
+            run_id=run_id,
+            max_sources=DEFAULT_MAX_SOURCES,
+        )
+        print(f"replay   {run_id} (mode {state.mode})")
+        try:
+            report = asyncio.run(graph.replay(run_id, node=node))
+        except RunStateError as exc:
+            print(f"cannot replay: {exc}")
+            return 1
+        except RunFailed as exc:
+            print(f"REPLAY FAILED: {exc}")
+            return 1
+        except Exception as exc:  # ReplayExhausted is the interesting one here
+            print(f"REPLAY FAILED: {type(exc).__name__}: {exc}")
+            return 1
+        _print_replay(report)
+        return 0 if report.ok else 1
+    finally:
+        store.close()
+        trace.close()
+
+
+def _cancel(settings: Settings, run_id: str) -> int:
+    store = RunStore(settings.state_dir)
+    try:
+        if not request_cancel(store, run_id, by="cli"):
+            print(f"no such run: {run_id}")
+            return 1
+        print(
+            f"cancel requested for {run_id}: the run stops at its next node boundary "
+            "(a call already in flight finishes)"
+        )
+        return 0
+    finally:
+        store.close()
+
+
+def _runs(settings: Settings, *, limit: int) -> int:
+    store = RunStore(settings.state_dir)
+    try:
+        rows = store.list_runs(limit=limit)
+    finally:
+        store.close()
+    if not rows:
+        print(f"no runs under {settings.state_dir / 'runs.db'}")
+        return 0
+    headers = ("RUN", "MODE", "STATUS", "PHASE", "NODES", "UPDATED")
+    body = [
+        (
+            row.run_id,
+            row.mode,
+            row.status,
+            row.phase,
+            str(row.completed_nodes),
+            row.updated_at,
+        )
+        for row in rows
+    ]
+    print(_table(headers, body))
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# Rendering
+# ---------------------------------------------------------------------------
+
+
+def _print_report(
+    settings: Settings, run_id: str, trace: TraceStore, store: RunStore
+) -> None:
+    try:
+        state = store.load_state(run_id)
+    except RunStateError:  # pragma: no cover - the row was just written
+        return
+    summary = trace.summarize(run_id)
+    ledger_summary = LedgerStore(settings.ledger_dir, run_id).summary()
+    verdicts = ledger_summary.by_verdict
+    fetched = state.counters.sources_fetched
+    print("")
+    print(_table(("FIELD", "VALUE"), _report_rows(state, verdicts, fetched)))
+    tokens = f"{summary.prompt_tokens:,} prompt / {summary.completion_tokens:,} completion"
+    cost = (
+        f"${summary.cost_usd:.4f} ({tokens} tokens)"
+        if summary.cost_usd
+        else f"unpriced ({tokens} tokens)"
+    )
+    print(f"{'cost'.ljust(10)} {cost}")
+    print(f"{'wall'.ljust(10)} {summary.wall_ms / 1000:.1f} s")
+    answer = state.answer
+    if answer is not None and answer.text:
+        print("")
+        print("ANSWER")
+        print(answer.text)
+    elif answer is not None:
+        print("")
+        print(f"ANSWER   (empty) {answer.reason or ''}")
+    if state.notes:
+        print("")
+        print("NOTES")
+        for note in state.notes:
+            print(f"- {note}")
+
+
+def _report_rows(
+    state: RunState,
+    verdicts: dict[str, int],
+    fetched: int,
+) -> list[tuple[str, str]]:
+    answer = state.answer
+    if answer is None:
+        answer_text = "(none)"
+    elif answer.text:
+        answer_text = (
+            f"{answer.word_count} words, {len(answer.cited_claim_ids)} cited claims, "
+            f"{answer.uncited_sentences} uncited sentence(s), "
+            f"{answer.stripped_citations} stripped marker(s)"
+        )
+    else:
+        answer_text = "empty"
+    verdict_text = " · ".join(f"{name} {count}" for name, count in verdicts.items())
+    return [
+        ("phase", state.phase),
+        ("status", state.status + (" (degraded)" if state.degraded else "")),
+        ("sources", f"{fetched}/{len(state.sources)} fetched"),
+        (
+            "claims",
+            f"{state.counters.claims_extracted} extracted, "
+            f"{state.counters.claims_rejected} rejected",
+        ),
+        ("verdicts", verdict_text or "(none)"),
+        ("answer", answer_text),
+    ]
+
+
+def _print_replay(report: ReplayReport) -> None:
+    rows = [
+        ("replay run", report.run_id),
+        ("original", report.original_run_id),
+        ("start node", report.start_node),
+        ("claims", f"{report.claims_matched}/{report.claims_total} matched"),
+        ("verdicts", f"{report.verdicts_matched}/{report.verdicts_total} matched"),
+        ("status", report.status),
+        ("wall", f"{report.duration_ms / 1000:.1f} s"),
+    ]
+    print("")
+    print(_table(("FIELD", "VALUE"), rows))
+    if report.detail:
+        print(f"detail   {report.detail}")
+
+
+def _table(headers: tuple[str, ...], rows: Sequence[tuple[str, ...]]) -> str:
+    widths = [len(header) for header in headers]
+    for row in rows:
+        widths = [max(width, len(value)) for width, value in zip(widths, row)]
+    lines = ["  ".join(value.ljust(width) for value, width in zip(headers, widths)).rstrip()]
+    lines.extend(
+        "  ".join(value.ljust(width) for value, width in zip(row, widths)).rstrip()
+        for row in rows
+    )
+    return "\n".join(lines)
+
+
+def _with_deadline(settings: Settings, deadline_s: float | None) -> Settings:
+    if deadline_s is None:
+        return settings
+    budgets = settings.budgets.model_copy(update={"run_deadline_s": max(1.0, deadline_s)})
+    return settings.model_copy(update={"budgets": budgets})
+
+
+if __name__ == "__main__":
+    sys.exit(main())

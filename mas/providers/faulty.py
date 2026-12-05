@@ -181,6 +181,8 @@ class StubProvider:
         max_tokens: int | None = None,
         temperature: float | None = None,
         timeout_s: float | None = None,
+        role: str | None = None,
+        attempt: int | None = None,
     ) -> Completion:
         prompt_chars = sum(len(str(message.get("content", ""))) for message in messages)
         return Completion(
@@ -295,6 +297,8 @@ class FaultyProvider:
         max_tokens: int | None = None,
         temperature: float | None = None,
         timeout_s: float | None = None,
+        role: str | None = None,
+        attempt: int | None = None,
     ) -> Completion:
         request = _Request(
             messages=messages,

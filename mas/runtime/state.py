@@ -1,0 +1,156 @@
+"""The typed state a run carries between nodes, and the one it persists.
+
+A run is an ordered list of nodes over one :class:`RunState`. The state is a
+plain pydantic object that round-trips through JSON, so the same value can live
+in memory, in one SQLite column and in a test without translation.
+
+**Claims are ids, not copies.** ``claims`` holds ``c_...`` identifiers; the
+evidence itself — the claim text, its quote and every verdict version — stays in
+the run's append-only ledger. Embedding the records would duplicate the only
+record that is allowed to be authoritative, and a challenge that appends a
+version would leave every older state snapshot disagreeing with the ledger. The
+state is the index; the ledger is the evidence.
+
+**Older states still load.** Extra fields are preserved by pydantic
+(``extra="allow"``), and every field except the run id has a default, so a state
+written by a later build reads here with its unknown fields intact, and a state
+written before a field existed fills in the default.
+
+Timestamps are the canonical trace strings (UTC ISO-8601 with ``Z``) for the same
+reason the ledger uses them: one format everywhere, sortable as text, and no
+naive/aware mismatch waiting in a comparison.
+"""
+
+from __future__ import annotations
+
+from typing import Final, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from mas.agents.writer import Answer
+from mas.contracts import format_ts, new_run_id, utc_now
+
+RunStatus = Literal["running", "succeeded", "failed", "cancelled"]
+"""The four states a run can be in. ``running`` is the only non-terminal one."""
+
+TERMINAL_STATUSES: Final[frozenset[str]] = frozenset({"succeeded", "failed", "cancelled"})
+
+
+def now_ts() -> str:
+    """The canonical UTC timestamp string used by the state."""
+    return format_ts(utc_now())
+
+
+class SourceRef(BaseModel):
+    """One capture this run may use, or one URL it tried and could not use.
+
+    A source that failed to fetch is still in the list, with ``error`` set. That
+    is deliberate: "the search returned five URLs and three of them would not
+    load" is a fact about the run, and dropping them would make the run look
+    better than it was.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    source_id: str
+    url: str = ""
+    final_url: str = ""
+    sha256: str = ""
+    status: int = 0
+    extractor_version: str = ""
+    chars: int = 0
+    error: str | None = None
+    extract_error: str | None = None
+
+    @property
+    def ok(self) -> bool:
+        return self.error is None and bool(self.sha256)
+
+
+class Counters(BaseModel):
+    """Everything the CLI and the report need without re-reading the trace."""
+
+    model_config = ConfigDict(extra="allow")
+
+    model_calls: int = Field(default=0, ge=0)
+    retries: int = Field(default=0, ge=0)
+    sources_fetched: int = Field(default=0, ge=0)
+    sources_failed: int = Field(default=0, ge=0)
+    claims_requested: int = Field(default=0, ge=0)
+    claims_extracted: int = Field(default=0, ge=0)
+    claims_rejected: int = Field(default=0, ge=0)
+    extract_failures: int = Field(default=0, ge=0)
+    validations_failed: int = Field(default=0, ge=0)
+    verdicts: dict[str, int] = Field(default_factory=dict)
+
+    def count_verdict(self, verdict: str) -> None:
+        self.verdicts[verdict] = self.verdicts.get(verdict, 0) + 1
+
+
+class RunState(BaseModel):
+    """Everything a run knows after its last completed node."""
+
+    model_config = ConfigDict(extra="allow")
+
+    run_id: str = Field(min_length=1)
+    mode: str = "research"
+    question: str = ""
+    phase: str = "created"
+    status: RunStatus = "running"
+    sources: list[SourceRef] = Field(default_factory=list)
+    claims: list[str] = Field(default_factory=list)
+    answer: Answer | None = None
+    error: str | None = None
+    counters: Counters = Field(default_factory=Counters)
+    started_at: str = Field(default_factory=now_ts)
+    updated_at: str = Field(default_factory=now_ts)
+    completed_nodes: list[str] = Field(default_factory=list)
+    cancel_requested: bool = False
+    degraded: bool = False
+    notes: list[str] = Field(default_factory=list)
+    queries: list[str] = Field(default_factory=list)
+
+    @classmethod
+    def new(
+        cls,
+        question: str,
+        *,
+        mode: str = "research",
+        run_id: str | None = None,
+    ) -> RunState:
+        """A fresh state for a new run."""
+        return cls(run_id=run_id or new_run_id(), mode=mode, question=question)
+
+    def touch(self) -> None:
+        self.updated_at = now_ts()
+
+    def note(self, message: str) -> None:
+        self.notes.append(message)
+
+    def add_source(self, source: SourceRef) -> None:
+        self.sources.append(source)
+        if source.error is None:
+            self.counters.sources_fetched += 1
+        else:
+            self.counters.sources_failed += 1
+
+    def add_claims(self, claim_ids: list[str]) -> None:
+        for claim_id in claim_ids:
+            if claim_id not in self.claims:
+                self.claims.append(claim_id)
+
+    def source(self, source_id: str) -> SourceRef | None:
+        for item in self.sources:
+            if item.source_id == source_id:
+                return item
+        return None
+
+
+__all__ = [
+    "TERMINAL_STATUSES",
+    "Counters",
+    "RunState",
+    "RunStatus",
+    "SourceRef",
+    "now_ts",
+]

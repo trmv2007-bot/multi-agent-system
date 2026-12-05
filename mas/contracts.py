@@ -162,6 +162,27 @@ def new_claim_id() -> str:
     return "c_" + new_ulid()
 
 
+def derived_claim_id(source_id: str, text: str) -> str:
+    """A claim id that depends on what the claim says, not on when it was made.
+
+    ``c_`` + 26 Crockford base32 characters holding the first 128 bits of
+    SHA-256 over ``source_id`` and the whitespace-normalised claim text. Two
+    consequences matter in phase 3:
+
+    * a resume that re-extracts a source after a crash produces the same ids, so
+      the ledger reuses the claims it already has instead of duplicating them;
+    * a replay of a recorded run produces the same ids, so the answer's
+      ``[c_...]`` markers and the verdicts can be compared exactly.
+
+    It is deliberately not a ULID: the id names the claim, and a claim is the
+    same claim whenever the same sentence is extracted from the same capture.
+    """
+    normalised = " ".join(text.split())
+    payload = f"{source_id}\x00{normalised}".encode()
+    value = int.from_bytes(hashlib.sha256(payload).digest()[:16], "big")
+    return "c_" + _base32_encode(value, _ULID_RANDOM_WIDTH + _ULID_TIME_WIDTH)
+
+
 def digest(value: str | bytes) -> str:
     """SHA-256 hex digest, used for input and argument fingerprints."""
     body = value.encode("utf-8") if isinstance(value, str) else value
@@ -225,6 +246,13 @@ class ModelResponsePayload(_Payload):
     completion_tokens: int = Field(ge=0)
     cost_usd: float | None = None
     outcome: Literal["ok", "repaired"]
+    # Additive to the phase-0 row. ``text_sha256`` addresses the response text
+    # in ``<trace_dir>/objects/<sha256>.txt``; ``prompt_sha256`` addresses the
+    # exact messages that produced it. Together they make a replay deterministic:
+    # a recorded answer is matched to the prompt it answered, never to "the next
+    # call". Both are optional so older traces stay valid.
+    text_sha256: str | None = None
+    prompt_sha256: str | None = None
 
 
 class ModelRetryPayload(_Payload):
@@ -314,6 +342,24 @@ class ProgressPayload(_Payload):
     done: int = Field(ge=0)
     total: int = Field(ge=0)
     label: str
+
+
+class ReplayStartedPayload(_Payload):
+    original_run_id: str
+    start_node: str
+    responses: int = Field(default=0, ge=0)
+
+
+class ReplayFinishedPayload(_Payload):
+    original_run_id: str
+    ok: bool
+    status: str
+    claims_total: int = Field(default=0, ge=0)
+    claims_matched: int = Field(default=0, ge=0)
+    verdicts_total: int = Field(default=0, ge=0)
+    verdicts_matched: int = Field(default=0, ge=0)
+    duration_ms: int = Field(default=0, ge=0)
+    detail: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -473,6 +519,16 @@ class ProgressEvent(RunEvent):
     payload: ProgressPayload
 
 
+class ReplayStartedEvent(RunEvent):
+    kind: Literal["replay.started"] = "replay.started"
+    payload: ReplayStartedPayload
+
+
+class ReplayFinishedEvent(RunEvent):
+    kind: Literal["replay.finished"] = "replay.finished"
+    payload: ReplayFinishedPayload
+
+
 KnownEvent = Annotated[
     RunStartedEvent
     | RunFinishedEvent
@@ -493,7 +549,9 @@ KnownEvent = Annotated[
     | AnswerFinalEvent
     | BuildFileEvent
     | BuildCheckEvent
-    | ProgressEvent,
+    | ProgressEvent
+    | ReplayStartedEvent
+    | ReplayFinishedEvent,
     Field(discriminator="kind"),
 ]
 """The discriminated union over ``kind``: one event class per kind."""

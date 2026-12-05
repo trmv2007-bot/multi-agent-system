@@ -279,6 +279,10 @@ class Settings(BaseSettings):
     roles: dict[str, list[RoleLink]] = Field(default_factory=_default_roles)
     trace_dir: Path = Path(".mas/traces")
     ledger_dir: Path = Path(".mas/ledger")
+    # The resume index for the explicit runtime: one SQLite database holding
+    # each run's latest state and one row per executed node. It is an index over
+    # the trace, not a second record of the run.
+    state_dir: Path = Path(".mas/state")
 
     @classmethod
     def settings_customise_sources(

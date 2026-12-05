@@ -27,6 +27,10 @@ The rules, in one place:
 * **A failure is never an answer.** No placeholder, no empty string, no partial
   answer: :class:`SupervisorError` carries the role, the attempts made, the last
   kind and the links tried.
+* **A response is replayable.** Every ``model.response`` carries the SHA-256 of
+  the reply text (stored once under ``<trace_dir>/objects/``) and of the prompt
+  that produced it, so a later replay can hand the same answer to the same call
+  instead of rolling the dice again.
 
 Callers get a run budget from ``settings.budgets.to_budget()`` (one per run,
 passed to every call) and a supervisor from :func:`supervisor_for`, optionally
@@ -40,10 +44,12 @@ import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from mas import blobs
 from mas.json_mode import ParseFailure, load_json, render_schema_instruction
 from mas.providers.types import (
     TRANSIENT_ERROR_KINDS,
@@ -121,6 +127,10 @@ class RunBudget:
     backoff_base_s: float = 0.5
     backoff_jitter: float = 0.25
     clock: Callable[[], float] = time.monotonic
+    # Set by the runtime when a run is cancelled: the supervisor asks before it
+    # spends an attempt or waits out a backoff, so a cancel is not queued behind
+    # a retry storm. A node already inside a provider call finishes that call.
+    stop_check: Callable[[], bool] | None = field(default=None, repr=False, compare=False)
     started_at: float = field(init=False)
     attempts_used: int = field(default=0, init=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
@@ -150,6 +160,10 @@ class RunBudget:
 
     def elapsed_s(self) -> float:
         return max(0.0, self.clock() - self.started_at)
+
+    def stopped(self) -> bool:
+        """True when the owning run was cancelled and no new attempt should start."""
+        return bool(self.stop_check is not None and self.stop_check())
 
     # -- attempts ----------------------------------------------------------
 
@@ -191,6 +205,8 @@ class RunBudget:
     def sleep(self, seconds: float) -> float:
         """Sleep no longer than the deadline allows. Returns the time slept."""
         allowed = min(max(0.0, seconds), self.remaining_s())
+        if self.stopped():
+            return 0.0
         if allowed > 0:
             time.sleep(allowed)
         return allowed
@@ -670,6 +686,8 @@ class Supervisor:
             remaining = call.budget.remaining_s()
             if remaining <= _MIN_ATTEMPT_S:
                 raise _ChainExhausted("run deadline exhausted", kind="timeout")
+            if call.budget.stopped():
+                raise _ChainExhausted("the run was cancelled", kind="cancelled") from None
             try:
                 call.budget.take_attempt()
             except BudgetExhausted as exc:
@@ -696,6 +714,8 @@ class Supervisor:
                 max_tokens=call.max_tokens,
                 temperature=call.temperature,
                 timeout_s=timeout_s,
+                role=call.role,
+                attempt=attempt,
             )
         finally:
             semaphore.release()
@@ -944,6 +964,24 @@ class Supervisor:
             return
         self._trace.append(self._run_id, kind, payload)
 
+    def _record_text(self, text: str | None) -> str | None:
+        """Store the reply text once and return its address.
+
+        A trace that cannot hold the blob still gets a valid response event; it
+        just loses replay for that answer, which is better than losing an answer
+        that a provider already returned.
+        """
+        if not text or self._trace is None:
+            return None
+        try:
+            return blobs.put(self._trace_base(), text)
+        except OSError:
+            return None
+
+    def _trace_base(self) -> Path:
+        base = getattr(self._trace, "base", None)
+        return Path(base) if base is not None else Path(self._settings.trace_dir)
+
     def _emit_response(
         self,
         call: _Call,
@@ -967,6 +1005,8 @@ class Supervisor:
                 "completion_tokens": answer.completion_tokens,
                 "cost_usd": answer.cost_usd,
                 "outcome": answer.outcome,
+                "text_sha256": self._record_text(answer.text),
+                "prompt_sha256": blobs.messages_digest(call.messages),
             },
         )
 
@@ -996,6 +1036,8 @@ class Supervisor:
                 "completion_tokens": completion.completion_tokens,
                 "cost_usd": cost,
                 "outcome": "repaired",
+                "text_sha256": self._record_text(completion.text),
+                "prompt_sha256": blobs.messages_digest(call.messages),
             },
         )
 

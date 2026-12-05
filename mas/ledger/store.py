@@ -178,13 +178,24 @@ class LedgerStore:
 
     # -- write path --------------------------------------------------------
 
-    def add_claim(self, claim: Claim, *, snapshot_text: str | None = None) -> Claim:
+    def add_claim(
+        self,
+        claim: Claim,
+        *,
+        snapshot_text: str | None = None,
+        reuse: bool = False,
+    ) -> Claim:
         """Append a claim. With ``snapshot_text``, re-prove its quote first.
 
         The extractor already resolved the quote before building the record; this
         second check is the wall, not the door: a caller that assembles a
         :class:`Claim` by hand cannot write a quote the snapshot does not
         contain, and cannot name an offset the snapshot disagrees with.
+
+        ``reuse=True`` is how a resumed extraction stays idempotent: a claim id
+        is derived from ``(source_id, text)``, so an identical record already in
+        the ledger *is* this claim, and returning it writes nothing. A different
+        record that happens to share the id is still a conflict and raises.
         """
         if claim.run_id != self.run_id:
             raise LedgerVersionError(
@@ -193,7 +204,12 @@ class LedgerStore:
             )
         with self._mutex:
             self._ensure_loaded()
-            if claim.claim_id in self._claims:
+            existing = self._claims.get(claim.claim_id)
+            if existing is not None:
+                if reuse and existing.model_dump(exclude={"created_at"}) == claim.model_dump(
+                    exclude={"created_at"}
+                ):
+                    return existing
                 raise LedgerVersionError(f"claim {claim.claim_id} is already in the ledger")
             if snapshot_text is not None:
                 self._verify_claim(claim, snapshot_text)
@@ -235,13 +251,23 @@ class LedgerStore:
         return verdict
 
     def record_extraction(self, audit: ExtractionAudit) -> ExtractionAudit:
-        """Append what one extraction attempt produced, including its rejects."""
+        """Append what one extraction attempt produced, including its rejects.
+
+        An audit identical to one already recorded is the same attempt resumed
+        after a crash, not a second attempt, so it is not appended twice: the
+        rejected count would otherwise inflate on every resume. ``created_at``
+        is ignored in the comparison because it is the only field that differs.
+        """
         if audit.run_id != self.run_id:
             raise LedgerVersionError(
                 f"extraction audit belongs to run {audit.run_id!r}, not {self.run_id!r}"
             )
+        key = audit.model_dump(exclude={"created_at"})
         with self._mutex:
             self._ensure_loaded()
+            for existing in self._audits:
+                if existing.model_dump(exclude={"created_at"}) == key:
+                    return existing
             self._append(_ExtractionLine(extraction=audit).model_dump_json())
             self._audits.append(audit)
         return audit
