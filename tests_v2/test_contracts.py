@@ -49,6 +49,8 @@ EXPECTED_KINDS = [
     "build.file",
     "build.check",
     "progress",
+    "replay.started",
+    "replay.finished",
 ]
 
 SAMPLE_PAYLOADS = {
@@ -123,6 +125,22 @@ SAMPLE_PAYLOADS = {
     "build.file": {"path": "site/index.html", "change": "created", "bytes": 512},
     "build.check": {"name": "ruff", "ok": True, "excerpt": None},
     "progress": {"phase": "fetch", "done": 1, "total": 3, "label": "one of three"},
+    "replay.started": {
+        "original_run_id": "run_01M90RM4WMNRYCF223PDCRZDKG",
+        "start_node": "extract",
+        "responses": 4,
+    },
+    "replay.finished": {
+        "original_run_id": "run_01M90RM4WMNRYCF223PDCRZDKG",
+        "ok": True,
+        "status": "matched",
+        "claims_total": 3,
+        "claims_matched": 3,
+        "verdicts_total": 3,
+        "verdicts_matched": 3,
+        "duration_ms": 900,
+        "detail": None,
+    },
 }
 
 

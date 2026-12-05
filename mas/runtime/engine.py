@@ -52,7 +52,12 @@ from mas.contracts import (
 from mas.ledger.models import Claim, ClaimRecord
 from mas.ledger.snapshots import SnapshotStore
 from mas.ledger.store import LedgerStore
-from mas.providers.recorded import RecordedProvider, ReplayExhausted, recorded_from_trace
+from mas.providers.recorded import (
+    RecordedProvider,
+    RecordedResponse,
+    ReplayExhausted,
+    recorded_from_trace,
+)
 from mas.runtime.state import TERMINAL_STATUSES, RunState, now_ts
 from mas.settings import Settings
 from mas.supervisor import RunBudget, Supervisor, SupervisorError
@@ -280,7 +285,7 @@ class RunStore:
                 )
                 self._db.execute(
                     "UPDATE runs SET status = ?, phase = ?, updated_at = ?, state_json = ?,"
-                    " cancel_requested = ? WHERE run_id = ?",
+                    " cancel_requested = MAX(cancel_requested, ?) WHERE run_id = ?",
                     (
                         state.status,
                         state.phase,
@@ -300,7 +305,7 @@ class RunStore:
         with self._lock:
             self._db.execute(
                 "UPDATE runs SET status = ?, phase = ?, updated_at = ?, state_json = ?,"
-                " cancel_requested = ? WHERE run_id = ?",
+                " cancel_requested = MAX(cancel_requested, ?) WHERE run_id = ?",
                 (
                     state.status,
                     state.phase,
@@ -718,8 +723,18 @@ class Graph:
 
     # -- replay ------------------------------------------------------------
 
-    async def replay(self, run_id: str, *, node: str | None = None) -> ReplayReport:
-        """Re-run a recorded run from ``node`` (default: after the last capture)."""
+    async def replay(  # noqa: PLR0915 - one linear replay, kept readable
+        self,
+        run_id: str,
+        *,
+        node: str | None = None,
+        recorded: Sequence[RecordedResponse] | None = None,
+    ) -> ReplayReport:
+        """Re-run a recorded run from ``node`` (default: after the last capture).
+
+        ``recorded`` is the recording to use, defaulting to the run's own trace.
+        Passing a shorter one is how a test proves :class:`ReplayExhausted`.
+        """
         ctx = self.ctx
         original = ctx.store.load_state(run_id)
         names = [item.name for item in self.nodes]
@@ -728,8 +743,10 @@ class Graph:
             raise RunStateError(f"no node named {start!r}; the graph has {names}")
         base = ctx.store.state_before(run_id, start)
         suffix = self.nodes[names.index(start) :]
-        recorded = recorded_from_trace(ctx.trace, run_id)
-        if not recorded:
+        recording = (
+            list(recorded) if recorded is not None else recorded_from_trace(ctx.trace, run_id)
+        )
+        if not recording:
             raise RunStateError(
                 f"run {run_id!r} recorded no replayable responses (an older trace has no "
                 "response blobs)"
@@ -737,6 +754,7 @@ class Graph:
         replay_run_id = ctx.trace.start_run(f"replay:{original.mode}")
         state = base.model_copy(deep=True)
         state.run_id = replay_run_id
+        state.mode = f"replay:{original.mode}"
         state.status = "running"
         state.phase = "created"
         state.error = None
@@ -746,7 +764,7 @@ class Graph:
         state.started_at = now_ts()
         state.touch()
         ctx.store.create_run(state)
-        provider = RecordedProvider(recorded)
+        provider = RecordedProvider(recording)
         supervisor = Supervisor(
             ctx.settings,
             providers={"gateway": provider},
@@ -760,7 +778,7 @@ class Graph:
             {
                 "original_run_id": run_id,
                 "start_node": start,
-                "responses": len(recorded),
+                "responses": len(recording),
             },
         )
         self._seed_ledger(run_id, base, start, replay_ctx)
