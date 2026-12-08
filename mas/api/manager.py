@@ -149,6 +149,13 @@ class RunSummary(BaseModel):
     verdicts: VerdictCounts
     sources_total: int = Field(ge=0)
     sources_failed: int = Field(ge=0)
+    sources_captured: int = Field(default=0, ge=0)
+    sources_analysed: int = Field(default=0, ge=0)
+    sources_unanalysed: int = Field(default=0, ge=0)
+    analysis_line: str = ""
+    """``3 captured, 2 analysed, 1 unanalysed (deadline)`` (phase 13)."""
+    partial: bool = False
+    """True when a captured source was not analysed; ``outcome`` stays compatible."""
     error: str | None = None
     conflicts: int = Field(default=0, ge=0)
     qualitative: dict[str, Any] = Field(default_factory=dict)
@@ -726,6 +733,11 @@ class RunManager:
             verdicts=counts,
             sources_total=len(state.sources),
             sources_failed=state.counters.sources_failed,
+            sources_captured=state.analysis_counts()[0],
+            sources_analysed=state.counters.sources_analysed,
+            sources_unanalysed=state.counters.sources_unanalysed,
+            analysis_line=state.analysis_line(),
+            partial=state.partial,
             error=state.error,
             conflicts=len(state.conflicts),
             qualitative=_qualitative_summary(state),
@@ -741,6 +753,53 @@ class RunManager:
             except StateNotFoundError:  # pragma: no cover - a row without a state
                 continue
         return summaries
+
+    def sources(self, run_id: str) -> dict[str, Any]:
+        """Every source the run tried, with its capture and analysis state.
+
+        Phase 13's read path for "what did this run actually read": a captured
+        page carries ``analysis`` (``analysed`` or ``unanalysed``) with its claim
+        count or the reason it was not read, and a failed fetch carries its
+        error and ``analysis: "not_captured"``. The counts are the same ones the
+        summary line uses, so a page can never be missing from one and present
+        in the other.
+        """
+        state = self.state(run_id)
+        captured, analysed, unanalysed = state.analysis_counts()
+        items: list[dict[str, Any]] = []
+        for ref in state.sources:
+            items.append(
+                {
+                    "source_id": ref.source_id,
+                    "url": ref.url,
+                    "final_url": ref.final_url,
+                    "title": ref.title,
+                    "sha256": ref.sha256,
+                    "status": ref.status,
+                    "chars": ref.chars,
+                    "extractor_version": ref.extractor_version,
+                    "error": ref.error,
+                    "captured": ref.ok,
+                    "analysis": self._analysis_of(ref),
+                    "analysis_claims": ref.analysis_claims if ref.ok else 0,
+                    "analysis_reason": ref.analysis_reason if ref.ok else "",
+                    "analysis_error": ref.analysis_error if ref.ok else "",
+                }
+            )
+        return {
+            "run_id": run_id,
+            "sources": items,
+            "count": len(items),
+            "captured": captured,
+            "analysed": analysed,
+            "unanalysed": unanalysed,
+            "line": state.analysis_line(),
+            "partial": state.partial,
+        }
+
+    @staticmethod
+    def _analysis_of(ref: SourceRef) -> str:
+        return ref.analysis if ref.ok else "not_captured"
 
     def detail(self, run_id: str) -> dict[str, Any]:
         """The full ``RunState`` plus the summary block, for phase 5's detail page."""

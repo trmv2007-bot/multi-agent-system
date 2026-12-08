@@ -421,6 +421,72 @@
         {"id": "conflicts", "predicate": "equals", "path": "conflict_count", "expected": 0}
       ],
       "timeout_s": 120
+    },
+    {
+      "id": "breadth.reservation_refuses_the_fetch",
+      "suite": "breadth",
+      "premise": "With 25 s left and one page's analysis share at 90 s, the pass may search but must not fetch: the refusal happens before the request and the reason is recorded as 'reservation'.",
+      "input": {
+        "runner": "mas.evals.breadth:run_breadth",
+        "scenario": "reservation"
+      },
+      "checks": [
+        {
+          "id": "breadth_status",
+          "predicate": "equals",
+          "path": "breadth.status",
+          "expected": "skipped"
+        },
+        {
+          "id": "reason",
+          "predicate": "equals",
+          "path": "breadth.skipped_reason",
+          "expected": "reservation"
+        },
+        {
+          "id": "refused",
+          "predicate": "equals",
+          "path": "breadth.fetch_refused",
+          "expected": 1
+        },
+        {
+          "id": "attempts",
+          "predicate": "equals",
+          "path": "breadth.fetch_attempts",
+          "expected": 0
+        },
+        {
+          "id": "fetched",
+          "predicate": "equals",
+          "path": "breadth.fetched",
+          "expected": 0
+        },
+        {
+          "id": "no_fetch",
+          "predicate": "length",
+          "path": "fetches",
+          "expected": 0
+        },
+        {
+          "id": "searched",
+          "predicate": "length",
+          "path": "searches",
+          "expected": 2
+        },
+        {
+          "id": "line",
+          "predicate": "equals",
+          "path": "line",
+          "expected": "widened the search: skipped (reservation)"
+        },
+        {
+          "id": "arithmetic",
+          "predicate": "contains",
+          "path": "notes_text",
+          "expected": "0+1 source(s) x 90s = 90s reserved, 25s left"
+        }
+      ],
+      "timeout_s": 120
     }
   ]
 }

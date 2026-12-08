@@ -382,6 +382,11 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
                 },
                 {
                     "method": "GET",
+                    "path": "/runs/{run_id}/sources",
+                    "description": "every source, with its analysis state",
+                },
+                {
+                    "method": "GET",
                     "path": "/runs/{run_id}/sources/{source_id}",
                     "description": "snapshot metadata and text",
                 },
@@ -637,6 +642,11 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
     async def challenge_claim(request: Request, run_id: RunId, claim_id: ClaimId) -> dict[str, Any]:
         manager = _manager(request)
         return await asyncio.to_thread(manager.challenge, run_id, claim_id)
+
+    @router.get("/runs/{run_id}/sources")
+    async def run_sources(request: Request, run_id: RunId) -> dict[str, Any]:
+        """Every source with its capture and analysis state (phase 13)."""
+        return _manager(request).sources(run_id)
 
     @router.get("/runs/{run_id}/sources/{source_id}")
     async def source_snapshot(

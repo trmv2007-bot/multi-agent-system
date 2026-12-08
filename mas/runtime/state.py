@@ -33,6 +33,14 @@ from mas.ledger.models import ConflictRecord
 from mas.runtime.consistency import QualitativeReport
 
 RunStatus = Literal["queued", "running", "interrupted", "succeeded", "failed", "cancelled"]
+AnalysisState = Literal["pending", "analysed", "unanalysed"]
+"""What happened to a captured source's analysis.
+
+``pending`` is a page captured but not yet read; ``analysed`` is an extract call
+that finished (even with zero claims); ``unanalysed`` is a page the run could not
+read, with the reason on the same source. A source that failed to fetch keeps
+``pending`` and is counted as failed, not as an unanalysed capture.
+"""
 """Every state a run can be in, including the two the API adds.
 
 ``queued`` and ``interrupted`` are additive to the phase-3 contract and exist
@@ -83,6 +91,15 @@ class SourceRef(BaseModel):
     chars: int = 0
     error: str | None = None
     extract_error: str | None = None
+    # Phase 13: a captured page is analysed or explicitly not, never silently
+    # neither. ``analysis`` defaults to pending so a state written by an older
+    # build reads as "not yet read" rather than as a finished analysis.
+    analysis: AnalysisState = "pending"
+    analysis_claims: int = Field(default=0, ge=0)
+    analysis_reason: str = ""
+    """The short word a person reads: deadline, timeout, auth, snapshot, ..."""
+    analysis_error: str = ""
+    """The exception text, kept for the trace reader and the API detail."""
 
     @property
     def ok(self) -> bool:
@@ -154,6 +171,8 @@ class BreadthReport(BaseModel):
     fetch_attempts: int = Field(default=0, ge=0)
     fetch_overflow: int = Field(default=0, ge=0)
     """New URLs past the two-fetch cap, counted rather than dropped."""
+    fetch_refused: int = Field(default=0, ge=0)
+    """URLs the analysis reservation kept the pass from fetching, counted."""
     fetch_failures: int = Field(default=0, ge=0)
     search_failures: int = Field(default=0, ge=0)
     extract_failures: int = Field(default=0, ge=0)
@@ -188,6 +207,10 @@ class Counters(BaseModel):
     claims_extracted: int = Field(default=0, ge=0)
     claims_rejected: int = Field(default=0, ge=0)
     extract_failures: int = Field(default=0, ge=0)
+    fetch_refusals: int = Field(default=0, ge=0)
+    """Pages a reservation kept the run from fetching; counted, never captured."""
+    sources_analysed: int = Field(default=0, ge=0)
+    sources_unanalysed: int = Field(default=0, ge=0)
     validations_failed: int = Field(default=0, ge=0)
     verdicts: dict[str, int] = Field(default_factory=dict)
     # Cross-claim consistency (additive; a run with fewer than two supported
@@ -226,6 +249,14 @@ class RunState(BaseModel):
     completed_nodes: list[str] = Field(default_factory=list)
     cancel_requested: bool = False
     degraded: bool = False
+    partial: bool = False
+    """True when a captured source was not analysed.
+
+    Kept separate from ``outcome`` on purpose: ``outcome`` stays the conflict
+    qualifier it has been since phase 8 (``succeeded (conflicted)`` or empty),
+    so an existing reader keeps its meaning. A partial run is still a succeeded
+    run; the summary line, not the outcome string, is where ``partial`` is said.
+    """
     notes: list[str] = Field(default_factory=list)
     queries: list[str] = Field(default_factory=list)
     # Cross-claim consistency (additive). ``conflicts`` is the detector's
@@ -293,9 +324,48 @@ class RunState(BaseModel):
                 return item
         return None
 
+    def analysis_counts(self) -> tuple[int, int, int]:
+        """``(captured, analysed, unanalysed)`` over the sources that were read."""
+        captured = [source for source in self.sources if source.ok]
+        analysed = sum(1 for source in captured if source.analysis == "analysed")
+        return len(captured), analysed, len(captured) - analysed
+
+    def analysis_line(self) -> str:
+        """The one source line the CLI and the API summary show.
+
+        ``3 captured, 2 analysed, 1 unanalysed (deadline)`` is the shape; the
+        reasons are the distinct short words the sources recorded. A failed
+        fetch is appended separately: it is not an unanalysed capture.
+        """
+        captured, analysed, unanalysed = self.analysis_counts()
+        line = f"{captured} captured, {analysed} analysed"
+        if unanalysed:
+            reasons = sorted(
+                {
+                    source.analysis_reason
+                    for source in self.sources
+                    if source.ok and source.analysis == "unanalysed" and source.analysis_reason
+                }
+            )
+            suffix = f" ({', '.join(reasons)})" if reasons else ""
+            line += f", {unanalysed} unanalysed{suffix}"
+        failed = sum(1 for source in self.sources if not source.ok)
+        if failed:
+            line += f", {failed} failed"
+        return line
+
+    def refresh_analysis(self) -> None:
+        """Recompute the analysis counters and ``partial`` from the sources."""
+        captured, analysed, unanalysed = self.analysis_counts()
+        self.counters.sources_fetched = captured
+        self.counters.sources_analysed = analysed
+        self.counters.sources_unanalysed = unanalysed
+        self.partial = unanalysed > 0
+
 
 __all__ = [
     "TERMINAL_STATUSES",
+    "AnalysisState",
     "BreadthReport",
     "BuildCheck",
     "BuildSection",

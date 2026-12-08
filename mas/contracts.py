@@ -298,6 +298,34 @@ class SourceCapturedPayload(_Payload):
     bytes: int = Field(ge=0)
 
 
+class SourceAnalysedPayload(_Payload):
+    """One captured page that an extract call finished reading (phase 13).
+
+    ``claims`` is the count that entered the ledger, and zero is a real
+    analysis: the page was read and asserted nothing quotable. ``seconds`` is
+    the extract call's wall clock, useful when a later reservation is tuned.
+    """
+
+    source_id: str
+    url: str = ""
+    claims: int = Field(default=0, ge=0)
+    seconds: float = Field(default=0.0, ge=0.0)
+
+
+class SourceUnanalysedPayload(_Payload):
+    """One captured page the run could not read, and why (phase 13).
+
+    ``reason`` is the short word the CLI and the dashboard show (``deadline``,
+    ``timeout``, ``auth``, ``snapshot``, ...); ``detail`` is the exception text
+    for a reader that needs the whole failure.
+    """
+
+    source_id: str
+    url: str = ""
+    reason: str = ""
+    detail: str = ""
+
+
 class ClaimExtractedPayload(_Payload):
     claim_id: str
     text: str
@@ -364,6 +392,10 @@ class BreadthResultPayload(_Payload):
     found: int = Field(ge=0)
     fetched: int = Field(ge=0)
     skipped_reason: str = ""
+    # Additive (phase 13): URLs the analysis reservation kept the pass from
+    # fetching. A refused fetch is a skip, not a failure: the run chose not to
+    # capture a page it could not read.
+    refused: int = Field(default=0, ge=0)
 
 
 class AnswerDeltaPayload(_Payload):
@@ -673,6 +705,16 @@ class SourceCapturedEvent(RunEvent):
     payload: SourceCapturedPayload
 
 
+class SourceAnalysedEvent(RunEvent):
+    kind: Literal["source.analysed"] = "source.analysed"
+    payload: SourceAnalysedPayload
+
+
+class SourceUnanalysedEvent(RunEvent):
+    kind: Literal["source.unanalysed"] = "source.unanalysed"
+    payload: SourceUnanalysedPayload
+
+
 class ClaimExtractedEvent(RunEvent):
     kind: Literal["claim.extracted"] = "claim.extracted"
     payload: ClaimExtractedPayload
@@ -792,6 +834,8 @@ KnownEvent = Annotated[
     | ToolCallEvent
     | ToolResultEvent
     | SourceCapturedEvent
+    | SourceAnalysedEvent
+    | SourceUnanalysedEvent
     | ClaimExtractedEvent
     | ClaimVerdictEvent
     | ClaimConflictEvent

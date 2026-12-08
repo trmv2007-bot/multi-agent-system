@@ -1144,8 +1144,22 @@ a:hover {
   white-space: nowrap;
 }
 
-.source[data-state="failed"] .source__title {
+.source[data-state="failed"] .source__title,
+.source[data-state="unanalysed"] .source__title {
   color: var(--ink-2);
+}
+
+.source__analysis {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: 3px;
+  padding: 1px 7px;
+  border: 1px dashed var(--rule);
+  border-radius: 999px;
+  color: var(--ink-3);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  cursor: help;
 }
 
 .source__error {

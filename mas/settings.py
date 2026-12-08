@@ -25,13 +25,15 @@ traced and never rendered: ``repr(settings)`` shows ``**********`` and
 
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Mapping
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Final, Literal
+from urllib.parse import urlsplit, urlunsplit
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from pydantic_settings import (
     BaseSettings,
     EnvSettingsSource,
@@ -42,6 +44,8 @@ from pydantic_settings import (
 ENV_FILE: Final = ".env"
 _ENV_PREFIX: Final = "MAS_"
 _ENV_DELIMITER: Final = "__"
+
+log = logging.getLogger("mas.settings")
 
 ENV_ALIASES: Final[dict[str, tuple[str, str]]] = {
     "KEYPOOL_BASE_URL": ("gateway", "base_url"),
@@ -58,6 +62,35 @@ class _Frozen(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+def normalise_gateway_base_url(value: str) -> str:
+    """One gateway base URL shape, because the adapter appends the chat path.
+
+    Accepts ``http://host:port``, ``http://host:port/v1`` and either with a
+    trailing slash, and returns the ``/v1`` form. A bare host used to produce
+    ``http://host:port/chat/completions``, which answers 404 for every call and
+    looks like an auth failure; the live phase-12 run lost an attempt to it.
+
+    The function is deliberately total for anything that already looks like an
+    OpenAI-compatible base: a path ending in ``/v1`` is kept, a different path
+    gets ``/v1`` appended. A *full* endpoint (``.../v1/chat/completions``) is not
+    accepted: this is a base URL, not a request URL. Values with no scheme or
+    host are returned stripped and are left for the HTTP client to reject.
+    """
+    text = (value or "").strip().rstrip("/")
+    if not text:
+        return ""
+    try:
+        parts = urlsplit(text)
+    except ValueError:
+        return text
+    if not parts.scheme or not parts.netloc:
+        return text
+    path = parts.path.rstrip("/")
+    if not path.casefold().endswith("/v1"):
+        path = f"{path}/v1"
+    return urlunsplit((parts.scheme, parts.netloc, path, parts.query, parts.fragment))
+
+
 class GatewaySettings(_Frozen):
     """A non-streaming Chat Completions endpoint (the hosted gateway)."""
 
@@ -68,6 +101,12 @@ class GatewaySettings(_Frozen):
     max_concurrent: int = Field(default=4, ge=1)
     cost_per_1k_input: float | None = None
     cost_per_1k_output: float | None = None
+
+    @field_validator("base_url", mode="after")
+    @classmethod
+    def _normalise_base_url(cls, value: str) -> str:
+        """Normalise once, wherever the value came from: env, .env or a caller."""
+        return normalise_gateway_base_url(value)
 
 
 class OllamaSettings(_Frozen):
@@ -142,6 +181,21 @@ class BreadthSettings(_Frozen):
     enabled: bool = True
     max_seconds: float = Field(default=45.0, gt=0)
     min_remaining_s: float = Field(default=30.0, ge=0)
+
+
+class AnalysisSettings(_Frozen):
+    """The per-source analysis reservation (phase 13).
+
+    ``reserve_per_source_s`` is the floor one captured source's analysis is
+    guaranteed before a fetch may spend the run's remaining time. The default is
+    the default per-attempt timeout: the phase-12 live extract spent exactly
+    90 s on a timed-out attempt, so one attempt is the honest floor. The runtime
+    caps the floor at an equal share of the run deadline (``deadline /
+    max_sources``), which keeps a deliberately short run from fetching nothing;
+    this setting is the intent, the equal share is the ceiling on it.
+    """
+
+    reserve_per_source_s: float = Field(default=90.0, gt=0)
 
 
 class BreakerSettings(_Frozen):
@@ -354,6 +408,7 @@ class Settings(BaseSettings):
     provider: ProviderMode = "gateway"
     """``MAS_PROVIDER``: ``gateway`` (default) or ``stub`` (scripted, offline)."""
     budgets: BudgetSettings = Field(default_factory=BudgetSettings)
+    analysis: AnalysisSettings = Field(default_factory=AnalysisSettings)
     breadth: BreadthSettings = Field(default_factory=BreadthSettings)
     breaker: BreakerSettings = Field(default_factory=BreakerSettings)
     concurrency: ConcurrencySettings = Field(default_factory=ConcurrencySettings)
@@ -470,9 +525,19 @@ def load_settings(
         merged.update(environ)
     token = _ENVIRON.set(merged)
     try:
-        return Settings(**overrides)
+        settings = Settings(**overrides)
     finally:
         _ENVIRON.reset(token)
+    # The normalised form, never the key and never the masked key: a base URL
+    # missing its /v1 is the one configuration mistake that looks like an auth
+    # failure, so the form the adapter will call is worth a log line.
+    log.info(
+        "gateway base_url=%s model=%s provider=%s",
+        settings.gateway.base_url,
+        settings.gateway.model,
+        settings.provider,
+    )
+    return settings
 
 
 def clear_caches() -> None:

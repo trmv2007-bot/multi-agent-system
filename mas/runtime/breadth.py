@@ -31,6 +31,12 @@ The pass is deliberately small and deliberate about its own limits:
   that will not extract or a claim that will not validate is counted and named
   in the notes, and the run continues to consistency with whatever evidence it
   has.
+* **The pass ceiling bounds retrieval, not the page's read (phase 13).** The
+  45 s ceiling is the pass's allowance for queries and fetches, itself capped by
+  what the run can spare after every captured source keeps its analysis share.
+  A page the pass captures is extracted and its claims validated on that page's
+  own share, so a page cannot be fetched inside the ceiling and then left
+  unread because the ceiling ran out — the phase-12 failure.
 
 The node writes :class:`~mas.runtime.state.BreadthReport` on the run state and
 emits ``breadth.query`` and ``breadth.result``. ``skipped (reason)`` and
@@ -53,8 +59,15 @@ from mas.contracts import new_source_id
 from mas.ledger.models import Claim, SnapshotText
 from mas.ledger.snapshots import SnapshotError
 from mas.ledger.store import LedgerError
+from mas.runtime.analysis import mark_analysed, mark_unanalysed
 from mas.runtime.consistency import Signature, parse_signature
 from mas.runtime.engine import NodeResult, RunContext
+from mas.runtime.reservation import (
+    REASON_DEADLINE,
+    analysis_failure_reason,
+    analysis_reservation,
+    source_analysis_budget_s,
+)
 from mas.runtime.state import BreadthReport, RunState, SourceRef
 from mas.supervisor import SupervisorError
 from mas.tools import ToolError
@@ -531,6 +544,23 @@ class BreadthNode:
             ctx.sync_counters(state)
             return NodeResult(state, label="skipped (budget)")
 
+        # The pass may spend what the run's remaining time has left after the
+        # sources already captured keep their analysis share. Its own 45 s
+        # ceiling is one term in that arithmetic, never a second clock beside it.
+        reservation = analysis_reservation(ctx, state)
+        spare = remaining - reservation.required_s
+        if spare <= 0:
+            report.skipped_reason = "reservation"
+            state.note(
+                f"breadth: skipped (reservation): {reservation.pending} captured "
+                f"source(s) still need {reservation.required_s:.0f}s of the "
+                f"{remaining:.0f}s left, so the pass does not start"
+            )
+            self._emit_result(ctx, found=0, report=report)
+            ctx.sync_counters(state)
+            return NodeResult(state, label="skipped (reservation)")
+        ceiling = min(ctx.breadth_max_seconds, spare)
+
         supported = ctx.ledger.supported_claims()
         selection = select_breadth_targets(supported, question=state.question)
         report.targets = [target.claim.claim_id for target in selection.targets]
@@ -550,7 +580,13 @@ class BreadthNode:
         started = ctx.clock()
         plan = breadth_queries(selection.targets)
         new_urls = self._search_queries(
-            state=state, ctx=ctx, report=report, plan=plan, captured=captured, started=started
+            state=state,
+            ctx=ctx,
+            report=report,
+            plan=plan,
+            captured=captured,
+            started=started,
+            ceiling=ceiling,
         )
 
         self._fetch_new_pages(
@@ -560,6 +596,7 @@ class BreadthNode:
             new_urls=new_urls,
             captured=captured,
             started=started,
+            ceiling=ceiling,
         )
 
         if not report.queries:
@@ -567,6 +604,11 @@ class BreadthNode:
             # before its first query, so this is a skip, not a result.
             report.status = "skipped"
             report.skipped_reason = report.skipped_reason or "budget"
+            state.note(f"breadth: skipped ({report.skipped_reason})")
+        elif report.skipped_reason == "reservation" and not report.new_claims:
+            # The search ran but the arithmetic refused the fetch: no page was
+            # captured, so this is a skip with a reason, not "nothing new".
+            report.status = "skipped"
             state.note(f"breadth: skipped ({report.skipped_reason})")
         elif report.new_claims:
             report.status = "widened"
@@ -589,12 +631,13 @@ class BreadthNode:
         plan: Sequence[tuple[str, str]],
         captured: set[str],
         started: float,
+        ceiling: float,
     ) -> list[str]:
         """Run the query plan in order and return new candidate URLs after dedupe."""
         new_urls: list[str] = []
         seen_urls = set(captured)
         for claim_id, query in plan:
-            stop = _stop_reason(ctx, started)
+            stop = _stop_reason(ctx, started, ceiling)
             if stop:
                 report.skipped_reason = stop
                 break
@@ -626,7 +669,7 @@ class BreadthNode:
                 new_urls.append(hit.url)
         return new_urls
 
-    def _fetch_new_pages(  # noqa: C901, PLR0913 - the linear fetch/record path
+    def _fetch_new_pages(  # noqa: PLR0913 - the linear fetch/record path
         self,
         *,
         state: RunState,
@@ -635,13 +678,14 @@ class BreadthNode:
         new_urls: Sequence[str],
         captured: set[str],
         started: float,
+        ceiling: float,
     ) -> None:
         attempted = 0
-        for url in new_urls:
+        for index, url in enumerate(new_urls):
             if attempted >= MAX_FETCHES:
                 report.fetch_overflow = len(new_urls) - attempted
                 break
-            stop = _stop_reason(ctx, started)
+            stop = _stop_reason(ctx, started, ceiling)
             if stop:
                 report.skipped_reason = stop
                 break
@@ -655,6 +699,21 @@ class BreadthNode:
                     f"breadth: {url} was captured while the pass ran; not fetched again"
                 )
                 continue
+            # The page this fetch would add keeps its analysis share before the
+            # request is made. A fetch that would leave it unreadable is never
+            # started, so no capture exists that nothing can analyse.
+            reservation = analysis_reservation(ctx, state, incoming=1)
+            remaining = ctx.budget.remaining_s()
+            if not reservation.fits(remaining):
+                refused = len(new_urls) - index
+                report.fetch_refused = refused
+                report.skipped_reason = "reservation"
+                state.counters.fetch_refusals += refused
+                state.note(
+                    f"breadth: stopped before fetching {url} "
+                    f"({reservation.describe(remaining)}); {refused} page(s) not fetched"
+                )
+                break
             attempted += 1
             report.fetch_attempts += 1
             try:
@@ -668,44 +727,127 @@ class BreadthNode:
                 continue
             report.fetched += 1
             if normalise_url(source.final_url or source.url) in captured:
-                state.note(
-                    f"breadth: {url} points at a page the run already captured; "
-                    "not extracted again"
-                )
+                self._mirror_existing(state, ctx, source)
                 continue
-            stop = _stop_reason(ctx, started)
-            if stop:
-                report.skipped_reason = stop
-                report.extract_skipped += 1
-                state.note(f"breadth: extraction skipped for {url} ({stop})")
-                continue
-            try:
-                claims = self._extract_source(state, ctx, source, started)
-            except (SupervisorError, OSError, SnapshotError, LedgerError) as exc:
-                report.extract_failures += 1
-                state.note(f"breadth: extraction failed for {url}: {type(exc).__name__}: {exc}")
-                continue
-            report.new_claims += len(claims)
-            failed, skipped, reason = self._validate_claims(state, ctx, claims, started)
-            report.validation_skipped += skipped
-            if reason:
-                report.skipped_reason = report.skipped_reason or reason
-            if failed:
-                report.validation_failures += failed
-                state.note(f"breadth: validation failed for {failed} claim(s) from {url}")
-            if skipped:
-                state.note(
-                    f"breadth: {skipped} claim(s) from {url} left unvalidated "
-                    f"({reason or 'ceiling'})"
-                )
+            self._read_new_page(
+                state=state,
+                ctx=ctx,
+                report=report,
+                source=source,
+                started=started,
+                ceiling=ceiling,
+            )
+        state.refresh_analysis()
+
+    def _read_new_page(  # noqa: PLR0913 - the page's inputs are explicit
+        self,
+        *,
+        state: RunState,
+        ctx: RunContext,
+        report: BreadthReport,
+        source: SourceRef,
+        started: float,
+        ceiling: float,
+    ) -> None:
+        """Read one captured page on its reservation, then validate its claims.
+
+        The page's share covers the whole read: the extract call and the
+        validation of the claims it produced. That is the phase-13 correction to
+        phase 11 — the 45 s pass ceiling bounds retrieval, but a page the pass
+        chose to capture is read and checked on the share the run reserved for
+        it. Phase 12's failure survived the first half of this fix: the page was
+        analysed, but the pass ceiling then left three of its four claims
+        unvalidated, so the figure that should have conflicted never reached the
+        detector.
+        """
+        del started, ceiling
+        url = source.url
+        left = source_analysis_budget_s(ctx)
+        if left < MIN_ATTEMPT_S:
+            report.extract_skipped += 1
+            mark_unanalysed(
+                state,
+                ctx,
+                source,
+                reason=REASON_DEADLINE,
+                detail=f"{left:.1f}s left after the fetch, below the floor",
+            )
+            state.note(f"breadth: extraction skipped for {url} (deadline: {left:.1f}s left)")
+            return
+        agent = _analysis_agent(ctx)
+        extract_started = ctx.clock()
+        try:
+            claims = self._extract_source(state, ctx, source, agent)
+        except (SupervisorError, OSError, SnapshotError, LedgerError) as exc:
+            report.extract_failures += 1
+            mark_unanalysed(
+                state,
+                ctx,
+                source,
+                reason=analysis_failure_reason(exc, agent.budget),
+                detail=str(exc),
+            )
+            state.note(f"breadth: extraction failed for {url}: {type(exc).__name__}: {exc}")
+            return
+        mark_analysed(
+            state,
+            ctx,
+            source,
+            claims=len(claims),
+            seconds=ctx.clock() - extract_started,
+        )
+        report.new_claims += len(claims)
+        failed, skipped, reason = self._validate_claims(state, ctx, agent, claims)
+        report.validation_skipped += skipped
+        if reason:
+            report.skipped_reason = report.skipped_reason or reason
+        if failed:
+            report.validation_failures += failed
+            state.note(f"breadth: validation failed for {failed} claim(s) from {url}")
+        if skipped:
+            state.note(
+                f"breadth: {skipped} claim(s) from {url} left unvalidated "
+                f"({reason or 'ceiling'})"
+            )
+
+    @staticmethod
+    def _mirror_existing(state: RunState, ctx: RunContext, source: SourceRef) -> None:
+        """A redirect landed on a page the run already read: copy, do not re-read.
+
+        The capture is real, and its content was already analysed under another
+        source id. Recording it analysed with that count is honest; recording it
+        unanalysed would make a dedupe look like a budget failure.
+        """
+        key = normalise_url(source.final_url or source.url)
+        same = next(
+            (
+                other
+                for other in state.sources
+                if other.source_id != source.source_id
+                and other.analysis == "analysed"
+                and normalise_url(other.final_url or other.url) == key
+            ),
+            None,
+        )
+        if same is None:
+            state.note(
+                f"breadth: {source.url} points at a page the run already captured; "
+                "not extracted again"
+            )
+            return
+        mark_analysed(state, ctx, source, claims=same.analysis_claims)
+        state.note(
+            f"breadth: {source.url} is the same page as {same.source_id}; recorded "
+            "analysed with that page's claims instead of a second extract"
+        )
 
     @staticmethod
     def _extract_source(
-        state: RunState, ctx: RunContext, source: SourceRef, started: float
+        state: RunState, ctx: RunContext, source: SourceRef, agent: AgentContext
     ) -> list[Claim]:
         text = ctx.snapshots.get(source.sha256)
         outcome = extract_claims(
-            _bounded_agent(ctx, started),
+            agent,
             state.question,
             SnapshotText(source_id=source.source_id, sha256=source.sha256, text=text),
             max_claims=ctx.max_claims_per_source,
@@ -718,20 +860,26 @@ class BreadthNode:
 
     @staticmethod
     def _validate_claims(
-        state: RunState, ctx: RunContext, claims: Sequence[Claim], started: float
+        state: RunState, ctx: RunContext, agent: AgentContext, claims: Sequence[Claim]
     ) -> tuple[int, int, str]:
+        """Validate the page's claims inside the rest of its own share."""
         failed = 0
         skipped = 0
         reason = ""
+        budget = agent.budget
         for index, claim in enumerate(claims):
-            reason = _stop_reason(ctx, started)
-            if reason:
+            if budget is not None and budget.stopped():
+                reason = "cancelled"
+                skipped = len(claims) - index
+                break
+            if budget is not None and budget.remaining_s() < MIN_ATTEMPT_S:
+                reason = "budget"
                 skipped = len(claims) - index
                 break
             try:
                 text = ctx.snapshots.get(claim.source_sha256)
                 validate_claim(
-                    _bounded_agent(ctx, started),
+                    agent,
                     claim,
                     SnapshotText(
                         source_id=claim.source_id,
@@ -754,23 +902,21 @@ class BreadthNode:
                 "found": found,
                 "fetched": report.fetched,
                 "skipped_reason": report.skipped_reason,
+                "refused": report.fetch_refused,
             },
         )
 
 
-def _bounded_agent(ctx: RunContext, started: float) -> AgentContext:
-    """An agent context whose budget cannot outlive the pass's wall-clock ceiling.
+def _analysis_agent(ctx: RunContext) -> AgentContext:
+    """The budget one captured page's analysis gets: its own reserved share.
 
-    The run's budget is the outer bound; this one is the smaller of the two, so
-    a single extraction cannot spend three 90-second attempts while the pass is
-    supposed to finish in forty-five seconds. The supervisor's attempt counter
-    is still the run's (health and tokens are shared); only the deadline and
-    per-attempt timeout are narrowed.
+    Deliberately not the pass ceiling. Phase 12's failure was exactly this: the
+    pass had fetched a page and then had only the few seconds left under its
+    ceiling to read it, so a 45 s pass guaranteed an unread page. A page that
+    was fetched under the reservation has at least one attempt's worth of time
+    to be read, and the reservation gate is what guarantees it existed.
     """
-    left = min(
-        ctx.budget.remaining_s(),
-        ctx.breadth_max_seconds - (ctx.clock() - started),
-    )
+    left = source_analysis_budget_s(ctx)
     budget = replace(
         ctx.budget,
         deadline_s=max(0.05, left),
@@ -780,13 +926,13 @@ def _bounded_agent(ctx: RunContext, started: float) -> AgentContext:
     return replace(ctx.agent(), budget=budget)
 
 
-def _stop_reason(ctx: RunContext, started: float) -> str:
+def _stop_reason(ctx: RunContext, started: float, ceiling: float) -> str:
     """``budget``, ``ceiling``, ``cancelled`` or empty when the pass may continue."""
     if ctx.budget.stopped():
         return "cancelled"
     if ctx.budget.remaining_s() < MIN_ATTEMPT_S:
         return "budget"
-    if ctx.clock() - started >= ctx.breadth_max_seconds:
+    if ctx.clock() - started >= ceiling:
         return "ceiling"
     return ""
 
