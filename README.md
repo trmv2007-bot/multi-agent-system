@@ -288,6 +288,17 @@ dashboard in Chromium. Nothing in CI touches the network or needs a key.
   only, a pair that never gets a quote into the snapshot, and anything past the
   24-pair cap (counted as leftovers, not judged). A missed conflict is the
   failure mode, not a fabricated one.
+- **The wider search is bounded, and still misses pages it cannot see.** Phase
+  11 selects at most two uncorroborated claims per run (a numeric claim whose
+  signature group has one member, then a strongly worded claim from one source),
+  builds two queries from each claim, dedupes results against every URL already
+  captured, and fetches at most two new pages. Those pages go through the same
+  extraction, quote guard and validation as every other source. A short budget
+  records `skipped (budget)`, and a pass that finds nothing records
+  `no_new_sources`; neither is a run failure. It cannot reach a paywalled page,
+  a page behind a login, or a page the search engine never surfaces for any of
+  its two queries — the negative result is reported with its cause rather than
+  papering over the gap.
 - **The gateway is the only model route.** The default role chains contain only
   the gateway (`pooled-model` first, `pooled-deepseek` second). The Ollama
   adapter exists but is disabled unless `MAS_OLLAMA_ENABLED=true` and a role

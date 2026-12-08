@@ -972,7 +972,7 @@ function stat(value, label) {
 function renderAnswer(state) {
   const run = state.run;
   const hasText = run.answerText.trim().length > 0;
-  const signature = JSON.stringify([hasText, run.answerText, run.answerFinal, run.status, run.summary, run.state?.answer ?? null]);
+  const signature = JSON.stringify([hasText, run.answerText, run.answerFinal, run.status, run.summary, run.state?.answer ?? null, run.state?.breadth ?? null]);
   if (signature !== rendered.answer) {
     rendered.answer = signature;
     el.answer.hidden = !hasText;
@@ -1012,6 +1012,13 @@ function renderAnswerMeta(run) {
     el.answerMeta.append(
       document.createTextNode(" · "),
       node("span", "flag flag--conflict", parts.join(", ")),
+    );
+  }
+  const breadth = fmt.breadthLine(run.state?.breadth);
+  if (breadth) {
+    el.answerMeta.append(
+      document.createTextNode(" · "),
+      node("span", "flag flag--breadth", breadth),
     );
   }
   if (uncited > 0) {

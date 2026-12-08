@@ -118,6 +118,19 @@ export function displays(url) {
   }
 }
 
+export function breadthLine(breadth) {
+  if (!breadth || typeof breadth !== "object") return "";
+  const status = String(breadth.status ?? "");
+  if (status === "disabled" || status === "not_needed") return "";
+  if (status === "skipped") {
+    return `widened the search: skipped (${breadth.skipped_reason || "no reason"})`;
+  }
+  if (status === "no_new_sources") return "widened the search: nothing new";
+  const pages = Math.max(0, Number(breadth.fetched) || 0);
+  const claims = Math.max(0, Number(breadth.new_claims) || 0);
+  return `widened the search: ${pages} ${pages === 1 ? "page" : "pages"}, ${claims} new ${claims === 1 ? "claim" : "claims"}`;
+}
+
 export function host(url) {
   try {
     return new URL(url).host;

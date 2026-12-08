@@ -125,6 +125,25 @@ class BudgetSettings(_Frozen):
         return RunBudget.from_settings(self)
 
 
+class BreadthSettings(_Frozen):
+    """The bounded second look at an uncorroborated figure (phase 11).
+
+    ``enabled`` is the phase's one switch. With it off the research graph does
+    not contain the ``breadth`` node at all, so the run is the pre-phase run:
+    same nodes, same trace, same state, same answer.
+
+    ``max_seconds`` and ``min_remaining_s`` are the wall-clock ceiling: the node
+    starts only when the run has more than ``min_remaining_s`` left, and stops
+    issuing queries or fetches once it has spent ``max_seconds``. The two-claim
+    and two-fetch caps are constants in ``mas.runtime.breadth``; they are not
+    configuration, because raising them would change what the phase promises.
+    """
+
+    enabled: bool = True
+    max_seconds: float = Field(default=45.0, gt=0)
+    min_remaining_s: float = Field(default=30.0, ge=0)
+
+
 class BreakerSettings(_Frozen):
     """Per (provider, model) circuit breaker."""
 
@@ -335,6 +354,7 @@ class Settings(BaseSettings):
     provider: ProviderMode = "gateway"
     """``MAS_PROVIDER``: ``gateway`` (default) or ``stub`` (scripted, offline)."""
     budgets: BudgetSettings = Field(default_factory=BudgetSettings)
+    breadth: BreadthSettings = Field(default_factory=BreadthSettings)
     breaker: BreakerSettings = Field(default_factory=BreakerSettings)
     concurrency: ConcurrencySettings = Field(default_factory=ConcurrencySettings)
     computer: ComputerSettings = Field(default_factory=ComputerSettings)

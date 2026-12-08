@@ -1,0 +1,758 @@
+"""Breadth: one bounded second look at the claims nobody corroborates yet.
+
+Phase 9's live runs did not reproduce the 7.1% / 7.4% disagreement because the
+search returned only the page that says 7.1%. A conflict detector cannot flag a
+number it never captured; detection coverage was not the bottleneck, retrieval
+breadth was. This module is the retrieval half.
+
+The pass is deliberately small and deliberate about its own limits:
+
+* **Selection is deterministic.** It reads the supported claims, counts the
+  signature groups the consistency module already uses, and picks at most two:
+  first a numeric claim whose group has exactly one member (a figure nobody
+  corroborates), then a strongly worded claim (``first``, ``only``, ``never``,
+  superlatives) that only one source asserts. The order is by claim id, so the
+  same ledger always picks the same claims.
+* **Two queries per selected claim, no more.** One repeats the claim's subject,
+  metric and period; one asks for a disagreement (``different figure`` for a
+  number, ``disputed`` for a strong statement).
+* **Two fetches per run, no more.** Results are deduplicated by a normalised
+  URL against every URL this run already captured, so a search that keeps
+  returning the same page costs nothing. Redirects that land on a captured
+  page are not extracted twice.
+* **No new machinery for evidence.** A new page goes through the same
+  ``extract_claims`` and ``validate_claim`` path as a gathered source, so the
+  wider claim set reaches consistency, the numeric detector and the qualitative
+  detector only after the same quote and verdict checks every other claim has.
+  The pass makes no extra model call of its own; the one extract call per page
+  and the bounded validate calls behind it are the existing path.
+* **Failure is a note, never a run failure.** A search error, a 404, a page
+  that will not extract or a claim that will not validate is counted and named
+  in the notes, and the run continues to consistency with whatever evidence it
+  has.
+
+The node writes :class:`~mas.runtime.state.BreadthReport` on the run state and
+emits ``breadth.query`` and ``breadth.result``. ``skipped (reason)`` and
+``no_new_sources`` are honest outcomes: the pass did its job by saying what it
+could not find.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Final, Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+from mas.agents.extractor import extract_claims
+from mas.agents.validator import validate_claim
+from mas.contracts import new_source_id
+from mas.ledger.models import Claim, SnapshotText
+from mas.ledger.snapshots import SnapshotError
+from mas.ledger.store import LedgerError
+from mas.runtime.consistency import Signature, parse_signature
+from mas.runtime.engine import NodeResult, RunContext
+from mas.runtime.state import BreadthReport, RunState, SourceRef
+from mas.supervisor import SupervisorError
+from mas.tools import ToolError
+from mas.tools.fetch import FetchResult
+from mas.tools.search import SearchOutcome
+
+MAX_TARGETS: Final = 2
+"""How many claims one run may widen. The phase's hard cap."""
+MAX_FETCHES: Final = 2
+"""How many new pages one run may fetch. The phase's hard cap."""
+QUERIES_PER_TARGET: Final = 2
+MAX_QUERY_CHARS: Final = 300
+MAX_RESULTS: Final = 4
+HTTP_ERROR_THRESHOLD: Final = 400
+MIN_ATTEMPT_S: Final = 5.0
+
+_DEFAULT_PORTS: Final[dict[str, int]] = {"http": 80, "https": 443}
+
+_STRONG_RE: Final = re.compile(
+    r"\b(?:first|only|never|always|every|none|no\s+other|"
+    r"highest|lowest|largest|biggest|smallest|fastest|slowest|"
+    r"best|worst|most|least|record|records|recorded|unprecedented|"
+    r"unmatched|unrivalled|unrivaled|exclusive|exclusively|sole|solely|"
+    r"world['\u2019]?s|ever)\b",
+    re.IGNORECASE,
+)
+"""The words that make a claim worth checking. Deliberately small: a word list
+that matches everything would spend the two fetches on ordinary prose."""
+
+_TRACKING_PARAMS: Final = frozenset(
+    {
+        "fbclid",
+        "gclid",
+        "mc_cid",
+        "mc_eid",
+        "ref",
+        "ref_src",
+        "source",
+    }
+)
+
+_STOP_WORDS: Final = frozenset(
+    {
+        "about",
+        "after",
+        "again",
+        "against",
+        "almost",
+        "along",
+        "also",
+        "although",
+        "among",
+        "another",
+        "around",
+        "because",
+        "been",
+        "before",
+        "being",
+        "between",
+        "both",
+        "could",
+        "during",
+        "each",
+        "from",
+        "have",
+        "having",
+        "into",
+        "itself",
+        "more",
+        "most",
+        "much",
+        "must",
+        "never",
+        "only",
+        "other",
+        "over",
+        "same",
+        "should",
+        "since",
+        "some",
+        "such",
+        "than",
+        "that",
+        "their",
+        "them",
+        "then",
+        "there",
+        "these",
+        "they",
+        "this",
+        "those",
+        "through",
+        "under",
+        "until",
+        "very",
+        "were",
+        "what",
+        "when",
+        "where",
+        "which",
+        "while",
+        "with",
+        "would",
+        "your",
+    }
+)
+
+_QUESTION_WORDS: Final = frozenset(
+    {
+        "and",
+        "are",
+        "did",
+        "does",
+        "for",
+        "from",
+        "how",
+        "into",
+        "much",
+        "the",
+        "was",
+        "were",
+        "what",
+        "when",
+        "where",
+        "which",
+        "who",
+        "why",
+        "with",
+    }
+)
+
+_STRONG_NOISE: Final = frozenset(
+    {
+        "the",
+        "a",
+        "an",
+        "was",
+        "were",
+        "is",
+        "are",
+        "be",
+        "been",
+        "has",
+        "have",
+        "had",
+        "ever",
+        "recorded",
+        "record",
+        "first",
+        "only",
+        "never",
+        "always",
+        "highest",
+        "lowest",
+        "largest",
+        "biggest",
+        "smallest",
+        "fastest",
+        "best",
+        "worst",
+        "most",
+        "least",
+        "unprecedented",
+        "exclusive",
+        "exclusively",
+        "sole",
+        "solely",
+    }
+)
+
+Reason = Literal["uncorroborated_numeric", "strong_single_source"]
+
+
+@dataclass(frozen=True)
+class BreadthTarget:
+    """One claim worth a second look, and why it was picked."""
+
+    claim: Claim
+    signature: Signature | None
+    reason: Reason
+
+
+@dataclass(frozen=True)
+class BreadthSelection:
+    """The deterministic pick, with the overflow counted."""
+
+    targets: tuple[BreadthTarget, ...]
+    overflow: int
+
+
+def select_breadth_targets(
+    claims: Sequence[Claim], *, limit: int = MAX_TARGETS, question: str = ""
+) -> BreadthSelection:
+    """Pick at most ``limit`` claims worth a second look, deterministically.
+
+    Priority one is a numeric claim whose signature group has exactly one
+    member: nobody else in the captured evidence reports that figure for that
+    subject, metric, period and unit. Priority two is a strongly worded claim
+    that only one source asserts.
+
+    Inside a priority, a claim whose words, year and metric appear in the
+    question sorts first, then claim id. The question is what makes "worth a
+    second look" mean something: a run about US electric vehicle sales should
+    widen the BEV share figure before a Tesla segment share. The tie-break is
+    code, not a model call, and the same supported set and question always
+    produce the same pick.
+    """
+    ordered = sorted(claims, key=lambda claim: claim.claim_id)
+    signatures: dict[str, Signature | None] = {
+        claim.claim_id: parse_signature(claim.text, claim_id=claim.claim_id)
+        for claim in ordered
+    }
+    group_counts: dict[tuple[str, str, str, str], int] = {}
+    for signature in signatures.values():
+        if signature is not None:
+            key = signature.group_key
+            group_counts[key] = group_counts.get(key, 0) + 1
+
+    numeric: list[BreadthTarget] = []
+    strong: list[BreadthTarget] = []
+    for claim in ordered:
+        signature = signatures.get(claim.claim_id)
+        if signature is not None and group_counts.get(signature.group_key, 0) == 1:
+            numeric.append(
+                BreadthTarget(
+                    claim=claim, signature=signature, reason="uncorroborated_numeric"
+                )
+            )
+        elif _is_strong(claim.text) and _single_source(claim, ordered, signatures):
+            strong.append(
+                BreadthTarget(claim=claim, signature=signature, reason="strong_single_source")
+            )
+
+    def relevance(target: BreadthTarget) -> int:
+        return _relevance(target, question)
+
+    numeric.sort(key=lambda target: (-relevance(target), target.claim.claim_id))
+    strong.sort(key=lambda target: (-relevance(target), target.claim.claim_id))
+    eligible = [*numeric, *strong]
+    selected = tuple(eligible[: max(0, limit)])
+    return BreadthSelection(targets=selected, overflow=max(0, len(eligible) - len(selected)))
+
+
+def _is_strong(text: str) -> bool:
+    return bool(_STRONG_RE.search(text))
+
+
+def _single_source(
+    claim: Claim,
+    claims: Sequence[Claim],
+    signatures: dict[str, Signature | None],
+) -> bool:
+    """True when no other source asserts the same thing.
+
+    A parsed signature is the clean case: compare group keys and count distinct
+    sources. A strong claim with no number has no signature, so the fallback is
+    lexical: a different source sharing a content word of five letters or more
+    corroborates the topic, and the claim is not single-source.
+    """
+    signature = signatures.get(claim.claim_id)
+    if signature is not None:
+        sources: set[str] = set()
+        for other in claims:
+            other_signature = signatures.get(other.claim_id)
+            if other_signature is not None and other_signature.group_key == signature.group_key:
+                sources.add(other.source_id)
+        return len(sources) <= 1
+    tokens = _content_tokens(claim.text)
+    for other in claims:
+        if other.claim_id == claim.claim_id or other.source_id == claim.source_id:
+            continue
+        if tokens & _content_tokens(other.text):
+            return False
+    return True
+
+
+def _relevance(target: BreadthTarget, question: str) -> int:
+    """How much a claim looks like the question, in three deterministic parts."""
+    if not question:
+        return 0
+    asked = {
+        token
+        for token in re.findall(r"[a-z]{3,}", question.casefold())
+        if token not in _QUESTION_WORDS
+    }
+    if not asked:
+        return 0
+    claim_words = set(re.findall(r"[a-z]{3,}", target.claim.text.casefold()))
+    score = min(3, len(asked & claim_words))
+    signature = target.signature
+    if signature is not None:
+        years = set(re.findall(r"\b(?:19|20)\d{2}\b", question))
+        period_years = set(re.findall(r"(?:19|20)\d{2}", signature.period))
+        if years & period_years:
+            score += 2
+        if signature.metric.casefold() in asked:
+            score += 1
+    return score
+
+
+def _content_tokens(text: str) -> set[str]:
+    return {
+        token
+        for token in re.findall(r"[a-z]{5,}", text.casefold())
+        if token not in _STOP_WORDS
+    }
+
+
+def build_breadth_queries(target: BreadthTarget) -> list[str]:
+    """Two queries for one claim: the claim itself, then a disagreement."""
+    base = _base_query(target)
+    if target.reason == "uncorroborated_numeric":
+        return [base, _clip(f"{base} different figure")]
+    return [base, _clip(f"{base} disputed")]
+
+
+def _base_query(target: BreadthTarget) -> str:
+    signature = target.signature
+    if signature is None:
+        return _clip(_strong_subject(target.claim.text))
+    parts = [signature.subject_label.strip() or signature.subject]
+    words = {word.casefold() for word in " ".join(parts).split()}
+    if signature.metric and signature.metric.casefold() not in words:
+        parts.append(signature.metric)
+    parts.append(signature.period_label or signature.period)
+    return _clip(" ".join(parts))
+
+
+def _strong_subject(text: str) -> str:
+    """The claim's words without the strong verb or the sentence punctuation."""
+    words = [
+        word
+        for word in re.findall(r"[A-Za-z0-9$%.,'-]+", text)
+        if word.casefold() not in _STRONG_NOISE
+    ]
+    subject = " ".join(words).strip(" .,")
+    return subject or " ".join(text.split())
+
+
+def _clip(text: str) -> str:
+    return " ".join(text.split())[:MAX_QUERY_CHARS]
+
+
+def normalise_url(url: str) -> str:
+    """A URL's identity for dedupe: scheme, host, path and real query params.
+
+    Two spellings of the same page must compare equal: case in the scheme and
+    host, a leading ``www.``, a default port, a fragment, a trailing slash and
+    the common tracking parameters do not make a second page. The real query
+    parameters stay in their original order; sorting them would claim two
+    different searches are the same page.
+    """
+    raw = (url or "").strip()
+    if not raw:
+        return ""
+    try:
+        parts = urlsplit(raw)
+    except ValueError:
+        return raw
+    scheme = parts.scheme.casefold()
+    host = (parts.hostname or "").casefold()
+    if host.startswith("www."):
+        host = host[4:]
+    try:
+        port = parts.port
+    except ValueError:
+        port = None
+    if port is not None and _DEFAULT_PORTS.get(scheme) != port:
+        host = f"{host}:{port}"
+    path = parts.path or "/"
+    if path != "/":
+        path = path.rstrip("/")
+    query = [
+        (name, value)
+        for name, value in parse_qsl(parts.query, keep_blank_values=True)
+        if name.casefold() not in _TRACKING_PARAMS
+        and not name.casefold().startswith("utm_")
+    ]
+    return urlunsplit((scheme, host, path, urlencode(query), ""))
+
+
+def capture_page(
+    state: RunState, ctx: RunContext, url: str, *, prefix: str
+) -> tuple[SourceRef, str | None]:
+    """Fetch, check and snapshot one URL; return the source and an error or ``None``.
+
+    The gather node and the breadth node must treat a page the same way: an
+    HTTP error, an empty body or a failed extractor is a recorded source with an
+    error, never an exception; only transport failures raise as ``ToolError``,
+    and this function turns those into an error source too. The note carries
+    the caller's prefix so the trace says which phase tried.
+    """
+    try:
+        result = ctx.registry.call(
+            "fetch",
+            {"url": url},
+            trace=ctx.trace,
+            run_id=ctx.run_id,
+            permissions=ctx.permissions,
+        )
+    except ToolError as exc:
+        source = SourceRef(source_id=new_source_id(), url=url, error=f"{exc.kind}: {exc}")
+        state.add_source(source)
+        state.note(f"{prefix}: fetch failed for {url}: {exc.kind}")
+        return source, f"{exc.kind}: {exc}"
+    if not isinstance(result, FetchResult):  # pragma: no cover - a bug in a fake
+        source = SourceRef(
+            source_id=new_source_id(), url=url, error="the fetch tool returned a bad value"
+        )
+        state.add_source(source)
+        return source, "the fetch tool returned a bad value"
+    if (
+        result.status >= HTTP_ERROR_THRESHOLD
+        or not result.text.strip()
+        or not result.extractor_ok
+    ):
+        reason = (
+            f"http {result.status}"
+            if result.status >= HTTP_ERROR_THRESHOLD
+            else "the text could not be extracted"
+            if not result.extractor_ok
+            else "the page had no text"
+        )
+        source = SourceRef(
+            source_id=new_source_id(), url=url, status=result.status, error=reason
+        )
+        state.add_source(source)
+        state.note(f"{prefix}: {url} was not usable ({reason})")
+        return source, reason
+    snapshot = ctx.snapshots.put(result, trace=ctx.trace, run_id=ctx.run_id)
+    source = SourceRef(
+        source_id=snapshot.source_id,
+        url=result.url,
+        final_url=result.final_url,
+        title=result.title,
+        sha256=snapshot.sha256,
+        status=result.status,
+        extractor_version=result.extractor_version,
+        chars=snapshot.chars,
+    )
+    state.add_source(source)
+    return source, None
+
+
+def breadth_queries(targets: Sequence[BreadthTarget]) -> list[tuple[str, str]]:
+    """The ordered ``(claim_id, query)`` plan, deduplicated by query text."""
+    plan: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for target in targets:
+        for query in build_breadth_queries(target)[:QUERIES_PER_TARGET]:
+            if query and query not in seen:
+                seen.add(query)
+                plan.append((target.claim.claim_id, query))
+    return plan
+
+
+class BreadthNode:
+    """Widen the search where a figure is uncorroborated, and then stop."""
+
+    name = "breadth"
+
+    async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
+        report = BreadthReport(status="skipped")
+        state.breadth = report
+        if not ctx.breadth_enabled:
+            report.status = "disabled"
+            return NodeResult(state, label="disabled")
+
+        remaining = ctx.budget.remaining_s()
+        if remaining < ctx.breadth_min_remaining_s:
+            report.skipped_reason = "budget"
+            state.note(f"breadth: skipped (budget): {remaining:.0f}s left in the run")
+            self._emit_result(ctx, found=0, report=report)
+            ctx.sync_counters(state)
+            return NodeResult(state, label="skipped (budget)")
+
+        supported = ctx.ledger.supported_claims()
+        selection = select_breadth_targets(supported, question=state.question)
+        report.targets = [target.claim.claim_id for target in selection.targets]
+        report.overflow = selection.overflow
+        if not selection.targets:
+            report.status = "not_needed"
+            state.note("breadth: no uncorroborated claim worth a second look")
+            self._emit_result(ctx, found=0, report=report)
+            ctx.sync_counters(state)
+            return NodeResult(state, label="nothing to widen")
+
+        captured = {
+            normalise_url(source.final_url or source.url)
+            for source in state.sources
+            if source.final_url or source.url
+        }
+        started = ctx.clock()
+        plan = breadth_queries(selection.targets)
+        new_urls = self._search_queries(
+            state=state, ctx=ctx, report=report, plan=plan, captured=captured, started=started
+        )
+
+        self._fetch_new_pages(
+            state=state,
+            ctx=ctx,
+            report=report,
+            new_urls=new_urls,
+            captured=captured,
+            started=started,
+        )
+
+        if not report.queries:
+            # Nothing was searched: the budget or the ceiling stopped the pass
+            # before its first query, so this is a skip, not a result.
+            report.status = "skipped"
+            report.skipped_reason = report.skipped_reason or "budget"
+            state.note(f"breadth: skipped ({report.skipped_reason})")
+        elif report.new_claims:
+            report.status = "widened"
+            state.note(f"breadth: {report.line()}")
+        else:
+            report.status = "no_new_sources"
+            state.note("breadth: no_new_sources")
+        if report.skipped_reason and report.status != "skipped":
+            state.note(f"breadth: stopped early ({report.skipped_reason})")
+        self._emit_result(ctx, found=len(new_urls), report=report)
+        ctx.sync_counters(state)
+        return NodeResult(state, label=report.line() or "no new sources")
+
+    def _search_queries(  # noqa: PLR0913 - the pass's inputs are explicit
+        self,
+        *,
+        state: RunState,
+        ctx: RunContext,
+        report: BreadthReport,
+        plan: Sequence[tuple[str, str]],
+        captured: set[str],
+        started: float,
+    ) -> list[str]:
+        """Run the query plan in order and return new candidate URLs after dedupe."""
+        new_urls: list[str] = []
+        seen_urls = set(captured)
+        for claim_id, query in plan:
+            stop = _stop_reason(ctx, started)
+            if stop:
+                report.skipped_reason = stop
+                break
+            report.queries.append(query)
+            ctx.emit("breadth.query", {"query": query, "claim_id": claim_id})
+            try:
+                outcome = ctx.registry.call(
+                    "search",
+                    {"query": query, "max_results": MAX_RESULTS},
+                    trace=ctx.trace,
+                    run_id=ctx.run_id,
+                    permissions=ctx.permissions,
+                )
+            except ToolError as exc:
+                report.search_failures += 1
+                state.note(f"breadth: search failed for {query!r}: {exc.kind}: {exc}")
+                continue
+            if not isinstance(outcome, SearchOutcome):
+                report.search_failures += 1
+                state.note(f"breadth: the search tool returned {type(outcome).__name__}")
+                continue
+            for hit in outcome.results:
+                if not hit.url.startswith(("http://", "https://")):
+                    continue
+                key = normalise_url(hit.url)
+                if key in seen_urls:
+                    continue
+                seen_urls.add(key)
+                new_urls.append(hit.url)
+        return new_urls
+
+    def _fetch_new_pages(  # noqa: PLR0913 - the pass's inputs are explicit
+        self,
+        *,
+        state: RunState,
+        ctx: RunContext,
+        report: BreadthReport,
+        new_urls: Sequence[str],
+        captured: set[str],
+        started: float,
+    ) -> None:
+        attempted = 0
+        for url in new_urls:
+            if attempted >= MAX_FETCHES:
+                report.fetch_overflow = len(new_urls) - attempted
+                break
+            stop = _stop_reason(ctx, started)
+            if stop:
+                report.skipped_reason = stop
+                break
+            current = {
+                normalise_url(source.final_url or source.url)
+                for source in state.sources
+                if source.final_url or source.url
+            }
+            if normalise_url(url) in current:
+                state.note(
+                    f"breadth: {url} was captured while the pass ran; not fetched again"
+                )
+                continue
+            attempted += 1
+            report.fetch_attempts += 1
+            try:
+                source, error = capture_page(state, ctx, url, prefix="breadth")
+            except (SnapshotError, OSError, LedgerError) as exc:
+                report.fetch_failures += 1
+                state.note(f"breadth: could not store {url}: {type(exc).__name__}: {exc}")
+                continue
+            if error is not None:
+                report.fetch_failures += 1
+                continue
+            report.fetched += 1
+            if normalise_url(source.final_url or source.url) in captured:
+                state.note(
+                    f"breadth: {url} points at a page the run already captured; "
+                    "not extracted again"
+                )
+                continue
+            try:
+                claims = self._extract_source(state, ctx, source)
+            except (SupervisorError, OSError, SnapshotError, LedgerError) as exc:
+                report.extract_failures += 1
+                state.note(f"breadth: extraction failed for {url}: {type(exc).__name__}: {exc}")
+                continue
+            report.new_claims += len(claims)
+            failed = self._validate_claims(state, ctx, claims)
+            if failed:
+                report.validation_failures += failed
+                state.note(f"breadth: validation failed for {failed} claim(s) from {url}")
+
+    @staticmethod
+    def _extract_source(state: RunState, ctx: RunContext, source: SourceRef) -> list[Claim]:
+        text = ctx.snapshots.get(source.sha256)
+        outcome = extract_claims(
+            ctx.agent(),
+            state.question,
+            SnapshotText(source_id=source.source_id, sha256=source.sha256, text=text),
+            max_claims=ctx.max_claims_per_source,
+        )
+        state.add_claims([claim.claim_id for claim in outcome.claims])
+        state.counters.claims_requested += outcome.requested
+        state.counters.claims_extracted += outcome.kept
+        state.counters.claims_rejected += outcome.rejected_count
+        return list(outcome.claims)
+
+    @staticmethod
+    def _validate_claims(state: RunState, ctx: RunContext, claims: Sequence[Claim]) -> int:
+        failed = 0
+        for claim in claims:
+            try:
+                text = ctx.snapshots.get(claim.source_sha256)
+                validate_claim(
+                    ctx.agent(),
+                    claim,
+                    SnapshotText(
+                        source_id=claim.source_id,
+                        sha256=claim.source_sha256,
+                        text=text,
+                    ),
+                )
+            except (SupervisorError, OSError, SnapshotError, LedgerError):
+                failed += 1
+        state.counters.validations_failed += failed
+        summary = ctx.ledger.summary()
+        state.counters.verdicts = dict(summary.by_verdict)
+        return failed
+
+    @staticmethod
+    def _emit_result(ctx: RunContext, *, found: int, report: BreadthReport) -> None:
+        ctx.emit(
+            "breadth.result",
+            {
+                "found": found,
+                "fetched": report.fetched,
+                "skipped_reason": report.skipped_reason,
+            },
+        )
+
+
+def _stop_reason(ctx: RunContext, started: float) -> str:
+    """``budget``, ``ceiling``, ``cancelled`` or empty when the pass may continue."""
+    if ctx.budget.stopped():
+        return "cancelled"
+    if ctx.budget.remaining_s() < MIN_ATTEMPT_S:
+        return "budget"
+    if ctx.clock() - started >= ctx.breadth_max_seconds:
+        return "ceiling"
+    return ""
+
+
+__all__ = [
+    "MAX_FETCHES",
+    "MAX_TARGETS",
+    "QUERIES_PER_TARGET",
+    "BreadthNode",
+    "BreadthSelection",
+    "BreadthTarget",
+    "breadth_queries",
+    "build_breadth_queries",
+    "capture_page",
+    "normalise_url",
+    "select_breadth_targets",
+]

@@ -45,6 +45,8 @@ EXPECTED_KINDS = [
     "claim.extracted",
     "claim.verdict",
     "claim.conflict",
+    "breadth.query",
+    "breadth.result",
     "answer.delta",
     "answer.final",
     "build.file",
@@ -177,6 +179,11 @@ SAMPLE_PAYLOADS = {
         "budget": 12,
         "done": True,
     },
+    "breadth.query": {
+        "query": "battery electric vehicle share 2Q24 different figure",
+        "claim_id": "c_01M90RM4WMNRYCF223PDCRZDKG",
+    },
+    "breadth.result": {"found": 2, "fetched": 1, "skipped_reason": ""},
     "answer.delta": {"text": "The sky "},
     "answer.final": {
         "text": "The sky is blue.",

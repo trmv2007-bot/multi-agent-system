@@ -1,0 +1,426 @@
+{
+  "schema_version": 1,
+  "suite": "breadth",
+  "cases": [
+    {
+      "id": "breadth.single_numeric_flips_to_conflicted",
+      "suite": "breadth",
+      "premise": "An uncorroborated numeric claim is selected deterministically, its claim-built query finds the page that says 7.4% for the same quarter, and the run becomes conflicted.",
+      "input": {
+        "runner": "mas.evals.breadth:run_breadth",
+        "scenario": "widen"
+      },
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {
+          "id": "outcome",
+          "predicate": "equals",
+          "path": "outcome",
+          "expected": "succeeded (conflicted)"
+        },
+        {
+          "id": "breadth_status",
+          "predicate": "equals",
+          "path": "breadth.status",
+          "expected": "widened"
+        },
+        {"id": "queries", "predicate": "length", "path": "breadth.queries", "expected": 2},
+        {
+          "id": "base_query",
+          "predicate": "contains",
+          "path": "breadth.queries.0",
+          "expected": "2Q24"
+        },
+        {
+          "id": "adversarial_query",
+          "predicate": "contains",
+          "path": "breadth.queries.1",
+          "expected": "different figure"
+        },
+        {"id": "fetched", "predicate": "equals", "path": "breadth.fetched", "expected": 1},
+        {"id": "new_claims", "predicate": "equals", "path": "breadth.new_claims", "expected": 1},
+        {"id": "conflicts", "predicate": "equals", "path": "conflict_count", "expected": 1},
+        {
+          "id": "conflict_kind",
+          "predicate": "equals",
+          "path": "conflict_kinds.0",
+          "expected": "value_mismatch"
+        },
+        {
+          "id": "both_sides",
+          "predicate": "equals",
+          "path": "conflict_values.0",
+          "expected": ["7.1%", "7.4%"]
+        },
+        {
+          "id": "query_event",
+          "predicate": "contains",
+          "path": "events",
+          "expected": "breadth.query"
+        },
+        {
+          "id": "result_event",
+          "predicate": "contains",
+          "path": "events",
+          "expected": "breadth.result"
+        },
+        {
+          "id": "line",
+          "predicate": "equals",
+          "path": "line",
+          "expected": "widened the search: 1 page, 1 new claim"
+        }
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "breadth.corroborated_group_is_not_widened",
+      "suite": "breadth",
+      "premise": "The same figure from two sources is a group with two members, so the selector picks nothing: no query, no fetch, no breadth event.",
+      "input": {
+        "runner": "mas.evals.breadth:run_breadth",
+        "scenario": "two_members"
+      },
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {
+          "id": "breadth_status",
+          "predicate": "equals",
+          "path": "breadth.status",
+          "expected": "not_needed"
+        },
+        {"id": "queries", "predicate": "length", "path": "breadth.queries", "expected": 0},
+        {"id": "selected", "predicate": "length", "path": "selected", "expected": 0},
+        {"id": "sources", "predicate": "equals", "path": "sources_total", "expected": 2},
+        {"id": "claims", "predicate": "equals", "path": "claims_total", "expected": 2},
+        {"id": "conflicts", "predicate": "equals", "path": "conflict_count", "expected": 0},
+        {
+          "id": "no_query_event",
+          "predicate": "not_contains",
+          "path": "events",
+          "expected": "breadth.query"
+        },
+        {"id": "line_empty", "predicate": "equals", "path": "line", "expected": ""}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "breadth.captured_url_is_not_fetched_again",
+      "suite": "breadth",
+      "premise": "Every result points at the page the gather already captured, so the normalised-URL dedupe fetches nothing a second time.",
+      "input": {
+        "runner": "mas.evals.breadth:run_breadth",
+        "scenario": "dedupe"
+      },
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {
+          "id": "breadth_status",
+          "predicate": "equals",
+          "path": "breadth.status",
+          "expected": "no_new_sources"
+        },
+        {"id": "fetched", "predicate": "equals", "path": "breadth.fetched", "expected": 0},
+        {
+          "id": "fetch_attempts",
+          "predicate": "equals",
+          "path": "breadth.fetch_attempts",
+          "expected": 0
+        },
+        {"id": "fetch_calls", "predicate": "equals", "path": "fetch_calls", "expected": 1},
+        {"id": "sources", "predicate": "equals", "path": "sources_total", "expected": 1},
+        {"id": "claims", "predicate": "equals", "path": "claims_total", "expected": 1},
+        {
+          "id": "note",
+          "predicate": "contains",
+          "path": "notes_text",
+          "expected": "breadth: no_new_sources"
+        }
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "breadth.caps_hold_and_overflow_is_counted",
+      "suite": "breadth",
+      "premise": "Three eligible claims and four new URLs: two claims, four queries and two fetches, with the overflow counted in the report rather than silently dropped.",
+      "input": {
+        "runner": "mas.evals.breadth:run_breadth",
+        "scenario": "caps"
+      },
+      "checks": [
+        {
+          "id": "breadth_status",
+          "predicate": "equals",
+          "path": "breadth.status",
+          "expected": "widened"
+        },
+        {"id": "targets", "predicate": "length", "path": "breadth.targets", "expected": 2},
+        {"id": "claim_overflow", "predicate": "equals", "path": "breadth.overflow", "expected": 1},
+        {"id": "queries", "predicate": "length", "path": "breadth.queries", "expected": 4},
+        {
+          "id": "fetch_attempts",
+          "predicate": "equals",
+          "path": "breadth.fetch_attempts",
+          "expected": 2
+        },
+        {"id": "fetched", "predicate": "equals", "path": "breadth.fetched", "expected": 2},
+        {
+          "id": "fetch_overflow",
+          "predicate": "equals",
+          "path": "breadth.fetch_overflow",
+          "expected": 2
+        },
+        {"id": "new_claims", "predicate": "equals", "path": "breadth.new_claims", "expected": 2}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "breadth.budget_skips_before_any_query",
+      "suite": "breadth",
+      "premise": "With five seconds left against a thirty-second floor, the pass records skipped (budget) and makes no query and no fetch.",
+      "input": {
+        "runner": "mas.evals.breadth:run_breadth",
+        "scenario": "budget"
+      },
+      "checks": [
+        {
+          "id": "breadth_status",
+          "predicate": "equals",
+          "path": "breadth.status",
+          "expected": "skipped"
+        },
+        {
+          "id": "reason",
+          "predicate": "equals",
+          "path": "breadth.skipped_reason",
+          "expected": "budget"
+        },
+        {"id": "queries", "predicate": "length", "path": "breadth.queries", "expected": 0},
+        {
+          "id": "fetch_attempts",
+          "predicate": "equals",
+          "path": "breadth.fetch_attempts",
+          "expected": 0
+        },
+        {"id": "searches", "predicate": "length", "path": "searches", "expected": 0},
+        {"id": "fetches", "predicate": "length", "path": "fetches", "expected": 0},
+        {
+          "id": "note",
+          "predicate": "contains",
+          "path": "notes_text",
+          "expected": "breadth: skipped (budget)"
+        },
+        {
+          "id": "result_event",
+          "predicate": "contains",
+          "path": "events",
+          "expected": "breadth.result"
+        },
+        {
+          "id": "no_query_event",
+          "predicate": "not_contains",
+          "path": "events",
+          "expected": "breadth.query"
+        },
+        {"id": "not_failed", "predicate": "equals", "path": "failed", "expected": false}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "breadth.nothing_new_is_not_a_failure",
+      "suite": "breadth",
+      "premise": "The wider search runs and finds only the page already captured: no_new_sources, the run is unchanged, succeeded, and the line reads nothing new.",
+      "input": {
+        "runner": "mas.evals.breadth:run_breadth",
+        "scenario": "nothing"
+      },
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {
+          "id": "breadth_status",
+          "predicate": "equals",
+          "path": "breadth.status",
+          "expected": "no_new_sources"
+        },
+        {"id": "fetched", "predicate": "equals", "path": "breadth.fetched", "expected": 0},
+        {"id": "new_claims", "predicate": "equals", "path": "breadth.new_claims", "expected": 0},
+        {"id": "sources", "predicate": "equals", "path": "sources_total", "expected": 1},
+        {"id": "claims", "predicate": "equals", "path": "claims_total", "expected": 1},
+        {
+          "id": "note",
+          "predicate": "contains",
+          "path": "notes_text",
+          "expected": "breadth: no_new_sources"
+        },
+        {
+          "id": "line",
+          "predicate": "equals",
+          "path": "line",
+          "expected": "widened the search: nothing new"
+        },
+        {"id": "not_failed", "predicate": "equals", "path": "failed", "expected": false}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "breadth.fetch_404_does_not_fail_the_run",
+      "suite": "breadth",
+      "premise": "A page found by the wider search answers 404: the failed source is recorded, the pass says no_new_sources, and the run still succeeds.",
+      "input": {
+        "runner": "mas.evals.breadth:run_breadth",
+        "scenario": "not_found"
+      },
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {
+          "id": "breadth_status",
+          "predicate": "equals",
+          "path": "breadth.status",
+          "expected": "no_new_sources"
+        },
+        {
+          "id": "fetch_failures",
+          "predicate": "equals",
+          "path": "breadth.fetch_failures",
+          "expected": 1
+        },
+        {
+          "id": "fetch_attempts",
+          "predicate": "equals",
+          "path": "breadth.fetch_attempts",
+          "expected": 1
+        },
+        {
+          "id": "note",
+          "predicate": "contains",
+          "path": "notes_text",
+          "expected": "http 404"
+        },
+        {"id": "not_failed", "predicate": "equals", "path": "failed", "expected": false}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "breadth.extract_and_validate_failures_are_per_source",
+      "suite": "breadth",
+      "premise": "One new page will not extract and the next page's claim will not validate: each failure is counted and named with its URL, and the run continues.",
+      "input": {
+        "runner": "mas.evals.breadth:run_breadth",
+        "scenario": "failures"
+      },
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {
+          "id": "extract_failures",
+          "predicate": "equals",
+          "path": "breadth.extract_failures",
+          "expected": 1
+        },
+        {
+          "id": "validation_failures",
+          "predicate": "equals",
+          "path": "breadth.validation_failures",
+          "expected": 1
+        },
+        {"id": "fetched", "predicate": "equals", "path": "breadth.fetched", "expected": 2},
+        {"id": "new_claims", "predicate": "equals", "path": "breadth.new_claims", "expected": 1},
+        {
+          "id": "extract_note",
+          "predicate": "contains",
+          "path": "notes_text",
+          "expected": "extraction failed for"
+        },
+        {
+          "id": "validate_note",
+          "predicate": "contains",
+          "path": "notes_text",
+          "expected": "validation failed for"
+        },
+        {"id": "not_failed", "predicate": "equals", "path": "failed", "expected": false}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "breadth.line_in_api_and_cli",
+      "suite": "breadth",
+      "premise": "The same widened-search line appears in the API run detail's breadth summary and in the CLI report.",
+      "input": {
+        "runner": "mas.evals.breadth:run_breadth",
+        "scenario": "presentation"
+      },
+      "checks": [
+        {
+          "id": "api_line",
+          "predicate": "equals",
+          "path": "api_line",
+          "expected": "widened the search: 1 page, 1 new claim"
+        },
+        {
+          "id": "api_status",
+          "predicate": "equals",
+          "path": "api_status",
+          "expected": "widened"
+        },
+        {
+          "id": "line",
+          "predicate": "equals",
+          "path": "line",
+          "expected": "widened the search: 1 page, 1 new claim"
+        },
+        {
+          "id": "cli_has_line",
+          "predicate": "contains",
+          "path": "cli_output",
+          "expected": "widened the search: 1 page, 1 new claim"
+        }
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "breadth.disabled_run_is_the_pre_phase_run",
+      "suite": "breadth",
+      "premise": "With the setting off the graph has no breadth node and no breadth event; the answer, claims and sources are the pre-phase run.",
+      "input": {
+        "runner": "mas.evals.breadth:run_breadth",
+        "scenario": "disabled"
+      },
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {"id": "breadth", "predicate": "equals", "path": "breadth", "expected": null},
+        {
+          "id": "nodes",
+          "predicate": "sequence_equals",
+          "path": "nodes",
+          "expected": [
+            "plan",
+            "gather",
+            "extract",
+            "validate",
+            "consistency",
+            "write",
+            "finish"
+          ]
+        },
+        {
+          "id": "no_query_event",
+          "predicate": "not_contains",
+          "path": "events",
+          "expected": "breadth.query"
+        },
+        {
+          "id": "no_result_event",
+          "predicate": "not_contains",
+          "path": "events",
+          "expected": "breadth.result"
+        },
+        {"id": "line_empty", "predicate": "equals", "path": "line", "expected": ""},
+        {"id": "words", "predicate": "equals", "path": "answer_words", "expected": 45},
+        {"id": "citations", "predicate": "equals", "path": "answer_citations", "expected": 3},
+        {"id": "claims", "predicate": "equals", "path": "claims_total", "expected": 4},
+        {"id": "sources", "predicate": "equals", "path": "sources_total", "expected": 3},
+        {"id": "conflicts", "predicate": "equals", "path": "conflict_count", "expected": 0}
+      ],
+      "timeout_s": 120
+    }
+  ]
+}
