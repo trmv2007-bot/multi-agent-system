@@ -16,7 +16,8 @@ from mas.runtime.breadth import (
     QUERIES_PER_TARGET,
     BreadthNode,
     BreadthTarget,
-    _bounded_agent,
+    _analysis_agent,
+    _stop_reason,
     breadth_queries,
     build_breadth_queries,
     normalise_url,
@@ -241,7 +242,16 @@ async def test_a_disabled_node_changes_nothing() -> None:
     assert state.breadth.line() == ""
 
 
-def test_a_breadth_model_call_cannot_outlive_the_ceiling(tmp_path: Any) -> None:
+def test_a_breadth_page_read_keeps_its_share_past_the_retrieval_ceiling(
+    tmp_path: Any,
+) -> None:
+    """Phase 13: the 45 s ceiling bounds retrieval, not the page's read.
+
+    Phase 12 lost the page exactly here: the pass fetched it inside the ceiling
+    and then had only the few seconds the ceiling left to analyse it. The page's
+    own share (90 s here) is what the extract and its validations run on.
+    """
+    del tmp_path
     budget = RunBudget(deadline_s=600.0, attempt_timeout_s=90.0)
     budget.started_at = budget.clock() - 100.0
     settings = load_settings(environ={}, env_file=None)
@@ -250,15 +260,18 @@ def test_a_breadth_model_call_cannot_outlive_the_ceiling(tmp_path: Any) -> None:
         SimpleNamespace(
             budget=budget,
             clock=budget.clock,
+            max_sources=4,
             breadth_max_seconds=45.0,
+            settings=settings,
             agent=lambda: AgentContext(supervisor=cast(Any, None), settings=settings),
         ),
     )
-    agent = _bounded_agent(ctx, started=ctx.clock() - 100.0, ceiling=45.0)
+    agent = _analysis_agent(ctx)
     assert agent.budget is not None
-    assert agent.budget.deadline_s <= 45.0
-    assert agent.budget.attempt_timeout_s <= 45.0
-    assert agent.budget.remaining_s() <= 45.0
+    assert agent.budget.deadline_s <= 90.0
+    assert agent.budget.remaining_s() > 45.0
+    # Retrieval itself still stops at the pass ceiling.
+    assert _stop_reason(ctx, started=ctx.clock() - 100.0, ceiling=45.0) == "ceiling"
 
 
 def test_the_caps_are_the_phase_caps() -> None:

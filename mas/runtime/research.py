@@ -464,7 +464,7 @@ class ExtractNode:
                     state,
                     ctx,
                     source,
-                    reason=analysis_failure_reason(exc, ctx),
+                    reason=analysis_failure_reason(exc, ctx.budget),
                     detail=str(exc),
                 )
                 state.note(f"extract: source {source.url} failed: {exc}")

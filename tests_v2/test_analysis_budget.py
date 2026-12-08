@@ -144,7 +144,6 @@ def test_an_unfetched_or_unanalysed_source_does_not_hold_a_share() -> None:
             analysis_reason="deadline",
         )
     )
-    assert [source.source_id for source in state.sources]
     captured, analysed, unanalysed = state.analysis_counts()
     # s_1 is captured but not yet read, so it is unanalysed too; s_2 never was.
     assert (captured, analysed, unanalysed) == (2, 0, 2)
@@ -198,13 +197,12 @@ def test_a_timeout_with_no_budget_is_a_deadline_and_one_with_budget_is_a_timeout
     tmp_path: Path,
 ) -> None:
     budget = RunBudget(deadline_s=10.0, attempt_timeout_s=5.0)
-    ctx = type("Ctx", (), {"budget": budget})()
     error = SupervisorError("extract", attempts=1, last_kind="timeout", links_tried=["gateway"])
-    assert analysis_failure_reason(error, ctx) == "timeout"
+    assert analysis_failure_reason(error, budget) == "timeout"
     auth = SupervisorError("extract", attempts=1, last_kind="auth", links_tried=["gateway"])
-    assert analysis_failure_reason(auth, ctx) == "auth"
+    assert analysis_failure_reason(auth, budget) == "auth"
     budget.started_at = budget.clock() - 11.0
-    assert analysis_failure_reason(error, ctx) == "deadline"
+    assert analysis_failure_reason(error, budget) == "deadline"
 
 
 # ---------------------------------------------------------------------------

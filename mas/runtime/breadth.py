@@ -31,6 +31,12 @@ The pass is deliberately small and deliberate about its own limits:
   that will not extract or a claim that will not validate is counted and named
   in the notes, and the run continues to consistency with whatever evidence it
   has.
+* **The pass ceiling bounds retrieval, not the page's read (phase 13).** The
+  45 s ceiling is the pass's allowance for queries and fetches, itself capped by
+  what the run can spare after every captured source keeps its analysis share.
+  A page the pass captures is extracted and its claims validated on that page's
+  own share, so a page cannot be fetched inside the ceiling and then left
+  unread because the ceiling ran out — the phase-12 failure.
 
 The node writes :class:`~mas.runtime.state.BreadthReport` on the run state and
 emits ``breadth.query`` and ``breadth.result``. ``skipped (reason)`` and
@@ -743,7 +749,18 @@ class BreadthNode:
         started: float,
         ceiling: float,
     ) -> None:
-        """Read one captured page on its reservation, then validate its claims."""
+        """Read one captured page on its reservation, then validate its claims.
+
+        The page's share covers the whole read: the extract call and the
+        validation of the claims it produced. That is the phase-13 correction to
+        phase 11 — the 45 s pass ceiling bounds retrieval, but a page the pass
+        chose to capture is read and checked on the share the run reserved for
+        it. Phase 12's failure survived the first half of this fix: the page was
+        analysed, but the pass ceiling then left three of its four claims
+        unvalidated, so the figure that should have conflicted never reached the
+        detector.
+        """
+        del started, ceiling
         url = source.url
         left = source_analysis_budget_s(ctx)
         if left < MIN_ATTEMPT_S:
@@ -757,16 +774,17 @@ class BreadthNode:
             )
             state.note(f"breadth: extraction skipped for {url} (deadline: {left:.1f}s left)")
             return
+        agent = _analysis_agent(ctx)
         extract_started = ctx.clock()
         try:
-            claims = self._extract_source(state, ctx, source)
+            claims = self._extract_source(state, ctx, source, agent)
         except (SupervisorError, OSError, SnapshotError, LedgerError) as exc:
             report.extract_failures += 1
             mark_unanalysed(
                 state,
                 ctx,
                 source,
-                reason=analysis_failure_reason(exc, ctx),
+                reason=analysis_failure_reason(exc, agent.budget),
                 detail=str(exc),
             )
             state.note(f"breadth: extraction failed for {url}: {type(exc).__name__}: {exc}")
@@ -779,7 +797,7 @@ class BreadthNode:
             seconds=ctx.clock() - extract_started,
         )
         report.new_claims += len(claims)
-        failed, skipped, reason = self._validate_claims(state, ctx, claims, started, ceiling)
+        failed, skipped, reason = self._validate_claims(state, ctx, agent, claims)
         report.validation_skipped += skipped
         if reason:
             report.skipped_reason = report.skipped_reason or reason
@@ -824,10 +842,12 @@ class BreadthNode:
         )
 
     @staticmethod
-    def _extract_source(state: RunState, ctx: RunContext, source: SourceRef) -> list[Claim]:
+    def _extract_source(
+        state: RunState, ctx: RunContext, source: SourceRef, agent: AgentContext
+    ) -> list[Claim]:
         text = ctx.snapshots.get(source.sha256)
         outcome = extract_claims(
-            _analysis_agent(ctx),
+            agent,
             state.question,
             SnapshotText(source_id=source.source_id, sha256=source.sha256, text=text),
             max_claims=ctx.max_claims_per_source,
@@ -840,20 +860,26 @@ class BreadthNode:
 
     @staticmethod
     def _validate_claims(
-        state: RunState, ctx: RunContext, claims: Sequence[Claim], started: float, ceiling: float
+        state: RunState, ctx: RunContext, agent: AgentContext, claims: Sequence[Claim]
     ) -> tuple[int, int, str]:
+        """Validate the page's claims inside the rest of its own share."""
         failed = 0
         skipped = 0
         reason = ""
+        budget = agent.budget
         for index, claim in enumerate(claims):
-            reason = _stop_reason(ctx, started, ceiling)
-            if reason:
+            if budget is not None and budget.stopped():
+                reason = "cancelled"
+                skipped = len(claims) - index
+                break
+            if budget is not None and budget.remaining_s() < MIN_ATTEMPT_S:
+                reason = "budget"
                 skipped = len(claims) - index
                 break
             try:
                 text = ctx.snapshots.get(claim.source_sha256)
                 validate_claim(
-                    _bounded_agent(ctx, started, ceiling),
+                    agent,
                     claim,
                     SnapshotText(
                         source_id=claim.source_id,
@@ -879,28 +905,6 @@ class BreadthNode:
                 "refused": report.fetch_refused,
             },
         )
-
-
-def _bounded_agent(ctx: RunContext, started: float, ceiling: float) -> AgentContext:
-    """An agent context whose budget cannot outlive the pass's retrieval ceiling.
-
-    The run's budget is the outer bound; this one is the smaller of the two, so
-    one validation cannot spend three 90-second attempts while the pass is
-    supposed to finish inside its ceiling. The supervisor's attempt counter is
-    still the run's (health and tokens are shared); only the deadline and
-    per-attempt timeout are narrowed.
-    """
-    left = min(
-        ctx.budget.remaining_s(),
-        ceiling - (ctx.clock() - started),
-    )
-    budget = replace(
-        ctx.budget,
-        deadline_s=max(0.05, left),
-        attempt_timeout_s=max(0.05, min(ctx.budget.attempt_timeout_s, left)),
-        max_attempts_per_run=max(1, ctx.budget.attempts_left()),
-    )
-    return replace(ctx.agent(), budget=budget)
 
 
 def _analysis_agent(ctx: RunContext) -> AgentContext:

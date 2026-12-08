@@ -42,7 +42,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
 from mas.ledger.snapshots import SnapshotError
-from mas.supervisor import SupervisorError
+from mas.supervisor import RunBudget, SupervisorError
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from mas.runtime.engine import RunContext
@@ -132,16 +132,18 @@ def source_analysis_budget_s(ctx: RunContext) -> float:
     return max(0.0, min(ctx.budget.remaining_s(), per_source_reserve_s(ctx)))
 
 
-def analysis_failure_reason(exc: BaseException, ctx: RunContext) -> str:
+def analysis_failure_reason(exc: BaseException, budget: RunBudget | None) -> str:
     """The short word a person reads for why a source was not analysed.
 
     ``deadline`` is a supervisor timeout that ran out of the budget it was
     given; ``timeout`` is one link timing out while the run still had room; the
     other supervisor kinds are used as they are. A failed snapshot read or
-    ledger write is named by what failed, never as a model problem.
+    ledger write is named by what failed, never as a model problem. ``budget``
+    is the budget the failed call ran under, which inside a breadth pass is the
+    page's own share rather than the run's.
     """
     if isinstance(exc, SupervisorError):
-        if ctx.budget.remaining_s() <= _REASON_WINDOW_S:
+        if budget is not None and budget.remaining_s() <= _REASON_WINDOW_S:
             return REASON_DEADLINE
         if exc.last_kind == "timeout":
             return "timeout"
