@@ -168,7 +168,8 @@ export class AnswerView {
     for (const block of this.root.querySelectorAll(".answer__conflict")) {
       block.classList.remove("answer__conflict");
     }
-    const presented = this.conflicts.filter(
+    const groups = Array.isArray(this.conflicts) ? this.conflicts : [];
+    const presented = groups.filter(
       (group) => group.handling === "presented" && Array.isArray(group.claim_ids) && group.claim_ids.length > 1,
     );
     if (!presented.length) return;

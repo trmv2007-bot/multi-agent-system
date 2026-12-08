@@ -241,7 +241,8 @@ export class EvidencePanel {
 
   /** Both sides of a detected disagreement, with each claim's quote and source. */
   disagreementSection(claimId) {
-    const group = this.conflicts.find(
+    const groups = Array.isArray(this.conflicts) ? this.conflicts : [];
+    const group = groups.find(
       (item) => Array.isArray(item.claim_ids) && item.claim_ids.includes(claimId),
     );
     if (!group) return null;
