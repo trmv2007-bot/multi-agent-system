@@ -41,10 +41,11 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final, Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+from mas.agents.context import AgentContext
 from mas.agents.extractor import extract_claims
 from mas.agents.validator import validate_claim
 from mas.contracts import new_source_id
@@ -624,7 +625,7 @@ class BreadthNode:
                 new_urls.append(hit.url)
         return new_urls
 
-    def _fetch_new_pages(  # noqa: PLR0913 - the pass's inputs are explicit
+    def _fetch_new_pages(  # noqa: C901, PLR0913 - the linear fetch/record path
         self,
         *,
         state: RunState,
@@ -671,23 +672,34 @@ class BreadthNode:
                     "not extracted again"
                 )
                 continue
+            stop = _stop_reason(ctx, started)
+            if stop:
+                report.skipped_reason = stop
+                report.extract_skipped += 1
+                state.note(f"breadth: extraction skipped for {url} ({stop})")
+                continue
             try:
-                claims = self._extract_source(state, ctx, source)
+                claims = self._extract_source(state, ctx, source, started)
             except (SupervisorError, OSError, SnapshotError, LedgerError) as exc:
                 report.extract_failures += 1
                 state.note(f"breadth: extraction failed for {url}: {type(exc).__name__}: {exc}")
                 continue
             report.new_claims += len(claims)
-            failed = self._validate_claims(state, ctx, claims)
+            failed, skipped = self._validate_claims(state, ctx, claims, started)
+            report.validation_skipped += skipped
             if failed:
                 report.validation_failures += failed
                 state.note(f"breadth: validation failed for {failed} claim(s) from {url}")
+            if skipped:
+                state.note(f"breadth: {skipped} claim(s) from {url} left unvalidated ({stop or 'ceiling'})")
 
     @staticmethod
-    def _extract_source(state: RunState, ctx: RunContext, source: SourceRef) -> list[Claim]:
+    def _extract_source(
+        state: RunState, ctx: RunContext, source: SourceRef, started: float
+    ) -> list[Claim]:
         text = ctx.snapshots.get(source.sha256)
         outcome = extract_claims(
-            ctx.agent(),
+            _bounded_agent(ctx, started),
             state.question,
             SnapshotText(source_id=source.source_id, sha256=source.sha256, text=text),
             max_claims=ctx.max_claims_per_source,
@@ -699,13 +711,19 @@ class BreadthNode:
         return list(outcome.claims)
 
     @staticmethod
-    def _validate_claims(state: RunState, ctx: RunContext, claims: Sequence[Claim]) -> int:
+    def _validate_claims(
+        state: RunState, ctx: RunContext, claims: Sequence[Claim], started: float
+    ) -> tuple[int, int]:
         failed = 0
-        for claim in claims:
+        skipped = 0
+        for index, claim in enumerate(claims):
+            if _stop_reason(ctx, started):
+                skipped = len(claims) - index
+                break
             try:
                 text = ctx.snapshots.get(claim.source_sha256)
                 validate_claim(
-                    ctx.agent(),
+                    _bounded_agent(ctx, started),
                     claim,
                     SnapshotText(
                         source_id=claim.source_id,
@@ -718,7 +736,7 @@ class BreadthNode:
         state.counters.validations_failed += failed
         summary = ctx.ledger.summary()
         state.counters.verdicts = dict(summary.by_verdict)
-        return failed
+        return failed, skipped
 
     @staticmethod
     def _emit_result(ctx: RunContext, *, found: int, report: BreadthReport) -> None:
@@ -730,6 +748,28 @@ class BreadthNode:
                 "skipped_reason": report.skipped_reason,
             },
         )
+
+
+def _bounded_agent(ctx: RunContext, started: float) -> AgentContext:
+    """An agent context whose budget cannot outlive the pass's wall-clock ceiling.
+
+    The run's budget is the outer bound; this one is the smaller of the two, so
+    a single extraction cannot spend three 90-second attempts while the pass is
+    supposed to finish in forty-five seconds. The supervisor's attempt counter
+    is still the run's (health and tokens are shared); only the deadline and
+    per-attempt timeout are narrowed.
+    """
+    left = min(
+        ctx.budget.remaining_s(),
+        ctx.breadth_max_seconds - (ctx.clock() - started),
+    )
+    budget = replace(
+        ctx.budget,
+        deadline_s=max(0.05, left),
+        attempt_timeout_s=max(0.05, min(ctx.budget.attempt_timeout_s, left)),
+        max_attempts_per_run=max(1, ctx.budget.attempts_left()),
+    )
+    return replace(ctx.agent(), budget=budget)
 
 
 def _stop_reason(ctx: RunContext, started: float) -> str:

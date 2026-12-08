@@ -158,6 +158,10 @@ class BreadthReport(BaseModel):
     search_failures: int = Field(default=0, ge=0)
     extract_failures: int = Field(default=0, ge=0)
     validation_failures: int = Field(default=0, ge=0)
+    extract_skipped: int = Field(default=0, ge=0)
+    """Pages fetched but not extracted because the wall-clock ceiling arrived."""
+    validation_skipped: int = Field(default=0, ge=0)
+    """Claims left unvalidated because the pass ran out of its wall-clock ceiling."""
 
     def line(self) -> str:
         """The one line the CLI and the dashboard show, or ``""`` for no line."""

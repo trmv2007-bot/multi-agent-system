@@ -7,6 +7,7 @@ from typing import Any, cast
 
 import pytest
 
+from mas.agents.context import AgentContext
 from mas.api.manager import RunManager
 from mas.ledger.models import Claim
 from mas.runtime.breadth import (
@@ -15,6 +16,7 @@ from mas.runtime.breadth import (
     QUERIES_PER_TARGET,
     BreadthNode,
     BreadthTarget,
+    _bounded_agent,
     breadth_queries,
     build_breadth_queries,
     normalise_url,
@@ -23,6 +25,7 @@ from mas.runtime.breadth import (
 from mas.runtime.cli import _report_rows
 from mas.runtime.state import BreadthReport, RunState
 from mas.settings import load_settings
+from mas.supervisor import RunBudget
 
 STRONG_TEXT = "US electric vehicle sales were the highest ever recorded in 2024."
 TRACKER_TEXT = (
@@ -236,6 +239,26 @@ async def test_a_disabled_node_changes_nothing() -> None:
     assert state.breadth is not None
     assert state.breadth.status == "disabled"
     assert state.breadth.line() == ""
+
+
+def test_a_breadth_model_call_cannot_outlive_the_ceiling(tmp_path: Any) -> None:
+    budget = RunBudget(deadline_s=600.0, attempt_timeout_s=90.0)
+    budget.started_at = budget.clock() - 100.0
+    settings = load_settings(environ={}, env_file=None)
+    ctx = cast(
+        Any,
+        SimpleNamespace(
+            budget=budget,
+            clock=budget.clock,
+            breadth_max_seconds=45.0,
+            agent=lambda: AgentContext(supervisor=cast(Any, None), settings=settings),
+        ),
+    )
+    agent = _bounded_agent(ctx, started=ctx.clock() - 100.0)
+    assert agent.budget is not None
+    assert agent.budget.deadline_s <= 45.0
+    assert agent.budget.attempt_timeout_s <= 45.0
+    assert agent.budget.remaining_s() <= 45.0
 
 
 def test_the_caps_are_the_phase_caps() -> None:
