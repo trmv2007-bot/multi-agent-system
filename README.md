@@ -292,10 +292,12 @@ dashboard in Chromium. Nothing in CI touches the network or needs a key.
   11 selects at most two uncorroborated claims per run (a numeric claim whose
   signature group has one member, then a strongly worded claim from one source),
   builds two queries from each claim, dedupes results against every URL already
-  captured, and fetches at most two new pages. Those pages go through the same
-  extraction, quote guard and validation as every other source, with a budget
-  capped at the pass's wall-clock ceiling so one slow page cannot hold the run. A short budget
-  records `skipped (budget)`, and a pass that finds nothing records
+  captured, and fetches at most two new pages. Inside a priority, the claim whose
+  words, year and metric match the question sorts first. Those pages go through
+  the same extraction, quote guard and validation as every other source, with a
+  budget capped at the pass's wall-clock ceiling so one slow page cannot hold the
+  run. A short run budget, a spent ceiling or a cancelled run records
+  `skipped (budget|ceiling|cancelled)`, and a pass that finds nothing records
   `no_new_sources`; neither is a run failure. It cannot reach a paywalled page,
   a page behind a login, or a page the search engine never surfaces for any of
   its two queries — the negative result is reported with its cause rather than

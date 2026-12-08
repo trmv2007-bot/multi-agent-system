@@ -592,8 +592,11 @@ never captured a page that said 7.4%. Phase 11 adds one node, `breadth`, between
 signature groups the consistency module already forms. Priority one is a numeric
 claim whose group has exactly one member; priority two is a strongly worded claim
 (`first`, `only`, `never`, superlatives) asserted by a single source. Claims are
-ordered by id inside each priority and capped at two per run; the claims past the
-cap are counted in `overflow`, never dropped silently.
+ordered by question relevance then claim id inside each priority and capped at
+two per run; the claims past the cap are counted in `overflow`, never dropped
+silently. Relevance is three deterministic parts: shared content words between
+the question and the claim, a matching year in the signature's period, and the
+signature's metric named in the question.
 
 **Two queries per claim, two fetches per run.** The first query is the claim's
 subject, metric and period; the second asks for a disagreement (`different
@@ -620,9 +623,10 @@ itself failed), and the run continues; it cannot hold the whole run hostage.
 
 **Honest non-outcomes.** `RunState.breadth` is a `BreadthReport` with `status`
 (`disabled`, `not_needed`, `skipped`, `no_new_sources`, `widened`), `queries`,
-`fetched`, `new_claims`, `skipped_reason` and the cap/failure counts. A short run
-budget or a spent wall-clock ceiling records `skipped (reason)` before the first
-query; finding nothing new records `no_new_sources` with the run unchanged and
+`fetched`, `new_claims`, `skipped_reason` and the cap/failure counts.
+`skipped_reason` is `budget` (the run's own time left), `ceiling` (the pass's
+wall-clock limit) or `cancelled`, and it is recorded before the first query when
+the run is already short; finding nothing new records `no_new_sources` with the run unchanged and
 still `succeeded`. The CLI prints the one line in its report table, and the
 dashboard shows it in the answer meta without warning styling.
 
