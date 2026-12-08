@@ -40,6 +40,7 @@ export class AnswerView {
     this.nodes = [];
     this.selected = null;
     this.text = "";
+    this.conflicts = [];
     this.plain = !globalThis.AGXMarkdown;
 
     this.root.addEventListener("click", (event) => {
@@ -66,6 +67,12 @@ export class AnswerView {
   setSelected(claimId) {
     this.selected = claimId;
     this.refreshChips();
+  }
+
+  /** The disagreement groups the run detected, with how the answer handled them. */
+  setConflicts(conflicts) {
+    this.conflicts = Array.isArray(conflicts) ? conflicts : [];
+    this.markConflicts();
   }
 
   setText(text) {
@@ -114,6 +121,7 @@ export class AnswerView {
     });
     this.blocks = blocks;
     this.refreshChips();
+    this.markConflicts();
   }
 
   chipify(html, ids) {
@@ -145,6 +153,47 @@ export class AnswerView {
       if (button.title !== title) button.title = title;
       if (claimId === this.selected) button.setAttribute("aria-current", "true");
       else button.removeAttribute("aria-current");
+    }
+  }
+
+  /** Badge the paragraph that presents both sides of a disagreement.
+   *
+   * A group is only marked when the answer `presented` it: two or more of the
+   * group's claims are cited in the same block. A block is the sentence for a
+   * one-sentence paragraph and the whole paragraph otherwise; the badge says
+   * the sentence presents a disagreement, not that the page picked a side.
+   */
+  markConflicts() {
+    for (const badge of this.root.querySelectorAll(".conflict-badge")) badge.remove();
+    for (const block of this.root.querySelectorAll(".answer__conflict")) {
+      block.classList.remove("answer__conflict");
+    }
+    const presented = this.conflicts.filter(
+      (group) => group.handling === "presented" && Array.isArray(group.claim_ids) && group.claim_ids.length > 1,
+    );
+    if (!presented.length) return;
+    const buttons = Array.from(this.root.querySelectorAll("button.cite"));
+    for (const group of presented) {
+      const wanted = new Set(group.claim_ids);
+      const seen = new Map();
+      for (const button of buttons) {
+        if (!wanted.has(button.dataset.claim)) continue;
+        const block =
+          button.closest("p, li, h1, h2, h3, h4, h5, h6, blockquote, td") ?? button.parentElement;
+        if (!block) continue;
+        if (!seen.has(block)) seen.set(block, new Set());
+        seen.get(block).add(button.dataset.claim);
+      }
+      for (const [block, claims] of seen) {
+        if (claims.size < 2) continue;
+        block.classList.add("answer__conflict");
+        const badge = document.createElement("span");
+        badge.className = "conflict-badge";
+        badge.textContent = "sources disagree";
+        const values = (group.values ?? []).map((value) => value.display).join(" vs ");
+        badge.title = `This sentence presents a disagreement${values ? `: ${values}` : ""}. Both values are shown; neither is picked as correct.`;
+        block.prepend(badge);
+      }
     }
   }
 

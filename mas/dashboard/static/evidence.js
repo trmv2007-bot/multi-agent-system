@@ -80,6 +80,8 @@ export class EvidencePanel {
     this.isLive = false;
     this.serial = 0;
     this.label = "";
+    this.conflicts = [];
+    this.conflictSignature = "";
 
     closeButton.addEventListener("click", () => this.close());
     this.panel.addEventListener("keydown", (event) => {
@@ -104,6 +106,15 @@ export class EvidencePanel {
     this.runId = runId;
     this.isLive = live;
     if (label !== null) this.label = label;
+  }
+
+  setConflicts(conflicts) {
+    const list = Array.isArray(conflicts) ? conflicts : [];
+    const signature = JSON.stringify(list);
+    if (signature === this.conflictSignature) return;
+    this.conflictSignature = signature;
+    this.conflicts = list;
+    if (this.isOpen && this.detail) this.render();
   }
 
   async open(claimId, { label = "" } = {}) {
@@ -199,6 +210,8 @@ export class EvidencePanel {
       }),
     );
 
+    const disagreement = this.disagreementSection(claim.claim_id);
+    if (disagreement) body.append(disagreement);
     body.append(this.captureSection(quote, offset));
     body.append(this.sourceSection(source));
     body.append(this.historySection());
@@ -224,6 +237,45 @@ export class EvidencePanel {
     actions.append(hint);
     body.append(actions);
     this.body.replaceChildren(body);
+  }
+
+  /** Both sides of a detected disagreement, with each claim's quote and source. */
+  disagreementSection(claimId) {
+    const group = this.conflicts.find(
+      (item) => Array.isArray(item.claim_ids) && item.claim_ids.includes(claimId),
+    );
+    if (!group) return null;
+    const section = element("section", "panel__section panel__section--conflict");
+    const label = element("h3", "panel__label", "Sources disagree");
+    section.append(label);
+    const values = (group.values ?? []).map((item) => item.display).join(" vs ");
+    const handled = group.handling === "presented" ? "presented in the answer" : group.handling === "omitted" ? "omitted from the answer" : "not presented";
+    section.append(
+      element(
+        "p",
+        "panel__note",
+        `${values} for the same ${group.metric} in ${group.period}. The run handled this as ${handled}; it does not pick a value.`,
+      ),
+    );
+    const list = element("ul", "conflict-list");
+    for (const item of group.values ?? []) {
+      const row = element("li", "conflict-side");
+      row.append(element("span", "conflict-side__value", item.display ?? ""));
+      row.append(element("p", "conflict-side__claim", item.text ?? ""));
+      if (item.quote) row.append(element("blockquote", "version__quote", `“${item.quote}”`));
+      if (item.source_url) {
+        const link = element("a", "panel__source-url", href(item.source_url));
+        link.href = item.source_url;
+        link.target = "_blank";
+        link.rel = "noreferrer noopener";
+        row.append(link);
+      } else if (item.source_id) {
+        row.append(element("span", "quiet", item.source_id));
+      }
+      list.append(row);
+    }
+    section.append(list);
+    return section;
   }
 
   captureSection(quote, offset) {

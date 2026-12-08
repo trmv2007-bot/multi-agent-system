@@ -319,6 +319,18 @@ function runFrom(detail, claims, terminal) {
   run.notes = Array.isArray(state.notes) ? state.notes : [];
   run.sources = Array.isArray(state.sources) ? state.sources : [];
   run.error = state.error ?? null;
+  run.outcome = state.outcome || detail.summary?.outcome || run.status;
+  const handled = new Map(
+    (Array.isArray(state.answer?.conflicts) ? state.answer.conflicts : []).map((item) => [
+      item.group_id,
+      item,
+    ]),
+  );
+  run.conflicts = (Array.isArray(detail.conflicts) ? detail.conflicts : []).map((group) => ({
+    ...group,
+    handling: handled.get(group.group_id)?.handling ?? null,
+    violations: handled.get(group.group_id)?.violations ?? 0,
+  }));
   run.live = fmt.isLive(run.status);
   run.recording = !run.live;
 
@@ -425,6 +437,7 @@ async function selectRun(runId) {
     if (actions) run.computer = computerFromActions(actions, detail.state);
     store.set({ run, selectedClaim: null, activeBuild: null });
     panel.setRun(runId, { live: run.live });
+    panel.setConflicts(run.conflicts);
     if (run.live) openStream(runId);
     else ensureNoTicker();
     history.replaceState(null, "", `#${runId}`);
@@ -456,6 +469,7 @@ async function refreshActiveRun() {
     orderClaims(run);
     store.set({ run });
     panel.setRun(runId, { live: run.live });
+    panel.setConflicts(run.conflicts);
     if (!live) {
       ensureNoTicker();
       loadRuns();
@@ -965,6 +979,7 @@ function renderAnswer(state) {
     if (hasText) {
       answer.setText(run.answerText);
       answer.setClaims(run.claims);
+      answer.setConflicts(run.conflicts);
       answer.setSelected(state.selectedClaim);
       renderAnswerMeta(run);
     } else {
@@ -972,6 +987,7 @@ function renderAnswer(state) {
     }
   }
   answer.setClaims(run.claims);
+  answer.setConflicts(run.conflicts);
   answer.setSelected(state.selectedClaim);
 }
 
@@ -984,6 +1000,20 @@ function renderAnswerMeta(run) {
   const bits = [fmt.count(words, "word"), fmt.count(cited, "citation")];
   if (!run.live && duration) bits.push(`finished in ${fmt.elapsed(duration)}`);
   el.answerMeta.replaceChildren(document.createTextNode(bits.join(" · ")));
+  const disagreements = Array.isArray(run.conflicts) ? run.conflicts : [];
+  if (disagreements.length) {
+    const presented = disagreements.filter((group) => group.handling === "presented").length;
+    const omitted = disagreements.filter((group) => group.handling === "omitted").length;
+    const parts = [
+      `${disagreements.length} disagreement${disagreements.length === 1 ? "" : "s"}`,
+      presented ? `${presented} presented` : "",
+      omitted ? `${omitted} omitted` : "",
+    ].filter(Boolean);
+    el.answerMeta.append(
+      document.createTextNode(" · "),
+      node("span", "flag flag--conflict", parts.join(", ")),
+    );
+  }
   if (uncited > 0) {
     el.answerMeta.append(
       document.createTextNode(" · "),

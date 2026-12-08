@@ -620,6 +620,11 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
             },
         )
 
+    @router.get("/runs/{run_id}/conflicts")
+    async def run_conflicts(request: Request, run_id: RunId) -> dict[str, Any]:
+        """The disagreement groups this run detected, with both sides and sources."""
+        return _manager(request).conflicts(run_id)
+
     @router.get("/runs/{run_id}/claims")
     async def list_claims(request: Request, run_id: RunId) -> dict[str, Any]:
         return _manager(request).claims(run_id)

@@ -150,6 +150,9 @@ class RunSummary(BaseModel):
     sources_total: int = Field(ge=0)
     sources_failed: int = Field(ge=0)
     error: str | None = None
+    conflicts: int = Field(default=0, ge=0)
+    outcome: str = ""
+    """``succeeded (conflicted)`` when a run's answer had to present a disagreement."""
 
 
 @dataclass(frozen=True)
@@ -700,6 +703,8 @@ class RunManager:
             sources_total=len(state.sources),
             sources_failed=state.counters.sources_failed,
             error=state.error,
+            conflicts=len(state.conflicts),
+            outcome=state.outcome or state.status,
         )
 
     def list_runs(self, limit: int = 50) -> list[RunSummary]:
@@ -718,6 +723,33 @@ class RunManager:
             "run_id": state.run_id,
             "state": state.model_dump(mode="json"),
             "summary": _json(self.summary(state)),
+            "conflicts": self.conflicts(run_id)["conflicts"],
+        }
+
+    def conflicts(self, run_id: str) -> dict[str, Any]:
+        """Every disagreement group the run detected, with its sources joined in.
+
+        A record keeps both sides and their claims; the source URL is added here
+        so the evidence panel can show the two pages side by side without one
+        request per claim.
+        """
+        state = self.state(run_id)
+        sources = {item.source_id: item for item in state.sources}
+        records: list[dict[str, Any]] = []
+        for record in state.conflicts:
+            payload = _json(record)
+            payload["claim_ids"] = record.claim_ids
+            payload["sources"] = record.sources
+            for value in payload.get("values", []):
+                source = sources.get(str(value.get("source_id", "")))
+                value["source_url"] = (source.final_url or source.url) if source else ""
+                value["source_title"] = source.title if source else ""
+            records.append(payload)
+        return {
+            "run_id": run_id,
+            "conflicts": records,
+            "count": len(records),
+            "outcome": state.outcome or state.status,
         }
 
     def health(self) -> Health:

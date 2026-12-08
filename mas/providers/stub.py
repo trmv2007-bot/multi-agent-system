@@ -48,6 +48,14 @@ STUB_EXTRACTOR: Final = "stub-v1"
 FAIL_PREFIX: Final = "[fail]"
 """A question with this prefix makes the scripted model fail, for the failed-run state."""
 
+CONFLICT_PREFIX: Final = "[conflict]"
+"""A question with this prefix returns a corpus whose two sources disagree on one share.
+
+The pair is the real defect this corpus exists to make observable end to end:
+two sources, each quoted correctly, reporting 7.1% and 7.4% for the same share
+in the same quarter.
+"""
+
 
 @dataclass(frozen=True)
 class StubClaim:
@@ -158,6 +166,63 @@ STUB_QUERIES: Final[tuple[str, ...]] = (
     "acme annual results 2021",
 )
 
+
+
+_BEV_TRACKER: Final = (
+    "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle "
+    "market in 2Q24, according to the quarterly tracker. The figure was unchanged from "
+    "a year earlier, the report said."
+)
+
+_BEV_AGENCY: Final = (
+    "The share of battery electric vehicle sales in the U.S. light-duty vehicle market "
+    "was 7.4% in 2Q24 and 8.9% in 3Q24, the agency reported. The agency's series is "
+    "quarterly and not seasonally adjusted."
+)
+
+CONFLICT_SOURCES: Final[tuple[StubSource, ...]] = (
+    StubSource(
+        url="https://fixture.test/bev-tracker-2q24",
+        title="Quarterly EV tracker: 2Q24",
+        text=_BEV_TRACKER,
+        fingerprint="Battery electric vehicle sales accounted for 7.1%",
+        claims=(
+            StubClaim(
+                text=(
+                    "Battery electric vehicle sales accounted for 7.1% of the U.S. "
+                    "light-duty vehicle market in 2Q24."
+                ),
+                quote=(
+                    "Battery electric vehicle sales accounted for 7.1% of the U.S. "
+                    "light-duty vehicle market in 2Q24"
+                ),
+                reason="The share, the denominator, the entity and the quarter all match.",
+            ),
+        ),
+    ),
+    StubSource(
+        url="https://fixture.test/bev-agency-2q24",
+        title="Vehicle share report: 2Q24",
+        text=_BEV_AGENCY,
+        fingerprint="The share of battery electric vehicle sales",
+        claims=(
+            StubClaim(
+                text=(
+                    "The share of battery electric vehicle sales in the U.S. light-duty "
+                    "vehicle market was 7.4% in 2Q24."
+                ),
+                quote=(
+                    "The share of battery electric vehicle sales in the U.S. light-duty "
+                    "vehicle market was 7.4% in 2Q24"
+                ),
+                reason="The share, the denominator, the entity and the quarter all match.",
+            ),
+        ),
+    ),
+)
+
+_CONFLICT_QUERY: Final = "fixture bev share 2q24"
+
 _ANSWER_SHAPE: Final = (
     "Acme reported revenue of 4.2 billion dollars for fiscal 2021, 12% above the "
     "previous year.{first} Its cloud business grew 31% over the same period and "
@@ -172,7 +237,7 @@ makes the run ``degraded``, which is what the dashboard's honesty badge is for.
 
 
 def _claims_of(text: str) -> tuple[StubClaim, ...]:
-    for source in STUB_SOURCES:
+    for source in (*STUB_SOURCES, *CONFLICT_SOURCES):
         if source.fingerprint and source.fingerprint in text:
             return source.claims
     return ()
@@ -180,7 +245,7 @@ def _claims_of(text: str) -> tuple[StubClaim, ...]:
 
 def _source_for(url: str) -> StubSource | None:
     target = url.strip().rstrip("/")
-    for source in STUB_SOURCES:
+    for source in (*STUB_SOURCES, *CONFLICT_SOURCES):
         if source.url.rstrip("/") == target:
             return source
     return None
@@ -379,6 +444,8 @@ class StubProvider:
         if role == "classify":
             if "<<<BUILD_BRIEF" in prompt:
                 return json.dumps(_build_plan(prompt))
+            if CONFLICT_PREFIX in prompt:
+                return json.dumps({"queries": [_CONFLICT_QUERY]})
             return json.dumps({"queries": list(STUB_QUERIES)})
         if role == "extract":
             claims = _claims_of(prompt)
@@ -408,7 +475,7 @@ class StubProvider:
     def _verdict(prompt: str) -> dict[str, Any]:
         claim = _strip_block(prompt, "CLAIM").strip()
         quote = _strip_block(prompt, "QUOTE").strip()
-        for source in STUB_SOURCES:
+        for source in (*STUB_SOURCES, *CONFLICT_SOURCES):
             for scripted in source.claims:
                 if _same_text(scripted.text, claim):
                     return {
@@ -424,6 +491,8 @@ class StubProvider:
 
     @staticmethod
     def _write(prompt: str) -> str:
+        if CONFLICT_PREFIX in prompt:
+            return _write_conflict(prompt)
         claims: list[tuple[str, str]] = []
         for line in prompt.splitlines():
             if not line.startswith("- ["):
@@ -450,6 +519,30 @@ class StubProvider:
             first=f" [{by_phrase['revenue']}]",
             second=f" [{by_phrase['cloud']}][{by_phrase['share']}]",
         )
+
+
+def _write_conflict(prompt: str) -> str:
+    """The scripted writer presents both sides of the planted disagreement."""
+    claims: list[tuple[str, str]] = []
+    for line in prompt.splitlines():
+        if not line.startswith("- ["):
+            continue
+        closing = line.find("]")
+        if closing <= len(CLAIM_LINE_PREFIX):
+            continue
+        claim_id = line[len(CLAIM_LINE_PREFIX) : closing].strip()
+        if claim_id.startswith("c_"):
+            claims.append((claim_id, line[closing + 1 :].strip()))
+    low = _pick(claims, "7.1%")
+    high = _pick(claims, "7.4%")
+    if not (low and high):
+        return ""
+    return (
+        "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty "
+        f"vehicle market in 2Q24 in one source [{low}], while a second source put the "
+        f"same share at 7.4% for the same quarter [{high}]. The two figures disagree "
+        "and neither is presented as the correct one."
+    )
 
 
 def _pick(claims: list[tuple[str, str]], needle: str) -> str:
@@ -534,13 +627,14 @@ def stub_search(
     """Answer a search with the fixture sources, whatever was asked."""
     del timeout_s
     started = time.perf_counter()
+    corpus = CONFLICT_SOURCES if _CONFLICT_QUERY in query.lower() else STUB_SOURCES
     hits = tuple(
         SearchHit(
             title=source.title,
             url=source.url,
             snippet=source.text[:180],
         )
-        for source in STUB_SOURCES[:max_results]
+        for source in corpus[:max_results]
     )
     return SearchOutcome(
         query=query,

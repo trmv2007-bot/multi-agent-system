@@ -29,6 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from mas.agents.writer import Answer
 from mas.contracts import format_ts, new_run_id, utc_now
+from mas.ledger.models import ConflictRecord
 
 RunStatus = Literal["queued", "running", "interrupted", "succeeded", "failed", "cancelled"]
 """Every state a run can be in, including the two the API adds.
@@ -139,6 +140,12 @@ class Counters(BaseModel):
     extract_failures: int = Field(default=0, ge=0)
     validations_failed: int = Field(default=0, ge=0)
     verdicts: dict[str, int] = Field(default_factory=dict)
+    # Cross-claim consistency (additive; a run with fewer than two supported
+    # claims leaves these at zero).
+    signatures: int = Field(default=0, ge=0)
+    unsigned_claims: int = Field(default=0, ge=0)
+    conflicts: int = Field(default=0, ge=0)
+    conflict_violations: int = Field(default=0, ge=0)
 
     def count_verdict(self, verdict: str) -> None:
         self.verdicts[verdict] = self.verdicts.get(verdict, 0) + 1
@@ -166,6 +173,12 @@ class RunState(BaseModel):
     degraded: bool = False
     notes: list[str] = Field(default_factory=list)
     queries: list[str] = Field(default_factory=list)
+    # Cross-claim consistency (additive). ``conflicts`` is the detector's
+    # record, ``conflicted`` is the qualifier on a succeeded run, and
+    # ``outcome`` carries it as the words a person reads.
+    conflicts: list[ConflictRecord] = Field(default_factory=list)
+    conflicted: bool = False
+    outcome: str = ""
     # Build mode (additive; a research run leaves these at their defaults).
     build_title: str = ""
     build_sections: list[BuildSection] = Field(default_factory=list)

@@ -319,6 +319,27 @@ class ClaimVerdictPayload(_Payload):
     )
 
 
+class ClaimConflictPayload(_Payload):
+    """Two or more supported claims that cannot all be true as written.
+
+    Additive to the phase-2b contract. The record names both sides and their
+    sources; it carries no winner and no confidence, because a conflict is
+    presented or omitted, never resolved.
+    """
+
+    group_id: str
+    kind: Literal["value_mismatch", "cross_measure"]
+    claim_ids: list[str]
+    sources: list[str]
+    values: list[float]
+    displays: list[str]
+    subject: str
+    metric: str
+    period: str
+    relative_difference: float = 0.0
+    tolerance: float = 0.01
+
+
 class AnswerDeltaPayload(_Payload):
     text: str
 
@@ -637,6 +658,11 @@ class ClaimVerdictEvent(RunEvent):
     payload: ClaimVerdictPayload
 
 
+class ClaimConflictEvent(RunEvent):
+    kind: Literal["claim.conflict"] = "claim.conflict"
+    payload: ClaimConflictPayload
+
+
 class AnswerDeltaEvent(RunEvent):
     kind: Literal["answer.delta"] = "answer.delta"
     payload: AnswerDeltaPayload
@@ -733,6 +759,7 @@ KnownEvent = Annotated[
     | SourceCapturedEvent
     | ClaimExtractedEvent
     | ClaimVerdictEvent
+    | ClaimConflictEvent
     | AnswerDeltaEvent
     | AnswerFinalEvent
     | BuildFileEvent

@@ -463,6 +463,71 @@ dates, quantities, scope, entity identity, hedging), and a challenge can re-read
 the full snapshot. None of that eliminates it. A verdict is evidence of a reading,
 not proof of a fact.
 
+
+### Cross-claim consistency (phase 9, additive)
+
+A verdict grades one claim against one snapshot. It does not compare claims, and
+two supported claims can still contradict each other: on 2026-12-05 a real run
+cited 7.1% from ICCT and 7.4% from the EIA for the same Q2 2024 battery-electric
+share. Both quotes were correct, both verdicts were correct, and the answer read
+as if the sources agreed. `mas/runtime/consistency.py` runs after validation and
+before writing, on supported claims only.
+
+**The signature is deterministic.** Each supported claim is reduced to a
+subject noun phrase, a metric, a numeric value with its unit and scale, and a
+time period. The parser knows percentages, percentage points, currency with a
+magnitude word (million, billion, ...), counts, and dates, quarters, months,
+years and the common relative phrases; `2Q24`, `Q2 2024` and "the second
+quarter of 2024" normalise to one period. A share's subject is the numerator
+and the denominator together. A claim that does not yield all four parts has no
+signature and never joins a group — silence beats a false conflict.
+
+**Grouping.** Claims group when subject, metric, period and unit class match
+after normalisation (case, plurals, `U.S.`/`US`, unit synonyms, scale). The
+measure words a share is taken over (market, sales, revenue, volume, units,
+shipments, registrations, deliveries) are removed from the key and recorded as
+the group's *scope*; two claims whose scope differs are a candidate for the
+ambiguity call rather than for an automatic conflict.
+
+**Conflict.** Within a group, values are compared after scale conversion
+(`4.2 billion` equals `4200 million`) and a relative difference above 1% is a
+disagreement. The record carries `group_id`, `kind`
+(`value_mismatch` or `cross_measure`), every claim id, every value with its
+display form, and every source id. `claim.conflict` is emitted once per group
+(additive to the event contract), and the same record is stored in the run
+state's `conflicts` list.
+
+**One model call, only for ambiguity.** When two claims in a group describe
+their measure with different scope words, one typed call may answer
+`same_quantity` or `different_measure`. It may not choose a value. If the call
+fails, the group is treated as `same_quantity` with the failure on the record:
+a failed ambiguity check degrades to a conflict, never to silence. A run makes
+at most four such calls; past the cap the group is treated as the same quantity
+with the reason recorded.
+
+**The writer must be honest, and code checks it.** The writer is handed every
+group with both values and both sources and told to present each group in one
+sentence naming both values and both sources, or to leave the group out
+entirely. `mas/agents/writer.py` then checks the draft: citing every claim in a
+group is `presented`, citing none is `omitted`, and citing exactly one is a
+violation. The one-sided citation is stripped, counted in
+`conflict_violations`, and the writer is asked once more with an explicit
+instruction. If the rewrite still cites one side, both citations are removed
+and the group is recorded as `violated` with the reason. The answer gains a
+`conflicts` list of `{group_id, kind, claim_ids, values, source_ids, handling,
+violations, rewritten, reason?}`.
+
+**A conflicted run is not a plain success.** `state.conflicted` is true, and
+`state.outcome` (and the API summary's `outcome`) is `succeeded (conflicted)`.
+The terminal status stays `succeeded`: the run produced an answer, and the
+qualifier says the answer presents a disagreement instead of hiding it.
+
+**No winner, ever.** A conflict is never resolved by picking one value,
+averaging the two, preferring the newer source, or preferring the more
+authoritative one. The record has no `winner` field for the same reason a
+verdict has no confidence score: the system reports the disagreement and the
+evidence behind each side, and a person decides.
+
 ## 14. The explicit runtime: nodes, state, resume, cancel, replay
 
 Phase 3 replaced the graph framework with a list of nodes and one persisted

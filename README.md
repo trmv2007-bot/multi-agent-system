@@ -267,8 +267,18 @@ dashboard in Chromium. Nothing in CI touches the network or needs a key.
   about one quote in one snapshot, not about the world. During the phase-8
   sweep, a resignation report and a later reinstatement release both passed
   validation, and the answer repeated both as if they agreed: each claim was
-  supported by its own source, and nothing compared the two. Recency, source
-  authority and cross-source contradiction are not decided by this system.
+  supported by its own source, and nothing compared the two.
+- **Cross-claim consistency is numeric only.** Phase 9 compares supported
+  claims pairwise: if two of them give the same subject, metric and period in
+  the same unit class and the values differ by more than 1% (after scale
+  conversion), the run records a conflict and the writer must present both
+  values and both sources or omit the group. That catches the 7.1%/7.4% share
+  pair from 2026-12-05. It cannot see a contradiction with no comparable number
+  — the resignation/reinstatement pair has no signature — and it does not weigh
+  recency, authority or revisions: a conflict is presented, never resolved by
+  picking a winner, averaging, or trusting the newer source. A claim whose
+  signature is incomplete is left out rather than forced into a group, so a
+  missed conflict is the failure mode, not a fabricated one.
 - **The gateway is the only model route.** The default role chains contain only
   the gateway (`pooled-model` first, `pooled-deepseek` second). The Ollama
   adapter exists but is disabled unless `MAS_OLLAMA_ENABLED=true` and a role
@@ -302,7 +312,7 @@ mas/
   runtime/            the node engine, research, build, computer, CLI
   api/                FastAPI app, run manager, SSE, loopback token rules
   dashboard/          the static page and its ES modules
-  evals/              the harness, nine suites, the runner
+  evals/              the harness, ten suites, the runner
   overlay/, voice.py  the optional cursor overlay and local voice
 e2e_v2/               the browser tests
 docs/                 CONTRACTS.md, ARCHITECTURE.md, ADRs

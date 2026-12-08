@@ -32,12 +32,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from typing import Final
+from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from mas.agents.context import AgentContext, typed_payload
-from mas.ledger.models import Claim
+from mas.ledger.models import Claim, ConflictRecord
 
 WRITE_ROLE: Final = "write"
 
@@ -82,6 +82,16 @@ _CLAIM_LINE: Final = "- [{claim_id}] {text} (source {source_id}: {url})"
 
 _EMPTY_LIST: Final = "- (no claim is supported; say that the evidence did not establish an answer)"
 
+_CONFLICT_SYSTEM_RULES: Final = """
+
+6. Cross-source disagreements are listed after the claims. For each group you
+   must either present it explicitly — one sentence naming both values and both
+   sources, with a citation marker for every claim in the group — or leave the
+   group out entirely. Never cite one claim of a group without the others.
+7. Never average the values in a group, never choose one as correct, and never
+   call one more recent, more authoritative or more reliable than another. The
+   disagreement is the fact to report."""
+
 
 class WriterSource(BaseModel):
     """A source as the writer is allowed to see it: an id and a URL."""
@@ -91,6 +101,22 @@ class WriterSource(BaseModel):
     source_id: str
     url: str = ""
     final_url: str = ""
+
+
+class ConflictOutcome(BaseModel):
+    """How the final answer handled one detected disagreement."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    group_id: str
+    kind: str
+    claim_ids: list[str]
+    values: list[str] = Field(default_factory=list)
+    source_ids: list[str] = Field(default_factory=list)
+    handling: Literal["presented", "omitted", "violated"]
+    violations: int = Field(default=0, ge=0)
+    rewritten: bool = False
+    reason: str | None = None
 
 
 class Answer(BaseModel):
@@ -105,6 +131,10 @@ class Answer(BaseModel):
     word_count: int = Field(default=0, ge=0)
     reason: str | None = None
     """Why the answer is empty, when it is. Never a stand-in for an answer."""
+    conflicts: list[ConflictOutcome] = Field(default_factory=list)
+    """One outcome per detected disagreement group, in detection order."""
+    conflict_violations: int = Field(default=0, ge=0)
+    """Groups whose first draft cited exactly one side; fixed by strip and retry."""
 
 
 class _WritePayload(BaseModel):
@@ -125,9 +155,14 @@ def writer_prompt(
     claims: Sequence[Claim],
     sources: Sequence[WriterSource],
     *,
+    conflicts: Sequence[ConflictRecord] = (),
     max_words: int = DEFAULT_MAX_WORDS,
 ) -> tuple[str, str]:
-    """The system and user messages for one write, so a test can assert them."""
+    """The system and user messages for one write, so a test can assert them.
+
+    With no conflicts the two messages are byte-identical to the phase-3
+    writer: the disagreement rules exist only when there is a disagreement.
+    """
     by_id = {source.source_id: source for source in sources}
     lines: list[str] = []
     for claim in claims:
@@ -143,15 +178,19 @@ def writer_prompt(
         )
     body = "\n".join(lines) if lines else _EMPTY_LIST
     user = _USER_TEMPLATE.format(question=question.strip() or "(no question)", claims=body)
-    return _SYSTEM_PROMPT.format(max_words=max_words), user
+    if not conflicts:
+        return _SYSTEM_PROMPT.format(max_words=max_words), user
+    user = user + "\n\n" + conflict_section(conflicts, sources)
+    return _SYSTEM_PROMPT.format(max_words=max_words) + _CONFLICT_SYSTEM_RULES, user
 
 
-def write_answer(
+def write_answer(  # noqa: PLR0913 - the writer's inputs are deliberately explicit
     ctx: AgentContext,
     question: str,
     claims: Sequence[Claim],
     sources: Sequence[WriterSource],
     *,
+    conflicts: Sequence[ConflictRecord] = (),
     max_words: int = DEFAULT_MAX_WORDS,
 ) -> Answer:
     """Ask the writer, then enforce the citation rules in code.
@@ -159,25 +198,239 @@ def write_answer(
     Raises :class:`mas.supervisor.SupervisorError` when the model cannot be
     reached. An empty ``claims`` sequence is not a model call at all: there is
     nothing to write from, so the honest answer is an empty one with a reason.
+
+    When ``conflicts`` is not empty, each group must be presented with every
+    claim cited or left out entirely. A draft that cites exactly one side is
+    stripped and rewritten once with an explicit instruction; a rewrite that
+    does it again has both citations removed and the group recorded as
+    ``violated``.
     """
     if not claims:
         return Answer(text="", reason=_no_claims_reason(sources))
 
-    system, user = writer_prompt(question, claims, sources, max_words=max_words)
-    result = ctx.supervisor.call(
-        WRITE_ROLE,
-        [
-            {"role": "system", "content": system},
-            {"role": "user", "content": user},
-        ],
-        budget=ctx.budget,
-    )
+    system, user = writer_prompt(question, claims, sources, conflicts=conflicts, max_words=max_words)
+    messages: list[dict[str, str]] = [
+        {"role": "system", "content": system},
+        {"role": "user", "content": user},
+    ]
+    result = ctx.supervisor.call(WRITE_ROLE, messages, budget=ctx.budget)  # type: ignore[arg-type]
     text = result.text.strip()
     if text.startswith("{"):
         # A model that answered with JSON anyway is not failed for it; the text
         # field is the answer and anything else is not prose.
         text = _unwrap_json_text(result, text)
-    return finalise_answer(text, claims, max_words=max_words)
+    first = finalise_answer(text, claims, max_words=max_words)
+    answer, outcomes, partial = settle_conflicts(first, claims, conflicts)
+    if not partial:
+        return answer.model_copy(update={"conflicts": outcomes})
+
+    message = conflict_retry_message(partial)
+    retry = ctx.supervisor.call(
+        WRITE_ROLE,
+        [*messages, {"role": "user", "content": message}],  # type: ignore[list-item]
+        budget=ctx.budget,
+    )
+    retry_text = retry.text.strip()
+    if retry_text.startswith("{"):
+        retry_text = _unwrap_json_text(retry, retry_text)
+    if not retry_text:
+        return _finish_after_failed_retry(answer, outcomes, partial)
+    second, second_outcomes, second_partial = settle_conflicts(
+        finalise_answer(retry_text, claims, max_words=max_words), claims, conflicts
+    )
+    if not second.text.strip():
+        return _finish_after_failed_retry(answer, outcomes, partial)
+    return second.model_copy(
+        update={
+            "conflicts": merge_retry_outcomes(
+                second_outcomes, partial, still_partial=second_partial
+            ),
+            "conflict_violations": len(partial),
+        }
+    )
+
+
+def settle_conflicts(
+    answer: Answer,
+    claims: Sequence[Claim],
+    conflicts: Sequence[ConflictRecord],
+) -> tuple[Answer, list[ConflictOutcome], list[ConflictRecord]]:
+    """Measure each group, strip partial citations, and say what is left to retry.
+
+    A group is ``presented`` when every claim in it is cited, ``omitted`` when
+    none is, and a violation when only some are. A violation's markers are
+    removed from the text here — the answer never ships citing one side of a
+    disagreement — and the group is returned in the third slot so the caller can
+    rewrite once.
+    """
+    if not conflicts:
+        return answer, [], []
+    cited = set(answer.cited_claim_ids)
+    outcomes: list[ConflictOutcome] = []
+    partial: list[ConflictRecord] = []
+    removable: set[str] = set()
+    for conflict in conflicts:
+        group_ids = conflict.claim_ids
+        present = [claim_id for claim_id in group_ids if claim_id in cited]
+        if not present:
+            outcomes.append(_outcome(conflict, "omitted"))
+        elif len(present) == len(group_ids):
+            outcomes.append(_outcome(conflict, "presented"))
+        else:
+            removable.update(present)
+            partial.append(conflict)
+            outcomes.append(
+                _outcome(
+                    conflict,
+                    "violated",
+                    reason="the draft cited one side of the group; the citation was removed",
+                )
+            )
+    if not partial:
+        return answer, outcomes, []
+    cleaned = _remove_markers(answer.text, removable)
+    stripped = finalise_answer(cleaned, claims, max_words=max(1, len(cleaned.split())))
+    return stripped, outcomes, partial
+
+
+def _remove_markers(text: str, claim_ids: set[str]) -> str:
+    def keep(match: re.Match[str]) -> str:
+        return "" if match.group(1) in claim_ids else match.group(0)
+
+    cleaned = _MARKER_RE.sub(keep, text)
+    return re.sub(r"[ \t]{2,}", " ", cleaned).strip()
+
+
+def conflict_section(
+    conflicts: Sequence[ConflictRecord], sources: Sequence[WriterSource]
+) -> str:
+    """The disagreement block the writer sees, with both values and both sources."""
+    urls = {source.source_id: (source.final_url or source.url) for source in sources}
+    lines = [
+        "Sources disagree about these quantities. Every claim below was checked and is",
+        "supported by its own source; the values cannot all be true as written:",
+        "",
+    ]
+    for conflict in conflicts:
+        lines.append(
+            f"- group {conflict.group_id} — {conflict.metric} of {conflict.subject_label} "
+            f"in {conflict.period_label or conflict.period}:"
+        )
+        for item in conflict.values:
+            url = urls.get(item.source_id, "")
+            lines.append(
+                f"    [{item.claim_id}] {item.display} (source {item.source_id}: {url or 'unknown'})"
+            )
+    lines.extend(
+        [
+            "",
+            "For every group: either present the disagreement in one sentence naming both",
+            "values and both sources and citing every claim in the group, or leave the group",
+            "out entirely. Citing exactly one claim from a group is not allowed.",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def conflict_retry_message(partial: Sequence[ConflictRecord]) -> str:
+    """The one explicit instruction the rewrite gets."""
+    groups = ", ".join(conflict.group_id for conflict in partial)
+    return (
+        f"Your draft cited only one claim from disagreement group(s) {groups}. That is not "
+        "allowed. Rewrite the whole answer now. For each disagreement group, either name "
+        "both values and both sources in one sentence and cite every claim in the group, "
+        "or omit the group completely. Do not average the values, do not pick one as "
+        "correct, and do not leave a single citation from a group standing."
+    )
+
+
+def merge_retry_outcomes(
+    outcomes: Sequence[ConflictOutcome],
+    retried: Sequence[ConflictRecord],
+    *,
+    still_partial: Sequence[ConflictRecord],
+) -> list[ConflictOutcome]:
+    """Carry the first draft's violation into the retried answer's outcome."""
+    retried_ids = {conflict.group_id for conflict in retried}
+    still_ids = {conflict.group_id for conflict in still_partial}
+    merged: list[ConflictOutcome] = []
+    for outcome in outcomes:
+        if outcome.group_id not in retried_ids:
+            merged.append(outcome)
+            continue
+        if outcome.group_id in still_ids:
+            merged.append(
+                outcome.model_copy(
+                    update={
+                        "handling": "violated",
+                        "violations": 1,
+                        "rewritten": True,
+                        "reason": (
+                            "the rewrite still cited one side of the group; both citations "
+                            "were removed"
+                        ),
+                    }
+                )
+            )
+        else:
+            merged.append(
+                outcome.model_copy(
+                    update={
+                        "violations": 1,
+                        "rewritten": True,
+                        "reason": "the first draft cited one side; the rewrite fixed it",
+                    }
+                )
+            )
+    return merged
+
+
+def _finish_after_failed_retry(
+    answer: Answer, outcomes: Sequence[ConflictOutcome], partial: Sequence[ConflictRecord]
+) -> Answer:
+    still = {conflict.group_id for conflict in partial}
+    finished = [
+        outcome.model_copy(
+            update={
+                "handling": "violated",
+                "violations": 1,
+                "rewritten": True,
+                "reason": "the rewrite returned no usable text; the citation was removed",
+            }
+        )
+        if outcome.group_id in still
+        else outcome
+        for outcome in outcomes
+    ]
+    return answer.model_copy(
+        update={"conflicts": finished, "conflict_violations": len(partial)}
+    )
+
+
+def _outcome(
+    conflict: ConflictRecord, handling: Literal["presented", "omitted", "violated"], *, reason: str | None = None
+) -> ConflictOutcome:
+    return ConflictOutcome(
+        group_id=conflict.group_id,
+        kind=conflict.kind,
+        claim_ids=conflict.claim_ids,
+        values=[item.display for item in conflict.values],
+        source_ids=conflict.sources,
+        handling=handling,
+        reason=reason,
+    )
+
+
+def _no_claims_reason(sources: Sequence[WriterSource]) -> str:
+    if not sources:
+        return (
+            "no source was captured, so there was no evidence to support an answer; "
+            "the run did not guess"
+        )
+    return (
+        f"none of the {len(sources)} captured source(s) produced a claim the validator "
+        "supported, so there was no evidence to support an answer; the run did not guess"
+    )
 
 
 def finalise_answer(
@@ -209,18 +462,6 @@ def finalise_answer(
         stripped_citations=stripped,
         word_count=len(kept.split()),
         reason=None if kept else "the writer returned no usable text",
-    )
-
-
-def _no_claims_reason(sources: Sequence[WriterSource]) -> str:
-    if not sources:
-        return (
-            "no source was captured, so there was no evidence to support an answer; "
-            "the run did not guess"
-        )
-    return (
-        f"none of the {len(sources)} captured source(s) produced a claim the validator "
-        "supported, so there was no evidence to support an answer; the run did not guess"
     )
 
 

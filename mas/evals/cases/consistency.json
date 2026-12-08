@@ -1,0 +1,803 @@
+{
+  "schema_version": 1,
+  "suite": "consistency",
+  "cases": [
+    {
+      "id": "consistency.signatures_shapes",
+      "suite": "consistency",
+      "premise": "The deterministic parser reads percentages, currency with a magnitude, counts, years and dates, signs a fall, and refuses a claim with no number or no subject.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "signatures",
+        "texts": [
+          "In 2Q24, battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market.",
+          "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in the second quarter of 2024.",
+          "Acme reported revenue of $4.2 billion in 2021.",
+          "Acme employed 18,000 people in 2021.",
+          "Acme was founded in 2010.",
+          "It was 7.1% in 2021.",
+          "Acme's revenue fell 8% in 2021.",
+          "The filing on 2024-05-01 put the share at 7.1%."
+        ]
+      },
+      "checks": [
+        {
+          "id": "percent_metric",
+          "predicate": "equals",
+          "path": "signatures.0.signature.metric",
+          "expected": "share"
+        },
+        {
+          "id": "industry_quarter",
+          "predicate": "equals",
+          "path": "signatures.0.signature.period",
+          "expected": "q2:2024"
+        },
+        {
+          "id": "percent_value",
+          "predicate": "equals",
+          "path": "signatures.0.signature.value",
+          "expected": 7.1
+        },
+        {
+          "id": "spelled_quarter",
+          "predicate": "equals",
+          "path": "signatures.1.signature.period",
+          "expected": "q2:2024"
+        },
+        {
+          "id": "currency_unit",
+          "predicate": "equals",
+          "path": "signatures.2.signature.unit",
+          "expected": "currency"
+        },
+        {
+          "id": "currency_scale",
+          "predicate": "equals",
+          "path": "signatures.2.signature.scale",
+          "expected": 1000000000
+        },
+        {
+          "id": "currency_subject",
+          "predicate": "equals",
+          "path": "signatures.2.signature.subject",
+          "expected": "acme revenue"
+        },
+        {
+          "id": "count_unit",
+          "predicate": "equals",
+          "path": "signatures.3.signature.unit",
+          "expected": "count"
+        },
+        {
+          "id": "year_only_is_not_a_value",
+          "predicate": "equals",
+          "path": "signatures.4.signature",
+          "expected": null
+        },
+        {
+          "id": "pronoun_subject_is_incomplete",
+          "predicate": "equals",
+          "path": "signatures.5.signature",
+          "expected": null
+        },
+        {
+          "id": "fall_is_negative",
+          "predicate": "equals",
+          "path": "signatures.6.signature.value",
+          "expected": -8
+        },
+        {
+          "id": "date_period",
+          "predicate": "equals",
+          "path": "signatures.7.signature.period",
+          "expected": "d:2024-05-01"
+        }
+      ]
+    },
+    {
+      "id": "consistency.quarter_forms",
+      "suite": "consistency",
+      "premise": "Q2 2024, the second quarter of 2024 and 2Q24 normalise to one period; a different quarter or a bare Q2 without a year does not.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "signatures",
+        "texts": [
+          "The share was 7.1% in Q2 2024.",
+          "The share was 7.1% in the second quarter of 2024.",
+          "The share was 7.1% in 2Q24.",
+          "The share was 7.4% in Q3 2024.",
+          "The share was 7.1% in Q2."
+        ]
+      },
+      "checks": [
+        {
+          "id": "q2_year",
+          "predicate": "equals",
+          "path": "signatures.0.signature.period",
+          "expected": "q2:2024"
+        },
+        {
+          "id": "q2_spelled",
+          "predicate": "equals",
+          "path": "signatures.1.signature.period",
+          "expected": "q2:2024"
+        },
+        {
+          "id": "q2_industry",
+          "predicate": "equals",
+          "path": "signatures.2.signature.period",
+          "expected": "q2:2024"
+        },
+        {
+          "id": "q3_distinct",
+          "predicate": "equals",
+          "path": "signatures.3.signature.period",
+          "expected": "q3:2024"
+        },
+        {
+          "id": "bare_quarter_has_no_year",
+          "predicate": "equals",
+          "path": "signatures.4.signature.period",
+          "expected": "q2:?"
+        }
+      ]
+    },
+    {
+      "id": "consistency.scale_equivalent",
+      "suite": "consistency",
+      "premise": "$4.2 billion and 4,200 million dollars are the same quantity and do not conflict.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "detect",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Acme reported revenue of $4.2 billion in 2021.",
+            "quote": "Acme reported revenue of $4.2 billion in 2021"
+          },
+          {
+            "source": "b",
+            "text": "Acme reported revenue of 4,200 million dollars in 2021.",
+            "quote": "Acme reported revenue of 4,200 million dollars in 2021"
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "both_read",
+          "predicate": "length",
+          "path": "signatures",
+          "expected": 2
+        },
+        {
+          "id": "no_conflict",
+          "predicate": "equals",
+          "path": "conflict_count",
+          "expected": 0
+        }
+      ]
+    },
+    {
+      "id": "consistency.scale_conflict",
+      "suite": "consistency",
+      "premise": "$4.2 billion and $4.4 billion differ beyond the tolerance and are a value mismatch.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "detect",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Acme reported revenue of $4.2 billion in 2021.",
+            "quote": "Acme reported revenue of $4.2 billion in 2021"
+          },
+          {
+            "source": "b",
+            "text": "Acme reported revenue of $4.4 billion in 2021.",
+            "quote": "Acme reported revenue of $4.4 billion in 2021"
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "one_conflict",
+          "predicate": "equals",
+          "path": "conflict_count",
+          "expected": 1
+        },
+        {
+          "id": "value_mismatch",
+          "predicate": "equals",
+          "path": "kinds.0",
+          "expected": "value_mismatch"
+        },
+        {
+          "id": "both_claims",
+          "predicate": "length",
+          "path": "conflicts.0.values",
+          "expected": 2
+        }
+      ]
+    },
+    {
+      "id": "consistency.different_period",
+      "suite": "consistency",
+      "premise": "The same measure in two different years never conflicts.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "detect",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Acme reported revenue of $4.2 billion in 2021.",
+            "quote": "Acme reported revenue of $4.2 billion in 2021"
+          },
+          {
+            "source": "b",
+            "text": "Acme reported revenue of $4.4 billion in 2022.",
+            "quote": "Acme reported revenue of $4.4 billion in 2022"
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "no_conflict",
+          "predicate": "equals",
+          "path": "conflict_count",
+          "expected": 0
+        }
+      ]
+    },
+    {
+      "id": "consistency.different_metric",
+      "suite": "consistency",
+      "premise": "Revenue and profit are different metrics and never conflict, even in the same year.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "detect",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Acme reported revenue of $4.2 billion in 2021.",
+            "quote": "Acme reported revenue of $4.2 billion in 2021"
+          },
+          {
+            "source": "b",
+            "text": "Acme reported profit of $4.4 billion in 2021.",
+            "quote": "Acme reported profit of $4.4 billion in 2021"
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "no_conflict",
+          "predicate": "equals",
+          "path": "conflict_count",
+          "expected": 0
+        }
+      ]
+    },
+    {
+      "id": "consistency.incomplete_signature",
+      "suite": "consistency",
+      "premise": "A claim with no period has no signature, so it never joins a group.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "detect",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Battery electric vehicle share of the U.S. light-duty vehicle market was 7.1% in 2Q24.",
+            "quote": "Battery electric vehicle share of the U.S. light-duty vehicle market was 7.1% in 2Q24"
+          },
+          {
+            "source": "b",
+            "text": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market reached 7.4%.",
+            "quote": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market reached 7.4%"
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "one_signature",
+          "predicate": "length",
+          "path": "signatures",
+          "expected": 1
+        },
+        {
+          "id": "no_conflict",
+          "predicate": "equals",
+          "path": "conflict_count",
+          "expected": 0
+        }
+      ]
+    },
+    {
+      "id": "consistency.event_and_state",
+      "suite": "consistency",
+      "premise": "A detected conflict emits claim.conflict and lands in the run state.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "node",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24.",
+            "quote": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24"
+          },
+          {
+            "source": "b",
+            "text": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in 2Q24.",
+            "quote": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in 2Q24"
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "event_emitted",
+          "predicate": "contains",
+          "path": "events",
+          "expected": "claim.conflict"
+        },
+        {
+          "id": "one_state_record",
+          "predicate": "length",
+          "path": "state.conflicts",
+          "expected": 1
+        },
+        {
+          "id": "counter",
+          "predicate": "equals",
+          "path": "state.counters.conflicts",
+          "expected": 1
+        },
+        {
+          "id": "event_claim_ids",
+          "predicate": "length",
+          "path": "claim_conflict_events.0.payload.claim_ids",
+          "expected": 2
+        },
+        {
+          "id": "not_yet_conflicted",
+          "predicate": "equals",
+          "path": "state.conflicted",
+          "expected": false
+        }
+      ]
+    },
+    {
+      "id": "consistency.writer_presents_both",
+      "suite": "consistency",
+      "premise": "A writer that cites both sides is presented, with no violation and one call.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "writer",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24.",
+            "quote": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24"
+          },
+          {
+            "source": "b",
+            "text": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in 2Q24.",
+            "quote": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in 2Q24"
+          }
+        ],
+        "scripts": {
+          "write": [
+            {
+              "payload": {
+                "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24 {{a}}, while a second source put the same share at 7.4% for the same quarter {{b}}."
+              }
+            }
+          ]
+        }
+      },
+      "checks": [
+        {
+          "id": "presented",
+          "predicate": "equals",
+          "path": "outcomes.0.handling",
+          "expected": "presented"
+        },
+        {
+          "id": "no_violation",
+          "predicate": "equals",
+          "path": "outcomes.0.violations",
+          "expected": 0
+        },
+        {
+          "id": "both_cited",
+          "predicate": "length",
+          "path": "answer.cited_claim_ids",
+          "expected": 2
+        },
+        {
+          "id": "one_call",
+          "predicate": "length",
+          "path": "prompts",
+          "expected": 1
+        },
+        {
+          "id": "prompt_shows_group",
+          "predicate": "equals",
+          "path": "conflict_section",
+          "expected": true
+        }
+      ]
+    },
+    {
+      "id": "consistency.writer_partial_fixed",
+      "suite": "consistency",
+      "premise": "A draft citing one side is a violation; the rewrite that cites both makes it presented.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "writer",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24.",
+            "quote": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24"
+          },
+          {
+            "source": "b",
+            "text": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in 2Q24.",
+            "quote": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in 2Q24"
+          }
+        ],
+        "scripts": {
+          "write": [
+            {
+              "payload": {
+                "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24 {{a}}."
+              }
+            },
+            {
+              "payload": {
+                "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24 {{a}}, while a second source put the same share at 7.4% for the same quarter {{b}}."
+              }
+            }
+          ]
+        }
+      },
+      "checks": [
+        {
+          "id": "presented_after_rewrite",
+          "predicate": "equals",
+          "path": "outcomes.0.handling",
+          "expected": "presented"
+        },
+        {
+          "id": "violation_counted",
+          "predicate": "equals",
+          "path": "outcomes.0.violations",
+          "expected": 1
+        },
+        {
+          "id": "rewritten",
+          "predicate": "equals",
+          "path": "outcomes.0.rewritten",
+          "expected": true
+        },
+        {
+          "id": "two_calls",
+          "predicate": "length",
+          "path": "prompts",
+          "expected": 2
+        },
+        {
+          "id": "answer_cites_both",
+          "predicate": "length",
+          "path": "answer.cited_claim_ids",
+          "expected": 2
+        }
+      ]
+    },
+    {
+      "id": "consistency.writer_partial_stubborn",
+      "suite": "consistency",
+      "premise": "A rewrite that cites one side again has both citations removed and the group recorded as violated.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "writer",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24.",
+            "quote": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24"
+          },
+          {
+            "source": "b",
+            "text": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in 2Q24.",
+            "quote": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in 2Q24"
+          }
+        ],
+        "scripts": {
+          "write": [
+            {
+              "payload": {
+                "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24 {{a}}."
+              }
+            },
+            {
+              "payload": {
+                "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24 {{a}}."
+              }
+            }
+          ]
+        }
+      },
+      "checks": [
+        {
+          "id": "violated",
+          "predicate": "equals",
+          "path": "outcomes.0.handling",
+          "expected": "violated"
+        },
+        {
+          "id": "violation_counted",
+          "predicate": "equals",
+          "path": "outcomes.0.violations",
+          "expected": 1
+        },
+        {
+          "id": "no_citation_left",
+          "predicate": "length",
+          "path": "answer.cited_claim_ids",
+          "expected": 0
+        },
+        {
+          "id": "marker_removed",
+          "predicate": "not_contains",
+          "path": "answer.text",
+          "expected": "[c_"
+        }
+      ]
+    },
+    {
+      "id": "consistency.writer_omits_both",
+      "suite": "consistency",
+      "premise": "An answer that omits both sides is allowed, recorded as omitted, and not a violation.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "writer",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24.",
+            "quote": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24"
+          },
+          {
+            "source": "b",
+            "text": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in 2Q24.",
+            "quote": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in 2Q24"
+          }
+        ],
+        "scripts": {
+          "write": [
+            {
+              "payload": {
+                "text": "The captured sources disagree about the battery electric vehicle share for 2Q24."
+              }
+            }
+          ]
+        }
+      },
+      "checks": [
+        {
+          "id": "omitted",
+          "predicate": "equals",
+          "path": "outcomes.0.handling",
+          "expected": "omitted"
+        },
+        {
+          "id": "no_violation",
+          "predicate": "equals",
+          "path": "outcomes.0.violations",
+          "expected": 0
+        },
+        {
+          "id": "no_citation",
+          "predicate": "length",
+          "path": "answer.cited_claim_ids",
+          "expected": 0
+        },
+        {
+          "id": "one_call",
+          "predicate": "length",
+          "path": "prompts",
+          "expected": 1
+        }
+      ]
+    },
+    {
+      "id": "consistency.ambiguity_failure",
+      "suite": "consistency",
+      "premise": "A failed ambiguity call degrades to same_quantity with the reason recorded, never to silence.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "ambiguity",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Battery electric vehicle share of the U.S. light-duty vehicle market was 7.1% in 2Q24.",
+            "quote": "Battery electric vehicle share of the U.S. light-duty vehicle market was 7.1% in 2Q24"
+          },
+          {
+            "source": "b",
+            "text": "Battery electric vehicle share of U.S. light-duty vehicle sales was 7.4% in 2Q24.",
+            "quote": "Battery electric vehicle share of U.S. light-duty vehicle sales was 7.4% in 2Q24"
+          }
+        ],
+        "label": "fail"
+      },
+      "checks": [
+        {
+          "id": "still_a_conflict",
+          "predicate": "equals",
+          "path": "conflict_count",
+          "expected": 1
+        },
+        {
+          "id": "cross_measure",
+          "predicate": "equals",
+          "path": "kinds.0",
+          "expected": "cross_measure"
+        },
+        {
+          "id": "same_quantity",
+          "predicate": "equals",
+          "path": "ambiguity.0.label",
+          "expected": "same_quantity"
+        },
+        {
+          "id": "fallback_method",
+          "predicate": "equals",
+          "path": "ambiguity.0.method",
+          "expected": "fallback"
+        },
+        {
+          "id": "reason_records_failure",
+          "predicate": "contains",
+          "path": "ambiguity.0.reason",
+          "expected": "failed"
+        }
+      ]
+    },
+    {
+      "id": "consistency.ambiguity_different_measure",
+      "suite": "consistency",
+      "premise": "A model label of different_measure keeps two scope-different claims out of the conflict list.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "ambiguity",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Battery electric vehicle share of the U.S. light-duty vehicle market was 7.1% in 2Q24.",
+            "quote": "Battery electric vehicle share of the U.S. light-duty vehicle market was 7.1% in 2Q24"
+          },
+          {
+            "source": "b",
+            "text": "Battery electric vehicle share of U.S. light-duty vehicle sales was 7.4% in 2Q24.",
+            "quote": "Battery electric vehicle share of U.S. light-duty vehicle sales was 7.4% in 2Q24"
+          }
+        ],
+        "label": "different_measure"
+      },
+      "checks": [
+        {
+          "id": "no_conflict",
+          "predicate": "equals",
+          "path": "conflict_count",
+          "expected": 0
+        }
+      ]
+    },
+    {
+      "id": "consistency.status_conflicted",
+      "suite": "consistency",
+      "premise": "A run with a conflict finishes as succeeded (conflicted), not plain succeeded.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "finish",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24.",
+            "quote": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24"
+          },
+          {
+            "source": "b",
+            "text": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in 2Q24.",
+            "quote": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in 2Q24"
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "outcome",
+          "predicate": "equals",
+          "path": "outcome",
+          "expected": "succeeded (conflicted)"
+        },
+        {
+          "id": "status",
+          "predicate": "equals",
+          "path": "status",
+          "expected": "succeeded"
+        },
+        {
+          "id": "state_outcome",
+          "predicate": "equals",
+          "path": "state.outcome",
+          "expected": "succeeded (conflicted)"
+        }
+      ]
+    },
+    {
+      "id": "consistency.no_conflict_baseline",
+      "suite": "consistency",
+      "premise": "With no conflict the writer prompt and answer are unchanged from phase 3.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "baseline",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Acme reported revenue of $4.2 billion in 2021.",
+            "quote": "Acme reported revenue of $4.2 billion in 2021"
+          }
+        ],
+        "scripts": {
+          "write": [
+            {
+              "payload": {
+                "text": "Acme reported revenue of $4.2 billion in 2021 {{a}}."
+              }
+            }
+          ]
+        }
+      },
+      "checks": [
+        {
+          "id": "no_conflict_section",
+          "predicate": "equals",
+          "path": "has_conflict_section",
+          "expected": false
+        },
+        {
+          "id": "no_conflict_rules",
+          "predicate": "equals",
+          "path": "has_conflict_rules",
+          "expected": false
+        },
+        {
+          "id": "answer_unchanged",
+          "predicate": "contains",
+          "path": "answer.text",
+          "expected": "Acme reported revenue of $4.2 billion in 2021"
+        },
+        {
+          "id": "cite_kept",
+          "predicate": "length",
+          "path": "answer.cited_claim_ids",
+          "expected": 1
+        },
+        {
+          "id": "no_conflict_outcomes",
+          "predicate": "length",
+          "path": "answer.conflicts",
+          "expected": 0
+        },
+        {
+          "id": "one_call",
+          "predicate": "length",
+          "path": "prompts",
+          "expected": 1
+        }
+      ]
+    }
+  ]
+}
