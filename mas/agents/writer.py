@@ -12,14 +12,22 @@ What code does after the model returns:
   insufficient, unvalidated or simply unknown is stripped from the text and
   counted in ``stripped_citations``. A marker is never left standing to make an
   answer look sourced when it is not.
-* **Every sentence is measured.** The sentences without a marker are counted and
-  reported as ``uncited_sentences``. They are not deleted: a sentence that
-  connects two cited facts is legitimate, and pretending the count is zero
-  would be the dishonest version of this check.
+* **Every sentence is classified, not just counted (phase 14).** Each sentence
+  of the writer's own text is recorded as ``cited`` (it carries at least one
+  marker that resolved to a supported claim), ``uncited`` (no marker) or
+  ``conflict`` (a marker names a claim from a detected disagreement group). The
+  record carries the sentence's position, a hash of its text and the markers it
+  carries, so a reader can tell *which* sentence was unsourced instead of
+  trusting a total. ``uncited_sentences`` remains as the count of the
+  ``uncited`` class. Nothing is deleted: a sentence that connects two cited
+  facts is legitimate, and pretending the count is zero would be the dishonest
+  version of this check.
 * **The word cap trims at a sentence boundary.** Sentences are dropped from the
   end until the answer fits; a sentence is never cut in half, because half a
   sentence with a marker at the wrong end is worse than a shorter answer. The
-  first sentence is always kept even if it alone exceeds the cap.
+  first sentence is always kept even if it alone exceeds the cap. The cap
+  applies to the model's own text: a line code appends afterwards (see
+  :mod:`mas.runtime.completeness`) is not counted and is never trimmed.
 
 The answer text cannot be checked for "contains only supported claims" by
 substring matching — a paraphrase is not a substring, and a substring test on a
@@ -31,12 +39,13 @@ uncited factual sentences is on the record.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from mas.agents.context import AgentContext, typed_payload
+from mas.contracts import digest
 from mas.ledger.models import Claim, ConflictRecord
 
 WRITE_ROLE: Final = "write"
@@ -48,6 +57,56 @@ _MARKER_RE: Final = re.compile(MARKER_PATTERN)
 _SENTENCE_END_RE: Final = re.compile(r"[.!?]+(?=\s|$)")
 _TRAILING_MARKERS_RE: Final = re.compile(rf"(?:\s*{MARKER_PATTERN})*")
 _LETTER_RE: Final = re.compile(r"[^\W\d_]", re.UNICODE)
+_LAST_WORD_RE: Final = re.compile(r"([A-Za-z][A-Za-z.]*)$")
+
+ABBREVIATIONS: Final[frozenset[str]] = frozenset(
+    {
+        "u.s",
+        "u.k",
+        "u.s.a",
+        "e.u",
+        "u.n",
+        "e.g",
+        "i.e",
+        "vs",
+        "etc",
+        "inc",
+        "ltd",
+        "co",
+        "corp",
+        "dept",
+        "est",
+        "approx",
+        "fig",
+        "ref",
+        "al",
+        "mr",
+        "mrs",
+        "ms",
+        "dr",
+        "prof",
+        "st",
+        "jr",
+        "sr",
+    }
+)
+"""Dotted words whose full stop does not end a sentence.
+
+A person reads ``U.S. light-duty`` as one sentence and the counter must too:
+splitting there invents an uncited fragment and hides the marker that belongs
+to the real sentence. The list is deliberately short and explicit — a word the
+parser has never seen is treated as a sentence end, which is the safe default.
+"""
+
+SentenceClass = Literal["cited", "uncited", "conflict"]
+"""What one sentence of the answer is, decided in code.
+
+``cited`` carries at least one marker that resolved to a supported claim;
+``uncited`` carries none; ``conflict`` carries a marker naming a claim from a
+detected disagreement group. The three are exhaustive and exclusive, checked in
+that order: a sentence about a disagreement is a ``conflict`` sentence even
+though it is also cited.
+"""
 
 _SYSTEM_PROMPT: Final = """\
 You write the answer to a question from a fixed list of claims that have already
@@ -120,6 +179,30 @@ class ConflictOutcome(BaseModel):
     reason: str | None = None
 
 
+class SentenceRecord(BaseModel):
+    """One sentence of the writer's text, classified by what it cites.
+
+    ``index`` counts from 1 in reading order, so a person can be pointed at "the
+    third sentence carries no citation". ``text_sha256`` is the hash of the
+    sentence with its markers removed and its whitespace collapsed, so the same
+    words keep the same identity when a citation changes, and the record can be
+    matched across a retry without storing a second copy of the answer.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    index: int = Field(ge=1)
+    text_sha256: str
+    sentence_class: SentenceClass
+    markers: list[str] = Field(default_factory=list)
+    """The claim ids this sentence cites, in the order they appear, deduplicated."""
+
+    @property
+    def sourced(self) -> bool:
+        """True when the sentence keeps at least one citation."""
+        return bool(self.markers)
+
+
 class Answer(BaseModel):
     """What the writer produced, with the checks that code applied to it."""
 
@@ -130,12 +213,35 @@ class Answer(BaseModel):
     uncited_sentences: int = Field(default=0, ge=0)
     stripped_citations: int = Field(default=0, ge=0)
     word_count: int = Field(default=0, ge=0)
+    """Words in the model's own text: the count the ``max_words`` cap applies to.
+
+    A line code appends afterwards is listed in ``appended`` and is deliberately
+    left out of this number, because it is not the model's answer and it must
+    never push the draft over the cap.
+    """
     reason: str | None = None
     """Why the answer is empty, when it is. Never a stand-in for an answer."""
     conflicts: list[ConflictOutcome] = Field(default_factory=list)
     """One outcome per detected disagreement group, in detection order."""
     conflict_violations: int = Field(default=0, ge=0)
     """Groups whose first draft cited exactly one side; fixed by strip and retry."""
+    sentences: list[SentenceRecord] = Field(default_factory=list)
+    """Every sentence of the model's own text, classified, in reading order.
+
+    Phase 14 replaces the bare count with this record. It describes ``text`` as
+    the writer left it: a line appended by code afterwards is not a sentence the
+    model wrote, so it is never in this list and never counted as uncited.
+    """
+    appended: list[str] = Field(default_factory=list)
+    """Lines code added at the end of ``text``, in the order they were added."""
+
+    @property
+    def sentence_counts(self) -> dict[str, int]:
+        """How many sentences fell in each class."""
+        counts = {"cited": 0, "uncited": 0, "conflict": 0}
+        for sentence in self.sentences:
+            counts[sentence.sentence_class] += 1
+        return counts
 
 
 class _WritePayload(BaseModel):
@@ -220,7 +326,8 @@ def write_answer(  # noqa: PLR0913 - the writer's inputs are deliberately explic
         # A model that answered with JSON anyway is not failed for it; the text
         # field is the answer and anything else is not prose.
         text = _unwrap_json_text(result, text)
-    first = finalise_answer(text, claims, max_words=max_words)
+    group_ids = conflict_claim_ids(conflicts)
+    first = finalise_answer(text, claims, max_words=max_words, conflict_claims=group_ids)
     answer, outcomes, partial = settle_conflicts(first, claims, conflicts)
     if not partial:
         return answer.model_copy(update={"conflicts": outcomes})
@@ -237,7 +344,9 @@ def write_answer(  # noqa: PLR0913 - the writer's inputs are deliberately explic
     if not retry_text:
         return _finish_after_failed_retry(answer, outcomes, partial)
     second, second_outcomes, second_partial = settle_conflicts(
-        finalise_answer(retry_text, claims, max_words=max_words), claims, conflicts
+        finalise_answer(retry_text, claims, max_words=max_words, conflict_claims=group_ids),
+        claims,
+        conflicts,
     )
     if not second.text.strip():
         return _finish_after_failed_retry(answer, outcomes, partial)
@@ -290,7 +399,12 @@ def settle_conflicts(
     if not partial:
         return answer, outcomes, []
     cleaned = _remove_markers(answer.text, removable)
-    stripped = finalise_answer(cleaned, claims, max_words=max(1, len(cleaned.split())))
+    stripped = finalise_answer(
+        cleaned,
+        claims,
+        max_words=max(1, len(cleaned.split())),
+        conflict_claims=conflict_claim_ids(conflicts),
+    )
     return stripped, outcomes, partial
 
 
@@ -461,8 +575,15 @@ def finalise_answer(
     claims: Sequence[Claim],
     *,
     max_words: int = DEFAULT_MAX_WORDS,
+    conflict_claims: Collection[str] = (),
 ) -> Answer:
-    """Apply the citation rules to a draft answer. Pure, so it is easy to test."""
+    """Apply the citation rules to a draft answer. Pure, so it is easy to test.
+
+    ``conflict_claims`` is the set of claim ids that belong to a detected
+    disagreement group, so a sentence that presents (or cites one side of) the
+    group is classified ``conflict`` rather than merely ``cited``. With no
+    conflicts it is empty and the classification is the phase-3 one.
+    """
     supported = {claim.claim_id: claim for claim in claims}
     stripped = 0
 
@@ -477,7 +598,8 @@ def finalise_answer(
     cleaned = re.sub(r"[ \t]{2,}", " ", cleaned).strip()
     kept = _trim_to_words(cleaned, max_words)
     cited = list(dict.fromkeys(match.group(1) for match in _MARKER_RE.finditer(kept)))
-    uncited = sum(1 for span in _sentence_spans(kept) if not _has_marker(kept, span))
+    sentences = classify_sentences(kept, conflict_claims=conflict_claims)
+    uncited = sum(1 for sentence in sentences if sentence.sentence_class == "uncited")
     return Answer(
         text=kept,
         cited_claim_ids=cited,
@@ -485,7 +607,47 @@ def finalise_answer(
         stripped_citations=stripped,
         word_count=len(kept.split()),
         reason=None if kept else "the writer returned no usable text",
+        sentences=sentences,
     )
+
+
+def conflict_claim_ids(conflicts: Sequence[ConflictRecord]) -> set[str]:
+    """Every claim id that belongs to any detected disagreement group."""
+    return {item.claim_id for conflict in conflicts for item in conflict.values}
+
+
+def classify_sentences(
+    text: str, *, conflict_claims: Collection[str] = ()
+) -> list[SentenceRecord]:
+    """Classify every sentence of ``text`` deterministically.
+
+    A sentence is a ``conflict`` sentence when at least one of its markers names
+    a claim in a disagreement group, ``cited`` when it carries a marker at all,
+    and ``uncited`` when it carries none. The order matters: a sentence that
+    presents both sides of a disagreement is a conflict sentence, not a plain
+    citation.
+    """
+    groups = set(conflict_claims)
+    records: list[SentenceRecord] = []
+    for index, (start, end) in enumerate(_sentence_spans(text), start=1):
+        span = text[start:end]
+        markers = list(dict.fromkeys(match.group(1) for match in _MARKER_RE.finditer(span)))
+        if any(marker in groups for marker in markers):
+            sentence_class: SentenceClass = "conflict"
+        elif markers:
+            sentence_class = "cited"
+        else:
+            sentence_class = "uncited"
+        body = re.sub(r"\s+", " ", _MARKER_RE.sub("", span)).strip()
+        records.append(
+            SentenceRecord(
+                index=index,
+                text_sha256=digest(body),
+                sentence_class=sentence_class,
+                markers=markers,
+            )
+        )
+    return records
 
 
 def _unwrap_json_text(result: object, text: str) -> str:
@@ -511,6 +673,8 @@ def _sentence_spans(text: str) -> list[tuple[int, int]]:
     spans: list[tuple[int, int]] = []
     start = 0
     for match in _SENTENCE_END_RE.finditer(text):
+        if not _ends_a_sentence(text, match):
+            continue
         end = match.end()
         trailing = _TRAILING_MARKERS_RE.match(text, end)
         if trailing is not None and trailing.end() > end:
@@ -522,8 +686,18 @@ def _sentence_spans(text: str) -> list[tuple[int, int]]:
     return spans
 
 
-def _has_marker(text: str, span: tuple[int, int]) -> bool:
-    return _MARKER_RE.search(text, span[0], span[1]) is not None
+def _ends_a_sentence(text: str, match: re.Match[str]) -> bool:
+    """False when the punctuation at ``match`` belongs to an abbreviation.
+
+    ``U.S.``, ``e.g.`` and an initial such as ``J.`` are followed by a space
+    like any sentence end, so the punctuation alone cannot decide. A trailing
+    word with no letters (a year, a number, ``4.2``) is never an abbreviation.
+    """
+    preceding = _LAST_WORD_RE.search(text[: match.start()])
+    if preceding is None:
+        return True
+    word = preceding.group(1).rstrip(".").lower()
+    return not (word in ABBREVIATIONS or len(word) == 1)
 
 
 def _is_factual(text: str, span: tuple[int, int]) -> bool:
@@ -553,11 +727,16 @@ def factual_sentence_count(text: str) -> int:
 
 
 __all__ = [
+    "ABBREVIATIONS",
     "DEFAULT_MAX_WORDS",
     "MARKER_PATTERN",
     "WRITE_ROLE",
     "Answer",
+    "SentenceClass",
+    "SentenceRecord",
     "WriterSource",
+    "classify_sentences",
+    "conflict_claim_ids",
     "factual_sentence_count",
     "finalise_answer",
     "write_answer",

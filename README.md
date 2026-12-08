@@ -302,6 +302,23 @@ dashboard in Chromium. Nothing in CI touches the network or needs a key.
   a page behind a login, or a page the search engine never surfaces for any of
   its two queries — the negative result is reported with its cause rather than
   papering over the gap.
+- **The answer says what it does not know, but only about what it can check.**
+  Phase 14 classifies every sentence of the answer (`cited`, `uncited`,
+  `conflict`) and labels every supported figure `corroborated`, `single_source`
+  or `conflict`, decided from the supported claims and never from how hard the
+  run tried. When the answer cites a figure no second source supports, code
+  appends one sentence naming the count; when the run detected a disagreement
+  that the answer did not present in full, code appends one sentence naming the
+  claims and records `conclusion = unresolved`. The model never writes either
+  line and neither counts toward the word cap. The limits: a claim with no
+  comparable number is not assessed at all, so prose can still read as settled
+  when nothing checked it; a corroboration is a second *captured* source, not an
+  independent one (two pages repeating one press release corroborate each
+  other); the sentence splitter knows a short list of dotted abbreviations
+  (`U.S.`, `e.g.`, initials) but an abbreviation it has never seen still ends a
+  sentence, which invents an uncited fragment; and a figure inside a sentence
+  with no marker is counted as uncited only as part of that sentence, not as a
+  figure.
 - **The gateway is the only model route.** The default role chains contain only
   the gateway (`pooled-model` first, `pooled-deepseek` second). The Ollama
   adapter exists but is disabled unless `MAS_OLLAMA_ENABLED=true` and a role

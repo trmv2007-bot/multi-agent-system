@@ -68,7 +68,7 @@ from mas.runtime.reservation import (
     analysis_reservation,
     source_analysis_budget_s,
 )
-from mas.runtime.state import BreadthReport, RunState, SourceRef
+from mas.runtime.state import BreadthReport, BreadthTargetOutcome, RunState, SourceRef
 from mas.supervisor import SupervisorError
 from mas.tools import ToolError
 from mas.tools.fetch import FetchResult
@@ -313,6 +313,62 @@ def select_breadth_targets(
 
 def _is_strong(text: str) -> bool:
     return bool(_STRONG_RE.search(text))
+
+
+def target_outcomes(
+    targets: Sequence[BreadthTarget],
+    supported: Sequence[Claim],
+    *,
+    searched: bool,
+) -> list[BreadthTargetOutcome]:
+    """What the pass found for each claim it chose, per claim, on the record.
+
+    This is the difference between "single-source by assumption" and
+    "single-source after looking": a targeted claim that a second source now
+    supports is ``corroborated``; one the pass searched for and could not
+    corroborate is ``no_new_sources``; one the pass never got to is
+    ``not_reached``, which says nothing about the figure either way.
+    """
+    signatures = {
+        claim.claim_id: parse_signature(claim.text, claim_id=claim.claim_id)
+        for claim in supported
+    }
+    outcomes: list[BreadthTargetOutcome] = []
+    for target in targets:
+        corroborating: list[str] = []
+        sources = {target.claim.source_id}
+        signature = signatures.get(target.claim.claim_id)
+        tokens = _content_tokens(target.claim.text)
+        for other in supported:
+            if other.claim_id == target.claim.claim_id or other.source_id in sources:
+                continue
+            other_signature = signatures.get(other.claim_id)
+            supports = (
+                other_signature is not None
+                and signature is not None
+                and other_signature.group_key == signature.group_key
+            )
+            if not supports and signature is None:
+                supports = bool(tokens & _content_tokens(other.text))
+            if supports:
+                corroborating.append(other.claim_id)
+                sources.add(other.source_id)
+        if corroborating:
+            outcome: Literal["corroborated", "no_new_sources", "not_reached"] = "corroborated"
+        elif searched:
+            outcome = "no_new_sources"
+        else:
+            outcome = "not_reached"
+        outcomes.append(
+            BreadthTargetOutcome(
+                claim_id=target.claim.claim_id,
+                reason=target.reason,
+                outcome=outcome,
+                corroborating=corroborating,
+                sources=len(sources),
+            )
+        )
+    return outcomes
 
 
 def _single_source(
@@ -618,9 +674,33 @@ class BreadthNode:
             state.note("breadth: no_new_sources")
         if report.skipped_reason and report.status != "skipped":
             state.note(f"breadth: stopped early ({report.skipped_reason})")
+        self._record_outcomes(state, ctx, report, selection.targets)
         self._emit_result(ctx, found=len(new_urls), report=report)
         ctx.sync_counters(state)
         return NodeResult(state, label=report.line() or "no new sources")
+
+    @staticmethod
+    def _record_outcomes(
+        state: RunState,
+        ctx: RunContext,
+        report: BreadthReport,
+        targets: Sequence[BreadthTarget],
+    ) -> None:
+        """Say, per targeted claim, whether the pass corroborated it or not.
+
+        A claim the pass chose is only "single-source, checked" when the search
+        actually ran for it; a pass that stopped before its first query records
+        ``not_reached`` and says nothing about the figure either way.
+        """
+        report.target_outcomes = target_outcomes(
+            targets, ctx.ledger.supported_claims(), searched=bool(report.queries)
+        )
+        searched_for = [item.claim_id for item in report.target_outcomes if item.outcome == "no_new_sources"]
+        if report.status == "no_new_sources" and searched_for:
+            state.note(
+                f"breadth: {len(searched_for)} claim(s) targeted and not corroborated "
+                f"({', '.join(searched_for)}); breadth: no_new_sources for these claims"
+            )
 
     def _search_queries(  # noqa: PLR0913 - the pass's inputs are explicit
         self,
@@ -949,4 +1029,5 @@ __all__ = [
     "capture_page",
     "normalise_url",
     "select_breadth_targets",
+    "target_outcomes",
 ]

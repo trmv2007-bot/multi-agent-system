@@ -10,6 +10,10 @@
  * the markdown parser cannot touch it, and swapped for the button afterwards.
  * A claim with no verdict is rendered as *checking*, never as support: the
  * chip is dashed and muted, and its label says so.
+ *
+ * A `single_source` figure gets a quiet dot, not a warning colour: one source
+ * is the normal state of a figure here, and marking it is information a reader
+ * can use, not an error. The answer's own final line says how many there were.
  */
 
 import { mark, verdictWord } from "./format.js";
@@ -25,9 +29,20 @@ function escapeAttr(text) {
 function chipLabel(number, claim) {
   const state = claim?.state ?? "unvalidated";
   const text = claim?.text ? `: ${claim.text}` : "";
-  if (state === "unvalidated") return `Evidence ${number}, checking${text}`;
-  if (state === "contradicted") return `Evidence ${number}, contradicted and not evidence${text}`;
-  return `Evidence ${number}, ${verdictWord(state)}${text}`;
+  const source = claim?.corroboration === "single_source" ? ", single source" : "";
+  if (state === "unvalidated") return `Evidence ${number}, checking${source}${text}`;
+  if (state === "contradicted") {
+    return `Evidence ${number}, contradicted and not evidence${source}${text}`;
+  }
+  return `Evidence ${number}, ${verdictWord(state)}${source}${text}`;
+}
+
+function corroborationTitle(claim) {
+  if (claim?.corroboration !== "single_source") return "";
+  if (claim?.breadth?.outcome === "no_new_sources") {
+    return "a second source was searched for and not found";
+  }
+  return "one captured source supports this figure";
 }
 
 export class AnswerView {
@@ -132,8 +147,9 @@ export class AnswerView {
       const claim = this.claims.get(claimId);
       const state = claim?.state ?? "unvalidated";
       const number = index + 1;
+      const corroboration = claim?.corroboration ? ` data-corroboration="${claim.corroboration}"` : "";
       return (
-        `<button class="cite" type="button" data-claim="${claimId}" data-state="${state}"` +
+        `<button class="cite" type="button" data-claim="${claimId}" data-state="${state}"${corroboration}` +
         ` aria-label="${escapeAttr(chipLabel(number, claim))}">${number}</button>`
       );
     });
@@ -147,9 +163,15 @@ export class AnswerView {
       const state = claim?.state ?? "unvalidated";
       const number = this.ids.indexOf(claimId) + 1 || Number(button.textContent);
       if (button.dataset.state !== state) button.dataset.state = state;
+      const corroboration = claim?.corroboration ?? "";
+      if (button.dataset.corroboration !== corroboration) {
+        if (corroboration) button.dataset.corroboration = corroboration;
+        else delete button.dataset.corroboration;
+      }
       const label = chipLabel(number, claim);
       if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
-      const title = `${mark(state)} ${state === "unvalidated" ? "checking evidence" : verdictWord(state)}`;
+      const source = corroborationTitle(claim);
+      const title = `${mark(state)} ${state === "unvalidated" ? "checking evidence" : verdictWord(state)}${source ? `, ${source}` : ""}`;
       if (button.title !== title) button.title = title;
       if (claimId === this.selected) button.setAttribute("aria-current", "true");
       else button.removeAttribute("aria-current");

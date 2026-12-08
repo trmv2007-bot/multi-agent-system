@@ -407,6 +407,24 @@ class AnswerFinalPayload(_Payload):
     sources: list[str] = Field(default_factory=list)
 
 
+class AnswerCompletenessPayload(_Payload):
+    """How complete the answer is, in words code decided (phase 14, additive).
+
+    ``conclusion`` is empty when the run detected no disagreement. ``single_source``
+    and ``unresolved`` are claim ids and group ids respectively, not prose: the
+    event says what was classified, and the answer text carries the sentence a
+    person reads.
+    """
+
+    conclusion: str = ""
+    cited: int = Field(default=0, ge=0)
+    uncited: int = Field(default=0, ge=0)
+    conflict_sentences: int = Field(default=0, ge=0)
+    single_source: list[str] = Field(default_factory=list)
+    unresolved: list[str] = Field(default_factory=list)
+    appended: list[str] = Field(default_factory=list)
+
+
 class BuildFilePayload(_Payload):
     path: str
     change: Literal["created", "modified"]
@@ -750,6 +768,11 @@ class AnswerFinalEvent(RunEvent):
     payload: AnswerFinalPayload
 
 
+class AnswerCompletenessEvent(RunEvent):
+    kind: Literal["answer.completeness"] = "answer.completeness"
+    payload: AnswerCompletenessPayload
+
+
 class BuildFileEvent(RunEvent):
     kind: Literal["build.file"] = "build.file"
     payload: BuildFilePayload
@@ -843,6 +866,7 @@ KnownEvent = Annotated[
     | BreadthResultEvent
     | AnswerDeltaEvent
     | AnswerFinalEvent
+    | AnswerCompletenessEvent
     | BuildFileEvent
     | BuildCheckEvent
     | BuildPlanEvent

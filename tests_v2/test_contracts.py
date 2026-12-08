@@ -51,6 +51,7 @@ EXPECTED_KINDS = [
     "breadth.result",
     "answer.delta",
     "answer.final",
+    "answer.completeness",
     "build.file",
     "build.check",
     "build.plan",
@@ -193,6 +194,15 @@ SAMPLE_PAYLOADS = {
         "text": "The sky is blue.",
         "claims": ["c_01M90RM4WMNRYCF223PDCRZDKG"],
         "sources": ["s_01M90RM4WMNRYCF223PDCRZDKG"],
+    },
+    "answer.completeness": {
+        "conclusion": "resolved",
+        "cited": 2,
+        "uncited": 1,
+        "conflict_sentences": 1,
+        "single_source": ["c_01M90RM4WMNRYCF223PDCRZDKG"],
+        "unresolved": [],
+        "appended": ["One figure in this answer comes from a single source."],
     },
     "build.file": {"path": "site/index.html", "change": "created", "bytes": 512},
     "build.check": {

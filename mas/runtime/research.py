@@ -47,6 +47,7 @@ from mas.ledger.store import LedgerError, LedgerStore
 from mas.providers.types import Messages
 from mas.runtime.analysis import analysed_in_trace, mark_analysed, mark_unanalysed
 from mas.runtime.breadth import BreadthNode, capture_page
+from mas.runtime.completeness import complete_answer
 from mas.runtime.consistency import (
     AmbiguityVerdict,
     ClaimIndex,
@@ -595,7 +596,13 @@ class ConsistencyNode:
 
 
 class WriteNode:
-    """Write from supported claims only, and emit the answer event."""
+    """Write from supported claims only, then classify and complete the answer.
+
+    The writer produces prose; code then classifies every sentence, labels each
+    figure's corroboration and appends the honest lines (phase 14). None of that
+    arms the model: it is the same one write call the run always made, and the
+    completeness pass is deterministic post-processing of its output.
+    """
 
     name = "write"
 
@@ -606,10 +613,13 @@ class WriteNode:
             for item in state.sources
             if item.ok
         ]
-        answer = write_answer(
+        draft = write_answer(
             ctx.agent(), state.question, supported, sources, conflicts=state.conflicts
         )
+        answer, report = complete_answer(draft, supported, state.conflicts)
         state.answer = answer
+        state.completeness = report
+        state.conclusion = report.conclusion or ""
         state.counters.conflict_violations = answer.conflict_violations
         state.degraded = bool(
             answer.uncited_sentences or answer.stripped_citations or answer.conflict_violations
@@ -623,6 +633,18 @@ class WriteNode:
                 "sources": sorted(
                     {claim.source_id for claim in supported if claim.claim_id in cited}
                 ),
+            },
+        )
+        ctx.emit(
+            "answer.completeness",
+            {
+                "conclusion": report.conclusion or "",
+                "cited": report.cited,
+                "uncited": report.uncited,
+                "conflict_sentences": report.conflict_sentences,
+                "single_source": report.single_source,
+                "unresolved": [group.group_id for group in report.unresolved],
+                "appended": report.appended,
             },
         )
         ctx.sync_counters(state)
@@ -657,6 +679,12 @@ class FinishNode:
             )
         state.conflicted = bool(state.conflicts)
         state.outcome = "succeeded (conflicted)" if state.conflicted else ""
+        if state.conclusion == "unresolved":
+            state.note(
+                f"completeness: {len(state.completeness.unresolved) if state.completeness else 0} "
+                "disagreement(s) left unresolved in the answer; the claims are named in its "
+                "final line, and neither side is picked as correct"
+            )
         state.status = "succeeded"
         ctx.sync_counters(state)
         return NodeResult(state, label="finished")

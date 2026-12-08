@@ -633,6 +633,27 @@ def _qualitative_row(state: RunState) -> str:
     return text
 
 
+def _completeness_row(state: RunState) -> str:
+    """What the answer's figures and disagreements amount to, or ``""``."""
+    report = state.completeness
+    if report is None:
+        return ""
+    if report.conclusion is None and not report.corroboration:
+        return ""
+    parts = []
+    if report.corroboration:
+        corroborated = sum(1 for value in report.corroboration.values() if value == "corroborated")
+        single = sum(1 for value in report.corroboration.values() if value == "single_source")
+        parts.append(f"{corroborated} corroborated, {single} single-source figure(s)")
+    if report.conclusion is not None:
+        parts.append(f"conclusion {report.conclusion}")
+        if report.unresolved:
+            parts.append(
+                f"{len(report.unresolved)} disagreement(s) named in the final line"
+            )
+    return ", ".join(parts)
+
+
 def _status_line(state: RunState) -> str:
     """The status row: the outcome, then ``partial`` and ``degraded`` when true."""
     text = state.outcome or state.status
@@ -650,9 +671,11 @@ def _report_rows(
     if answer is None:
         answer_text = "(none)"
     elif answer.text:
+        counts = answer.sentence_counts
         answer_text = (
             f"{answer.word_count} words, {len(answer.cited_claim_ids)} cited claims, "
-            f"{answer.uncited_sentences} uncited sentence(s), "
+            f"{counts['cited']} cited / {counts['uncited']} uncited / "
+            f"{counts['conflict']} conflict sentence(s), "
             f"{answer.stripped_citations} stripped marker(s)"
         )
     else:
@@ -684,6 +707,9 @@ def _report_rows(
         line = state.breadth.line()
         if line:
             rows.append(("breadth", line))
+    completeness = _completeness_row(state)
+    if completeness:
+        rows.append(("completeness", completeness))
     rows.append(("answer", answer_text))
     return rows
 

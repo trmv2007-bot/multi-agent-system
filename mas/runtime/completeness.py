@@ -1,0 +1,351 @@
+"""Answer-level completeness: what the answer says, and what it leaves unsaid.
+
+The writer's checks (phase 3) prove that every citation resolves and that the
+uncited sentences are counted. They do not answer the two questions a reader of
+the answer actually has:
+
+* **Is this figure the only source that says so?** A number from one captured
+  page reads exactly like a number two pages agree on. This module labels every
+  supported claim that has a comparable figure ``corroborated``,
+  ``single_source`` or ``conflict``, and when the answer cites a single-source
+  figure it appends one short sentence naming how many were cited. The model
+  never writes that sentence; code does, after the draft is final, so it cannot
+  be argued away, forgotten or embellished.
+* **Was a disagreement left out?** Phase 9/10 let the writer present both sides
+  of a detected disagreement or omit the group entirely. Omission is not
+  resolution: the run records ``conclusion = unresolved`` and the answer's final
+  line names the claims that were left unresolved. The run never picks a winner
+  — there is no code path here that says which side is right.
+
+Everything in this module is deterministic post-processing of the writer's own
+text plus the records the run already has. It makes no model call, reads no
+network and holds no configuration.
+
+**What is assessed and what is not.** ``single_source`` is decided only for a
+claim whose text parses to a signature (subject, metric, period, unit class) —
+a *figure*. "Nobody else says this" is checkable for a number the parser can
+compare and is not checkable for prose, so a claim with no signature carries no
+corroboration value at all rather than a guessed one. That distinction is also
+why the appended sentence says *figures* and never *statements*.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Final, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from mas.agents.writer import Answer, ConflictOutcome, SentenceClass
+from mas.ledger.models import Claim, ConflictRecord
+from mas.runtime.consistency import parse_signature
+
+Corroboration = Literal["corroborated", "single_source", "conflict"]
+"""How many independent sources stand behind one figure.
+
+``corroborated``: at least two captured sources support the same subject,
+metric, period and unit class. ``single_source``: exactly one does.
+``conflict``: the figure belongs to a detected disagreement group, so counting
+sources would hide the fact that they disagree.
+"""
+
+Conclusion = Literal["resolved", "unresolved"]
+"""What the answer did with the disagreements the run detected.
+
+``resolved`` is the only value that means every detected group had *all* of its
+claims cited: the answer showed both sides. ``unresolved`` means at least one
+group was omitted, one-sided, or lost its citations to the strip rule. Neither
+value says which side is right; there is no such value.
+"""
+
+_NUMBER_WORDS: Final[dict[int, str]] = {
+    0: "No",
+    1: "One",
+    2: "Two",
+    3: "Three",
+    4: "Four",
+    5: "Five",
+    6: "Six",
+    7: "Seven",
+    8: "Eight",
+    9: "Nine",
+    10: "Ten",
+}
+
+
+class UnresolvedGroup(BaseModel):
+    """One detected disagreement the answer did not present in full."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    group_id: str
+    kind: str
+    claim_ids: list[str] = Field(default_factory=list)
+    label: str
+    """The group in the words a person reads: metric, subject and period."""
+    sides: list[str] = Field(default_factory=list)
+    """Each side's own words (or value), in the group's order."""
+    handling: str = ""
+    """What the writer's outcome recorded: ``presented``, ``omitted`` or ``violated``."""
+
+
+class CompletenessReport(BaseModel):
+    """The answer's completeness record: sentence classes, corroboration, outcome.
+
+    Stored on :class:`~mas.runtime.state.RunState` so the API, the CLI and the
+    dashboard read one record instead of recomputing the same judgement three
+    ways and disagreeing.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    conclusion: Conclusion | None = None
+    """``None`` when the run detected no disagreement, so there is nothing to conclude."""
+    cited: int = Field(default=0, ge=0)
+    uncited: int = Field(default=0, ge=0)
+    conflict_sentences: int = Field(default=0, ge=0)
+    sentences: int = Field(default=0, ge=0)
+    """Sentences in the model's own text. Appended lines are not counted."""
+    corroboration: dict[str, Corroboration] = Field(default_factory=dict)
+    """One value per supported claim that has a comparable figure."""
+    single_source: list[str] = Field(default_factory=list)
+    """Cited claims that are ``single_source``, in citation order."""
+    corroborated: list[str] = Field(default_factory=list)
+    """Cited claims that are ``corroborated``, in citation order."""
+    conflicted: list[str] = Field(default_factory=list)
+    """Cited claims that belong to a disagreement group, in citation order."""
+    unresolved: list[UnresolvedGroup] = Field(default_factory=list)
+    appended: list[str] = Field(default_factory=list)
+    """The lines code added at the end of the answer, in the order added."""
+
+    @property
+    def line(self) -> str:
+        """The appended lines as one string, or ``""`` when nothing was added."""
+        return "\n\n".join(self.appended)
+
+    @property
+    def sentence_counts(self) -> dict[SentenceClass, int]:
+        return {
+            "cited": self.cited,
+            "uncited": self.uncited,
+            "conflict": self.conflict_sentences,
+        }
+
+
+def sentence_counts(answer: Answer) -> dict[str, int]:
+    """Counts by class over the answer's own sentences."""
+    return answer.sentence_counts
+
+
+def assess_corroboration(
+    claims: Sequence[Claim], conflicts: Sequence[ConflictRecord] = ()
+) -> dict[str, Corroboration]:
+    """One corroboration value per supported claim that has a comparable figure.
+
+    Grouping is the consistency detector's own: same signature ``group_key``
+    means the same subject, metric, period and unit class, with values inside
+    the 1% tolerance (a pair outside it is a conflict, not a corroboration).
+    A source only corroborates *another* source, never itself: two claims from
+    one page are one source saying one thing twice.
+    """
+    conflicted = {claim_id for record in conflicts for claim_id in record.claim_ids}
+    signatures = {
+        claim.claim_id: parse_signature(claim.text, claim_id=claim.claim_id)
+        for claim in claims
+    }
+    sources: dict[tuple[str, str, str, str], set[str]] = {}
+    for claim in claims:
+        signature = signatures.get(claim.claim_id)
+        if signature is None:
+            continue
+        sources.setdefault(signature.group_key, set()).add(claim.source_id)
+
+    assessed: dict[str, Corroboration] = {}
+    for claim in claims:
+        if claim.claim_id in conflicted:
+            assessed[claim.claim_id] = "conflict"
+            continue
+        signature = signatures.get(claim.claim_id)
+        if signature is None:
+            continue
+        corroborating = sources.get(signature.group_key, set())
+        assessed[claim.claim_id] = "corroborated" if len(corroborating) > 1 else "single_source"
+    return assessed
+
+
+def unresolved_groups(
+    conflicts: Sequence[ConflictRecord],
+    cited: Sequence[str],
+    outcomes: Sequence[ConflictOutcome] = (),
+) -> list[UnresolvedGroup]:
+    """Every group whose claims are not all cited by the final answer.
+
+    A group is unresolved when *any* of its claims is missing from the cited
+    set: the answer showed one side, no side, or lost a citation to the strip
+    rule. The run records it instead of quietly treating the omission as a
+    judgement about the evidence.
+    """
+    cited_set = set(cited)
+    handling = {outcome.group_id: outcome.handling for outcome in outcomes}
+    unresolved: list[UnresolvedGroup] = []
+    for record in conflicts:
+        missing = [claim_id for claim_id in record.claim_ids if claim_id not in cited_set]
+        if not missing:
+            continue
+        unresolved.append(
+            UnresolvedGroup(
+                group_id=record.group_id,
+                kind=record.kind,
+                claim_ids=record.claim_ids,
+                label=_group_label(record),
+                sides=[item.display for item in record.values],
+                handling=str(handling.get(record.group_id, "")),
+            )
+        )
+    return unresolved
+
+
+def conclusion_of(
+    unresolved: Sequence[UnresolvedGroup], conflicts: Sequence[ConflictRecord]
+) -> Conclusion | None:
+    """``resolved`` when every group was presented in full, else ``unresolved``.
+
+    ``None`` when the run detected no disagreement at all: a run with nothing to
+    resolve has no conclusion to draw, and inventing ``resolved`` would claim a
+    check that never happened.
+    """
+    if not conflicts:
+        return None
+    return "unresolved" if unresolved else "resolved"
+
+
+def single_source_line(count: int) -> str:
+    """The one sentence that says how many figures rest on one source."""
+    if count == 1:
+        return "One figure in this answer comes from a single source."
+    return f"{_number(count)} figures in this answer come from a single source each."
+
+
+def unresolved_line(groups: Sequence[UnresolvedGroup]) -> str:
+    """The one sentence that names what the answer left unresolved.
+
+    Both sides are named and neither is chosen: the sentence reports that the
+    evidence disagreed and that the answer did not present the disagreement.
+    """
+    if not groups:
+        return ""
+    parts = [f"{group.label} ({' vs '.join(group.sides)})" for group in groups]
+    if len(parts) == 1:
+        return (
+            f"One disagreement is left unresolved: {parts[0]}; neither side is "
+            "picked as correct."
+        )
+    return (
+        f"{_number(len(parts))} disagreements are left unresolved: "
+        f"{'; '.join(parts)}; neither side is picked as correct."
+    )
+
+
+def complete_answer(
+    answer: Answer,
+    claims: Sequence[Claim],
+    conflicts: Sequence[ConflictRecord] = (),
+) -> tuple[Answer, CompletenessReport]:
+    """Classify the answer, append the honest lines, and return the record.
+
+    Pure and idempotent: running it twice on its own output adds nothing,
+    because a line already at the end of the text is not appended again. An
+    empty answer is never given a line — there is no text to be honest about —
+    but its report still carries the conclusion, so an empty answer to a
+    conflicted question is recorded as ``unresolved`` rather than silent.
+    """
+    corroboration = assess_corroboration(claims, conflicts)
+    cited = list(answer.cited_claim_ids)
+    single = [claim_id for claim_id in cited if corroboration.get(claim_id) == "single_source"]
+    corroborated = [
+        claim_id for claim_id in cited if corroboration.get(claim_id) == "corroborated"
+    ]
+    conflicted = [claim_id for claim_id in cited if corroboration.get(claim_id) == "conflict"]
+    unresolved = unresolved_groups(conflicts, cited, answer.conflicts)
+    conclusion = conclusion_of(unresolved, conflicts)
+
+    appended: list[str] = []
+    text = answer.text
+    if text.strip():
+        lines: list[str] = []
+        if single:
+            lines.append(single_source_line(len(single)))
+        if unresolved:
+            lines.append(unresolved_line(unresolved))
+        for line in lines:
+            if text.rstrip().endswith(line):
+                continue
+            text = f"{text.rstrip()}\n\n{line}" if text.strip() else line
+            appended.append(line)
+
+    counts = answer.sentence_counts
+    report = CompletenessReport(
+        conclusion=conclusion,
+        cited=counts["cited"],
+        uncited=counts["uncited"],
+        conflict_sentences=counts["conflict"],
+        sentences=len(answer.sentences),
+        corroboration=corroboration,
+        single_source=single,
+        corroborated=corroborated,
+        conflicted=conflicted,
+        unresolved=unresolved,
+        appended=appended,
+    )
+    if appended:
+        answer = answer.model_copy(update={"text": text, "appended": [*answer.appended, *appended]})
+    return answer, report
+
+
+def corroborating_claim_ids(
+    claim: Claim, claims: Sequence[Claim], *, claim_id: str | None = None
+) -> list[str]:
+    """The other claims that support the same figure, from a different source."""
+    signature = parse_signature(claim.text, claim_id=claim_id or claim.claim_id)
+    if signature is None:
+        return []
+    found: list[str] = []
+    for other in claims:
+        if other.claim_id == claim.claim_id or other.source_id == claim.source_id:
+            continue
+        other_signature = parse_signature(other.text, claim_id=other.claim_id)
+        if other_signature is not None and other_signature.group_key == signature.group_key:
+            found.append(other.claim_id)
+    return found
+
+
+def _group_label(record: ConflictRecord) -> str:
+    """The disagreement in the words a person reads, short enough for one line."""
+    metric = record.metric or "value"
+    subject = record.subject_label or record.subject or "the measure"
+    period = record.period_label or record.period
+    label = f"the {metric} of {subject}"
+    if period:
+        label += f" in {period}"
+    return label
+
+
+def _number(value: int) -> str:
+    word = _NUMBER_WORDS.get(value)
+    return word if word is not None else str(value)
+
+
+__all__ = [
+    "CompletenessReport",
+    "Conclusion",
+    "Corroboration",
+    "UnresolvedGroup",
+    "assess_corroboration",
+    "complete_answer",
+    "conclusion_of",
+    "corroborating_claim_ids",
+    "sentence_counts",
+    "single_source_line",
+    "unresolved_groups",
+    "unresolved_line",
+]

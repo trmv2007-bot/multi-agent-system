@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite": "runtime",
-  "generated_at": "2026-12-08T08:02:50.348292Z",
+  "generated_at": "2026-12-08T09:07:15.636240Z",
   "cases": {
     "runtime.kill_between_nodes": {
       "status": "pass",
@@ -179,6 +179,48 @@
         "record": "pass",
         "claim_recovered": "pass",
         "analysed_events": "pass"
+      }
+    },
+    "runtime.answer_sentences_classified": {
+      "status": "pass",
+      "checks": {
+        "two_sentences": "pass",
+        "first_cited": "pass",
+        "second_uncited": "pass",
+        "index_second": "pass",
+        "index_first": "pass",
+        "hash_64": "pass",
+        "hash_64_first": "pass",
+        "hashes_distinct": "pass",
+        "marker_on_first": "pass",
+        "no_marker_second": "pass",
+        "count_kept": "pass"
+      }
+    },
+    "runtime.answer_baseline_unchanged": {
+      "status": "pass",
+      "checks": {
+        "same_text": "pass",
+        "no_line": "pass",
+        "no_single_source": "pass",
+        "both_corroborated": "pass",
+        "no_single_value": "pass",
+        "no_conclusion": "pass",
+        "words_match": "pass"
+      }
+    },
+    "runtime.appended_line_never_counts": {
+      "status": "pass",
+      "checks": {
+        "draft_at_cap": "pass",
+        "count_at_cap": "pass",
+        "text_over_cap": "pass",
+        "count_not_over": "pass",
+        "line_appended": "pass",
+        "line_once": "pass",
+        "idempotent": "pass",
+        "still_once": "pass",
+        "second_pass_empty": "pass"
       }
     }
   }
