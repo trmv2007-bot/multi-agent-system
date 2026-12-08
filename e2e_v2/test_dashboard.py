@@ -492,9 +492,7 @@ def _age_the_extractions(workdir: Path, days: int) -> int:
     return count
 
 
-def test_a_reused_claim_says_when_and_by_what_it_was_extracted(
-    page: Page, server_url: str
-) -> None:
+def test_a_reused_claim_says_when_and_by_what_it_was_extracted(page: Page, server_url: str) -> None:
     workdir = SERVER["workdir"]
     assert isinstance(workdir, Path)
     start_run_via_api(server_url, EXTRACTION_QUESTION)
@@ -506,8 +504,7 @@ def test_a_reused_claim_says_when_and_by_what_it_was_extracted(
 
     listing = call_json(f"{server_url}/runs/{run_id}/claims")["claims"]
     reused = [
-        call_json(f"{server_url}/runs/{run_id}/claims/{item['claim_id']}")
-        for item in listing
+        call_json(f"{server_url}/runs/{run_id}/claims/{item['claim_id']}") for item in listing
     ]
     chosen = next(item for item in reused if item["claim"]["reused"])
     model = chosen["claim"]["extracted_by"]
