@@ -71,6 +71,7 @@ for a run no live writer holds and no terminal event closed. Section 15.
 | `breadth.result` | `found`, `fetched`, `skipped_reason` | What the wider search found after dedupe, how many pages it captured, and why it stopped early (empty when it ran to its own end). Additive in phase 11; `found=0` and `fetched=0` are honest outcomes, not failures. |
 | `answer.delta` | `text` | A streaming chunk of the answer. |
 | `answer.final` | `text`, `claims`, `sources` | The answer, with the IDs of the claims and sources it uses. |
+| `answer.completeness` | `conclusion`, `cited`, `uncited`, `conflict_sentences`, `single_source`, `unresolved`, `appended` | How complete the answer is, decided in code (phase 14). `conclusion` is `resolved`, `unresolved` or empty when no disagreement was detected; `single_source` and `unresolved` carry claim and group IDs, and `appended` carries the lines code added verbatim. |
 | `build.file` | `path`, `change`, `bytes` | A file was written by build mode. `change` is `created` or `modified`. |
 | `build.check` | `name`, `ok`, `excerpt?`, `status?`, `reason?` | A deterministic check ran over a build. `status` is `passed`, `failed` or `skipped` (additive; absent means pass/fail by `ok`). A skipped check never counts as a pass. |
 | `build.plan` | `title`, `sections` | The planned page. Each section is `{name, heading, brief}`, ordered, at most eight. |
@@ -632,6 +633,99 @@ dashboard shows it in the answer meta without warning styling.
 
 **Disabled means the pre-phase run.** `MAS_BREADTH__ENABLED=false` keeps the node
 out of the graph entirely: the same nodes, trace, state and answer as phase 10.
+
+## 13c. Answer completeness (phase 14, additive)
+
+Phases 9–13 made the run detect and retrieve both sides of a disagreement when
+retrieval allowed. Phase 14 makes the *answer text* honest about the cases where
+it did not. All of it is deterministic post-processing of the writer's output
+plus records the run already has: no model call is added, and nothing in this
+section can be argued away by a model, because no model runs here.
+
+**Every sentence is classified.** After the writer returns, each sentence of the
+model's own text becomes a record with `index` (1-based, reading order),
+`text_sha256` (the sentence with its markers removed and whitespace collapsed)
+and exactly one `sentence_class`:
+
+| class | meaning |
+| --- | --- |
+| `cited` | carries at least one `[c_...]` marker that resolved to a supported claim |
+| `uncited` | carries no marker |
+| `conflict` | carries a marker naming a claim from a detected disagreement group |
+
+The classes are exhaustive and checked in that order, so a sentence that
+presents both sides of a disagreement is a `conflict` sentence rather than a
+plain citation. `Answer.uncited_sentences` stays as the count of the `uncited`
+class; `Answer.sentences` is the record. A line code appends is not a sentence
+the model wrote: it is never in that list and never counted as uncited.
+
+**Single-source figures are marked, not hidden.** Every supported claim whose
+text parses to a signature — subject, metric, period, unit class — carries
+`corroboration`:
+
+| value | meaning |
+| --- | --- |
+| `corroborated` | another supported claim **from a different source** shares its signature group (same normalised subject, metric, period and unit class) |
+| `single_source` | no other source does |
+| `conflict` | it belongs to a detected disagreement group, so counting sources would hide that they disagree |
+
+A claim with no comparable number is not assessed and carries no value: "nobody
+else says this" is checkable for a figure and is not checkable for prose. Two
+claims from one source never corroborate each other — one page saying a thing
+twice is one source.
+
+`breadth` now records the narrower fact too, per claim it chose to widen:
+`BreadthReport.target_outcomes` carries `claim_id`, `reason`, `outcome`
+(`corroborated` / `no_new_sources` / `not_reached`) and the corroborating claim
+ids. `no_new_sources` means the pass searched and found nothing for that figure;
+`not_reached` means it never got to search, and says nothing either way.
+
+**The answer gains lines, never the model.** Code appends, in this order and in
+this wording:
+
+* `One figure in this answer comes from a single source.` (or
+  `Two figures ... come from a single source each.`, `12 figures ...`), when the
+  answer cites at least one `single_source` figure. The count is the cited
+  figures, not every claim in the run.
+* `One disagreement is left unresolved: <metric> of <subject> in <period>
+  (<side> vs <side>); neither side is picked as correct.` (or
+  `N disagreements are left unresolved: ...`), when a detected group is not
+  fully cited.
+
+Both are appended after the word cap has been applied, are excluded from
+`Answer.word_count` (the count the cap governs), and are never appended twice:
+the append checks the end of the text first, so the pass is idempotent. An empty
+answer is never given a line.
+
+**A disagreement the answer leaves out is unresolved, not settled.** The run
+records `RunState.conclusion`:
+
+* `resolved` — every detected group had all of its claims cited: the answer
+  showed both sides.
+* `unresolved` — at least one group was omitted, one-sided, or lost a citation to
+  the strip rule. Its claims are named in the answer's final line.
+* empty — the run detected no disagreement, so there is nothing to conclude.
+  Reporting `resolved` there would claim a check that never happened.
+
+`RunState.outcome` is unchanged (`succeeded (conflicted)` or empty), so an
+existing reader keeps its meaning; `conclusion` is the new word and is carried on
+the summary row, the run detail, the CLI's `completeness` row and the dashboard's
+answer meta.
+
+**Where a reader finds it.** `RunState.completeness` is a `CompletenessReport`
+with the three sentence counts, the `corroboration` map, the cited
+`single_source` / `corroborated` / `conflicted` claim ids, the unresolved groups
+and the appended lines. `GET /runs/{id}` carries it as `completeness` and the
+summary as `completeness` + `conclusion`; `GET /runs/{id}/claims` and
+`GET /runs/{id}/claims/{claim_id}` carry `corroboration` and `breadth` per claim.
+The dashboard draws a quiet dot on a `single_source` chip (muted ink, never the
+warning colour) whose tooltip says whether the wider search looked and found
+nothing, and a neutral "N disagreements left unresolved" flag on the answer.
+
+**No new model call, no new dependency.** The writer is called once, exactly as
+in phase 3; with no single-source figure and no conflict the answer text is
+byte-identical to the phase-3 one, which the `runtime.answer_baseline_unchanged`
+eval pins.
 
 ## 14. The explicit runtime: nodes, state, resume, cancel, replay
 

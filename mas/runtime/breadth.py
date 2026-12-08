@@ -674,22 +674,33 @@ class BreadthNode:
             state.note("breadth: no_new_sources")
         if report.skipped_reason and report.status != "skipped":
             state.note(f"breadth: stopped early ({report.skipped_reason})")
-        # Per-claim outcomes after the pass: a claim the pass chose is only
-        # "single-source, checked" when the search actually ran for it.
+        self._record_outcomes(state, ctx, report, selection.targets)
+        self._emit_result(ctx, found=len(new_urls), report=report)
+        ctx.sync_counters(state)
+        return NodeResult(state, label=report.line() or "no new sources")
+
+    @staticmethod
+    def _record_outcomes(
+        state: RunState,
+        ctx: RunContext,
+        report: BreadthReport,
+        targets: Sequence[BreadthTarget],
+    ) -> None:
+        """Say, per targeted claim, whether the pass corroborated it or not.
+
+        A claim the pass chose is only "single-source, checked" when the search
+        actually ran for it; a pass that stopped before its first query records
+        ``not_reached`` and says nothing about the figure either way.
+        """
         report.target_outcomes = target_outcomes(
-            selection.targets,
-            ctx.ledger.supported_claims(),
-            searched=bool(report.queries),
+            targets, ctx.ledger.supported_claims(), searched=bool(report.queries)
         )
-        searched_for = [item.claim_id for item in report.target_outcomes]
+        searched_for = [item.claim_id for item in report.target_outcomes if item.outcome == "no_new_sources"]
         if report.status == "no_new_sources" and searched_for:
             state.note(
                 f"breadth: {len(searched_for)} claim(s) targeted and not corroborated "
                 f"({', '.join(searched_for)}); breadth: no_new_sources for these claims"
             )
-        self._emit_result(ctx, found=len(new_urls), report=report)
-        ctx.sync_counters(state)
-        return NodeResult(state, label=report.line() or "no new sources")
 
     def _search_queries(  # noqa: PLR0913 - the pass's inputs are explicit
         self,

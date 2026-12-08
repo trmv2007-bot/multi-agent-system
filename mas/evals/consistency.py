@@ -48,6 +48,8 @@ from mas.ledger.models import (
 )
 from mas.ledger.snapshots import SnapshotStore
 from mas.ledger.store import LedgerStore
+from mas.runtime.breadth import select_breadth_targets, target_outcomes
+from mas.runtime.completeness import complete_answer
 from mas.runtime.consistency import (
     MAX_PAIRS,
     Pair,
@@ -58,8 +60,6 @@ from mas.runtime.consistency import (
     parse_signature,
     signatures_of,
 )
-from mas.runtime.breadth import select_breadth_targets, target_outcomes
-from mas.runtime.completeness import complete_answer
 from mas.runtime.engine import RunContext, RunStore
 from mas.runtime.research import ConsistencyNode, FinishNode
 from mas.runtime.state import RunState

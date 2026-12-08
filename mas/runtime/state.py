@@ -28,9 +28,9 @@ from typing import Final, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from mas.agents.writer import Answer
-from mas.runtime.completeness import CompletenessReport
 from mas.contracts import format_ts, new_run_id, utc_now
 from mas.ledger.models import ConflictRecord
+from mas.runtime.completeness import CompletenessReport
 from mas.runtime.consistency import QualitativeReport
 
 RunStatus = Literal["queued", "running", "interrupted", "succeeded", "failed", "cancelled"]
