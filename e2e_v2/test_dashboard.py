@@ -22,6 +22,7 @@ import threading
 import time
 import urllib.request
 from collections.abc import Iterator
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -409,3 +410,59 @@ def test_a_widened_run_shows_the_line_it_widened(page: Page, server_url: str) ->
     expect(page.locator("#answer-meta")).to_contain_text(line)
     expect(page.locator("#answer-body")).to_contain_text("7.4%")
     expect(page.locator(".conflict-badge")).to_have_count(1)
+
+
+# ---------------------------------------------------------------------------
+# 8. A reused source says when it was captured (phase 15).
+# ---------------------------------------------------------------------------
+
+REUSE_QUESTION = "What did Acme's 2021 results say about cloud growth?"
+CAPTURE_AGE_DAYS = 3
+
+
+def _age_the_capture_index(workdir: Path, days: int) -> int:
+    """Move every cache entry and its metadata back, as an older run would be."""
+    ledger = workdir / "ledger"
+    index = ledger / "cache.jsonl"
+    if not index.is_file():
+        return 0
+    shift = timedelta(days=days)
+    moved: list[str] = []
+    count = 0
+    for line in index.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        entry = json.loads(line)
+        captured = datetime.fromisoformat(str(entry["fetched_at"]).replace("Z", "+00:00"))
+        entry["fetched_at"] = (captured - shift).isoformat().replace("+00:00", "Z")
+        moved.append(json.dumps(entry))
+        meta = ledger / "objects" / f"{entry['sha256']}.meta.json"
+        if meta.is_file():
+            payload = json.loads(meta.read_text(encoding="utf-8"))
+            payload["fetched_at"] = entry["fetched_at"]
+            meta.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        count += 1
+    index.write_text("\n".join(moved) + "\n", encoding="utf-8")
+    return count
+
+
+def test_a_reused_source_says_when_it_was_captured(page: Page, server_url: str) -> None:
+    workdir = SERVER["workdir"]
+    assert isinstance(workdir, Path)
+    start_run_via_api(server_url, QUESTION)
+    assert _age_the_capture_index(workdir, CAPTURE_AGE_DAYS) >= 1
+
+    run_id = start_run_via_api(server_url, REUSE_QUESTION)
+    detail = call_json(f"{server_url}/runs/{run_id}")
+    assert detail["summary"]["sources_reused"] >= 1, detail["summary"]
+    assert detail["state"]["sources"][0]["reused"] is True
+
+    page.goto(f"{server_url}/", wait_until="networkidle")
+    row = page.locator(f'.run[data-run-id="{run_id}"]')
+    expect(row).to_be_visible()
+    row.click()
+    page.locator(".cite").first.click()
+    page.wait_for_selector(".panel__claim", timeout=TURN_MS)
+    panel = page.locator("#panel")
+    expect(panel).to_contain_text(f"reused, captured {CAPTURE_AGE_DAYS} days ago")
+    expect(panel).to_contain_text(f"rests on a capture from {CAPTURE_AGE_DAYS} days ago")

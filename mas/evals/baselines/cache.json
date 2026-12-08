@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "suite": "cache",
+  "generated_at": "2026-12-08T09:49:23.309921Z",
+  "cases": {
+    "cache.second_run_makes_no_request": {
+      "status": "pass",
+      "checks": {
+        "first_run_fetches": "pass",
+        "first_run_status": "pass",
+        "second_run_makes_no_request": "pass",
+        "second_run_fetches_nothing": "pass",
+        "second_run_status": "pass",
+        "second_run_reuses_one_source": "pass",
+        "source_marked_reused": "pass",
+        "reused_event_emitted": "pass",
+        "reused_event_url": "pass",
+        "reused_event_has_age": "pass",
+        "reused_event_sha_matches_source": "pass",
+        "same_capture_id": "pass",
+        "one_index_entry": "pass",
+        "second_run_still_reads_the_page": "pass"
+      }
+    },
+    "cache.expired_capture_is_fetched_again": {
+      "status": "pass",
+      "checks": {
+        "first_run_fetches": "pass",
+        "second_run_fetches": "pass",
+        "no_reuse": "pass",
+        "miss_reason_is_stale": "pass",
+        "index_was_aged": "pass"
+      }
+    },
+    "cache.fresh_bypasses_the_cache": {
+      "status": "pass",
+      "checks": {
+        "first_run_fetches": "pass",
+        "fresh_run_fetches": "pass",
+        "fresh_recorded_on_the_run": "pass",
+        "bypass_is_in_the_trace": "pass",
+        "nothing_reused": "pass",
+        "source_is_not_marked_reused": "pass",
+        "no_reused_event": "pass",
+        "the_fresh_capture_is_the_newest": "pass"
+      }
+    },
+    "cache.an_http_error_is_not_cached": {
+      "status": "pass",
+      "checks": {
+        "first_run_fetches": "pass",
+        "the_source_failed": "pass",
+        "nothing_was_indexed": "pass",
+        "second_run_tries_again": "pass",
+        "second_run_not_reused": "pass"
+      }
+    },
+    "cache.url_normalisation": {
+      "status": "pass",
+      "checks": {
+        "first_spelling_fetches": "pass",
+        "second_spelling_hits": "pass",
+        "third_spelling_hits": "pass",
+        "a_real_parameter_is_another_page": "pass",
+        "two_entries_not_four": "pass",
+        "the_index_keys": "pass"
+      }
+    },
+    "cache.a_corrupt_object_is_a_miss": {
+      "status": "pass",
+      "checks": {
+        "the_object_was_damaged": "pass",
+        "the_second_run_fetches": "pass",
+        "miss_reason_is_corrupt": "pass",
+        "nothing_reused": "pass",
+        "the_refetch_repaired_it": "pass"
+      }
+    },
+    "cache.prune_dry_run_then_keep_referenced": {
+      "status": "pass",
+      "checks": {
+        "two_objects_captured": "pass",
+        "one_object_is_cited": "pass",
+        "dry_run_deletes_nothing": "pass",
+        "dry_run_is_a_dry_run": "pass",
+        "dry_run_leaves_the_store_alone": "pass",
+        "real_run_deletes_one": "pass",
+        "real_run_deletes_one_entry": "pass",
+        "real_run_reports_the_kept_reference": "pass",
+        "one_object_remains": "pass",
+        "no_entry_is_left_dangling": "pass",
+        "dry_run_reports_candidates": "pass",
+        "real_run_reports_candidate": "pass"
+      }
+    },
+    "cache.evidence_carries_age_and_reuse": {
+      "status": "pass",
+      "checks": {
+        "fresh_source_not_reused": "pass",
+        "fresh_source_age": "pass",
+        "fresh_source_words": "pass",
+        "reused_source_marked": "pass",
+        "reused_source_age_is_two_days": "pass",
+        "reused_source_words": "pass",
+        "reused_claim_reused_flag": "pass",
+        "reused_claim_cites_the_capture": "pass",
+        "reused_claim_does_not_cite_the_run": "pass",
+        "fresh_claim_not_reused": "pass",
+        "summary_counts_the_reuse": "pass",
+        "summary_fresh_is_false": "pass"
+      }
+    },
+    "cache.disabled_fetches_but_still_indexes": {
+      "status": "pass",
+      "checks": {
+        "first_run_fetches": "pass",
+        "second_run_fetches_too": "pass",
+        "nothing_reused": "pass",
+        "the_index_was_still_written": "pass"
+      }
+    }
+  }
+}

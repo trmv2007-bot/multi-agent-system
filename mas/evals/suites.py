@@ -19,6 +19,7 @@ DESCRIPTIONS: Final[dict[str, str]] = {
     "ledger": "the quote guard, verdict versions and an honest summary",
     "consistency": "cross-claim signatures, conflicts and how the writer handled them",
     "breadth": "the bounded wider search, its caps, its honest non-outcomes",
+    "cache": "a second run over the same page costs no request, and knows its age",
     "runtime": "persistence, resume, cancel, failure and replay",
     "build": "build mode end to end, offline with the scripted model",
     "computer": "the computer-use permission gate, offline on a fake desktop",

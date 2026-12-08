@@ -28,7 +28,7 @@ from typing import Final, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from mas.agents.writer import Answer
-from mas.contracts import format_ts, new_run_id, utc_now
+from mas.contracts import age_words, format_ts, new_run_id, utc_now
 from mas.ledger.models import ConflictRecord
 from mas.runtime.completeness import CompletenessReport
 from mas.runtime.consistency import QualitativeReport
@@ -101,10 +101,29 @@ class SourceRef(BaseModel):
     """The short word a person reads: deadline, timeout, auth, snapshot, ..."""
     analysis_error: str = ""
     """The exception text, kept for the trace reader and the API detail."""
+    # Phase 15: where this capture came from in time. ``reused`` is true when the
+    # run took the page from the cache instead of the network, and ``age_s`` is
+    # then the age of the capture; a fresh capture is age 0 by construction, and
+    # an uncaptured (failed) source has no age at all.
+    reused: bool = False
+    age_s: int | None = Field(default=None, ge=0)
+    fetched_at: str = ""
+    """The capture's own timestamp: for a reused page, not this run's clock."""
+    requested_url: str = ""
+    """The URL the run asked for, when the capture landed somewhere else."""
 
     @property
     def ok(self) -> bool:
         return self.error is None and bool(self.sha256)
+
+    @property
+    def captured_ago(self) -> str:
+        """The capture's age in words: ``now``, ``2 days ago``, ``(not captured)``."""
+        if not self.ok:
+            return ""
+        if not self.reused:
+            return "now"
+        return age_words(self.age_s or 0)
 
 
 class BuildSection(BaseModel):
@@ -200,6 +219,13 @@ class BreadthReport(BaseModel):
     search_failures: int = Field(default=0, ge=0)
     extract_failures: int = Field(default=0, ge=0)
     validation_failures: int = Field(default=0, ge=0)
+    reused: int = Field(default=0, ge=0)
+    """Pages the pass took from the cache instead of the network (phase 15).
+
+    A subset of ``fetched``: the page still entered the run and is still read,
+    it just cost no request. Counted apart so a run can say how much of its
+    evidence was already in the ledger.
+    """
     extract_skipped: int = Field(default=0, ge=0)
     """Pages fetched but not extracted because the wall-clock ceiling arrived."""
     validation_skipped: int = Field(default=0, ge=0)
@@ -228,6 +254,8 @@ class Counters(BaseModel):
     retries: int = Field(default=0, ge=0)
     sources_fetched: int = Field(default=0, ge=0)
     sources_failed: int = Field(default=0, ge=0)
+    sources_reused: int = Field(default=0, ge=0)
+    """Captured sources this run took from the cache instead of the network."""
     claims_requested: int = Field(default=0, ge=0)
     claims_extracted: int = Field(default=0, ge=0)
     claims_rejected: int = Field(default=0, ge=0)
@@ -302,6 +330,11 @@ class RunState(BaseModel):
     # when the run detected no disagreement, because there is nothing to conclude.
     completeness: CompletenessReport | None = None
     conclusion: str = ""
+    # Phase 15: the run refused the cache on purpose (--fresh / {"fresh": true}).
+    # Recorded in the state because the bypass is a property of *this run*, and a
+    # resumed run has to keep it: a resume that quietly started reusing captures
+    # would be a different experiment from the one that was started.
+    fresh: bool = False
     # Build mode (additive; a research run leaves these at their defaults).
     build_title: str = ""
     build_sections: list[BuildSection] = Field(default_factory=list)
@@ -391,6 +424,9 @@ class RunState(BaseModel):
         self.counters.sources_fetched = captured
         self.counters.sources_analysed = analysed
         self.counters.sources_unanalysed = unanalysed
+        self.counters.sources_reused = sum(
+            1 for source in self.sources if source.ok and source.reused
+        )
         self.partial = unanalysed > 0
 
 

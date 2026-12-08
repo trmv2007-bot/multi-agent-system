@@ -1059,3 +1059,40 @@ def _assert_conflicts_endpoint(  # noqa: PLR0913, PLR0917 - the test's inputs ar
 
     missing = client.get("/runs/run_does_not_exist/conflicts")
     assert missing.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Phase 15: a run can refuse the cache, and only a research run has one.
+# ---------------------------------------------------------------------------
+
+
+def test_a_run_can_be_submitted_fresh_and_the_state_says_so(tmp_path: Path) -> None:
+    with api_client(tmp_path) as (client, _manager, _providers):
+        response = client.post("/runs", json={"question": QUESTION, "fresh": True})
+        assert response.status_code == 202, response.text
+        run_id = str(response.json()["run_id"])
+        body = wait_terminal(client, run_id, {"succeeded"})
+        assert body["state"]["fresh"] is True
+        assert body["summary"]["fresh"] is True
+        assert body["summary"]["sources_reused"] == 0
+        events = client.get(f"/runs/{run_id}/trace?since_seq=0").json()["events"]
+        assert "cache.bypassed" in {event["kind"] for event in events}
+
+
+def test_a_run_submitted_without_fresh_does_not_bypass_the_cache(tmp_path: Path) -> None:
+    with api_client(tmp_path) as (client, _manager, _providers):
+        run_id = start_run(client)
+        body = wait_terminal(client, run_id, {"succeeded"})
+        assert body["state"]["fresh"] is False
+        assert body["summary"]["fresh"] is False
+        events = client.get(f"/runs/{run_id}/trace?since_seq=0").json()["events"]
+        assert "cache.bypassed" not in {event["kind"] for event in events}
+
+
+def test_fresh_on_a_build_is_refused_rather_than_ignored(tmp_path: Path) -> None:
+    with api_client(tmp_path) as (client, _manager, _providers):
+        response = client.post(
+            "/runs", json={"mode": "build", "brief": "a page about Acme", "fresh": True}
+        )
+        assert response.status_code == 422
+        assert response.json()["error"]["kind"] == "invalid_request"

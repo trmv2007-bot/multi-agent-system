@@ -10,6 +10,7 @@ Layout under ``<ledger_dir>``::
     objects/<sha256>.txt         the extracted text, UTF-8, never rewritten
     objects/<sha256>.meta.json   url, status, content type, extractor, counts
     sources.jsonl                one line per capture, append-only
+    cache.jsonl                  one line per capture, keyed by normalised URL (phase 15)
 
 Two properties make this trustworthy:
 
@@ -44,6 +45,7 @@ from typing import Final
 from pydantic import BaseModel, ConfigDict, Field
 
 from mas.contracts import format_ts, new_source_id
+from mas.ledger.cache import SourceCache
 from mas.tools.fetch import FetchResult
 from mas.tools.registry import TraceSink, emit_event
 
@@ -169,6 +171,9 @@ class SnapshotStore:
         self.ledger_dir = Path(ledger_dir)
         self.objects_dir = self.ledger_dir / OBJECTS_DIRNAME
         self.index_path = self.ledger_dir / INDEX_FILENAME
+        # The reuse index is written by this store's put, under the same lock,
+        # so ``cache.jsonl`` cannot drift from ``sources.jsonl`` by construction.
+        self.cache = SourceCache(self.ledger_dir)
         self.objects_dir.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
         self._trace = trace
@@ -194,9 +199,16 @@ class SnapshotStore:
         """Persist the fetch's extracted text and append one capture to the index.
 
         The text is addressed by its own SHA-256. An object that already exists
-        is left exactly as it is; the capture is still indexed and still emits
-        ``source.captured``, because two captures of the same text are two
-        events in a run.
+        and still hashes to its address is left exactly as it is; the capture is
+        still indexed and still emits ``source.captured``, because two captures
+        of the same text are two events in a run.
+
+        An object that exists but does **not** hash to its address is rewritten
+        from the bytes in hand (phase 15). Without that, disk damage is
+        permanent: a re-fetch of the same page produces the same address, the
+        file is never replaced, and every later read of the capture fails while
+        the run that fetched it again looks healthy. The address still means the
+        same text — the damage was the thing that did not match it.
         """
         text = fetch_result.text
         payload = text.encode("utf-8")
@@ -217,7 +229,7 @@ class SnapshotStore:
             title=fetch_result.title,
         )
         with self._lock:
-            if not text_path.exists():
+            if not text_path.exists() or self._damaged(text_path, sha256):
                 _write_atomic(text_path, payload)
             if not meta_path.exists():
                 _write_atomic(meta_path, meta.model_dump_json(indent=2).encode("utf-8"))
@@ -234,6 +246,13 @@ class SnapshotStore:
                     title=fetch_result.title,
                 )
             )
+            # One call, two indexes: the reuse index is written here and nowhere
+            # else, so every capture is reusable and every reusable line is a
+            # capture. A response this store was willing to keep is still not
+            # cacheable if it was an error page or had no text; record refuses it.
+            self.cache.record(
+                fetch_result, source_id=source_id, sha256=sha256, chars=len(text)
+            )
         emit_event(
             trace if trace is not None else self._trace,
             run_id if run_id is not None else self._run_id,
@@ -249,6 +268,15 @@ class SnapshotStore:
         return Snapshot(
             source_id=source_id, sha256=sha256, text_path=text_path, chars=len(text)
         )
+
+    @staticmethod
+    def _damaged(path: Path, sha256: str) -> bool:
+        """True when an existing object no longer holds the text it is named for."""
+        try:
+            stored = path.read_bytes()
+        except OSError:
+            return True
+        return hashlib.sha256(stored).hexdigest() != sha256
 
     def _append_index(self, record: SourceRecord) -> None:
         with self.index_path.open("a", encoding="utf-8", newline="\n") as stream:

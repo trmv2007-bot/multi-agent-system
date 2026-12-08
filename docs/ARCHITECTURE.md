@@ -36,6 +36,7 @@ an adapter at the edge.
 | `mas/ledger/models.py` | `Claim`, `VerdictVersion`, `ClaimRecord` and `finalise_verdict`, the one place a `supported` verdict can be produced. |
 | `mas/ledger/snapshots.py` | Content-addressed snapshots: the text a verdict is allowed to be checked against, with a re-hash on read. |
 | `mas/ledger/store.py` | The run's append-only claim ledger: claims, sequential verdict versions, extraction audits, a summary. |
+| `mas/ledger/cache.py` | The source cache: captures indexed by normalised URL, a windowed lookup that re-hashes the object, stats and a reference-safe prune. |
 | `mas/tools/registry.py` | The one seam through which a run touches the world: permissions, validation, timeout, and a `tool.call`/`tool.result` pair. |
 | `mas/tools/search.py` | Web search as a registry tool (DuckDuckGo HTML, with the lite endpoint as fallback). |
 | `mas/tools/fetch.py` | Fetch and text extraction (HTML, PDF, JSON, text) with the SSRF guard on every hop. |
@@ -125,6 +126,7 @@ model and reaches the same claims and verdicts or reports a mismatch.
 | **Ledger** | `.mas/ledger/runs/<run_id>/ledger.jsonl` | **The evidence record.** Claims, sequential verdict versions, extraction audits. Append-only; a challenge appends a version. |
 | Snapshots | `.mas/ledger/objects/<sha256>.txt` + `.meta.json` | The exact text a verdict may cite, addressed by its own SHA-256; re-hashed on read. |
 | Source index | `.mas/ledger/sources.jsonl` | One line per capture: `source_id`, URL, status, hash, extractor. |
+| Reuse index | `.mas/ledger/cache.jsonl` | One line per capture, keyed by normalised URL: the address a later run looks itself up by. Written by the snapshot store, so it cannot drift from the source index. |
 | **Resume index** | `.mas/state/runs.db` | SQLite: the latest state per run and one row per executed node. The authority for **resume** (what completed), not for what happened. |
 | Build workspace | `.mas/builds/<run_id>/page.html` + `sections/` | The build's files; `build.file` events in the trace are the record of writes. |
 | Captures | `.mas/captures/<run_id>/` | A computer run's PNGs; `computer.capture` events name them. |

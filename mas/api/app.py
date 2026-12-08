@@ -98,6 +98,13 @@ class SubmitRunRequest(BaseModel):
     max_sources: int = Field(default=DEFAULT_MAX_SOURCES, ge=1, le=MAX_SOURCES_CAP)
     allow_computer: bool = False
     max_actions: int = Field(default=12, ge=1, le=50)
+    fresh: bool = False
+    """Bypass the source cache for this research run (phase 15).
+
+    Every page is fetched from the network even when the ledger captured it
+    inside the freshness window. Recorded on the run, so the trace and the state
+    both say why the run fetched pages the cache already had.
+    """
 
 
 class SpeakRequest(BaseModel):
@@ -443,8 +450,16 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
         return _manager(request).health()
 
     @router.post("/runs", status_code=202)
-    async def create_run(payload: SubmitRunRequest, request: Request) -> dict[str, Any]:
+    async def create_run(  # noqa: C901 - one branch per mode, like the routes above
+        payload: SubmitRunRequest, request: Request
+    ) -> dict[str, Any]:
         manager = _manager(request)
+        if payload.fresh and payload.mode != "research":
+            raise ApiError(
+                "fresh applies to a research run: it is the run that fetches pages",
+                kind="invalid_request",
+                status_code=422,
+            )
         if payload.mode == "computer":
             if payload.question is not None or payload.brief is not None:
                 raise ApiError(
@@ -513,6 +528,7 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
             payload.question,
             mode="research",
             max_sources=payload.max_sources,
+            fresh=payload.fresh,
         )
         return {"run_id": submission.run_id, "status": submission.status}
 

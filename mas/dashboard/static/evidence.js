@@ -12,7 +12,7 @@
  * for the claim again and renders whatever history now exists.
  */
 
-import { chars, clock, count, displays, href, mark, verdictWord } from "./format.js";
+import { ago, chars, clock, count, displays, href, mark, verdictWord } from "./format.js";
 
 const METHOD_WORDS = {
   model: "read by the validator model",
@@ -20,6 +20,20 @@ const METHOD_WORDS = {
   "guard:quote_not_found": "refused: the quote was not in the capture",
   "guard:invalid_output": "refused: the validator's answer could not be used",
 };
+
+/**
+ * When this source was captured, and whether this run fetched it (phase 15).
+ *
+ * A reused page was not fetched by this run, so the line says "captured 2 days
+ * ago" rather than implying now: the age is the whole point of showing it. A
+ * run from before phase 15 has neither field, and falls back to the old line.
+ */
+function captureLine(source) {
+  const when = source.captured_ago || ago(source.fetched_at);
+  if (source.reused) return when ? `reused, captured ${when}` : "reused from the cache";
+  if (source.age_s === 0 || source.captured_ago) return `captured ${when || "now"}`;
+  return source.fetched_at ? `fetched ${clock(source.fetched_at)}` : "";
+}
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -201,6 +215,14 @@ export class EvidencePanel {
     const body = document.createDocumentFragment();
 
     body.append(element("p", "panel__claim", claim.text ?? ""));
+    if (evidence.reused) {
+      const when = evidence.captured_ago || ago(evidence.captured_at);
+      const text =
+        when && when !== "now"
+          ? `This claim rests on a capture from ${when}, not from this run.`
+          : "This claim rests on a capture this run reused rather than fetched.";
+      body.append(element("p", "panel__reuse", text));
+    }
 
     body.append(
       verdictBlock(latest?.verdict ?? null, {
@@ -380,12 +402,15 @@ export class EvidencePanel {
       block.append(element("p", "panel__source-url", source.url ?? ""));
     }
     const bits = [];
-    if (source.fetched_at) bits.push(`fetched ${clock(source.fetched_at)}`);
+    const captured = captureLine(source);
+    if (captured) bits.push(captured);
     if (source.fetch_status) bits.push(`HTTP ${source.fetch_status}`);
     if (source.extractor_version) bits.push(source.extractor_version);
     if (source.chars) bits.push(chars(source.chars));
     if (source.sha256) bits.push(`sha256 ${source.sha256.slice(0, 12)}…`);
-    block.append(element("p", "panel__source-meta", bits.join(" · ")));
+    const meta = element("p", "panel__source-meta", bits.join(" · "));
+    if (source.fetched_at) meta.title = `captured ${source.fetched_at}`;
+    block.append(meta);
     section.append(block);
     return section;
   }

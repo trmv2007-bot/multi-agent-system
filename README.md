@@ -36,6 +36,12 @@ captured, claims extracted, verdicts by value, answer length, tokens, wall time
 — and then the answer. `mas runs` lists recent runs; `mas replay <run_id>`
 re-executes one offline from the answers it recorded.
 
+A page the ledger captured inside the freshness window (seven days by default)
+is reused instead of fetched again, and the source says how old it is.
+`mas run "..." --fresh` refuses the cache for one run; `mas cache stats` and
+`mas cache prune --older-than DAYS` (a dry run unless `--yes`) inspect and bound
+the store. `MAS_CACHE__MAX_AGE_S` and `MAS_CACHE__ENABLED` are the settings.
+
 ## Quickstart on a clean machine
 
 Windows, Python 3.10 or newer. The commands are the same on macOS and Linux
@@ -217,10 +223,10 @@ One entry point:
 python -m mas.evals.runner --list
 ```
 
-prints every suite with its case count and whether it is offline or live. Nine
-suites: `smoke`, `providers`, `tools`, `ledger`, `runtime`, `build`, `computer`
-(offline, deterministic, no key and no network) and `verify-live`, `research`
-(live, explicit, never in CI).
+prints every suite with its case count and whether it is offline or live. Ten
+suites: `smoke`, `providers`, `tools`, `ledger`, `consistency`, `breadth`, `build`,
+`computer`, `cache` (offline, deterministic, no key and no network) and
+`verify-live`, `research` (live, explicit, never in CI).
 
 ```bash
 python -m mas.evals.runner --suite all --baseline       # every offline suite

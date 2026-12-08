@@ -183,6 +183,26 @@ class BreadthSettings(_Frozen):
     min_remaining_s: float = Field(default=30.0, ge=0)
 
 
+class CacheSettings(_Frozen):
+    """The source cache's one policy: may a capture be reused, and for how long.
+
+    ``max_age_s`` is the window measured from the capture, not from the first run
+    that used it; a capture just inside the window is reused and its real age is
+    shown on the source and in its claims, so an answer never implies a freshness
+    it does not have. ``enabled`` is the switch: with it off every fetch goes to
+    the network as it did before phase 15, while the index is still written, so
+    turning it back on finds the runs that happened while it was off.
+
+    ``--fresh`` and ``{"fresh": true}`` are the per-run override and are not
+    settings: a run either bypasses the cache or it does not, and the run's own
+    state records which.
+    """
+
+    enabled: bool = True
+    max_age_s: float = Field(default=604_800.0, ge=0)
+    """Seven days. Zero means "reuse only a capture from this same second"."""
+
+
 class AnalysisSettings(_Frozen):
     """The per-source analysis reservation (phase 13).
 
@@ -410,6 +430,7 @@ class Settings(BaseSettings):
     budgets: BudgetSettings = Field(default_factory=BudgetSettings)
     analysis: AnalysisSettings = Field(default_factory=AnalysisSettings)
     breadth: BreadthSettings = Field(default_factory=BreadthSettings)
+    cache: CacheSettings = Field(default_factory=CacheSettings)
     breaker: BreakerSettings = Field(default_factory=BreakerSettings)
     concurrency: ConcurrencySettings = Field(default_factory=ConcurrencySettings)
     computer: ComputerSettings = Field(default_factory=ComputerSettings)
