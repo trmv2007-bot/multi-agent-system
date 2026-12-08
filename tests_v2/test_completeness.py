@@ -119,6 +119,24 @@ def test_a_sentence_citing_a_conflict_claim_is_classified_conflict() -> None:
     assert answer.sentences[1].markers == [second.claim_id]
 
 
+def test_an_abbreviation_does_not_split_a_sentence() -> None:
+    claim = _claim("Acme grew 12% in 2021.")
+    answer = finalise_answer(
+        "The share of the U.S. light-duty market was 7.1% in 2Q24. "
+        f"Acme grew 12% in 2021. [{claim.claim_id}]",
+        [claim],
+    )
+    assert [item.sentence_class for item in answer.sentences] == ["uncited", "cited"]
+
+
+def test_a_cited_sentence_with_an_abbreviation_stays_one_cited_sentence() -> None:
+    claim = _claim("Acme grew 12% in 2021.")
+    answer = finalise_answer(f"Acme's U.S. revenue grew 12% in 2021. [{claim.claim_id}]", [claim])
+    assert len(answer.sentences) == 1
+    assert answer.sentences[0].sentence_class == "cited"
+    assert answer.uncited_sentences == 0
+
+
 def test_corroboration_is_decided_from_the_supported_set_not_from_effort() -> None:
     first, second = _claim(SHARE_A), _claim(SHARE_A, SOURCE_B)
     assessed = assess_corroboration([first, second])

@@ -57,6 +57,46 @@ _MARKER_RE: Final = re.compile(MARKER_PATTERN)
 _SENTENCE_END_RE: Final = re.compile(r"[.!?]+(?=\s|$)")
 _TRAILING_MARKERS_RE: Final = re.compile(rf"(?:\s*{MARKER_PATTERN})*")
 _LETTER_RE: Final = re.compile(r"[^\W\d_]", re.UNICODE)
+_LAST_WORD_RE: Final = re.compile(r"([A-Za-z][A-Za-z.]*)$")
+
+ABBREVIATIONS: Final[frozenset[str]] = frozenset(
+    {
+        "u.s",
+        "u.k",
+        "u.s.a",
+        "e.u",
+        "u.n",
+        "e.g",
+        "i.e",
+        "vs",
+        "etc",
+        "inc",
+        "ltd",
+        "co",
+        "corp",
+        "dept",
+        "est",
+        "approx",
+        "fig",
+        "ref",
+        "al",
+        "mr",
+        "mrs",
+        "ms",
+        "dr",
+        "prof",
+        "st",
+        "jr",
+        "sr",
+    }
+)
+"""Dotted words whose full stop does not end a sentence.
+
+A person reads ``U.S. light-duty`` as one sentence and the counter must too:
+splitting there invents an uncited fragment and hides the marker that belongs
+to the real sentence. The list is deliberately short and explicit — a word the
+parser has never seen is treated as a sentence end, which is the safe default.
+"""
 
 SentenceClass = Literal["cited", "uncited", "conflict"]
 """What one sentence of the answer is, decided in code.
@@ -633,6 +673,8 @@ def _sentence_spans(text: str) -> list[tuple[int, int]]:
     spans: list[tuple[int, int]] = []
     start = 0
     for match in _SENTENCE_END_RE.finditer(text):
+        if not _ends_a_sentence(text, match):
+            continue
         end = match.end()
         trailing = _TRAILING_MARKERS_RE.match(text, end)
         if trailing is not None and trailing.end() > end:
@@ -642,6 +684,20 @@ def _sentence_spans(text: str) -> list[tuple[int, int]]:
     if text[start:].strip():
         spans.append((start, len(text)))
     return spans
+
+
+def _ends_a_sentence(text: str, match: re.Match[str]) -> bool:
+    """False when the punctuation at ``match`` belongs to an abbreviation.
+
+    ``U.S.``, ``e.g.`` and an initial such as ``J.`` are followed by a space
+    like any sentence end, so the punctuation alone cannot decide. A trailing
+    word with no letters (a year, a number, ``4.2``) is never an abbreviation.
+    """
+    preceding = _LAST_WORD_RE.search(text[: match.start()])
+    if preceding is None:
+        return True
+    word = preceding.group(1).rstrip(".").lower()
+    return not (word in ABBREVIATIONS or len(word) == 1)
 
 
 def _is_factual(text: str, span: tuple[int, int]) -> bool:
@@ -671,6 +727,7 @@ def factual_sentence_count(text: str) -> int:
 
 
 __all__ = [
+    "ABBREVIATIONS",
     "DEFAULT_MAX_WORDS",
     "MARKER_PATTERN",
     "WRITE_ROLE",

@@ -314,10 +314,11 @@ dashboard in Chromium. Nothing in CI touches the network or needs a key.
   comparable number is not assessed at all, so prose can still read as settled
   when nothing checked it; a corroboration is a second *captured* source, not an
   independent one (two pages repeating one press release corroborate each
-  other); the sentence splitter is punctuation-based, so an abbreviation such as
-  `U.S.` splits a sentence and the halves are classified separately; and a
-  figure inside a sentence with no marker is counted as uncited only as part of
-  that sentence, not as a figure.
+  other); the sentence splitter knows a short list of dotted abbreviations
+  (`U.S.`, `e.g.`, initials) but an abbreviation it has never seen still ends a
+  sentence, which invents an uncited fragment; and a figure inside a sentence
+  with no marker is counted as uncited only as part of that sentence, not as a
+  figure.
 - **The gateway is the only model route.** The default role chains contain only
   the gateway (`pooled-model` first, `pooled-deepseek` second). The Ollama
   adapter exists but is disabled unless `MAS_OLLAMA_ENABLED=true` and a role
