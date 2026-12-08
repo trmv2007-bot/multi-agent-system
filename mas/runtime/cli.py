@@ -649,7 +649,7 @@ def _report_rows(
     else:
         answer_text = "empty"
     verdict_text = " · ".join(f"{name} {count}" for name, count in verdicts.items())
-    return [
+    rows = [
         ("phase", state.phase),
         ("status", (state.outcome or state.status) + (" (degraded)" if state.degraded else "")),
         ("sources", f"{fetched}/{len(state.sources)} fetched"),
@@ -670,8 +670,13 @@ def _report_rows(
             )
             + _qualitative_row(state),
         ),
-        ("answer", answer_text),
     ]
+    if state.breadth is not None:
+        line = state.breadth.line()
+        if line:
+            rows.append(("breadth", line))
+    rows.append(("answer", answer_text))
+    return rows
 
 
 def _print_build_report(

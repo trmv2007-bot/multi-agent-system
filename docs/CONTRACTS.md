@@ -67,6 +67,8 @@ for a run no live writer holds and no terminal event closed. Section 15.
 | `claim.extracted` | `claim_id`, `text`, `source_id` | A claim was extracted from a source. |
 | `claim.verdict` | `claim_id`, `verdict`, `reason`, `validator_model`, `evidence_quote?`, `quote_offset?`, `method?` | A validator graded the claim. `quote_offset` is the character offset of the quote in the captured snapshot. `method` (additive, defaults to `model`) is one of `model`, `guard:quote_not_found`, `guard:invalid_output`, `guard:window`; a reader that ignores it reads a windowed verdict as a full one. |
 | `claim.conflict` | `group_id`, `kind`, `claim_ids`, `sources`, `values`, `displays`, `subject`, `metric`, `period`, `relative_difference`, `tolerance` | Two or more supported claims that cannot all be true as written. Additive in phase 9. `kind` is `value_mismatch`, `cross_measure` or (phase 10) `qualitative_contradiction`; the payload names both sides and carries no winner. A qualitative group's `values` carry the two guarded quotes as displays and `0.0` as numbers; its `judgement` lives on the record in the run state, not in the event. |
+| `breadth.query` | `query`, `claim_id` | One query the bounded wider search issued, and the uncorroborated claim it was built from. Additive in phase 11. |
+| `breadth.result` | `found`, `fetched`, `skipped_reason` | What the wider search found after dedupe, how many pages it captured, and why it stopped early (empty when it ran to its own end). Additive in phase 11; `found=0` and `fetched=0` are honest outcomes, not failures. |
 | `answer.delta` | `text` | A streaming chunk of the answer. |
 | `answer.final` | `text`, `claims`, `sources` | The answer, with the IDs of the claims and sources it uses. |
 | `build.file` | `path`, `change`, `bytes` | A file was written by build mode. `change` is `created` or `modified`. |
@@ -579,6 +581,57 @@ the label, reason, quotes, offsets and method. It goes through the same writer
 rule (present both sides with both sources, or omit both; a one-sided citation is
 stripped, counted and retried once), the same `succeeded (conflicted)` outcome,
 the same `GET /runs/{id}/conflicts` field and the same dashboard badge.
+
+## 13b. Retrieval breadth (phase 11, additive)
+
+Phase 9's detector could not flag the 7.1%/7.4% disagreement because the run
+never captured a page that said 7.4%. Phase 11 adds one node, `breadth`, between
+`validate` and `consistency`; its job is retrieval, not detection.
+
+**Selection is deterministic and small.** From the supported claims it counts the
+signature groups the consistency module already forms. Priority one is a numeric
+claim whose group has exactly one member; priority two is a strongly worded claim
+(`first`, `only`, `never`, superlatives) asserted by a single source. Claims are
+ordered by question relevance then claim id inside each priority and capped at
+two per run; the claims past the cap are counted in `overflow`, never dropped
+silently. Relevance is three deterministic parts: shared content words between
+the question and the claim, a matching year in the signature's period, and the
+signature's metric named in the question.
+
+**Two queries per claim, two fetches per run.** The first query is the claim's
+subject, metric and period; the second asks for a disagreement (`different
+figure` for a number, `disputed` for a strong statement). Results are deduped by
+a normalised URL — scheme, host, default port, trailing slash, fragment and
+tracking parameters removed — against every URL the run already captured, so a
+search that keeps returning the same page costs nothing and is not fetched
+again. Pages past the two-fetch cap are counted in `fetch_overflow`.
+
+**New evidence takes the existing path.** A captured page goes through the same
+`extract_claims` and `validate_claim` calls as a gathered source, so the wider
+claim set reaches the numeric and qualitative detectors with the same quote guard
+and verdict policy as everything else. The pass makes no extra model call of its
+own; the one extract call per page and the bounded validate calls behind it are
+the existing path. A search error, a 404, an extraction failure or a validation
+failure is recorded per source and the run continues.
+
+**The ceiling binds the calls, not just the loop.** The extract and validate calls
+the pass makes receive a budget whose deadline is the smaller of the run's
+remaining time and the pass's own ceiling. A page that would have taken three
+90-second extraction attempts stops at the ceiling, is counted in
+`extract_skipped`/`validation_skipped` (or `extract_failures` when the attempt
+itself failed), and the run continues; it cannot hold the whole run hostage.
+
+**Honest non-outcomes.** `RunState.breadth` is a `BreadthReport` with `status`
+(`disabled`, `not_needed`, `skipped`, `no_new_sources`, `widened`), `queries`,
+`fetched`, `new_claims`, `skipped_reason` and the cap/failure counts.
+`skipped_reason` is `budget` (the run's own time left), `ceiling` (the pass's
+wall-clock limit) or `cancelled`, and it is recorded before the first query when
+the run is already short; finding nothing new records `no_new_sources` with the run unchanged and
+still `succeeded`. The CLI prints the one line in its report table, and the
+dashboard shows it in the answer meta without warning styling.
+
+**Disabled means the pre-phase run.** `MAS_BREADTH__ENABLED=false` keeps the node
+out of the graph entirely: the same nodes, trace, state and answer as phase 10.
 
 ## 14. The explicit runtime: nodes, state, resume, cancel, replay
 

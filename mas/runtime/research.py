@@ -12,6 +12,10 @@ Six nodes, in this order:
 ``extract``   claims per source, quotes checked by code (phase 2b).
 ``validate``  bounded concurrency (default 2) over the claims, each on a
               different model family from the extractor.
+``breadth``   at most two uncorroborated claims get two queries each and up to
+              two new pages, so a figure nobody else reports can still be
+              checked; skipped when the budget is short, and absent when the
+              setting is off (phase 11).
 ``write``     the writer, from supported claims only.
 ``finish``    mark the run succeeded and let the engine write the terminal event.
 
@@ -36,11 +40,12 @@ from mas.agents.context import AgentContext
 from mas.agents.extractor import extract_claims
 from mas.agents.validator import validate_claim
 from mas.agents.writer import WriterSource, write_answer
-from mas.contracts import digest, new_source_id
+from mas.contracts import digest
 from mas.ledger.models import Claim, SnapshotText
 from mas.ledger.snapshots import SnapshotError, SnapshotStore
 from mas.ledger.store import LedgerError, LedgerStore
 from mas.providers.types import Messages
+from mas.runtime.breadth import BreadthNode, capture_page
 from mas.runtime.consistency import (
     AmbiguityVerdict,
     ClaimIndex,
@@ -59,7 +64,6 @@ from mas.runtime.state import RunState, SourceRef
 from mas.settings import Settings
 from mas.supervisor import RunBudget, Supervisor, SupervisorError
 from mas.tools import DefaultPermissions, Registry, ToolError, default_registry
-from mas.tools.fetch import FetchResult
 from mas.tools.search import SearchOutcome
 from mas.trace import TraceStore
 
@@ -83,8 +87,6 @@ The extractor's own ceiling is 12; a research run asks for fewer because every
 claim costs a validation call and the answer is capped at 220 words, where four
 well-supported claims are already more than a paragraph can cite.
 """
-HTTP_ERROR_THRESHOLD: Final = 400
-
 EXTERNAL_PERMISSIONS: Final = DefaultPermissions(allowed_effects=frozenset({"read", "external"}))
 """The research graph reads the web; the default policy would refuse it."""
 
@@ -323,13 +325,13 @@ class PlanNode:
         except SupervisorError as exc:
             state.queries = normalise_queries([], state.question)
             state.note(f"plan: the planner model failed ({exc.last_kind}); searched the question")
-            _sync_counters(state, ctx)
+            ctx.sync_counters(state)
             return NodeResult(state, label=f"fallback query ({exc.last_kind})")
         payload = result.parsed if isinstance(result.parsed, PlanPayload) else None
         state.queries = normalise_queries(list(payload.queries) if payload else [], state.question)
         if payload is None or not payload.queries:
             state.note("plan: the planner returned no usable queries; searched the question")
-        _sync_counters(state, ctx)
+        ctx.sync_counters(state)
         return NodeResult(state, label=f"{len(state.queries)} queries")
 
 
@@ -348,7 +350,7 @@ class GatherNode:
         for url in urls[: ctx.max_sources]:
             if self._capture(state, ctx, url):
                 fetched += 1
-        _sync_counters(state, ctx)
+        ctx.sync_counters(state)
         return NodeResult(state, label=f"{fetched}/{len(urls[: ctx.max_sources])} sources")
 
     def _search(self, state: RunState, ctx: RunContext, queries: list[str]) -> list[str]:
@@ -381,58 +383,8 @@ class GatherNode:
         return urls
 
     def _capture(self, state: RunState, ctx: RunContext, url: str) -> bool:
-        try:
-            result = ctx.registry.call(
-                "fetch",
-                {"url": url},
-                trace=ctx.trace,
-                run_id=ctx.run_id,
-                permissions=ctx.permissions,
-            )
-        except ToolError as exc:
-            state.add_source(
-                SourceRef(source_id=new_source_id(), url=url, error=f"{exc.kind}: {exc}")
-            )
-            state.note(f"gather: fetch failed for {url}: {exc.kind}")
-            return False
-        if not isinstance(result, FetchResult):  # pragma: no cover - a bug in a fake
-            state.add_source(
-                SourceRef(
-                    source_id=new_source_id(), url=url, error="the fetch tool returned a bad value"
-                )
-            )
-            return False
-        if (
-            result.status >= HTTP_ERROR_THRESHOLD
-            or not result.text.strip()
-            or not result.extractor_ok
-        ):
-            reason = (
-                f"http {result.status}"
-                if result.status >= HTTP_ERROR_THRESHOLD
-                else "the text could not be extracted"
-                if not result.extractor_ok
-                else "the page had no text"
-            )
-            state.add_source(
-                SourceRef(source_id=new_source_id(), url=url, status=result.status, error=reason)
-            )
-            state.note(f"gather: {url} was not usable ({reason})")
-            return False
-        snapshot = ctx.snapshots.put(result, trace=ctx.trace, run_id=ctx.run_id)
-        state.add_source(
-            SourceRef(
-                source_id=snapshot.source_id,
-                url=result.url,
-                final_url=result.final_url,
-                title=result.title,
-                sha256=snapshot.sha256,
-                status=result.status,
-                extractor_version=result.extractor_version,
-                chars=snapshot.chars,
-            )
-        )
-        return True
+        source, error = capture_page(state, ctx, url, prefix="gather")
+        return error is None and source.ok
 
 
 class ExtractNode:
@@ -469,7 +421,7 @@ class ExtractNode:
             state.counters.claims_requested += outcome.requested
             state.counters.claims_extracted += outcome.kept
             state.counters.claims_rejected += outcome.rejected_count
-        _sync_counters(state, ctx)
+        ctx.sync_counters(state)
         if attempted and failed == attempted:
             raise RuntimeError(
                 f"every extraction failed ({failed}/{attempted} sources); the model was "
@@ -498,7 +450,7 @@ class ValidateNode:
         state.counters.validations_failed += failed
         summary = ctx.ledger.summary()
         state.counters.verdicts = dict(summary.by_verdict)
-        _sync_counters(state, ctx)
+        ctx.sync_counters(state)
         if failed == len(claims):
             raise RuntimeError(
                 f"every validation failed ({failed}/{len(claims)} claims); the model was "
@@ -537,7 +489,7 @@ class ConsistencyNode:
         state.counters.unsigned_claims = len(supported) - state.counters.signatures
         if len(supported) < MIN_CLAIMS_TO_COMPARE:
             state.counters.conflicts = 0
-            _sync_counters(state, ctx)
+            ctx.sync_counters(state)
             return NodeResult(state, label="no pair")
         urls = {
             source.source_id: (source.final_url or source.url)
@@ -578,7 +530,7 @@ class ConsistencyNode:
                 f"consistency: {report.judged} qualitative pair(s) judged, "
                 f"{report.leftovers} left over the cap"
             )
-        _sync_counters(state, ctx)
+        ctx.sync_counters(state)
         return NodeResult(state, label=f"{len(state.conflicts)} conflicts")
 
 
@@ -613,7 +565,7 @@ class WriteNode:
                 ),
             },
         )
-        _sync_counters(state, ctx)
+        ctx.sync_counters(state)
         label = f"{answer.word_count} words" if answer.text else "no supported claims"
         return NodeResult(state, label=label)
 
@@ -631,21 +583,27 @@ class FinishNode:
         state.conflicted = bool(state.conflicts)
         state.outcome = "succeeded (conflicted)" if state.conflicted else ""
         state.status = "succeeded"
-        _sync_counters(state, ctx)
+        ctx.sync_counters(state)
         return NodeResult(state, label="finished")
 
 
-def research_nodes() -> list[Node]:
-    """The research graph's nodes, in order."""
-    return [
+def research_nodes(*, breadth: bool = True) -> list[Node]:
+    """The research graph's nodes, in order.
+
+    ``breadth`` is the phase-11 switch. With it off the node is not in the
+    graph at all, which is what makes a disabled run the pre-phase run: same
+    nodes, same trace, same state and same answer.
+    """
+    nodes: list[Node] = [
         PlanNode(),
         GatherNode(),
         ExtractNode(),
         ValidateNode(),
-        ConsistencyNode(),
-        WriteNode(),
-        FinishNode(),
     ]
+    if breadth:
+        nodes.append(BreadthNode())
+    nodes.extend([ConsistencyNode(), WriteNode(), FinishNode()])
+    return nodes
 
 
 def research_context(  # noqa: PLR0913 - the wiring is deliberately explicit
@@ -659,6 +617,7 @@ def research_context(  # noqa: PLR0913 - the wiring is deliberately explicit
     max_sources: int = DEFAULT_MAX_SOURCES,
     max_claims_per_source: int = MAX_CLAIMS_PER_SOURCE,
     concurrency: int = 2,
+    breadth: bool | None = None,
 ) -> RunContext:
     """The live context for one research run: real gateway, real tools, real stores."""
     snapshots = SnapshotStore(settings.ledger_dir, trace=trace, run_id=run_id)
@@ -673,7 +632,13 @@ def research_context(  # noqa: PLR0913 - the wiring is deliberately explicit
     # working plan: one plan call, one extract per source, one validate per
     # claim and one write, with room for a repair on each. A run whose graph is
     # bigger than the default 24 attempts gets a budget that fits its graph.
+    breadth_enabled = settings.breadth.enabled if breadth is None else breadth
     needed = 4 + 2 * max_sources + max_sources * max_claims_per_source
+    if breadth_enabled:
+        # Two new pages, one extract call each and at most one validate call per
+        # extracted claim: the existing extract/validate path, with no extra
+        # call of the pass's own.
+        needed += 2 * (1 + max_claims_per_source)
     budget.max_attempts_per_run = max(budget.max_attempts_per_run, needed)
     budget.stop_check = lambda: store.cancel_requested(run_id)
     if supervisor is None:
@@ -699,6 +664,9 @@ def research_context(  # noqa: PLR0913 - the wiring is deliberately explicit
         max_sources=max_sources,
         max_claims_per_source=max_claims_per_source,
         concurrency=concurrency,
+        breadth_enabled=breadth_enabled,
+        breadth_max_seconds=settings.breadth.max_seconds,
+        breadth_min_remaining_s=settings.breadth.min_remaining_s,
     )
 
 
@@ -712,7 +680,7 @@ def research_graph(
 ) -> Graph:
     """A ready-to-run research graph for ``run_id``."""
     ctx = research_context(settings, trace=trace, store=store, run_id=run_id, **options)
-    return Graph(research_nodes(), ctx)
+    return Graph(research_nodes(breadth=ctx.breadth_enabled), ctx)
 
 
 async def run_research(
@@ -758,16 +726,11 @@ def _snapshot_texts(ctx: RunContext, claims: Sequence[Claim]) -> dict[str, str]:
     return texts
 
 
-def _sync_counters(state: RunState, ctx: RunContext) -> None:
-    health = ctx.supervisor.health()
-    state.counters.model_calls = health.calls
-    state.counters.retries = health.retries
 
 
 __all__ = [
     "DEFAULT_MAX_SOURCES",
     "EXTERNAL_PERMISSIONS",
-    "HTTP_ERROR_THRESHOLD",
     "PLAN_ROLE",
     "ExtractNode",
     "FinishNode",

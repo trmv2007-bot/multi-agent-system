@@ -40,6 +40,12 @@ jobs:
       - name: Install the v2 core
         run: pip install "pydantic>=2.7,<3" "pydantic-settings>=2.3" "httpx>=0.27" "lxml>=6.1" "pypdf>=6.19" "fastapi>=0.110.0,<0.142" "uvicorn>=0.30.0" "pytest>=8.2" "ruff>=0.16" "mypy>=2.3"
 
+      # The tree has one async test module; pytest alone cannot run it. This is
+      # the dev dependency pyproject declares for tests, installed on its own so
+      # the core install above stays the declared runtime deps only.
+      - name: Install the async test plugin
+        run: pip install "pytest-asyncio>=0.23"
+
       - name: Install the package and its console scripts
         run: pip install -e . --no-deps
 
@@ -58,8 +64,9 @@ jobs:
         run: pytest tests_v2 -q
 
       # Every offline suite against its committed baseline through the one
-      # entry point. Eight suites, 87 cases: harness, providers, tools, ledger,
-      # runtime, build, computer, consistency. No network, no key, no gateway.
+      # entry point. Nine suites, 108 cases: harness, providers, tools, ledger,
+      # runtime, build, computer, consistency, breadth. No network, no key, no
+      # gateway.
       - name: Evals (every offline suite, baseline)
         run: python -m mas.evals.runner --suite all --baseline
 

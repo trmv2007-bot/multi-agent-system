@@ -466,6 +466,12 @@ class RunContext:
     max_claims_per_source: int = 4
     concurrency: int = 2
     clock: Callable[[], float] = time.monotonic
+    # Phase 11: the bounded wider search. ``breadth_enabled=False`` is the
+    # setting-driven path where the node is not in the graph at all; a context
+    # built without a breadth report is the pre-phase run.
+    breadth_enabled: bool = True
+    breadth_max_seconds: float = 45.0
+    breadth_min_remaining_s: float = 30.0
 
     def agent(self) -> AgentContext:
         """The agent context for this run, sharing one budget and one ledger."""
@@ -477,6 +483,12 @@ class RunContext:
             ledger=self.ledger,
             budget=self.budget,
         )
+
+    def sync_counters(self, state: RunState) -> None:
+        """Copy the supervisor's health counters onto the state."""
+        health = self.supervisor.health()
+        state.counters.model_calls = health.calls
+        state.counters.retries = health.retries
 
     def emit(self, kind: str, payload: dict[str, object]) -> None:
         """Append one event for this run; no trace means no event."""
@@ -505,6 +517,11 @@ class RunContext:
             supervisor=supervisor,
             budget=budget,
             concurrency=self.concurrency if concurrency is None else concurrency,
+            # A replay must not reach the web: the wider search's queries would
+            # be live calls, and a capture cannot be replayed. With the flag
+            # off the node is a no-op; a run whose captures the replay starts
+            # after already has its evidence in the state it replays from.
+            breadth_enabled=False,
         )
 
 

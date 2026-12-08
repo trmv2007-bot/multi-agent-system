@@ -124,6 +124,16 @@ def test_the_research_graph_has_the_documented_node_order() -> None:
         "gather",
         "extract",
         "validate",
+        "breadth",
+        "consistency",
+        "write",
+        "finish",
+    ]
+    assert [node.name for node in research_nodes(breadth=False)] == [
+        "plan",
+        "gather",
+        "extract",
+        "validate",
         "consistency",
         "write",
         "finish",

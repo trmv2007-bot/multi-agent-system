@@ -56,6 +56,15 @@ two sources, each quoted correctly, reporting 7.1% and 7.4% for the same share
 in the same quarter.
 """
 
+BREADTH_PREFIX: Final = "[breadth]"
+"""A question with this prefix captures only the 7.1% tracker.
+
+The wider search then has somewhere to go: its adversarial query returns the
+second page, which reports 7.4% for the same quarter, and the run becomes
+conflicted through retrieval rather than through a planted pair. The prefix is
+local to this module, like ``[conflict]``; a real question never contains it.
+"""
+
 
 @dataclass(frozen=True)
 class StubClaim:
@@ -222,6 +231,7 @@ CONFLICT_SOURCES: Final[tuple[StubSource, ...]] = (
 )
 
 _CONFLICT_QUERY: Final = "fixture bev share 2q24"
+_BREADTH_QUERY: Final = "fixture bev tracker 2q24"
 
 _ANSWER_SHAPE: Final = (
     "Acme reported revenue of 4.2 billion dollars for fiscal 2021, 12% above the "
@@ -444,6 +454,8 @@ class StubProvider:
         if role == "classify":
             if "<<<BUILD_BRIEF" in prompt:
                 return json.dumps(_build_plan(prompt))
+            if BREADTH_PREFIX in prompt:
+                return json.dumps({"queries": [_BREADTH_QUERY]})
             if CONFLICT_PREFIX in prompt:
                 return json.dumps({"queries": [_CONFLICT_QUERY]})
             return json.dumps({"queries": list(STUB_QUERIES)})
@@ -493,6 +505,12 @@ class StubProvider:
     def _write(prompt: str) -> str:
         if CONFLICT_PREFIX in prompt:
             return _write_conflict(prompt)
+        if BREADTH_PREFIX in prompt:
+            # A widened run usually finds the second side; when it does not, the
+            # ordinary writer is still the honest fallback.
+            presented = _write_conflict(prompt)
+            if presented:
+                return presented
         claims: list[tuple[str, str]] = []
         for line in prompt.splitlines():
             if not line.startswith("- ["):
@@ -627,7 +645,7 @@ def stub_search(
     """Answer a search with the fixture sources, whatever was asked."""
     del timeout_s
     started = time.perf_counter()
-    corpus = CONFLICT_SOURCES if _CONFLICT_QUERY in query.lower() else STUB_SOURCES
+    corpus = _corpus_for(query)
     hits = tuple(
         SearchHit(
             title=source.title,
@@ -642,6 +660,25 @@ def stub_search(
         results=hits,
         latency_ms=max(0, int((time.perf_counter() - started) * 1000)),
     )
+
+
+def _corpus_for(query: str) -> tuple[StubSource, ...]:
+    """The scripted web's routing: the planted pair, the tracker, or the default.
+
+    A breadth run must be able to reach a page the initial gather did not: the
+    adversarial query returns the second side of the share, while the base query
+    keeps returning the page already captured (which is deduplicated, not
+    fetched twice). The default corpus has no BEV page, so an ordinary Acme run
+    never sees one.
+    """
+    low = query.casefold()
+    if "different figure" in low and ("battery" in low or "electric vehicle" in low or "bev" in low):
+        return CONFLICT_SOURCES[1:]
+    if _CONFLICT_QUERY in low:
+        return CONFLICT_SOURCES
+    if "battery" in low or "electric vehicle" in low or "bev" in low:
+        return CONFLICT_SOURCES[:1]
+    return STUB_SOURCES
 
 
 def stub_fetch(
@@ -704,6 +741,7 @@ def stub_provider(settings: StubSettings) -> StubProvider:
 
 
 __all__ = [
+    "BREADTH_PREFIX",
     "FAIL_PREFIX",
     "STUB_EXTRACTOR",
     "STUB_PROVIDER",

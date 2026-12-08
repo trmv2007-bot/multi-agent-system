@@ -340,9 +340,34 @@ class ClaimConflictPayload(_Payload):
     tolerance: float = 0.01
 
 
+class BreadthQueryPayload(_Payload):
+    """One wider-search query, and the claim it was built from.
+
+    Additive to the phase-2b contract. ``claim_id`` names the uncorroborated
+    claim the query exists to check; the query itself is the exact string the
+    search tool received.
+    """
+
+    query: str
+    claim_id: str
+
+
+class BreadthResultPayload(_Payload):
+    """What the wider search found, fetched, and why it stopped.
+
+    Additive to the phase-2b contract. ``found`` counts new candidate URLs
+    after dedupe, ``fetched`` counts pages successfully captured, and
+    ``skipped_reason`` is empty when the pass ran to its own end. An honest
+    ``found=0``/``fetched=0`` is a result, not a failure.
+    """
+
+    found: int = Field(ge=0)
+    fetched: int = Field(ge=0)
+    skipped_reason: str = ""
+
+
 class AnswerDeltaPayload(_Payload):
     text: str
-
 
 class AnswerFinalPayload(_Payload):
     text: str
@@ -663,6 +688,16 @@ class ClaimConflictEvent(RunEvent):
     payload: ClaimConflictPayload
 
 
+class BreadthQueryEvent(RunEvent):
+    kind: Literal["breadth.query"] = "breadth.query"
+    payload: BreadthQueryPayload
+
+
+class BreadthResultEvent(RunEvent):
+    kind: Literal["breadth.result"] = "breadth.result"
+    payload: BreadthResultPayload
+
+
 class AnswerDeltaEvent(RunEvent):
     kind: Literal["answer.delta"] = "answer.delta"
     payload: AnswerDeltaPayload
@@ -760,6 +795,8 @@ KnownEvent = Annotated[
     | ClaimExtractedEvent
     | ClaimVerdictEvent
     | ClaimConflictEvent
+    | BreadthQueryEvent
+    | BreadthResultEvent
     | AnswerDeltaEvent
     | AnswerFinalEvent
     | BuildFileEvent

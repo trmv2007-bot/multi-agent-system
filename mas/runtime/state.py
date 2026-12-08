@@ -126,9 +126,58 @@ class BuildCheck(BaseModel):
         return self.status == "passed"
 
 
+class BreadthReport(BaseModel):
+    """What the bounded second look did, including the honest non-outcomes.
+
+    ``status`` is the word a reader needs: ``widened`` means at least one new
+    claim entered the run; ``no_new_sources`` means the wider search ran and
+    found nothing new; ``skipped`` means it did not start or stopped early for a
+    stated reason; ``not_needed`` means no claim qualified; ``disabled`` means
+    the setting kept the node out of the graph.
+
+    The four values the phase promises are ``queries``, ``fetched``,
+    ``new_claims`` and ``skipped_reason``. The rest are the counts behind the
+    caps and failures, so an overflow or a bad page is visible rather than
+    silently dropped.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    status: Literal["disabled", "not_needed", "skipped", "no_new_sources", "widened"] = "disabled"
+    queries: list[str] = Field(default_factory=list)
+    fetched: int = Field(default=0, ge=0)
+    new_claims: int = Field(default=0, ge=0)
+    skipped_reason: str = ""
+    targets: list[str] = Field(default_factory=list)
+    overflow: int = Field(default=0, ge=0)
+    """Eligible claims past the two-claim cap, counted rather than dropped."""
+    fetch_attempts: int = Field(default=0, ge=0)
+    fetch_overflow: int = Field(default=0, ge=0)
+    """New URLs past the two-fetch cap, counted rather than dropped."""
+    fetch_failures: int = Field(default=0, ge=0)
+    search_failures: int = Field(default=0, ge=0)
+    extract_failures: int = Field(default=0, ge=0)
+    validation_failures: int = Field(default=0, ge=0)
+    extract_skipped: int = Field(default=0, ge=0)
+    """Pages fetched but not extracted because the wall-clock ceiling arrived."""
+    validation_skipped: int = Field(default=0, ge=0)
+    """Claims left unvalidated because the pass ran out of its wall-clock ceiling."""
+
+    def line(self) -> str:
+        """The one line the CLI and the dashboard show, or ``""`` for no line."""
+        if self.status in {"disabled", "not_needed"}:
+            return ""
+        if self.status == "skipped":
+            return f"widened the search: skipped ({self.skipped_reason or 'no reason'})"
+        if self.status == "no_new_sources":
+            return "widened the search: nothing new"
+        pages = f"{self.fetched} {'page' if self.fetched == 1 else 'pages'}"
+        claims = f"{self.new_claims} new {'claim' if self.new_claims == 1 else 'claims'}"
+        return f"widened the search: {pages}, {claims}"
+
+
 class Counters(BaseModel):
     """Everything the CLI and the report need without re-reading the trace."""
-
     model_config = ConfigDict(extra="allow")
 
     model_calls: int = Field(default=0, ge=0)
@@ -187,6 +236,10 @@ class RunState(BaseModel):
     outcome: str = ""
     # What the one qualitative judgment did, including a skip or a failure.
     qualitative: QualitativeReport | None = None
+    # What the bounded second look did (phase 11). ``None`` when the setting
+    # kept the node out of the graph, which is how a disabled run stays the
+    # pre-phase run.
+    breadth: BreadthReport | None = None
     # Build mode (additive; a research run leaves these at their defaults).
     build_title: str = ""
     build_sections: list[BuildSection] = Field(default_factory=list)
@@ -243,6 +296,7 @@ class RunState(BaseModel):
 
 __all__ = [
     "TERMINAL_STATUSES",
+    "BreadthReport",
     "BuildCheck",
     "BuildSection",
     "Counters",

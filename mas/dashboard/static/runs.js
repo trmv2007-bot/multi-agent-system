@@ -15,6 +15,7 @@ const PHASE_WORDS = {
   gather: "reading sources",
   extract: "extracting claims",
   validate: "checking claims",
+  breadth: "widening the search",
   write: "writing the answer",
   finish: "finishing",
 };

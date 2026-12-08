@@ -1,0 +1,144 @@
+{
+  "schema_version": 1,
+  "suite": "breadth",
+  "generated_at": "2026-12-08T06:31:51.620391Z",
+  "cases": {
+    "breadth.single_numeric_flips_to_conflicted": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "outcome": "pass",
+        "breadth_status": "pass",
+        "queries": "pass",
+        "base_query": "pass",
+        "adversarial_query": "pass",
+        "fetched": "pass",
+        "new_claims": "pass",
+        "conflicts": "pass",
+        "conflict_kind": "pass",
+        "both_sides": "pass",
+        "query_event": "pass",
+        "result_event": "pass",
+        "line": "pass"
+      }
+    },
+    "breadth.corroborated_group_is_not_widened": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "breadth_status": "pass",
+        "queries": "pass",
+        "selected": "pass",
+        "sources": "pass",
+        "claims": "pass",
+        "conflicts": "pass",
+        "no_query_event": "pass",
+        "line_empty": "pass"
+      }
+    },
+    "breadth.captured_url_is_not_fetched_again": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "breadth_status": "pass",
+        "fetched": "pass",
+        "fetch_attempts": "pass",
+        "fetch_calls": "pass",
+        "sources": "pass",
+        "claims": "pass",
+        "note": "pass"
+      }
+    },
+    "breadth.caps_hold_and_overflow_is_counted": {
+      "status": "pass",
+      "checks": {
+        "breadth_status": "pass",
+        "targets": "pass",
+        "claim_overflow": "pass",
+        "queries": "pass",
+        "fetch_attempts": "pass",
+        "fetched": "pass",
+        "fetch_overflow": "pass",
+        "new_claims": "pass"
+      }
+    },
+    "breadth.budget_skips_before_any_query": {
+      "status": "pass",
+      "checks": {
+        "breadth_status": "pass",
+        "reason": "pass",
+        "queries": "pass",
+        "fetch_attempts": "pass",
+        "searches": "pass",
+        "fetches": "pass",
+        "note": "pass",
+        "result_event": "pass",
+        "no_query_event": "pass",
+        "not_failed": "pass"
+      }
+    },
+    "breadth.nothing_new_is_not_a_failure": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "breadth_status": "pass",
+        "fetched": "pass",
+        "new_claims": "pass",
+        "sources": "pass",
+        "claims": "pass",
+        "note": "pass",
+        "line": "pass",
+        "not_failed": "pass"
+      }
+    },
+    "breadth.fetch_404_does_not_fail_the_run": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "breadth_status": "pass",
+        "fetch_failures": "pass",
+        "fetch_attempts": "pass",
+        "note": "pass",
+        "not_failed": "pass"
+      }
+    },
+    "breadth.extract_and_validate_failures_are_per_source": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "extract_failures": "pass",
+        "validation_failures": "pass",
+        "fetched": "pass",
+        "new_claims": "pass",
+        "extract_note": "pass",
+        "validate_note": "pass",
+        "not_failed": "pass"
+      }
+    },
+    "breadth.line_in_api_and_cli": {
+      "status": "pass",
+      "checks": {
+        "api_line": "pass",
+        "api_status": "pass",
+        "line": "pass",
+        "cli_has_line": "pass"
+      }
+    },
+    "breadth.disabled_run_is_the_pre_phase_run": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "breadth": "pass",
+        "nodes": "pass",
+        "no_query_event": "pass",
+        "no_result_event": "pass",
+        "line_empty": "pass",
+        "words": "pass",
+        "citations": "pass",
+        "claims": "pass",
+        "sources": "pass",
+        "conflicts": "pass"
+      }
+    }
+  }
+}

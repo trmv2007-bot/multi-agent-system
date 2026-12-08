@@ -162,6 +162,7 @@ def test_a_question_comes_back_as_an_answer_with_citation_chips(
     expect(page.locator(".cite")).to_have_count(CITATION_CHIPS)
     expect(page.locator(".claim")).to_have_count(CLAIMS)
     expect(page.locator("#answer-meta")).to_contain_text("no citation")
+    expect(page.locator("#answer-meta")).to_contain_text("widened the search: nothing new")
     # The contradicted claim is listed, and it is not one of the answer's chips.
     expect(page.locator('.claim[data-state="contradicted"]')).to_have_count(1)
     expect(page.locator('.claim[data-state="contradicted"]')).to_contain_text(
@@ -329,3 +330,28 @@ def test_a_conflicted_run_shows_both_sides(page: Page, server_url: str) -> None:
     expect(panel).to_contain_text("7.4%")
     expect(panel.locator(".conflict-side__value")).to_have_count(2)
     page.keyboard.press("Escape")
+
+
+# ---------------------------------------------------------------------------
+# 7. A widened run says so, and the figure it found makes the conflict real.
+# ---------------------------------------------------------------------------
+
+BREADTH_QUESTION = "[breadth] How did US battery electric vehicle sales change in 2024?"
+
+
+def test_a_widened_run_shows_the_line_it_widened(page: Page, server_url: str) -> None:
+    run_id = start_run_via_api(server_url, BREADTH_QUESTION)
+    detail = call_json(f"{server_url}/runs/{run_id}")
+    line = detail["summary"]["breadth"]["line"]
+    assert line == "widened the search: 1 page, 1 new claim", detail["summary"]
+    assert detail["state"]["breadth"]["status"] == "widened"
+    assert detail["summary"]["conflicts"] == 1
+
+    page.goto(f"{server_url}/", wait_until="networkidle")
+    row = page.locator(f'.run[data-run-id="{run_id}"]')
+    expect(row).to_be_visible()
+    row.click()
+
+    expect(page.locator("#answer-meta")).to_contain_text(line)
+    expect(page.locator("#answer-body")).to_contain_text("7.4%")
+    expect(page.locator(".conflict-badge")).to_have_count(1)

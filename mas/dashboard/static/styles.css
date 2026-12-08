@@ -866,6 +866,13 @@ a:hover {
   font-weight: 600;
 }
 
+/* The wider search is information, not a warning: finding nothing is an
+   honest outcome and must not look like an error. */
+.answer__meta .flag--breadth {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+
 /* ── citation chips ─────────────────────────────────────────────────────── */
 .cite {
   display: inline-flex;

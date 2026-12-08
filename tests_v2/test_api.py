@@ -167,10 +167,23 @@ def wait_terminal(
         if response.status_code == 200:
             body = response.json()
             last = str(body["state"]["status"])
-            if last in wanted:
+            if last in wanted and (last == "interrupted" or _terminal_event(client, run_id)):
                 return dict(body)
         time.sleep(0.05)
     raise AssertionError(f"run {run_id} never reached {sorted(wanted)}; last status {last}")
+
+
+def _terminal_event(client: TestClient, run_id: str) -> bool:
+    """True when the trace's last word is terminal.
+
+    A run's final state row is saved, then the terminal event is appended. A
+    reader that polls the state can therefore see ``succeeded`` for one save
+    before the state stops changing (the extra node phase 11 adds made that
+    window easy to hit, but it predates it). Waiting for the event is waiting
+    for the run to finish writing, which is what "terminal" means here.
+    """
+    events = client.get(f"/runs/{run_id}/trace?since_seq=0").json().get("events", [])
+    return bool(events) and events[-1]["kind"] in {"run.finished", "run.failed", "run.cancelled"}
 
 
 def wait_manager(
