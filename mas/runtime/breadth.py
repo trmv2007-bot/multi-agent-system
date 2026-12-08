@@ -11,8 +11,9 @@ The pass is deliberately small and deliberate about its own limits:
   signature groups the consistency module already uses, and picks at most two:
   first a numeric claim whose group has exactly one member (a figure nobody
   corroborates), then a strongly worded claim (``first``, ``only``, ``never``,
-  superlatives) that only one source asserts. The order is by claim id, so the
-  same ledger always picks the same claims.
+  superlatives) that only one source asserts. Inside a priority the claim whose
+  words, year and metric appear in the question sorts first, then claim id, so
+  the same ledger and question always pick the same claims.
 * **Two queries per selected claim, no more.** One repeats the claim's subject,
   metric and period; one asks for a disagreement (``different figure`` for a
   number, ``disputed`` for a strong statement).
