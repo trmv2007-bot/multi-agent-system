@@ -9,81 +9,17 @@
         "scenario": "kill_between_nodes"
       },
       "checks": [
-        {
-          "id": "exit",
-          "predicate": "equals",
-          "path": "child_exit_code",
-          "expected": 86
-        },
-        {
-          "id": "rows",
-          "predicate": "equals",
-          "path": "rows_after_kill",
-          "expected": 1
-        },
-        {
-          "id": "completed",
-          "predicate": "sequence_equals",
-          "path": "completed_after_kill",
-          "expected": [
-            "node1"
-          ]
-        },
-        {
-          "id": "state_running",
-          "predicate": "equals",
-          "path": "status_after_kill",
-          "expected": "running"
-        },
-        {
-          "id": "ran_kill",
-          "predicate": "sequence_equals",
-          "path": "ran_after_kill",
-          "expected": [
-            "node1",
-            "node2"
-          ]
-        },
-        {
-          "id": "resumed",
-          "predicate": "equals",
-          "path": "status_after_resume",
-          "expected": "succeeded"
-        },
-        {
-          "id": "completed_resume",
-          "predicate": "sequence_equals",
-          "path": "completed_after_resume",
-          "expected": [
-            "node1",
-            "node2",
-            "node3"
-          ]
-        },
-        {
-          "id": "node1_once",
-          "predicate": "equals",
-          "path": "runs.node1",
-          "expected": 1
-        },
-        {
-          "id": "node2_twice",
-          "predicate": "equals",
-          "path": "runs.node2",
-          "expected": 2
-        },
-        {
-          "id": "node3_once",
-          "predicate": "equals",
-          "path": "runs.node3",
-          "expected": 1
-        },
-        {
-          "id": "finished",
-          "predicate": "equals",
-          "path": "finished_events",
-          "expected": 1
-        }
+        {"id": "exit", "predicate": "equals", "path": "child_exit_code", "expected": 86},
+        {"id": "rows", "predicate": "equals", "path": "rows_after_kill", "expected": 1},
+        {"id": "completed", "predicate": "sequence_equals", "path": "completed_after_kill", "expected": ["node1"]},
+        {"id": "state_running", "predicate": "equals", "path": "status_after_kill", "expected": "running"},
+        {"id": "ran_kill", "predicate": "sequence_equals", "path": "ran_after_kill", "expected": ["node1", "node2"]},
+        {"id": "resumed", "predicate": "equals", "path": "status_after_resume", "expected": "succeeded"},
+        {"id": "completed_resume", "predicate": "sequence_equals", "path": "completed_after_resume", "expected": ["node1", "node2", "node3"]},
+        {"id": "node1_once", "predicate": "equals", "path": "runs.node1", "expected": 1},
+        {"id": "node2_twice", "predicate": "equals", "path": "runs.node2", "expected": 2},
+        {"id": "node3_once", "predicate": "equals", "path": "runs.node3", "expected": 1},
+        {"id": "finished", "predicate": "equals", "path": "finished_events", "expected": 1}
       ],
       "timeout_s": 120
     },
@@ -96,53 +32,13 @@
         "scenario": "kill_after_claims"
       },
       "checks": [
-        {
-          "id": "exit",
-          "predicate": "equals",
-          "path": "child_exit_code",
-          "expected": 87
-        },
-        {
-          "id": "after_kill",
-          "predicate": "equals",
-          "path": "claims_after_kill",
-          "expected": 2
-        },
-        {
-          "id": "after_resume",
-          "predicate": "equals",
-          "path": "claims_after_resume",
-          "expected": 2
-        },
-        {
-          "id": "lines",
-          "predicate": "equals",
-          "path": "claim_lines",
-          "expected": 2
-        },
-        {
-          "id": "status",
-          "predicate": "equals",
-          "path": "status_after_resume",
-          "expected": "succeeded"
-        },
-        {
-          "id": "rows",
-          "predicate": "equals",
-          "path": "extract_rows",
-          "expected": 1
-        },
-        {
-          "id": "ran",
-          "predicate": "sequence_equals",
-          "path": "ran",
-          "expected": [
-            "gather",
-            "extract",
-            "extract",
-            "finish"
-          ]
-        }
+        {"id": "exit", "predicate": "equals", "path": "child_exit_code", "expected": 87},
+        {"id": "after_kill", "predicate": "equals", "path": "claims_after_kill", "expected": 2},
+        {"id": "after_resume", "predicate": "equals", "path": "claims_after_resume", "expected": 2},
+        {"id": "lines", "predicate": "equals", "path": "claim_lines", "expected": 2},
+        {"id": "status", "predicate": "equals", "path": "status_after_resume", "expected": "succeeded"},
+        {"id": "rows", "predicate": "equals", "path": "extract_rows", "expected": 1},
+        {"id": "ran", "predicate": "sequence_equals", "path": "ran", "expected": ["gather", "extract", "extract", "finish"]}
       ],
       "timeout_s": 120
     },
@@ -155,51 +51,12 @@
         "scenario": "cancel_between_nodes"
       },
       "checks": [
-        {
-          "id": "status",
-          "predicate": "equals",
-          "path": "status",
-          "expected": "cancelled"
-        },
-        {
-          "id": "flag",
-          "predicate": "equals",
-          "path": "cancel_requested",
-          "expected": true
-        },
-        {
-          "id": "ran",
-          "predicate": "sequence_equals",
-          "path": "ran",
-          "expected": [
-            "node1",
-            "node2"
-          ]
-        },
-        {
-          "id": "completed",
-          "predicate": "sequence_equals",
-          "path": "completed",
-          "expected": [
-            "node1",
-            "node2"
-          ]
-        },
-        {
-          "id": "event",
-          "predicate": "equals",
-          "path": "cancel_events",
-          "expected": 1
-        },
-        {
-          "id": "terminal",
-          "predicate": "sequence_equals",
-          "path": "trace",
-          "expected": [
-            "run.started",
-            "run.cancelled"
-          ]
-        }
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "cancelled"},
+        {"id": "flag", "predicate": "equals", "path": "cancel_requested", "expected": true},
+        {"id": "ran", "predicate": "sequence_equals", "path": "ran", "expected": ["node1", "node2"]},
+        {"id": "completed", "predicate": "sequence_equals", "path": "completed", "expected": ["node1", "node2"]},
+        {"id": "event", "predicate": "equals", "path": "cancel_events", "expected": 1},
+        {"id": "terminal", "predicate": "sequence_equals", "path": "trace", "expected": ["run.started", "run.cancelled"]}
       ],
       "timeout_s": 60
     },
@@ -212,63 +69,15 @@
         "scenario": "node_failure"
       },
       "checks": [
-        {
-          "id": "raised",
-          "predicate": "equals",
-          "path": "raised",
-          "expected": "RunFailed"
-        },
-        {
-          "id": "node",
-          "predicate": "equals",
-          "path": "raised_node",
-          "expected": "node2"
-        },
-        {
-          "id": "status",
-          "predicate": "equals",
-          "path": "status",
-          "expected": "failed"
-        },
-        {
-          "id": "error",
-          "predicate": "contains",
-          "path": "error",
-          "expected": "node2"
-        },
-        {
-          "id": "row",
-          "predicate": "equals",
-          "path": "node2_status",
-          "expected": "failed"
-        },
-        {
-          "id": "row_error",
-          "predicate": "equals",
-          "path": "node2_error",
-          "expected": "scripted explosion"
-        },
-        {
-          "id": "event_message",
-          "predicate": "equals",
-          "path": "run_failed_events.0.message",
-          "expected": "node2: scripted explosion"
-        },
-        {
-          "id": "event_kind",
-          "predicate": "equals",
-          "path": "run_failed_events.0.kind",
-          "expected": "RuntimeError"
-        },
-        {
-          "id": "terminal",
-          "predicate": "sequence_equals",
-          "path": "trace",
-          "expected": [
-            "run.started",
-            "run.failed"
-          ]
-        }
+        {"id": "raised", "predicate": "equals", "path": "raised", "expected": "RunFailed"},
+        {"id": "node", "predicate": "equals", "path": "raised_node", "expected": "node2"},
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "failed"},
+        {"id": "error", "predicate": "contains", "path": "error", "expected": "node2"},
+        {"id": "row", "predicate": "equals", "path": "node2_status", "expected": "failed"},
+        {"id": "row_error", "predicate": "equals", "path": "node2_error", "expected": "scripted explosion"},
+        {"id": "event_message", "predicate": "equals", "path": "run_failed_events.0.message", "expected": "node2: scripted explosion"},
+        {"id": "event_kind", "predicate": "equals", "path": "run_failed_events.0.kind", "expected": "RuntimeError"},
+        {"id": "terminal", "predicate": "sequence_equals", "path": "trace", "expected": ["run.started", "run.failed"]}
       ],
       "timeout_s": 60
     },
@@ -281,71 +90,16 @@
         "scenario": "replay_matches"
       },
       "checks": [
-        {
-          "id": "original",
-          "predicate": "equals",
-          "path": "original_claims",
-          "expected": 2
-        },
-        {
-          "id": "ok",
-          "predicate": "equals",
-          "path": "replay.ok",
-          "expected": true
-        },
-        {
-          "id": "status",
-          "predicate": "equals",
-          "path": "replay.status",
-          "expected": "matched"
-        },
-        {
-          "id": "start",
-          "predicate": "equals",
-          "path": "replay.start_node",
-          "expected": "extract"
-        },
-        {
-          "id": "claims",
-          "predicate": "equals",
-          "path": "replay.claims_matched",
-          "expected": 2
-        },
-        {
-          "id": "claims_total",
-          "predicate": "equals",
-          "path": "replay.claims_total",
-          "expected": 2
-        },
-        {
-          "id": "verdicts",
-          "predicate": "equals",
-          "path": "replay.verdicts_matched",
-          "expected": 2
-        },
-        {
-          "id": "verdicts_total",
-          "predicate": "equals",
-          "path": "replay.verdicts_total",
-          "expected": 2
-        },
-        {
-          "id": "event_ok",
-          "predicate": "equals",
-          "path": "replay_events.0.ok",
-          "expected": true
-        },
-        {
-          "id": "events",
-          "predicate": "sequence_equals",
-          "path": "trace",
-          "expected": [
-            "run.started",
-            "replay.started",
-            "replay.finished",
-            "run.finished"
-          ]
-        }
+        {"id": "original", "predicate": "equals", "path": "original_claims", "expected": 2},
+        {"id": "ok", "predicate": "equals", "path": "replay.ok", "expected": true},
+        {"id": "status", "predicate": "equals", "path": "replay.status", "expected": "matched"},
+        {"id": "start", "predicate": "equals", "path": "replay.start_node", "expected": "extract"},
+        {"id": "claims", "predicate": "equals", "path": "replay.claims_matched", "expected": 2},
+        {"id": "claims_total", "predicate": "equals", "path": "replay.claims_total", "expected": 2},
+        {"id": "verdicts", "predicate": "equals", "path": "replay.verdicts_matched", "expected": 2},
+        {"id": "verdicts_total", "predicate": "equals", "path": "replay.verdicts_total", "expected": 2},
+        {"id": "event_ok", "predicate": "equals", "path": "replay_events.0.ok", "expected": true},
+        {"id": "events", "predicate": "sequence_equals", "path": "trace", "expected": ["run.started", "replay.started", "replay.finished", "run.finished"]}
       ],
       "timeout_s": 120
     },
@@ -358,42 +112,12 @@
         "scenario": "replay_exhausted"
       },
       "checks": [
-        {
-          "id": "error",
-          "predicate": "equals",
-          "path": "error_type",
-          "expected": "ReplayExhausted"
-        },
-        {
-          "id": "provided",
-          "predicate": "equals",
-          "path": "provided",
-          "expected": 5
-        },
-        {
-          "id": "finished_ok",
-          "predicate": "equals",
-          "path": "replay_finished.0.ok",
-          "expected": false
-        },
-        {
-          "id": "finished_status",
-          "predicate": "equals",
-          "path": "replay_finished.0.status",
-          "expected": "failed"
-        },
-        {
-          "id": "claims",
-          "predicate": "equals",
-          "path": "replay_finished.0.claims_matched",
-          "expected": 2
-        },
-        {
-          "id": "terminal",
-          "predicate": "equals",
-          "path": "replay_terminal",
-          "expected": "run.failed"
-        }
+        {"id": "error", "predicate": "equals", "path": "error_type", "expected": "ReplayExhausted"},
+        {"id": "provided", "predicate": "equals", "path": "provided", "expected": 5},
+        {"id": "finished_ok", "predicate": "equals", "path": "replay_finished.0.ok", "expected": false},
+        {"id": "finished_status", "predicate": "equals", "path": "replay_finished.0.status", "expected": "failed"},
+        {"id": "claims", "predicate": "equals", "path": "replay_finished.0.claims_matched", "expected": 2},
+        {"id": "terminal", "predicate": "equals", "path": "replay_terminal", "expected": "run.failed"}
       ],
       "timeout_s": 120
     },
@@ -406,48 +130,13 @@
         "scenario": "writer_strips"
       },
       "checks": [
-        {
-          "id": "stripped",
-          "predicate": "equals",
-          "path": "stripped_citations",
-          "expected": 1
-        },
-        {
-          "id": "cited",
-          "predicate": "equals",
-          "path": "cited_is_supported",
-          "expected": true
-        },
-        {
-          "id": "cited_len",
-          "predicate": "length",
-          "path": "cited_claim_ids",
-          "expected": 1
-        },
-        {
-          "id": "marker_gone",
-          "predicate": "equals",
-          "path": "contradicted_marker_present",
-          "expected": false
-        },
-        {
-          "id": "uncited",
-          "predicate": "equals",
-          "path": "uncited_sentences",
-          "expected": 1
-        },
-        {
-          "id": "degraded",
-          "predicate": "equals",
-          "path": "degraded",
-          "expected": true
-        },
-        {
-          "id": "status",
-          "predicate": "equals",
-          "path": "status",
-          "expected": "succeeded"
-        }
+        {"id": "stripped", "predicate": "equals", "path": "stripped_citations", "expected": 1},
+        {"id": "cited", "predicate": "equals", "path": "cited_is_supported", "expected": true},
+        {"id": "cited_len", "predicate": "length", "path": "cited_claim_ids", "expected": 1},
+        {"id": "marker_gone", "predicate": "equals", "path": "contradicted_marker_present", "expected": false},
+        {"id": "uncited", "predicate": "equals", "path": "uncited_sentences", "expected": 1},
+        {"id": "degraded", "predicate": "equals", "path": "degraded", "expected": true},
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"}
       ],
       "timeout_s": 60
     },
@@ -460,48 +149,13 @@
         "scenario": "zero_supported"
       },
       "checks": [
-        {
-          "id": "status",
-          "predicate": "equals",
-          "path": "status",
-          "expected": "succeeded"
-        },
-        {
-          "id": "text",
-          "predicate": "equals",
-          "path": "answer_text",
-          "expected": ""
-        },
-        {
-          "id": "reason",
-          "predicate": "contains",
-          "path": "answer_reason",
-          "expected": "no evidence"
-        },
-        {
-          "id": "supported",
-          "predicate": "equals",
-          "path": "supported",
-          "expected": 0
-        },
-        {
-          "id": "contradicted",
-          "predicate": "equals",
-          "path": "verdicts.contradicted",
-          "expected": 2
-        },
-        {
-          "id": "write_calls",
-          "predicate": "equals",
-          "path": "write_calls",
-          "expected": 0
-        },
-        {
-          "id": "claims",
-          "predicate": "equals",
-          "path": "claims",
-          "expected": 2
-        }
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {"id": "text", "predicate": "equals", "path": "answer_text", "expected": ""},
+        {"id": "reason", "predicate": "contains", "path": "answer_reason", "expected": "no evidence"},
+        {"id": "supported", "predicate": "equals", "path": "supported", "expected": 0},
+        {"id": "contradicted", "predicate": "equals", "path": "verdicts.contradicted", "expected": 2},
+        {"id": "write_calls", "predicate": "equals", "path": "write_calls", "expected": 0},
+        {"id": "claims", "predicate": "equals", "path": "claims", "expected": 2}
       ],
       "timeout_s": 120
     },
@@ -869,77 +523,19 @@
       "id": "runtime.answer_sentences_classified",
       "suite": "runtime",
       "premise": "Every sentence of the writer's text is recorded with its class, position, text hash and the markers it carries; a sentence with no marker is uncited.",
-      "input": {
-        "runner": "mas.evals.runtime:run_runtime",
-        "scenario": "answer_sentences"
-      },
+      "input": {"runner": "mas.evals.runtime:run_runtime", "scenario": "answer_sentences"},
       "checks": [
-        {
-          "id": "two_sentences",
-          "predicate": "equals",
-          "path": "count",
-          "expected": 2
-        },
-        {
-          "id": "first_cited",
-          "predicate": "equals",
-          "path": "sentences.0.sentence_class",
-          "expected": "cited"
-        },
-        {
-          "id": "second_uncited",
-          "predicate": "equals",
-          "path": "sentences.1.sentence_class",
-          "expected": "uncited"
-        },
-        {
-          "id": "index_second",
-          "predicate": "equals",
-          "path": "sentences.1.index",
-          "expected": 2
-        },
-        {
-          "id": "index_first",
-          "predicate": "equals",
-          "path": "sentences.0.index",
-          "expected": 1
-        },
-        {
-          "id": "hash_64",
-          "predicate": "equals",
-          "path": "hash_lengths.1",
-          "expected": 64
-        },
-        {
-          "id": "hash_64_first",
-          "predicate": "equals",
-          "path": "hash_lengths.0",
-          "expected": 64
-        },
-        {
-          "id": "hashes_distinct",
-          "predicate": "equals",
-          "path": "unique_hashes",
-          "expected": 2
-        },
-        {
-          "id": "marker_on_first",
-          "predicate": "length",
-          "path": "sentences.0.markers",
-          "expected": 1
-        },
-        {
-          "id": "no_marker_second",
-          "predicate": "length",
-          "path": "sentences.1.markers",
-          "expected": 0
-        },
-        {
-          "id": "count_kept",
-          "predicate": "equals",
-          "path": "uncited_sentences",
-          "expected": 1
-        }
+        {"id": "two_sentences", "predicate": "equals", "path": "count", "expected": 2},
+        {"id": "first_cited", "predicate": "equals", "path": "sentences.0.sentence_class", "expected": "cited"},
+        {"id": "second_uncited", "predicate": "equals", "path": "sentences.1.sentence_class", "expected": "uncited"},
+        {"id": "index_second", "predicate": "equals", "path": "sentences.1.index", "expected": 2},
+        {"id": "index_first", "predicate": "equals", "path": "sentences.0.index", "expected": 1},
+        {"id": "hash_64", "predicate": "equals", "path": "hash_lengths.1", "expected": 64},
+        {"id": "hash_64_first", "predicate": "equals", "path": "hash_lengths.0", "expected": 64},
+        {"id": "hashes_distinct", "predicate": "equals", "path": "unique_hashes", "expected": 2},
+        {"id": "marker_on_first", "predicate": "length", "path": "sentences.0.markers", "expected": 1},
+        {"id": "no_marker_second", "predicate": "length", "path": "sentences.1.markers", "expected": 0},
+        {"id": "count_kept", "predicate": "equals", "path": "uncited_sentences", "expected": 1}
       ],
       "timeout_s": 60
     },
@@ -947,53 +543,15 @@
       "id": "runtime.answer_baseline_unchanged",
       "suite": "runtime",
       "premise": "No single-source figure and no conflict: the completeness pass changes nothing, byte for byte.",
-      "input": {
-        "runner": "mas.evals.runtime:run_runtime",
-        "scenario": "answer_baseline"
-      },
+      "input": {"runner": "mas.evals.runtime:run_runtime", "scenario": "answer_baseline"},
       "checks": [
-        {
-          "id": "same_text",
-          "predicate": "equals",
-          "path": "same_text",
-          "expected": true
-        },
-        {
-          "id": "no_line",
-          "predicate": "length",
-          "path": "appended",
-          "expected": 0
-        },
-        {
-          "id": "no_single_source",
-          "predicate": "length",
-          "path": "single_source",
-          "expected": 0
-        },
-        {
-          "id": "both_corroborated",
-          "predicate": "length",
-          "path": "corroborated",
-          "expected": 2
-        },
-        {
-          "id": "no_single_value",
-          "predicate": "not_contains",
-          "path": "corroboration",
-          "expected": "single_source"
-        },
-        {
-          "id": "no_conclusion",
-          "predicate": "equals",
-          "path": "conclusion",
-          "expected": null
-        },
-        {
-          "id": "words_match",
-          "predicate": "equals",
-          "path": "words_equal",
-          "expected": true
-        }
+        {"id": "same_text", "predicate": "equals", "path": "same_text", "expected": true},
+        {"id": "no_line", "predicate": "length", "path": "appended", "expected": 0},
+        {"id": "no_single_source", "predicate": "length", "path": "single_source", "expected": 0},
+        {"id": "both_corroborated", "predicate": "length", "path": "corroborated", "expected": 2},
+        {"id": "no_single_value", "predicate": "not_contains", "path": "corroboration", "expected": "single_source"},
+        {"id": "no_conclusion", "predicate": "equals", "path": "conclusion", "expected": null},
+        {"id": "words_match", "predicate": "equals", "path": "words_equal", "expected": true}
       ],
       "timeout_s": 60
     },
@@ -1001,66 +559,17 @@
       "id": "runtime.appended_line_never_counts",
       "suite": "runtime",
       "premise": "A draft exactly at the word cap keeps its cap: the appended line is outside the count, and running the pass twice does not append it twice.",
-      "input": {
-        "runner": "mas.evals.runtime:run_runtime",
-        "scenario": "answer_word_cap",
-        "max_words": 40
-      },
+      "input": {"runner": "mas.evals.runtime:run_runtime", "scenario": "answer_word_cap", "max_words": 40},
       "checks": [
-        {
-          "id": "draft_at_cap",
-          "predicate": "equals",
-          "path": "draft_words",
-          "expected": 40
-        },
-        {
-          "id": "count_at_cap",
-          "predicate": "equals",
-          "path": "word_count",
-          "expected": 40
-        },
-        {
-          "id": "text_over_cap",
-          "predicate": "equals",
-          "path": "over_cap",
-          "expected": true
-        },
-        {
-          "id": "count_not_over",
-          "predicate": "equals",
-          "path": "counted_over_cap",
-          "expected": false
-        },
-        {
-          "id": "line_appended",
-          "predicate": "length",
-          "path": "appended",
-          "expected": 1
-        },
-        {
-          "id": "line_once",
-          "predicate": "equals",
-          "path": "appears",
-          "expected": 1
-        },
-        {
-          "id": "idempotent",
-          "predicate": "equals",
-          "path": "twice_same",
-          "expected": true
-        },
-        {
-          "id": "still_once",
-          "predicate": "equals",
-          "path": "twice_appears",
-          "expected": 1
-        },
-        {
-          "id": "second_pass_empty",
-          "predicate": "length",
-          "path": "twice_appended",
-          "expected": 0
-        }
+        {"id": "draft_at_cap", "predicate": "equals", "path": "draft_words", "expected": 40},
+        {"id": "count_at_cap", "predicate": "equals", "path": "word_count", "expected": 40},
+        {"id": "text_over_cap", "predicate": "equals", "path": "over_cap", "expected": true},
+        {"id": "count_not_over", "predicate": "equals", "path": "counted_over_cap", "expected": false},
+        {"id": "line_appended", "predicate": "length", "path": "appended", "expected": 1},
+        {"id": "line_once", "predicate": "equals", "path": "appears", "expected": 1},
+        {"id": "idempotent", "predicate": "equals", "path": "twice_same", "expected": true},
+        {"id": "still_once", "predicate": "equals", "path": "twice_appears", "expected": 1},
+        {"id": "second_pass_empty", "predicate": "length", "path": "twice_appended", "expected": 0}
       ],
       "timeout_s": 60
     }
