@@ -17,6 +17,7 @@ can open.
 from __future__ import annotations
 
 import io
+import json
 import threading
 import time
 from dataclasses import dataclass
@@ -65,6 +66,29 @@ NOT_FOUND_PAGE: Final = (
 )
 
 PDF_TEXT: Final = "Hello PDF from the fixture"
+
+CHAT_COMPLETION: Final = json.dumps(
+    {
+        "id": "chatcmpl-fixture",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "fixture-model",
+        "choices": [
+            {
+                "index": 0,
+                "message": {"role": "assistant", "content": "ok"},
+                "finish_reason": "stop",
+            }
+        ],
+        "usage": {"prompt_tokens": 3, "completion_tokens": 1, "total_tokens": 4},
+    }
+).encode("utf-8")
+"""The one Chat Completions answer the fixture serves (phase 13).
+
+It exists so the three gateway base-URL shapes can be checked against a real
+socket: the path the request reaches is the fact under test, not a helper's
+string. The body is the smallest completion the adapter parses.
+"""
 
 
 def make_pdf(text: str) -> bytes:
@@ -130,6 +154,7 @@ class _FixtureServer(ThreadingHTTPServer):
     block_on_close = False
 
     routes: dict[str, Route]
+    posts: list[str]
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -159,6 +184,26 @@ class _Handler(BaseHTTPRequestHandler):
             # the socket under us; that is the fixture working as intended.
             self.close_connection = True
 
+    def do_POST(self) -> None:
+        server = cast(_FixtureServer, self.server)
+        server.posts.append(self.path)
+        length = int(self.headers.get("Content-Length") or 0)
+        if length:
+            self.rfile.read(length)
+        path = self.path.split("?", 1)[0]
+        if path == "/v1/chat/completions":
+            status, content_type, body = 200, "application/json", CHAT_COMPLETION
+        else:
+            status, content_type, body = 404, "text/plain", b"no such fixture route"
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except OSError:  # pragma: no cover - a client that stopped reading
+            self.close_connection = True
+
     def handle_one_request(self) -> None:
         try:
             super().handle_one_request()
@@ -183,11 +228,17 @@ class FixtureServer:
             target=self._server.serve_forever, name="mas-fixture", daemon=True
         )
         self._server.routes = self._routes()
+        self._server.posts = []
         self._thread.start()
 
     @property
     def port(self) -> int:
         return int(self._server.server_address[1])
+
+    @property
+    def posted_paths(self) -> list[str]:
+        """Every path a POST reached, in order (phase 13's request-path check)."""
+        return list(self._server.posts)
 
     @property
     def base_url(self) -> str:

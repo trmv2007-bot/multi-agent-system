@@ -223,6 +223,7 @@ def _run(settings: Settings, args: argparse.Namespace) -> int:
         )
         print(f"run      {run_id}")
         print(f"question {args.question}")
+        print(f"gateway  {settings.gateway.base_url} ({settings.gateway.model})")
         try:
             state = asyncio.run(graph.run(state))
         except RunFailed as exc:
@@ -470,6 +471,7 @@ def _resume(settings: Settings, run_id: str, *, max_sources: int) -> int:
             )
         )
         print(f"run      {run_id} (resume, mode {state.mode})")
+        print(f"gateway  {settings.gateway.base_url} ({settings.gateway.model})")
         try:
             state = asyncio.run(graph.resume(run_id))
         except (RunFailed, RunNotResumableError, RunStateError) as exc:
@@ -579,9 +581,8 @@ def _print_report(settings: Settings, run_id: str, trace: TraceStore, store: Run
     summary = trace.summarize(run_id)
     ledger_summary = LedgerStore(settings.ledger_dir, run_id).summary()
     verdicts = ledger_summary.by_verdict
-    fetched = state.counters.sources_fetched
     print("")
-    print(_table(("FIELD", "VALUE"), _report_rows(state, verdicts, fetched)))
+    print(_table(("FIELD", "VALUE"), _report_rows(state, verdicts)))
     tokens = f"{summary.prompt_tokens:,} prompt / {summary.completion_tokens:,} completion"
     cost = (
         f"${summary.cost_usd:.4f} ({tokens} tokens)"
@@ -632,10 +633,18 @@ def _qualitative_row(state: RunState) -> str:
     return text
 
 
+def _status_line(state: RunState) -> str:
+    """The status row: the outcome, then ``partial`` and ``degraded`` when true."""
+    text = state.outcome or state.status
+    qualifiers = [name for name, on in (("partial", state.partial), ("degraded", state.degraded)) if on]
+    if qualifiers:
+        text += f" ({', '.join(qualifiers)})"
+    return text
+
+
 def _report_rows(
     state: RunState,
     verdicts: dict[str, int],
-    fetched: int,
 ) -> list[tuple[str, str]]:
     answer = state.answer
     if answer is None:
@@ -651,8 +660,8 @@ def _report_rows(
     verdict_text = " · ".join(f"{name} {count}" for name, count in verdicts.items())
     rows = [
         ("phase", state.phase),
-        ("status", (state.outcome or state.status) + (" (degraded)" if state.degraded else "")),
-        ("sources", f"{fetched}/{len(state.sources)} fetched"),
+        ("status", _status_line(state)),
+        ("sources", state.analysis_line()),
         (
             "claims",
             f"{state.counters.claims_extracted} extracted, "

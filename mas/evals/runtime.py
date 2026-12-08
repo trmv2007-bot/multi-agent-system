@@ -37,9 +37,10 @@ from typing import Any, Final
 
 from pydantic import BaseModel, ConfigDict
 
+from mas.agents.extractor import extract_claims
 from mas.agents.writer import Answer
 from mas.contracts import derived_claim_id, digest
-from mas.ledger.models import Claim, finalise_verdict
+from mas.ledger.models import Claim, SnapshotText, finalise_verdict
 from mas.ledger.snapshots import SnapshotStore
 from mas.ledger.store import LedgerStore
 from mas.providers.recorded import recorded_from_trace
@@ -50,9 +51,17 @@ from mas.providers.types import (
     ProviderErrorKind,
     ResponseSchema,
 )
+from mas.runtime.analysis import mark_analysed
 from mas.runtime.engine import Graph, NodeResult, RunContext, RunStore
-from mas.runtime.research import WriteNode, research_context, research_nodes
-from mas.runtime.state import RunState, SourceRef
+from mas.runtime.research import (
+    EXTERNAL_PERMISSIONS,
+    GatherNode,
+    PlanNode,
+    WriteNode,
+    research_context,
+    research_nodes,
+)
+from mas.runtime.state import RunState, SourceRef, now_ts
 from mas.settings import Settings, load_settings
 from mas.supervisor import Supervisor
 from mas.tools.fetch import FetchInput, FetchResult
@@ -98,13 +107,18 @@ class ScriptExhausted(RuntimeError):
 
 @dataclass
 class ScriptedStep:
-    """One scripted answer, matched to a call by a substring of its prompt."""
+    """One scripted answer, matched to a call by a substring of its prompt.
+
+    ``after`` runs once the answer is built and before it is returned, which is
+    how a case can expire a budget between two calls without sleeping.
+    """
 
     match: str
     text: str | None = None
     payload: Mapping[str, Any] | None = None
     text_for: Callable[[str], str] | None = None
     fail: ProviderErrorKind | None = None
+    after: Callable[[], None] | None = None
 
 
 class ScriptedProvider:
@@ -146,6 +160,8 @@ class ScriptedProvider:
                 text = json.dumps(step.payload)
             else:
                 text = step.text or ""
+            if step.after is not None:
+                step.after()
             return Completion(
                 text=text,
                 model=model,
@@ -212,8 +228,13 @@ def scripted_registry(
     pages: Mapping[str, str],
     results: Mapping[str, Sequence[str]],
     fail_urls: Sequence[str] = (),
+    fetch_log: list[str] | None = None,
 ) -> Registry:
-    """A real registry whose search and fetch tools answer from the case's web."""
+    """A real registry whose search and fetch tools answer from the case's web.
+
+    ``fetch_log`` records every URL the fetch tool was asked for, so a case can
+    prove a refusal happened *before* the request rather than after it.
+    """
     registry = Registry()
 
     def do_search(query: str, max_results: int = MAX_RESULTS_DEFAULT) -> SearchOutcome:
@@ -229,6 +250,8 @@ def scripted_registry(
         timeout_s: float = 20.0,
         allow_private: bool = False,
     ) -> FetchResult:
+        if fetch_log is not None:
+            fetch_log.append(url)
         if url in fail_urls:
             raise ProviderError("network", f"scripted connection failure for {url}")
         text = pages.get(url)
@@ -908,6 +931,386 @@ def _add_claim(  # noqa: PLR0913, PLR0917 - the arguments are the record's field
     return ledger.add_claim(claim, snapshot_text=text_all, reuse=True)
 
 
+
+# ---------------------------------------------------------------------------
+# Phase 13: the analysis reservation, the honest partial run, and resume
+# ---------------------------------------------------------------------------
+
+EV_QUESTION: Final = "How did the US electric vehicle market change in 2024?"
+EV_QUERIES: Final = ("us electric vehicle share 2024",)
+EV_URLS: Final = tuple(f"https://fixture.test/ev-survey-{index}" for index in range(1, 5))
+EV_TEXTS: Final = (
+    "The US electric vehicle market recorded a 7.1 percent share in the second "
+    "quarter of 2024 in the first survey of registrations.",
+    "A second survey put the electric vehicle share at 7.4 percent in the second "
+    "quarter of 2024 after a revision.",
+    "A third survey counted 1.3 million electric vehicle sales in the United "
+    "States during 2024.",
+    "A fourth survey said electric vehicle registrations rose by twelve percent "
+    "across the United States in 2024.",
+)
+EV_CLAIMS: Final = tuple(
+    f"Survey {index} reported its electric vehicle figure for 2024."
+    for index in range(1, 5)
+)
+
+
+def ev_quote(index: int) -> str:
+    return EV_TEXTS[index][:72]
+
+
+def ev_script() -> list[ScriptedStep]:
+    """Four pages, one claim each, every claim unsupported: no writer call."""
+    steps = [
+        ScriptedStep(
+            match="Return the JSON object", payload={"queries": list(EV_QUERIES)}
+        )
+    ]
+    for index, text in enumerate(EV_TEXTS):
+        steps.append(
+            ScriptedStep(
+                match=text[:40],
+                text=json.dumps(
+                    {"claims": [{"text": EV_CLAIMS[index], "quote": ev_quote(index)}]}
+                ),
+            )
+        )
+    for index, claim in enumerate(EV_CLAIMS):
+        steps.append(
+            ScriptedStep(
+                match=claim,
+                payload={
+                    "verdict": "insufficient_evidence",
+                    "reason": "The survey is not the authority the claim needs.",
+                    "evidence_quote": ev_quote(index),
+                },
+            )
+        )
+    return steps
+
+
+def reservation_settings(workdir: Path) -> Settings:
+    """A short deadline whose equal share is 35 s and a configured floor of 40 s."""
+    base = fixture_settings(workdir, deadline_s=140.0)
+    analysis = base.analysis.model_copy(update={"reserve_per_source_s": 40.0})
+    return base.model_copy(update={"analysis": analysis})
+
+
+def analysis_document(state: RunState, run_id: str, trace: TraceStore) -> dict[str, Any]:
+    """The phase-13 fields every new case checks, in one shape."""
+    captured, analysed, unanalysed = state.analysis_counts()
+    return {
+        "status": state.status,
+        "error": state.error,
+        "partial": state.partial,
+        "analysis_line": state.analysis_line(),
+        "captured": captured,
+        "analysed": analysed,
+        "unanalysed": unanalysed,
+        "outcome": state.outcome,
+        "notes_text": "\n".join(state.notes),
+        "sources": [
+            {
+                "source_id": source.source_id,
+                "url": source.url,
+                "analysis": source.analysis,
+                "analysis_claims": source.analysis_claims,
+                "analysis_reason": source.analysis_reason,
+            }
+            for source in state.sources
+        ],
+        "events": [event.kind for event in trace.read(run_id)],
+    }
+
+
+@scenario("reservation_stops_fetch")
+def _reservation_stops_fetch(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
+    """Case 1: the fetch that would spend the last source's share is refused.
+
+    Deadline 140 s over four planned pages gives a 35 s share. Three fetches
+    leave 3 x 35 = 105 s reserved; a fourth would need 140 s, so it is never
+    made and the note says the arithmetic.
+    """
+    del spec
+    settings = reservation_settings(workdir)
+    fetches: list[str] = []
+    registry = scripted_registry(
+        pages={url: text for url, text in zip(EV_URLS, EV_TEXTS)},
+        results={EV_QUERIES[0]: EV_URLS},
+        fetch_log=fetches,
+    )
+    final, run_id = run_graph(
+        settings,
+        nodes=research_nodes(),
+        provider=ScriptedProvider(ev_script()),
+        registry=registry,
+        question=EV_QUESTION,
+        max_sources=4,
+    )
+    with open_stores(settings) as (trace, _store):
+        document = analysis_document(final, run_id, trace)
+    document.update(
+        {
+            "fetches": fetches,
+            "fetch_refusals": final.counters.fetch_refusals,
+            "fetch_attempts": len(fetches),
+            "claims": len(final.claims),
+        }
+    )
+    return document
+
+
+def _expiring_script(holder: dict[str, Any]) -> list[ScriptedStep]:
+    def expire() -> None:
+        budget = holder["budget"]
+        budget.started_at = budget.clock() - budget.deadline_s - 0.5
+
+    return [
+        ScriptedStep(
+            match="Return the JSON object", payload={"queries": ["acme revenue 2021"]}
+        ),
+        ScriptedStep(
+            match="Acme Corporation reported revenue",
+            text=json.dumps({"claims": []}),
+            after=expire,
+        ),
+    ]
+
+
+@scenario("deadline_leaves_one_unanalysed")
+def _deadline_leaves_one_unanalysed(
+    spec: Mapping[str, Any], workdir: Path
+) -> Mapping[str, Any]:
+    """Case 2: the second source's analysis hits the deadline and is recorded.
+
+    The first extract answers with zero claims and then expires the run budget,
+    so the second source's extract call is refused as a deadline failure. The
+    run still finishes (no claim, so no validate or write call) and says partial.
+    """
+    del spec
+    settings = fixture_settings(workdir, deadline_s=300.0)
+    holder: dict[str, Any] = {}
+    with open_stores(settings) as (trace, store):
+        run_id = trace.start_run("research", digest("deadline-one-unanalysed"))
+        budget = settings.budgets.to_budget()
+        holder["budget"] = budget
+        supervisor = Supervisor(
+            settings,
+            providers={"gateway": ScriptedProvider(_expiring_script(holder))},
+            trace=trace,
+            run_id=run_id,
+        )
+        snapshots = SnapshotStore(settings.ledger_dir)
+        ctx = RunContext(
+            settings=settings,
+            trace=trace,
+            run_id=run_id,
+            store=store,
+            ledger=LedgerStore(settings.ledger_dir, run_id, snapshots=snapshots),
+            snapshots=snapshots,
+            registry=research_registry(),
+            permissions=EXTERNAL_PERMISSIONS,
+            supervisor=supervisor,
+            budget=budget,
+            max_sources=2,
+            max_claims_per_source=4,
+            breadth_enabled=False,
+        )
+        final = asyncio.run(
+            Graph(research_nodes(breadth=False), ctx).run(
+                RunState.new(QUESTION, mode="research", run_id=run_id)
+            )
+        )
+        document = analysis_document(final, run_id, trace)
+    document.update(
+        {
+            "answer_text": final.answer.text if final.answer else None,
+            "answer_reason": final.answer.reason if final.answer else None,
+            "claims": len(final.claims),
+        }
+    )
+    return document
+
+
+@scenario("all_sources_analysed")
+def _all_sources_analysed(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
+    """Case 3: every captured source is analysed, so the run is not partial."""
+    del spec
+    final, run_id, _provider = _research_run(workdir)
+    settings = fixture_settings(workdir)
+    with open_stores(settings) as (trace, _store):
+        document = analysis_document(final, run_id, trace)
+    document.update({"claims": len(final.claims)})
+    return document
+
+
+@scenario("gateway_base_url_shapes")
+def _gateway_base_url_shapes(
+    spec: Mapping[str, Any], workdir: Path
+) -> Mapping[str, Any]:
+    """Case 4: bare, /v1 and trailing-slash base URLs hit the same request path."""
+    del spec
+    from mas.evals.fixture_server import FixtureServer
+    from mas.providers.openai_compat import OpenAICompatProvider
+
+    base_urls: list[str] = []
+    request_paths: list[str] = []
+    with FixtureServer() as server:
+        shapes = [server.base_url, f"{server.base_url}/v1", f"{server.base_url}/v1/"]
+        for shape in shapes:
+            settings = load_settings(
+                env_file=None,
+                environ={
+                    "MAS_GATEWAY__BASE_URL": shape,
+                    "MAS_GATEWAY__API_KEY": "eval-key-not-real",
+                    "MAS_TRACE_DIR": str(workdir / "traces"),
+                    "MAS_LEDGER_DIR": str(workdir / "ledger"),
+                    "MAS_STATE_DIR": str(workdir / "state"),
+                },
+            )
+            base_urls.append(settings.gateway.base_url)
+            provider = OpenAICompatProvider(
+                base_url=settings.gateway.base_url,
+                api_key="eval-key-not-real",
+                default_model="fixture-model",
+                timeout_s=10.0,
+            )
+            try:
+                provider.complete([{"role": "user", "content": "ping"}], model="fixture-model")
+            finally:
+                provider.close()
+        request_paths = list(server.posted_paths)
+    return {
+        "base_urls": base_urls,
+        "request_paths": request_paths,
+        "unique_paths": sorted(set(request_paths)),
+        "requests": len(request_paths),
+    }
+
+
+def _save_completed(store: RunStore, state: RunState, name: str, seq: int) -> None:
+    """Persist one node exactly as the engine does between nodes."""
+    state.phase = name
+    state.completed_nodes = [*state.completed_nodes, name]
+    state.touch()
+    started = now_ts()
+    store.save_node(
+        state,
+        name=name,
+        seq=seq,
+        status="completed",
+        started_at=started,
+        finished_at=state.updated_at,
+    )
+
+
+def _child_kill_mid_extract(workdir: Path) -> int:
+    """Plan, gather, read the first source, then die without saving the state.
+
+    The run row stays at gather; the trace holds one ``source.analysed`` event.
+    A resume must read the trace, not re-fetch and not re-extract that source.
+    """
+    settings = fixture_settings(workdir)
+    provider = ScriptedProvider(
+        [
+            ScriptedStep(
+                match="Return the JSON object",
+                payload={"queries": ["acme revenue 2021"]},
+            ),
+            ScriptedStep(
+                match="Acme Corporation reported revenue",
+                text=json.dumps({"claims": [{"text": CLAIM_A, "quote": QUOTE_A}]}),
+            ),
+        ]
+    )
+    with open_stores(settings) as (trace, store):
+        run_id = trace.start_run("research", digest("kill-mid-extract"))
+        (workdir / "run_id.txt").write_text(run_id, encoding="utf-8")
+        state = RunState.new(QUESTION, mode="research", run_id=run_id)
+        supervisor = Supervisor(
+            settings, providers={"gateway": provider}, trace=trace, run_id=run_id
+        )
+        ctx = research_context(
+            settings,
+            trace=trace,
+            store=store,
+            run_id=run_id,
+            registry=research_registry(),
+            supervisor=supervisor,
+            max_sources=4,
+        )
+        store.create_run(state)
+        state = asyncio.run(PlanNode().run(state, ctx)).state
+        _save_completed(store, state, "plan", 1)
+        state = asyncio.run(GatherNode().run(state, ctx)).state
+        _save_completed(store, state, "gather", 2)
+        source = next(item for item in state.sources if item.ok)
+        text = ctx.snapshots.get(source.sha256)
+        outcome = extract_claims(
+            ctx.agent(),
+            state.question,
+            SnapshotText(source_id=source.source_id, sha256=source.sha256, text=text),
+            max_claims=4,
+        )
+        mark_analysed(state, ctx, source, claims=len(outcome.claims))
+        os._exit(88)
+    return 88
+
+
+@scenario("resume_partial")
+def _scene_resume_partial(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
+    """Case 5: resume does not re-fetch or re-extract the page it already read."""
+    del spec
+    code = _run_child(workdir, "kill_mid_extract")
+    settings = fixture_settings(workdir)
+    fetches: list[str] = []
+    provider = ScriptedProvider(
+        [
+            ScriptedStep(
+                match="Acme published its annual review",
+                text=json.dumps({"claims": []}),
+            ),
+            ScriptedStep(
+                match=CLAIM_A,
+                payload={
+                    "verdict": "supported",
+                    "reason": "The quantity and period checks pass.",
+                    "evidence_quote": QUOTE_A,
+                },
+            ),
+            ScriptedStep(match="Write the answer now", text_for=_writer_text),
+        ]
+    )
+    with open_stores(settings) as (trace, store):
+        run_id = _read_run_id(workdir)
+        supervisor = Supervisor(
+            settings, providers={"gateway": provider}, trace=trace, run_id=run_id
+        )
+        ctx = research_context(
+            settings,
+            trace=trace,
+            store=store,
+            run_id=run_id,
+            registry=scripted_registry(
+                pages={URL_A: SNAPSHOT_TEXT, URL_B: SECOND_PAGE},
+                results={"acme revenue 2021": [URL_A, URL_B]},
+                fetch_log=fetches,
+            ),
+            supervisor=supervisor,
+        )
+        final = asyncio.run(Graph(research_nodes(), ctx).resume(run_id))
+        document = analysis_document(final, run_id, trace)
+    return {
+        **document,
+        "child_exit": code,
+        "extract_calls": len([role for role in provider.roles if role == "extract"]),
+        "analysed_events": document["events"].count("source.analysed"),
+        "extract_prompts": [call["prompt"] for call in provider.calls if call["role"] == "extract"],
+        "fetches": fetches,
+        "claims": len(final.claims),
+    }
+
+
 # ---------------------------------------------------------------------------
 # Child process: the real kill
 # ---------------------------------------------------------------------------
@@ -929,6 +1332,8 @@ def _run_child(workdir: Path, scenario_name: str) -> int:
 
 
 def _child(workdir: Path, scenario_name: str) -> int:
+    if scenario_name == "kill_mid_extract":
+        return _child_kill_mid_extract(workdir)
     settings = fixture_settings(workdir)
     with open_stores(settings) as (trace, store):
         run_id = trace.start_run("eval", digest(scenario_name))

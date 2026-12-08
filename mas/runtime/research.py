@@ -45,6 +45,7 @@ from mas.ledger.models import Claim, SnapshotText
 from mas.ledger.snapshots import SnapshotError, SnapshotStore
 from mas.ledger.store import LedgerError, LedgerStore
 from mas.providers.types import Messages
+from mas.runtime.analysis import analysed_in_trace, mark_analysed, mark_unanalysed
 from mas.runtime.breadth import BreadthNode, capture_page
 from mas.runtime.consistency import (
     AmbiguityVerdict,
@@ -60,6 +61,7 @@ from mas.runtime.consistency import (
     signatures_of,
 )
 from mas.runtime.engine import Graph, Node, NodeResult, RunContext, RunStore
+from mas.runtime.reservation import analysis_failure_reason, analysis_reservation
 from mas.runtime.state import RunState, SourceRef
 from mas.settings import Settings
 from mas.supervisor import RunBudget, Supervisor, SupervisorError
@@ -346,12 +348,28 @@ class GatherNode:
         if not urls:
             state.note("gather: the search returned no usable URLs")
             return NodeResult(state, label="no sources")
+        candidates = urls[: ctx.max_sources]
         fetched = 0
-        for url in urls[: ctx.max_sources]:
+        refused = 0
+        for index, url in enumerate(candidates):
+            reservation = analysis_reservation(ctx, state, incoming=1)
+            remaining = ctx.budget.remaining_s()
+            if not reservation.fits(remaining):
+                refused = len(candidates) - index
+                state.counters.fetch_refusals += refused
+                state.note(
+                    f"gather: stopped fetching ({reservation.describe(remaining)}); "
+                    f"{refused} page(s) not fetched, so every captured source keeps "
+                    "room to be analysed"
+                )
+                break
             if self._capture(state, ctx, url):
                 fetched += 1
         ctx.sync_counters(state)
-        return NodeResult(state, label=f"{fetched}/{len(urls[: ctx.max_sources])} sources")
+        label = f"{fetched}/{len(candidates)} sources"
+        if refused:
+            label += " (reservation)"
+        return NodeResult(state, label=label)
 
     def _search(self, state: RunState, ctx: RunContext, queries: list[str]) -> list[str]:
         urls: list[str] = []
@@ -397,12 +415,39 @@ class ExtractNode:
         if not sources:
             state.note("extract: there was no captured source to extract from")
             return NodeResult(state, label="no sources")
+        resumed = analysed_in_trace(ctx.trace, ctx.run_id)
+        already = 0
+        for source in sources:
+            if source.analysis == "analysed":
+                continue
+            if source.source_id in resumed:
+                # A kill inside an earlier attempt of this node left the state
+                # row at gather; the trace is the only record of what it read.
+                # The event is already there, so only the state is filled in,
+                # and the claim ids come from the ledger that outlived the kill.
+                ids = [
+                    record.claim.claim_id
+                    for record in ctx.ledger.records()
+                    if record.claim.source_id == source.source_id
+                ]
+                source.analysis = "analysed"
+                source.analysis_claims = len(ids)
+                source.analysis_reason = ""
+                source.analysis_error = ""
+                state.add_claims(ids)
+                already += 1
+        if already:
+            state.note(
+                f"extract: {already} source(s) were already analysed in an earlier "
+                "attempt; read from the record, not fetched or extracted again"
+            )
         attempted = 0
         failed = 0
         for source in sources:
-            if source.extract_error is not None:
+            if source.analysis == "analysed":
                 continue
             attempted += 1
+            started = ctx.clock()
             try:
                 text = ctx.snapshots.get(source.sha256)
                 outcome = extract_claims(
@@ -415,12 +460,27 @@ class ExtractNode:
                 failed += 1
                 source.extract_error = f"{type(exc).__name__}: {exc}"
                 state.counters.extract_failures += 1
+                mark_unanalysed(
+                    state,
+                    ctx,
+                    source,
+                    reason=analysis_failure_reason(exc, ctx),
+                    detail=str(exc),
+                )
                 state.note(f"extract: source {source.url} failed: {exc}")
                 continue
+            mark_analysed(
+                state,
+                ctx,
+                source,
+                claims=len(outcome.claims),
+                seconds=ctx.clock() - started,
+            )
             state.add_claims([claim.claim_id for claim in outcome.claims])
             state.counters.claims_requested += outcome.requested
             state.counters.claims_extracted += outcome.kept
             state.counters.claims_rejected += outcome.rejected_count
+        state.refresh_analysis()
         ctx.sync_counters(state)
         if attempted and failed == attempted:
             raise RuntimeError(
@@ -580,6 +640,21 @@ class FinishNode:
             raise RuntimeError("the run reached finish without an answer")
         if not state.answer.text:
             state.note(f"answer: {state.answer.reason or 'empty'}")
+        for source in state.sources:
+            if source.ok and source.analysis == "pending":
+                mark_unanalysed(
+                    state,
+                    ctx,
+                    source,
+                    reason="not_attempted",
+                    detail="the run finished before this source was read",
+                )
+        state.refresh_analysis()
+        if state.partial:
+            state.note(
+                f"analysis: partial - {state.analysis_line()}; a captured page with "
+                "no claim in the ledger is said out loud rather than dropped"
+            )
         state.conflicted = bool(state.conflicts)
         state.outcome = "succeeded (conflicted)" if state.conflicted else ""
         state.status = "succeeded"

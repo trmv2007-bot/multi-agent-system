@@ -254,7 +254,7 @@ def test_a_breadth_model_call_cannot_outlive_the_ceiling(tmp_path: Any) -> None:
             agent=lambda: AgentContext(supervisor=cast(Any, None), settings=settings),
         ),
     )
-    agent = _bounded_agent(ctx, started=ctx.clock() - 100.0)
+    agent = _bounded_agent(ctx, started=ctx.clock() - 100.0, ceiling=45.0)
     assert agent.budget is not None
     assert agent.budget.deadline_s <= 45.0
     assert agent.budget.attempt_timeout_s <= 45.0
@@ -279,12 +279,12 @@ def test_the_api_summary_and_the_cli_row_carry_the_same_line(tmp_path: Any) -> N
     state.breadth = BreadthReport(status="widened", fetched=2, new_claims=3)
     summary = RunManager(settings).summary(state)
     assert summary.breadth["line"] == "widened the search: 2 pages, 3 new claims"
-    rows = dict(_report_rows(state, {}, 2))
+    rows = dict(_report_rows(state, {}))
     assert rows["breadth"] == "widened the search: 2 pages, 3 new claims"
 
 
 def test_the_cli_row_is_absent_when_there_was_no_wider_search() -> None:
     state = RunState.new("q", run_id="run_test")
-    assert "breadth" not in dict(_report_rows(state, {}, 1))
+    assert "breadth" not in dict(_report_rows(state, {}))
     state.breadth = BreadthReport(status="disabled")
-    assert "breadth" not in dict(_report_rows(state, {}, 1))
+    assert "breadth" not in dict(_report_rows(state, {}))

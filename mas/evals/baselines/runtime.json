@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite": "runtime",
-  "generated_at": "2026-12-05T11:57:32.305176Z",
+  "generated_at": "2026-12-08T08:02:50.348292Z",
   "cases": {
     "runtime.kill_between_nodes": {
       "status": "pass",
@@ -104,6 +104,81 @@
         "contradicted": "pass",
         "write_calls": "pass",
         "claims": "pass"
+      }
+    },
+    "runtime.analysis_reservation_stops_fetch": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "captured": "pass",
+        "analysed": "pass",
+        "unanalysed": "pass",
+        "partial": "pass",
+        "refused": "pass",
+        "fetches": "pass",
+        "line": "pass",
+        "reason_recorded": "pass",
+        "arithmetic": "pass"
+      }
+    },
+    "runtime.analysis_deadline_leaves_one_unanalysed": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "partial": "pass",
+        "line": "pass",
+        "captured": "pass",
+        "analysed": "pass",
+        "unanalysed": "pass",
+        "first_analysed": "pass",
+        "second_unanalysed": "pass",
+        "reason": "pass",
+        "analysed_event": "pass",
+        "unanalysed_event": "pass",
+        "note": "pass",
+        "outcome_unchanged": "pass"
+      }
+    },
+    "runtime.all_sources_analysed_is_complete": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "partial": "pass",
+        "captured": "pass",
+        "analysed": "pass",
+        "unanalysed": "pass",
+        "line": "pass",
+        "first": "pass",
+        "second": "pass",
+        "no_unanalysed_event": "pass"
+      }
+    },
+    "runtime.gateway_base_url_shapes": {
+      "status": "pass",
+      "checks": {
+        "three_shapes": "pass",
+        "first_v1": "pass",
+        "second_v1": "pass",
+        "third_v1": "pass",
+        "one_path": "pass",
+        "request_path": "pass",
+        "requests": "pass"
+      }
+    },
+    "runtime.resume_partial_analyses_the_rest": {
+      "status": "pass",
+      "checks": {
+        "child_exit": "pass",
+        "status": "pass",
+        "partial": "pass",
+        "line": "pass",
+        "extract_calls": "pass",
+        "fetches": "pass",
+        "first": "pass",
+        "second": "pass",
+        "record": "pass",
+        "claim_recovered": "pass",
+        "analysed_events": "pass"
       }
     }
   }

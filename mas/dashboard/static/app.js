@@ -1228,19 +1228,32 @@ function renderSources(state) {
   const list = document.createDocumentFragment();
   for (const source of sources) {
     const item = node("li", "source");
-    item.dataset.state = source.error ? "failed" : "ok";
+    const unanalysed = !source.error && source.analysis === "unanalysed";
+    item.dataset.state = source.error ? "failed" : unanalysed ? "unanalysed" : "ok";
+    item.dataset.analysis = source.analysis ?? (source.error ? "not_captured" : "pending");
     const title = source.title || fmt.displays(source.url) || fmt.host(source.url) || "captured source";
     item.append(node("span", "source__title", title));
     const meta = node("span", "source__meta");
     meta.textContent = [
       source.error ? "failed" : "captured",
       source.chars ? fmt.chars(source.chars) : "",
+      source.analysis === "analysed" && source.analysis_claims
+        ? fmt.count(source.analysis_claims, "claim")
+        : "",
     ]
       .filter(Boolean)
       .join(" · ");
     item.append(meta);
     const shown = fmt.displays(source.final_url || source.url) || source.url || "";
     if (shown && shown !== title) item.append(node("span", "source__url", shown));
+    if (unanalysed) {
+      // Neutral, not an error: the page was captured and the run says it did
+      // not read it. The tooltip carries the reason the run recorded.
+      const reason = source.analysis_reason || "no reason recorded";
+      const marker = node("span", "source__analysis", "unanalysed");
+      marker.title = `analysis did not finish (${reason})`;
+      item.append(marker);
+    }
     if (source.error) item.append(node("span", "source__error", source.error));
     list.append(item);
   }

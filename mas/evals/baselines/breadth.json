@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite": "breadth",
-  "generated_at": "2026-12-08T06:31:51.620391Z",
+  "generated_at": "2026-12-08T08:02:55.813475Z",
   "cases": {
     "breadth.single_numeric_flips_to_conflicted": {
       "status": "pass",
@@ -138,6 +138,20 @@
         "claims": "pass",
         "sources": "pass",
         "conflicts": "pass"
+      }
+    },
+    "breadth.reservation_refuses_the_fetch": {
+      "status": "pass",
+      "checks": {
+        "breadth_status": "pass",
+        "reason": "pass",
+        "refused": "pass",
+        "attempts": "pass",
+        "fetched": "pass",
+        "no_fetch": "pass",
+        "searched": "pass",
+        "line": "pass",
+        "arithmetic": "pass"
       }
     }
   }

@@ -409,6 +409,8 @@ def _seed_supported(workdir: Path) -> tuple[_Ran, Claim]:
             url=TRACKER_URL,
             final_url=TRACKER_URL,
             sha256=captured.sha256,
+            analysis="analysed",
+            analysis_claims=1,
         )
     )
     ran = _Ran(
@@ -458,6 +460,56 @@ def _scene_budget(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
             breadth_enabled=True,
             breadth_max_seconds=45.0,
             breadth_min_remaining_s=30.0,
+        )
+        asyncio.run(BreadthNode().run(ran.state, ctx))
+        return _document(ran, {"searches": recorder.searches, "fetches": recorder.fetches})
+    finally:
+        _close(ran)
+
+
+def _scene_reservation(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
+    """Case 12: a fetch that would leave the new page unreadable is not made.
+
+    The run has 25 s left; one page's analysis share is 90 s (``min(90,
+    600/4)``). The search runs because there is room for a query, but the fetch
+    is refused *before* the request, so no capture exists that nothing can read.
+    """
+    del spec
+    ran, _ = _seed_supported(workdir)
+    try:
+        recorder = _Recorder()
+        new_url = "https://fixture.test/disagreement"
+
+        def search(query: str) -> SearchOutcome:
+            return _outcome(query, [new_url])
+
+        def fetch(url: str) -> FetchResult:
+            raise AssertionError(f"a reservation-refused pass fetched {url!r}")
+
+        registry = _registry(recorder, search, fetch)
+        budget = ran.settings.budgets.to_budget()
+        budget.started_at = budget.clock() - (budget.deadline_s - 25.0)
+        supervisor = Supervisor(
+            ran.settings,
+            providers={"stub": StubProvider()},
+            trace=ran.trace,
+            run_id=ran.run_id,
+        )
+        ctx = RunContext(
+            settings=ran.settings,
+            trace=ran.trace,
+            run_id=ran.run_id,
+            store=ran.store,
+            ledger=LedgerStore(ran.settings.ledger_dir, ran.run_id),
+            snapshots=SnapshotStore(ran.settings.ledger_dir),
+            registry=registry,
+            permissions=EXTERNAL_PERMISSIONS,
+            supervisor=supervisor,
+            budget=budget,
+            max_sources=4,
+            breadth_enabled=True,
+            breadth_max_seconds=45.0,
+            breadth_min_remaining_s=10.0,
         )
         asyncio.run(BreadthNode().run(ran.state, ctx))
         return _document(ran, {"searches": recorder.searches, "fetches": recorder.fetches})
@@ -625,6 +677,7 @@ _SCENARIOS: Final[dict[str, Callable[[Mapping[str, Any], Path], Mapping[str, Any
     "dedupe": _scene_dedupe,
     "caps": _scene_caps,
     "budget": _scene_budget,
+    "reservation": _scene_reservation,
     "nothing": _scene_nothing,
     "not_found": _scene_not_found,
     "failures": _scene_failures,

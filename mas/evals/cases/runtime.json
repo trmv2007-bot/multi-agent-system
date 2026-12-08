@@ -158,6 +158,366 @@
         {"id": "claims", "predicate": "equals", "path": "claims", "expected": 2}
       ],
       "timeout_s": 120
+    },
+    {
+      "id": "runtime.analysis_reservation_stops_fetch",
+      "suite": "runtime",
+      "premise": "With a 140 s deadline over four planned pages (a 35 s analysis share), the fourth fetch would leave three captured sources with less than their share each; it is refused before the request, the three captured pages are analysed, and the run is complete rather than partial.",
+      "input": {
+        "runner": "mas.evals.runtime:run_runtime",
+        "scenario": "reservation_stops_fetch"
+      },
+      "checks": [
+        {
+          "id": "status",
+          "predicate": "equals",
+          "path": "status",
+          "expected": "succeeded"
+        },
+        {
+          "id": "captured",
+          "predicate": "equals",
+          "path": "captured",
+          "expected": 3
+        },
+        {
+          "id": "analysed",
+          "predicate": "equals",
+          "path": "analysed",
+          "expected": 3
+        },
+        {
+          "id": "unanalysed",
+          "predicate": "equals",
+          "path": "unanalysed",
+          "expected": 0
+        },
+        {
+          "id": "partial",
+          "predicate": "equals",
+          "path": "partial",
+          "expected": false
+        },
+        {
+          "id": "refused",
+          "predicate": "equals",
+          "path": "fetch_refusals",
+          "expected": 1
+        },
+        {
+          "id": "fetches",
+          "predicate": "length",
+          "path": "fetches",
+          "expected": 3
+        },
+        {
+          "id": "line",
+          "predicate": "equals",
+          "path": "analysis_line",
+          "expected": "3 captured, 3 analysed"
+        },
+        {
+          "id": "reason_recorded",
+          "predicate": "contains",
+          "path": "notes_text",
+          "expected": "stopped fetching"
+        },
+        {
+          "id": "arithmetic",
+          "predicate": "contains",
+          "path": "notes_text",
+          "expected": "3+1 source(s) x 35s = 140s reserved"
+        }
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "runtime.analysis_deadline_leaves_one_unanalysed",
+      "suite": "runtime",
+      "premise": "The second source's extract hits the run deadline: the source is recorded unanalysed with reason 'deadline', the run still finishes, and the summary says partial while the outcome string stays backward compatible.",
+      "input": {
+        "runner": "mas.evals.runtime:run_runtime",
+        "scenario": "deadline_leaves_one_unanalysed"
+      },
+      "checks": [
+        {
+          "id": "status",
+          "predicate": "equals",
+          "path": "status",
+          "expected": "succeeded"
+        },
+        {
+          "id": "partial",
+          "predicate": "equals",
+          "path": "partial",
+          "expected": true
+        },
+        {
+          "id": "line",
+          "predicate": "equals",
+          "path": "analysis_line",
+          "expected": "2 captured, 1 analysed, 1 unanalysed (deadline)"
+        },
+        {
+          "id": "captured",
+          "predicate": "equals",
+          "path": "captured",
+          "expected": 2
+        },
+        {
+          "id": "analysed",
+          "predicate": "equals",
+          "path": "analysed",
+          "expected": 1
+        },
+        {
+          "id": "unanalysed",
+          "predicate": "equals",
+          "path": "unanalysed",
+          "expected": 1
+        },
+        {
+          "id": "first_analysed",
+          "predicate": "equals",
+          "path": "sources.0.analysis",
+          "expected": "analysed"
+        },
+        {
+          "id": "second_unanalysed",
+          "predicate": "equals",
+          "path": "sources.1.analysis",
+          "expected": "unanalysed"
+        },
+        {
+          "id": "reason",
+          "predicate": "equals",
+          "path": "sources.1.analysis_reason",
+          "expected": "deadline"
+        },
+        {
+          "id": "analysed_event",
+          "predicate": "contains",
+          "path": "events",
+          "expected": "source.analysed"
+        },
+        {
+          "id": "unanalysed_event",
+          "predicate": "contains",
+          "path": "events",
+          "expected": "source.unanalysed"
+        },
+        {
+          "id": "note",
+          "predicate": "contains",
+          "path": "notes_text",
+          "expected": "analysis: partial"
+        },
+        {
+          "id": "outcome_unchanged",
+          "predicate": "equals",
+          "path": "outcome",
+          "expected": ""
+        }
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "runtime.all_sources_analysed_is_complete",
+      "suite": "runtime",
+      "premise": "A run where every captured source was analysed reports complete: no partial flag, no unanalysed event, and a source line with no unanalysed count.",
+      "input": {
+        "runner": "mas.evals.runtime:run_runtime",
+        "scenario": "all_sources_analysed"
+      },
+      "checks": [
+        {
+          "id": "status",
+          "predicate": "equals",
+          "path": "status",
+          "expected": "succeeded"
+        },
+        {
+          "id": "partial",
+          "predicate": "equals",
+          "path": "partial",
+          "expected": false
+        },
+        {
+          "id": "captured",
+          "predicate": "equals",
+          "path": "captured",
+          "expected": 2
+        },
+        {
+          "id": "analysed",
+          "predicate": "equals",
+          "path": "analysed",
+          "expected": 2
+        },
+        {
+          "id": "unanalysed",
+          "predicate": "equals",
+          "path": "unanalysed",
+          "expected": 0
+        },
+        {
+          "id": "line",
+          "predicate": "equals",
+          "path": "analysis_line",
+          "expected": "2 captured, 2 analysed"
+        },
+        {
+          "id": "first",
+          "predicate": "equals",
+          "path": "sources.0.analysis",
+          "expected": "analysed"
+        },
+        {
+          "id": "second",
+          "predicate": "equals",
+          "path": "sources.1.analysis",
+          "expected": "analysed"
+        },
+        {
+          "id": "no_unanalysed_event",
+          "predicate": "not_contains",
+          "path": "events",
+          "expected": "source.unanalysed"
+        }
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "runtime.gateway_base_url_shapes",
+      "suite": "runtime",
+      "premise": "A bare host, a /v1 path and a trailing slash all normalise to the same base URL and send the request to /v1/chat/completions on a real socket.",
+      "input": {
+        "runner": "mas.evals.runtime:run_runtime",
+        "scenario": "gateway_base_url_shapes"
+      },
+      "checks": [
+        {
+          "id": "three_shapes",
+          "predicate": "length",
+          "path": "base_urls",
+          "expected": 3
+        },
+        {
+          "id": "first_v1",
+          "predicate": "contains",
+          "path": "base_urls.0",
+          "expected": "/v1"
+        },
+        {
+          "id": "second_v1",
+          "predicate": "contains",
+          "path": "base_urls.1",
+          "expected": "/v1"
+        },
+        {
+          "id": "third_v1",
+          "predicate": "contains",
+          "path": "base_urls.2",
+          "expected": "/v1"
+        },
+        {
+          "id": "one_path",
+          "predicate": "length",
+          "path": "unique_paths",
+          "expected": 1
+        },
+        {
+          "id": "request_path",
+          "predicate": "equals",
+          "path": "unique_paths.0",
+          "expected": "/v1/chat/completions"
+        },
+        {
+          "id": "requests",
+          "predicate": "equals",
+          "path": "requests",
+          "expected": 3
+        }
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "runtime.resume_partial_analyses_the_rest",
+      "suite": "runtime",
+      "premise": "A kill inside extract leaves the state at gather and one source.analysed in the trace; the resume re-fetches nothing, re-extracts nothing it already read, analyses the other source, and ends complete.",
+      "input": {
+        "runner": "mas.evals.runtime:run_runtime",
+        "scenario": "resume_partial"
+      },
+      "checks": [
+        {
+          "id": "child_exit",
+          "predicate": "equals",
+          "path": "child_exit",
+          "expected": 88
+        },
+        {
+          "id": "status",
+          "predicate": "equals",
+          "path": "status",
+          "expected": "succeeded"
+        },
+        {
+          "id": "partial",
+          "predicate": "equals",
+          "path": "partial",
+          "expected": false
+        },
+        {
+          "id": "line",
+          "predicate": "equals",
+          "path": "analysis_line",
+          "expected": "2 captured, 2 analysed"
+        },
+        {
+          "id": "extract_calls",
+          "predicate": "equals",
+          "path": "extract_calls",
+          "expected": 1
+        },
+        {
+          "id": "fetches",
+          "predicate": "length",
+          "path": "fetches",
+          "expected": 0
+        },
+        {
+          "id": "first",
+          "predicate": "equals",
+          "path": "sources.0.analysis",
+          "expected": "analysed"
+        },
+        {
+          "id": "second",
+          "predicate": "equals",
+          "path": "sources.1.analysis",
+          "expected": "analysed"
+        },
+        {
+          "id": "record",
+          "predicate": "contains",
+          "path": "notes_text",
+          "expected": "already analysed in an earlier attempt"
+        },
+        {
+          "id": "claim_recovered",
+          "predicate": "equals",
+          "path": "claims",
+          "expected": 1
+        },
+        {
+          "id": "analysed_events",
+          "predicate": "equals",
+          "path": "analysed_events",
+          "expected": 2
+        }
+      ],
+      "timeout_s": 180
     }
   ]
 }

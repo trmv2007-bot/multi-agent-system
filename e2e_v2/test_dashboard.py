@@ -17,10 +17,12 @@ Run it after ``python -m playwright install chromium``:
 from __future__ import annotations
 
 import json
+import sqlite3
 import threading
 import time
 import urllib.request
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -42,6 +44,7 @@ CITATION_CHIPS = 3
 CLAIMS = 4
 STARTUP_S = 30
 TURN_MS = 30_000
+SERVER: dict[str, Path | None] = {"workdir": None}
 
 
 # ---------------------------------------------------------------------------
@@ -52,6 +55,7 @@ TURN_MS = 30_000
 @pytest.fixture(scope="module")
 def server_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     workdir = tmp_path_factory.mktemp("dashboard")
+    SERVER["workdir"] = workdir
     settings = load_settings(
         env_file=None,
         environ={
@@ -170,6 +174,56 @@ def test_a_question_comes_back_as_an_answer_with_citation_chips(
     )
     expect(page.locator("#sources .source")).to_have_count(3)
     expect(page.locator("#hud")).to_be_hidden()
+
+
+def mark_one_source_unanalysed(workdir: Path, run_id: str, reason: str = "deadline") -> None:
+    """Rewrite one captured source's analysis in the stored state.
+
+    The API and the dashboard read the stored state, so a run the stub model
+    would never fail can still be shown in its degraded shape: one captured
+    page the run did not read, with the reason the node would have recorded.
+    """
+    database = sqlite3.connect(workdir / "state" / "runs.db")
+    try:
+        row = database.execute("SELECT state_json FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+        assert row is not None, f"no state row for {run_id}"
+        state = json.loads(row[0])
+        for source in state["sources"]:
+            if source.get("error") is None and source.get("sha256"):
+                source["analysis"] = "unanalysed"
+                source["analysis_reason"] = reason
+                source["analysis_claims"] = 0
+                break
+        state["partial"] = True
+        database.execute(
+            "UPDATE runs SET state_json = ? WHERE run_id = ?",
+            (json.dumps(state), run_id),
+        )
+        database.commit()
+    finally:
+        database.close()
+
+
+def test_an_unanalysed_source_is_marked_neutral_with_its_reason(
+    page: Page, server_url: str
+) -> None:
+    run_id = start_run_via_api(server_url, SECOND_QUESTION)
+    workdir = SERVER["workdir"]
+    assert workdir is not None
+    mark_one_source_unanalysed(workdir, run_id)
+    page.goto(f"{server_url}/", wait_until="networkidle")
+    page.locator(f'.run[data-run-id="{run_id}"]').click()
+    page.wait_for_selector("#sources .source", timeout=TURN_MS)
+    marker = page.locator('.source[data-analysis="unanalysed"] .source__analysis')
+    expect(marker).to_have_count(1)
+    expect(marker).to_contain_text("unanalysed")
+    expect(marker).to_have_attribute("title", "analysis did not finish (deadline)")
+    page.wait_for_timeout(200)  # the stylesheet has settled with the DOM
+    colour = marker.evaluate("(node) => getComputedStyle(node).color")
+    neutral = page.locator("#sources .source__meta").first.evaluate(
+        "(node) => getComputedStyle(node).color"
+    )
+    assert colour == neutral, "an unanalysed source uses neutral ink, not the error colour"
 
 
 # ---------------------------------------------------------------------------

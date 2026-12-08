@@ -42,6 +42,8 @@ EXPECTED_KINDS = [
     "tool.call",
     "tool.result",
     "source.captured",
+    "source.analysed",
+    "source.unanalysed",
     "claim.extracted",
     "claim.verdict",
     "claim.conflict",
@@ -108,6 +110,8 @@ SAMPLE_PAYLOADS = {
     },
     "tool.call": {"tool": "search", "effect": "read", "args_digest": "abc123"},
     "tool.result": {"tool": "search", "ok": True, "duration_ms": 22, "bytes": 4096},
+    "source.analysed": {"source_id": "s_1", "url": "https://x", "claims": 2, "seconds": 3.5},
+    "source.unanalysed": {"source_id": "s_1", "url": "https://x", "reason": "deadline", "detail": "out of time"},
     "source.captured": {
         "source_id": "s_01M90RM4WMNRYCF223PDCRZDKG",
         "url": "https://example.com/a",
