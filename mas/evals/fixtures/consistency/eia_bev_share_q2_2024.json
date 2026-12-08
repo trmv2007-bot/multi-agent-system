@@ -16,9 +16,9 @@
       "source": "eia_63904",
       "url": "https://www.eia.gov/todayinenergy/detail.php?id=63904",
       "value": 7.4,
-      "text": "The battery electric vehicle share of the U.S. LDV market grew from 7.4% in 2Q24 to 8.9% in 3Q24.",
+      "text": "Battery electric vehicle shares of the U.S. LDV market grew from 7.4% in 2Q24 to 8.9% in 3Q24.",
       "quote": "with the share growing from 7.4% of the U.S. LDV market in 2Q24 to 8.9% in 3Q24",
-      "note": "Claim text reconstructed from the subject phase 11 recorded; the quote is the sentence the page carries."
+      "note": "Claim text reconstructed from the subject phase 11 recorded: this sentence reads into that exact subject on the parent commit and into one subject with the 7.1% claim after the fix. The quote is the sentence the page carries."
     }
   ],
   "variants": {

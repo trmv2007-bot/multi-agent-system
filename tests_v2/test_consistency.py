@@ -153,10 +153,15 @@ SEVEN_ONE: Final = (
 """The 7.1% claim phase 11's run captured from EIA's 2Q24 page."""
 
 SEVEN_FOUR: Final = (
-    "The battery electric vehicle share of the U.S. LDV market grew from 7.4% in 2Q24 "
+    "Battery electric vehicle shares of the U.S. LDV market grew from 7.4% in 2Q24 "
     "to 8.9% in 3Q24."
 )
-"""The 7.4% claim, in the shape the live run read into a separate subject."""
+"""The 7.4% claim, in the shape the live run read into a separate subject.
+
+The plural "shares" is the live shape: it reads into
+``battery electric vehicle share of us light duty vehicle`` on the parent commit,
+which is the subject phase 11 recorded.
+"""
 
 SEVEN_FOUR_FULL: Final = (
     "Battery electric vehicle sales grew from 7.4% of the U.S. LDV market in 2Q24 "
