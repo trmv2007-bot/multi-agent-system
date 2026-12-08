@@ -67,7 +67,9 @@ for a run no live writer holds and no terminal event closed. Section 15.
 | `source.reused` | `url`, `sha256`, `age_s`, `source_id` | A run took a page from the source cache instead of the network (phase 15). `age_s` is the capture's age at reuse, `source_id` names the earlier capture — the one this run's claims will cite. Additive. |
 | `source.cache_missed` | `url`, `reason`, `age_s?` | The cache had a record for that URL and could not use it: `stale` (outside the window), `corrupt` (the object no longer hashes to its address) or `missing` (the object is gone). A URL the cache never saw is not announced. Additive. |
 | `cache.bypassed` | `reason`, `max_age_s` | The run refused the cache on purpose (`reason` is `fresh`). Written once per run, by gather, before its first fetch. Additive. |
-| `claim.extracted` | `claim_id`, `text`, `source_id` | A claim was extracted from a source. |
+| `claim.extracted` | `claim_id`, `text`, `source_id`, `reused?` | A claim was extracted from a source. `reused` (additive, default false) is true when this run read it from an extraction record rather than a model call (phase 16). |
+| `claims.reused` | `source_id`, `sha256`, `count`, `extracted_at`, `model`, `prompt_hash?`, `retried?` | This run read a source's claim set from an earlier extraction instead of asking the model (phase 16). `sha256` is the snapshot, `count` the claims recorded against this run, and `extracted_at`/`model` the provenance the evidence shows. `retried` says the reused extraction itself needed the coverage floor. Additive. |
+| `extraction.retried` | `source_id`, `sha256`, `reason`, `chars`, `requested?` | A zero-claim extraction over a long document was retried once with the stricter instruction (phase 16). `reason` is `zero_claims`; one retry, then the result is accepted. Additive. |
 | `claim.verdict` | `claim_id`, `verdict`, `reason`, `validator_model`, `evidence_quote?`, `quote_offset?`, `method?` | A validator graded the claim. `quote_offset` is the character offset of the quote in the captured snapshot. `method` (additive, defaults to `model`) is one of `model`, `guard:quote_not_found`, `guard:invalid_output`, `guard:window`; a reader that ignores it reads a windowed verdict as a full one. |
 | `claim.conflict` | `group_id`, `kind`, `claim_ids`, `sources`, `values`, `displays`, `subject`, `metric`, `period`, `relative_difference`, `tolerance` | Two or more supported claims that cannot all be true as written. Additive in phase 9. `kind` is `value_mismatch`, `cross_measure` or (phase 10) `qualitative_contradiction`; the payload names both sides and carries no winner. A qualitative group's `values` carry the two guarded quotes as displays and `0.0` as numbers; its `judgement` lives on the record in the run state, not in the event. |
 | `breadth.query` | `query`, `claim_id` | One query the bounded wider search issued, and the uncorroborated claim it was built from. Additive in phase 11. |
@@ -480,6 +482,15 @@ place that can build a verdict with `method="model"`. The rules:
   writes, so a claim cannot enter the ledger with an offset the snapshot
   disagrees with, even if a caller builds the record by hand.
 
+**A claim says when and by what it was extracted (phase 16).** Every claim
+record carries `extracted_at` (when the extraction that produced it actually
+ran) and `reused` (true when this run read it from an extraction record instead
+of a model call). For a fresh claim `extracted_at` is this run's moment; for a
+reused one it is the earlier run's, because that is when the model was asked.
+The record's own `created_at` still says when this run wrote it. The evidence
+payload and the panel read these fields, so an old claim is never presented as
+one this run paid for. See §13e.
+
 **Extraction and validation are different model families.** Extraction runs on
 role `extract` (`pooled-model`), validation on role `validate`
 (`pooled-deepseek`, a different family). The two failures that matter are
@@ -826,6 +837,61 @@ unless `--yes` is passed, because a deleted object cannot be quoted again.
 failed extraction is not cached. A 403 stays a 403, is recorded as a failed
 source for that run, and is retried by the next run — caching a refusal would
 turn one bad minute at a publisher into a week of missing evidence.
+
+## 13e. Extraction reuse and the coverage floor (phase 16, additive)
+
+Phase 15 measured the same three page texts producing 2-4 claims on one run and
+1 claim each on the next, on the same route. The claim set is the input to every
+check that follows, so phase 16 makes it reproducible instead of re-measuring it
+every run.
+
+**The key is what produced the extraction.** An extraction record is addressed
+by the SHA-256 of `(snapshot sha256, extractor prompt hash, model id)` and stored
+at `<ledger_dir>/extractions/<key>.json`. The prompt hash covers the rendered
+prompt — system instruction, question, visible text, claim cap, truncation note
+— plus the extractor's policy version, and elides the capture's `source_id`,
+which names where the text lives rather than what it says. A changed question, a
+changed cap, a changed model or a changed extractor policy is a different key; a
+stale record cannot answer a fresh request.
+
+**What a record holds, and what it refuses.** `sha256`, `prompt_hash`, `model`,
+`provider`, `extracted_at`, the raw claim count the model returned, the surviving
+claims (text, quote, offset, model), and `retried`/`retry_prompt_hash` when the
+coverage floor fired. The record repeats its key fields and is re-checked on
+read against the caller, its own file name, the schema and the policy; anything
+that does not verify — damaged, hand-edited, written by an older policy — is a
+**miss**, never a hit. A record with no claims is not written at all.
+
+**Reuse rebuilds, it does not inherit.** The record holds no run id and no
+source id. A later run derives its own claim ids for its own capture, re-resolves
+every quote against the snapshot, rejects the record if any quote or offset does
+not resolve, and records the claims in its own ledger. It emits `claims.reused`
+with the snapshot, the count, the original `extracted_at` and the model, and
+every claim carries `extracted_at` and `reused: true`. Verdicts are **not**
+reused: each reused claim is validated again by this run's validator.
+
+**The coverage floor is one retry.** A fresh extraction that keeps zero claims
+from a document longer than 500 characters is retried once with "return at least
+one claim if the text states any factual sentence; quote it exactly". The trace
+gets `extraction.retried` with `reason: zero_claims`, the ledger records both
+attempts (`ExtractionAudit.attempt` 1 and 2), and the result — empty or not — is
+accepted. A short document with no claims does not retry. The floor never asks
+for fewer claims.
+
+**The run summary keeps the two apart.** `Counters.claims_extracted` counts fresh
+claims only; `claims_reused`, `extractions_reused` and `extractions_retried` are
+added, the CLI's claims row reads `4 extracted, 7 reused, 1 rejected`, and the
+API's run summary carries `claims_extracted`, `claims_reused` and
+`extractions_retried`. The evidence payload for a claim carries `extracted_at`,
+`extracted_by`, `extracted_ago` and `claim_reused`, and the panel prints
+"Extracted 3 days ago by pooled-model, not by this run" beside the source's
+"reused, captured 3 days ago".
+
+**Temperature is requested, not assumed.** Extraction asks for
+`temperature=0.0`. The `extraction` eval suite (live) runs three fixtures three
+times each and records claim counts, pairwise Jaccard overlap and wall clock; it
+asserts no variance threshold. The stub provider's exact stability (Jaccard 1.0)
+is pinned offline by `tests_v2/test_extraction_stability.py`.
 
 ## 14. The explicit runtime: nodes, state, resume, cancel, replay
 

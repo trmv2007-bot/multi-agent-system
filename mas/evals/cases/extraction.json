@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "suite": "extraction",
+  "cases": [
+    {
+      "id": "extraction.news_page",
+      "suite": "extraction",
+      "premise": "Three extractions of the same news page: record the claim counts, the Jaccard overlap between attempts and the wall clock, without asserting a variance threshold the provider may not meet.",
+      "input": {
+        "runner": "mas.evals.extraction:run_extraction",
+        "fixture": "news",
+        "attempts": 3
+      },
+      "timeout_s": 900,
+      "checks": [
+        {"id": "three_attempts", "predicate": "equals", "path": "attempts", "expected": 3},
+        {"id": "counts_recorded", "predicate": "length", "path": "counts", "expected": 3},
+        {"id": "wall_recorded", "predicate": "length", "path": "wall_ms", "expected": 3},
+        {"id": "models_recorded", "predicate": "length", "path": "models", "expected": 3},
+        {"id": "jaccard_recorded", "predicate": "length", "path": "jaccard", "expected": 3},
+        {"id": "jaccard_bounded_below", "predicate": "gte", "path": "jaccard_min", "expected": 0},
+        {"id": "jaccard_bounded_above", "predicate": "lte", "path": "jaccard_min", "expected": 1},
+        {"id": "temperature_is_zero", "predicate": "equals", "path": "temperature", "expected": 0},
+        {"id": "document_is_long", "predicate": "gte", "path": "chars", "expected": 500}
+      ]
+    },
+    {
+      "id": "extraction.tables_page",
+      "suite": "extraction",
+      "premise": "Three extractions of a table-heavy statistics page: the same measurements, over facts that live in table rows rather than prose.",
+      "input": {
+        "runner": "mas.evals.extraction:run_extraction",
+        "fixture": "tables",
+        "attempts": 3
+      },
+      "timeout_s": 900,
+      "checks": [
+        {"id": "three_attempts", "predicate": "equals", "path": "attempts", "expected": 3},
+        {"id": "counts_recorded", "predicate": "length", "path": "counts", "expected": 3},
+        {"id": "wall_recorded", "predicate": "length", "path": "wall_ms", "expected": 3},
+        {"id": "models_recorded", "predicate": "length", "path": "models", "expected": 3},
+        {"id": "jaccard_recorded", "predicate": "length", "path": "jaccard", "expected": 3},
+        {"id": "jaccard_bounded_below", "predicate": "gte", "path": "jaccard_min", "expected": 0},
+        {"id": "jaccard_bounded_above", "predicate": "lte", "path": "jaccard_min", "expected": 1},
+        {"id": "temperature_is_zero", "predicate": "equals", "path": "temperature", "expected": 0},
+        {"id": "document_is_long", "predicate": "gte", "path": "chars", "expected": 500}
+      ]
+    },
+    {
+      "id": "extraction.dense_paragraph",
+      "suite": "extraction",
+      "premise": "Three extractions of one dense paragraph with nested figures: the same measurements, over the fixture most likely to vary.",
+      "input": {
+        "runner": "mas.evals.extraction:run_extraction",
+        "fixture": "dense",
+        "attempts": 3
+      },
+      "timeout_s": 900,
+      "checks": [
+        {"id": "three_attempts", "predicate": "equals", "path": "attempts", "expected": 3},
+        {"id": "counts_recorded", "predicate": "length", "path": "counts", "expected": 3},
+        {"id": "wall_recorded", "predicate": "length", "path": "wall_ms", "expected": 3},
+        {"id": "models_recorded", "predicate": "length", "path": "models", "expected": 3},
+        {"id": "jaccard_recorded", "predicate": "length", "path": "jaccard", "expected": 3},
+        {"id": "jaccard_bounded_below", "predicate": "gte", "path": "jaccard_min", "expected": 0},
+        {"id": "jaccard_bounded_above", "predicate": "lte", "path": "jaccard_min", "expected": 1},
+        {"id": "temperature_is_zero", "predicate": "equals", "path": "temperature", "expected": 0},
+        {"id": "document_is_long", "predicate": "gte", "path": "chars", "expected": 500}
+      ]
+    }
+  ]
+}

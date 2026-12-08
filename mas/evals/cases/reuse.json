@@ -1,0 +1,448 @@
+{
+  "schema_version": 1,
+  "suite": "reuse",
+  "cases": [
+    {
+      "id": "reuse.second_run_makes_no_extract_call",
+      "suite": "reuse",
+      "premise": "Two research runs over the same page text, question and model: the first extracts three claims, the second reads the stored extraction, makes zero extract calls and records the same three claims against itself.",
+      "input": {
+        "runner": "mas.evals.reuse:run_reuse",
+        "scenario": "second_run"
+      },
+      "checks": [
+        {
+          "id": "first_run_extracts",
+          "predicate": "equals",
+          "path": "runs.0.extract_calls",
+          "expected": 1
+        },
+        {
+          "id": "first_run_has_no_reuse",
+          "predicate": "equals",
+          "path": "runs.0.counters.claims_reused",
+          "expected": 0
+        },
+        {
+          "id": "first_run_counts_three",
+          "predicate": "equals",
+          "path": "runs.0.counters.claims_extracted",
+          "expected": 3
+        },
+        {
+          "id": "first_run_emits_no_reuse_event",
+          "predicate": "length",
+          "path": "runs.0.reused_events",
+          "expected": 0
+        },
+        {
+          "id": "second_run_makes_no_extract_call",
+          "predicate": "equals",
+          "path": "runs.1.extract_calls",
+          "expected": 0
+        },
+        {
+          "id": "second_run_counts_nothing_extracted",
+          "predicate": "equals",
+          "path": "runs.1.counters.claims_extracted",
+          "expected": 0
+        },
+        {
+          "id": "second_run_counts_three_reused",
+          "predicate": "equals",
+          "path": "runs.1.counters.claims_reused",
+          "expected": 3
+        },
+        {
+          "id": "second_run_counts_one_reused_extraction",
+          "predicate": "equals",
+          "path": "runs.1.counters.extractions_reused",
+          "expected": 1
+        },
+        {
+          "id": "reuse_event_emitted",
+          "predicate": "length",
+          "path": "runs.1.reused_events",
+          "expected": 1
+        },
+        {
+          "id": "reuse_event_count",
+          "predicate": "equals",
+          "path": "runs.1.reused_events.0.count",
+          "expected": 3
+        },
+        {
+          "id": "reuse_event_model",
+          "predicate": "equals",
+          "path": "runs.1.reused_events.0.model",
+          "expected": "stub-scripted"
+        },
+        {
+          "id": "reuse_event_has_extracted_at",
+          "predicate": "contains",
+          "path": "runs.1.reused_events.0.extracted_at",
+          "expected": "T"
+        },
+        {
+          "id": "reuse_event_has_sha256",
+          "predicate": "exists",
+          "path": "runs.1.reused_events.0.sha256"
+        },
+        {
+          "id": "second_run_succeeded",
+          "predicate": "equals",
+          "path": "runs.1.status",
+          "expected": "succeeded"
+        },
+        {
+          "id": "second_run_holds_three_claims",
+          "predicate": "length",
+          "path": "runs.1.claims",
+          "expected": 3
+        },
+        {
+          "id": "second_run_still_validates",
+          "predicate": "equals",
+          "path": "runs.1.validate_calls",
+          "expected": 3
+        },
+        {
+          "id": "second_run_claim_marked_reused",
+          "predicate": "equals",
+          "path": "claims.1.0.reused",
+          "expected": true
+        },
+        {
+          "id": "first_run_claim_not_marked_reused",
+          "predicate": "equals",
+          "path": "claims.0.0.reused",
+          "expected": false
+        },
+        {
+          "id": "reused_claim_keeps_the_original_model",
+          "predicate": "equals",
+          "path": "claims.1.0.extracted_by",
+          "expected": "stub-scripted"
+        },
+        {
+          "id": "one_record_stored",
+          "predicate": "equals",
+          "path": "extraction_records",
+          "expected": 1
+        }
+      ]
+    },
+    {
+      "id": "reuse.changed_prompt_forces_fresh",
+      "suite": "reuse",
+      "premise": "A different question is a different extractor prompt, so the second run has a different prompt hash and must call the model instead of answering from the first extraction.",
+      "input": {
+        "runner": "mas.evals.reuse:run_reuse",
+        "scenario": "changed_prompt"
+      },
+      "checks": [
+        {
+          "id": "first_run_extracts",
+          "predicate": "equals",
+          "path": "runs.0.extract_calls",
+          "expected": 1
+        },
+        {
+          "id": "second_run_extracts",
+          "predicate": "equals",
+          "path": "runs.1.extract_calls",
+          "expected": 1
+        },
+        {
+          "id": "second_run_reuses_nothing",
+          "predicate": "equals",
+          "path": "runs.1.counters.claims_reused",
+          "expected": 0
+        },
+        {
+          "id": "second_run_counts_three_extracted",
+          "predicate": "equals",
+          "path": "runs.1.counters.claims_extracted",
+          "expected": 3
+        },
+        {
+          "id": "second_run_emits_no_reuse_event",
+          "predicate": "length",
+          "path": "runs.1.reused_events",
+          "expected": 0
+        },
+        {
+          "id": "two_records_stored",
+          "predicate": "equals",
+          "path": "extraction_records",
+          "expected": 2
+        }
+      ]
+    },
+    {
+      "id": "reuse.changed_model_forces_fresh",
+      "suite": "reuse",
+      "premise": "The same text and question under a different model id is a different extraction key: the second run calls the model, reuses nothing and stores a second record.",
+      "input": {
+        "runner": "mas.evals.reuse:run_reuse",
+        "scenario": "changed_model"
+      },
+      "checks": [
+        {
+          "id": "first_run_extracts",
+          "predicate": "equals",
+          "path": "runs.0.extract_calls",
+          "expected": 1
+        },
+        {
+          "id": "second_run_extracts",
+          "predicate": "equals",
+          "path": "runs.1.extract_calls",
+          "expected": 1
+        },
+        {
+          "id": "second_run_reuses_nothing",
+          "predicate": "equals",
+          "path": "runs.1.counters.claims_reused",
+          "expected": 0
+        },
+        {
+          "id": "second_run_emits_no_reuse_event",
+          "predicate": "length",
+          "path": "runs.1.reused_events",
+          "expected": 0
+        },
+        {
+          "id": "both_records_stored",
+          "predicate": "equals",
+          "path": "extraction_records",
+          "expected": 2
+        },
+        {
+          "id": "second_run_records_its_own_model",
+          "predicate": "equals",
+          "path": "claims.1.0.extracted_by",
+          "expected": "stub-other"
+        }
+      ]
+    },
+    {
+      "id": "reuse.reused_claim_carries_provenance",
+      "suite": "reuse",
+      "premise": "A reused claim carries the earlier extraction's timestamp and model inside the claim record, and the second extraction makes no model call.",
+      "input": {
+        "runner": "mas.evals.reuse:run_reuse",
+        "scenario": "provenance"
+      },
+      "checks": [
+        {
+          "id": "first_run_calls_the_model",
+          "predicate": "equals",
+          "path": "runs.0.extract_calls",
+          "expected": 1
+        },
+        {
+          "id": "second_run_makes_no_call",
+          "predicate": "equals",
+          "path": "runs.1.extract_calls",
+          "expected": 0
+        },
+        {
+          "id": "second_run_is_reused",
+          "predicate": "equals",
+          "path": "runs.1.reused",
+          "expected": true
+        },
+        {
+          "id": "claim_is_marked_reused",
+          "predicate": "equals",
+          "path": "runs.1.claims.0.claim.reused",
+          "expected": true
+        },
+        {
+          "id": "claim_carries_the_model",
+          "predicate": "equals",
+          "path": "runs.1.claims.0.claim.extracted_by",
+          "expected": "pooled-model"
+        },
+        {
+          "id": "claim_carries_an_extracted_at",
+          "predicate": "contains",
+          "path": "runs.1.claims.0.claim.extracted_at",
+          "expected": "T"
+        },
+        {
+          "id": "extracted_at_is_the_earlier_one",
+          "predicate": "equals",
+          "path": "provenance.same_extracted_at",
+          "expected": true
+        },
+        {
+          "id": "first_claim_is_not_reused",
+          "predicate": "equals",
+          "path": "runs.0.claims.0.claim.reused",
+          "expected": false
+        },
+        {
+          "id": "one_record_stored",
+          "predicate": "equals",
+          "path": "record_count",
+          "expected": 1
+        }
+      ]
+    },
+    {
+      "id": "reuse.zero_claim_long_text_retries_once",
+      "suite": "reuse",
+      "premise": "A long document the extractor returns nothing for gets exactly one stricter retry, recorded as extraction.retried, and the empty outcome is still accepted.",
+      "input": {
+        "runner": "mas.evals.reuse:run_reuse",
+        "scenario": "retry"
+      },
+      "checks": [
+        {
+          "id": "two_calls_not_more",
+          "predicate": "equals",
+          "path": "runs.0.extract_calls",
+          "expected": 2
+        },
+        {
+          "id": "retry_counted",
+          "predicate": "equals",
+          "path": "runs.0.counters.extractions_retried",
+          "expected": 1
+        },
+        {
+          "id": "retry_event_emitted",
+          "predicate": "length",
+          "path": "runs.0.retry_events",
+          "expected": 1
+        },
+        {
+          "id": "retry_reason",
+          "predicate": "equals",
+          "path": "runs.0.retry_events.0.reason",
+          "expected": "zero_claims"
+        },
+        {
+          "id": "retry_document_is_long",
+          "predicate": "gte",
+          "path": "runs.0.retry_events.0.chars",
+          "expected": 500
+        },
+        {
+          "id": "no_claims_kept",
+          "predicate": "length",
+          "path": "runs.0.claims",
+          "expected": 0
+        },
+        {
+          "id": "run_still_succeeded",
+          "predicate": "equals",
+          "path": "runs.0.status",
+          "expected": "succeeded"
+        },
+        {
+          "id": "nothing_reused",
+          "predicate": "equals",
+          "path": "runs.0.counters.claims_reused",
+          "expected": 0
+        }
+      ]
+    },
+    {
+      "id": "reuse.short_text_zero_claims_does_not_retry",
+      "suite": "reuse",
+      "premise": "A short document with nothing checkable is a valid empty extraction: one call, no retry, no retry event.",
+      "input": {
+        "runner": "mas.evals.reuse:run_reuse",
+        "scenario": "short"
+      },
+      "checks": [
+        {
+          "id": "one_call",
+          "predicate": "equals",
+          "path": "runs.0.extract_calls",
+          "expected": 1
+        },
+        {
+          "id": "no_retry_counted",
+          "predicate": "equals",
+          "path": "runs.0.counters.extractions_retried",
+          "expected": 0
+        },
+        {
+          "id": "no_retry_event",
+          "predicate": "length",
+          "path": "runs.0.retry_events",
+          "expected": 0
+        },
+        {
+          "id": "no_claims_kept",
+          "predicate": "length",
+          "path": "runs.0.claims",
+          "expected": 0
+        },
+        {
+          "id": "run_succeeded",
+          "predicate": "equals",
+          "path": "runs.0.status",
+          "expected": "succeeded"
+        }
+      ]
+    },
+    {
+      "id": "reuse.summary_separates_extracted_and_reused",
+      "suite": "reuse",
+      "premise": "The run summary counts fresh and reused claims separately: the first run reports three extracted and none reused, the second the opposite.",
+      "input": {
+        "runner": "mas.evals.reuse:run_reuse",
+        "scenario": "summary"
+      },
+      "checks": [
+        {
+          "id": "first_run_extracted_three",
+          "predicate": "equals",
+          "path": "summary_rows.0.claims_extracted",
+          "expected": 3
+        },
+        {
+          "id": "first_run_reused_none",
+          "predicate": "equals",
+          "path": "summary_rows.0.claims_reused",
+          "expected": 0
+        },
+        {
+          "id": "first_run_no_reused_extraction",
+          "predicate": "equals",
+          "path": "summary_rows.0.extractions_reused",
+          "expected": 0
+        },
+        {
+          "id": "second_run_extracted_none",
+          "predicate": "equals",
+          "path": "summary_rows.1.claims_extracted",
+          "expected": 0
+        },
+        {
+          "id": "second_run_reused_three",
+          "predicate": "equals",
+          "path": "summary_rows.1.claims_reused",
+          "expected": 3
+        },
+        {
+          "id": "second_run_one_reused_extraction",
+          "predicate": "equals",
+          "path": "summary_rows.1.extractions_reused",
+          "expected": 1
+        },
+        {
+          "id": "second_run_emitted_the_event",
+          "predicate": "length",
+          "path": "runs.1.reused_events",
+          "expected": 1
+        }
+      ]
+    }
+  ]
+}

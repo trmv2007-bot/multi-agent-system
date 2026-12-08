@@ -372,6 +372,42 @@ class ClaimExtractedPayload(_Payload):
     claim_id: str
     text: str
     source_id: str
+    reused: bool = False
+    """True when this run read the claim from an extraction record (phase 16)."""
+
+
+class ClaimsReusedPayload(_Payload):
+    """A source whose claim set this run read instead of asking the model (phase 16).
+
+    ``sha256`` is the snapshot the extraction was made from, ``count`` the number
+    of claims recorded against this run, and ``extracted_at``/``model`` the
+    provenance a reader needs to tell a reused claim from a fresh one. A later
+    run over the same text, prompt and model reuses only when all three match.
+    """
+
+    source_id: str
+    sha256: str
+    count: int = Field(ge=0)
+    extracted_at: str
+    model: str
+    prompt_hash: str = ""
+    retried: bool = False
+    """True when the reused extraction itself needed the coverage floor."""
+
+
+class ExtractionRetriedPayload(_Payload):
+    """A zero-claim extraction over a long document that got one stricter retry.
+
+    ``reason`` is ``zero_claims``; ``chars`` is the document length that made the
+    absence suspicious, and ``requested`` is how many claims the first attempt
+    proposed (often zero). One retry, recorded, then accepted either way.
+    """
+
+    source_id: str
+    sha256: str
+    reason: str
+    chars: int = Field(ge=0)
+    requested: int = Field(default=0, ge=0)
 
 
 class ClaimVerdictPayload(_Payload):
@@ -824,6 +860,16 @@ class ClaimExtractedEvent(RunEvent):
     payload: ClaimExtractedPayload
 
 
+class ClaimsReusedEvent(RunEvent):
+    kind: Literal["claims.reused"] = "claims.reused"
+    payload: ClaimsReusedPayload
+
+
+class ExtractionRetriedEvent(RunEvent):
+    kind: Literal["extraction.retried"] = "extraction.retried"
+    payload: ExtractionRetriedPayload
+
+
 class ClaimVerdictEvent(RunEvent):
     kind: Literal["claim.verdict"] = "claim.verdict"
     payload: ClaimVerdictPayload
@@ -949,6 +995,8 @@ KnownEvent = Annotated[
     | SourceCacheMissedEvent
     | CacheBypassedEvent
     | ClaimExtractedEvent
+    | ClaimsReusedEvent
+    | ExtractionRetriedEvent
     | ClaimVerdictEvent
     | ClaimConflictEvent
     | BreadthQueryEvent

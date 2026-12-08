@@ -466,3 +466,58 @@ def test_a_reused_source_says_when_it_was_captured(page: Page, server_url: str) 
     panel = page.locator("#panel")
     expect(panel).to_contain_text(f"reused, captured {CAPTURE_AGE_DAYS} days ago")
     expect(panel).to_contain_text(f"rests on a capture from {CAPTURE_AGE_DAYS} days ago")
+
+
+# ---------------------------------------------------------------------------
+# 9. A reused claim says when and by what it was extracted (phase 16).
+# ---------------------------------------------------------------------------
+
+EXTRACTION_QUESTION = "What did Acme's 2021 results say about hardware sales?"
+EXTRACTION_AGE_DAYS = 3
+
+
+def _age_the_extractions(workdir: Path, days: int) -> int:
+    """Move every extraction record back, as an older run would have written it."""
+    folder = workdir / "ledger" / "extractions"
+    if not folder.is_dir():
+        return 0
+    shift = timedelta(days=days)
+    count = 0
+    for path in sorted(folder.glob("*.json")):
+        record = json.loads(path.read_text(encoding="utf-8"))
+        extracted = datetime.fromisoformat(str(record["extracted_at"]).replace("Z", "+00:00"))
+        record["extracted_at"] = (extracted - shift).isoformat().replace("+00:00", "Z")
+        path.write_text(json.dumps(record, indent=2), encoding="utf-8")
+        count += 1
+    return count
+
+
+def test_a_reused_claim_says_when_and_by_what_it_was_extracted(page: Page, server_url: str) -> None:
+    workdir = SERVER["workdir"]
+    assert isinstance(workdir, Path)
+    start_run_via_api(server_url, EXTRACTION_QUESTION)
+    assert _age_the_extractions(workdir, EXTRACTION_AGE_DAYS) >= 1
+
+    run_id = start_run_via_api(server_url, EXTRACTION_QUESTION)
+    detail = call_json(f"{server_url}/runs/{run_id}")
+    assert detail["summary"]["claims_reused"] >= 1, detail["summary"]
+
+    listing = call_json(f"{server_url}/runs/{run_id}/claims")["claims"]
+    reused = [
+        call_json(f"{server_url}/runs/{run_id}/claims/{item['claim_id']}") for item in listing
+    ]
+    chosen = next(item for item in reused if item["claim"]["reused"])
+    model = chosen["claim"]["extracted_by"]
+    assert model
+    assert chosen["evidence"]["claim_reused"] is True
+    assert chosen["evidence"]["extracted_ago"] == f"{EXTRACTION_AGE_DAYS} days ago"
+
+    page.goto(f"{server_url}/", wait_until="networkidle")
+    row = page.locator(f'.run[data-run-id="{run_id}"]')
+    expect(row).to_be_visible()
+    row.click()
+    page.locator(f'button.claim[data-claim-id="{chosen["claim"]["claim_id"]}"]').click()
+    page.wait_for_selector(".panel__claim", timeout=TURN_MS)
+    panel = page.locator("#panel")
+    expect(panel).to_contain_text(f"Extracted {EXTRACTION_AGE_DAYS} days ago by {model}")
+    expect(panel).to_contain_text("reused, captured")

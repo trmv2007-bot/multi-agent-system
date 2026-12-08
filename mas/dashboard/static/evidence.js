@@ -223,6 +223,15 @@ export class EvidencePanel {
           : "This claim rests on a capture this run reused rather than fetched.";
       body.append(element("p", "panel__reuse", text));
     }
+    if (evidence.claim_reused) {
+      const when = evidence.extracted_ago || ago(evidence.extracted_at);
+      const by = evidence.extracted_by || "an earlier extraction";
+      const text =
+        when && when !== "now"
+          ? `Extracted ${when} by ${by}, not by this run.`
+          : `Extracted by ${by} in an earlier run.`;
+      body.append(element("p", "panel__reuse", text));
+    }
 
     body.append(
       verdictBlock(latest?.verdict ?? null, {

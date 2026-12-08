@@ -62,8 +62,9 @@ from mas.api.errors import (
     UnknownSourceError,
 )
 from mas.api.sse import event_stream
-from mas.contracts import digest
-from mas.ledger.models import ClaimRecord
+from mas.contracts import age_words, digest, utc_now
+from mas.ledger.cache import parse_ts
+from mas.ledger.models import Claim, ClaimRecord
 from mas.ledger.snapshots import (
     SnapshotCorruptError,
     SnapshotMeta,
@@ -158,6 +159,12 @@ class RunSummary(BaseModel):
     """True when a captured source was not analysed; ``outcome`` stays compatible."""
     sources_reused: int = Field(default=0, ge=0)
     """Captured pages this run took from the cache instead of the network (phase 15)."""
+    claims_extracted: int = Field(default=0, ge=0)
+    """Claims this run extracted fresh (phase 16)."""
+    claims_reused: int = Field(default=0, ge=0)
+    """Claims this run read from an earlier extraction instead of the model."""
+    extractions_retried: int = Field(default=0, ge=0)
+    """Long documents whose zero-claim extraction got one stricter retry."""
     fresh: bool = False
     """True when the run bypassed the cache on purpose (``--fresh`` / ``fresh: true``)."""
     error: str | None = None
@@ -253,6 +260,14 @@ def _ms_between(start: str, end: str) -> int:
     except ValueError:
         return 0
     return max(0, int((second - first).total_seconds() * 1000))
+
+
+def _extracted_ago(claim: Claim) -> str:
+    """How long before now the claim's extraction ran, in words (phase 16)."""
+    parsed = parse_ts(claim.extracted_at)
+    if parsed is None:
+        return ""
+    return age_words((utc_now() - parsed).total_seconds())
 
 
 def _breadth_summary(state: RunState) -> dict[str, Any]:
@@ -788,6 +803,9 @@ class RunManager:
             analysis_line=state.analysis_line(),
             partial=state.partial,
             sources_reused=sum(1 for source in state.sources if source.ok and source.reused),
+            claims_extracted=state.counters.claims_extracted,
+            claims_reused=state.counters.claims_reused,
+            extractions_retried=state.counters.extractions_retried,
             fresh=state.fresh,
             error=state.error,
             conflicts=len(state.conflicts),
@@ -1248,6 +1266,14 @@ class RunManager:
             "reused": source.reused if source is not None else False,
             "age_s": source.age_s if source is not None else None,
             "captured_ago": source.captured_ago if source is not None else "",
+            # Phase 16: when and by what the claims were extracted. For a reused
+            # extraction this is the earlier run's moment and model, and
+            # ``claim_reused`` says so, so the panel never presents an old claim
+            # as one this run paid for.
+            "extracted_at": claim.extracted_at or claim.created_at,
+            "extracted_by": claim.extracted_by,
+            "extracted_ago": _extracted_ago(claim),
+            "claim_reused": claim.reused,
         }
         if meta is not None:
             evidence["href"] = meta.final_url or meta.url

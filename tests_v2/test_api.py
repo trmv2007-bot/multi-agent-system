@@ -396,6 +396,10 @@ def test_challenge_appends_version_two_and_leaves_version_one_readable(tmp_path:
         version_one = before["verdicts"][0]
         assert before["evidence"]["quote"] == item["quote"]
         assert before["evidence"]["offset"] == item["quote_offset"]
+        assert before["evidence"]["extracted_at"]
+        assert before["evidence"]["extracted_by"]
+        assert before["evidence"]["extracted_ago"] == "now"
+        assert before["evidence"]["claim_reused"] is False
         assert before["source"]["url"] == item["source_url"]
         assert before["source"]["fetched_at"]
         assert before["source"]["sha256"] == item["source_sha256"]
@@ -738,6 +742,36 @@ def test_streaming_a_just_started_run_reaches_its_terminal_event(tmp_path: Path)
 
 
 LONG_PAGE = SNAPSHOT_TEXT + " Acme's annual report continues with more detail." * 900
+
+
+def test_a_second_run_reuses_its_extraction_and_the_evidence_says_so(tmp_path: Path) -> None:
+    """Same question, same page, same model: run two reads run one's extraction."""
+    fixture = research_fixture()
+    with api_client(tmp_path, provider_factory=lambda: ScriptedProvider(fixture)) as (
+        client,
+        _manager,
+        _providers,
+    ):
+        first = start_run(client)
+        wait_terminal(client, first, {"succeeded"})
+        second = start_run(client)
+        wait_terminal(client, second, {"succeeded"})
+
+        summary = client.get(f"/runs/{second}").json()["summary"]
+        assert summary["claims_extracted"] == 0, summary
+        assert summary["claims_reused"] >= 2, summary
+
+        listing = client.get(f"/runs/{second}/claims").json()["claims"]
+        detail = client.get(f"/runs/{second}/claims/{listing[0]['claim_id']}").json()
+        assert detail["claim"]["reused"] is True
+        assert detail["evidence"]["claim_reused"] is True
+        assert detail["evidence"]["extracted_at"] == detail["claim"]["extracted_at"]
+        assert detail["evidence"]["extracted_by"] == detail["claim"]["extracted_by"]
+        assert detail["evidence"]["extracted_ago"]
+
+        first_listing = client.get(f"/runs/{first}/claims").json()["claims"]
+        first_detail = client.get(f"/runs/{first}/claims/{first_listing[0]['claim_id']}").json()
+        assert first_detail["claim"]["reused"] is False
 
 
 def test_source_text_is_truncated_by_default_and_full_on_request(tmp_path: Path) -> None:

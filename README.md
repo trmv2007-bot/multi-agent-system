@@ -42,6 +42,12 @@ is reused instead of fetched again, and the source says how old it is.
 `mas cache prune --older-than DAYS` (a dry run unless `--yes`) inspect and bound
 the store. `MAS_CACHE__MAX_AGE_S` and `MAS_CACHE__ENABLED` are the settings.
 
+An extraction of the same text, question and model is stored under the ledger
+too, so a second run reads the claims instead of asking the model again — and
+the claim, its evidence and the panel say when it was extracted and by what.
+The claims are still validated again; the saving is the extraction call. A
+zero-claim extraction over a long page gets one stricter retry, recorded.
+
 ## Quickstart on a clean machine
 
 Windows, Python 3.10 or newer. The commands are the same on macOS and Linux
@@ -223,10 +229,11 @@ One entry point:
 python -m mas.evals.runner --list
 ```
 
-prints every suite with its case count and whether it is offline or live. Ten
-suites: `smoke`, `providers`, `tools`, `ledger`, `consistency`, `breadth`, `build`,
-`computer`, `cache` (offline, deterministic, no key and no network) and
-`verify-live`, `research` (live, explicit, never in CI).
+prints every suite with its case count and whether it is offline or live.
+Eleven offline suites: `smoke`, `providers`, `tools`, `ledger`, `consistency`,
+`breadth`, `cache`, `reuse`, `runtime`, `build`, `computer` (deterministic, no
+key and no network); and three live ones: `verify-live`, `research`,
+`extraction`.
 
 ```bash
 python -m mas.evals.runner --suite all --baseline       # every offline suite
@@ -358,7 +365,7 @@ mas/
   runtime/            the node engine, research, build, computer, CLI
   api/                FastAPI app, run manager, SSE, loopback token rules
   dashboard/          the static page and its ES modules
-  evals/              the harness, ten suites, the runner
+  evals/              the harness, the suites, the runner
   overlay/, voice.py  the optional cursor overlay and local voice
 e2e_v2/               the browser tests
 docs/                 CONTRACTS.md, ARCHITECTURE.md, ADRs

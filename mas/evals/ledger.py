@@ -63,6 +63,7 @@ class RecordedRequest:
     role: str
     model: str
     prompt: str
+    temperature: float | None = None
 
     @property
     def prompt_chars(self) -> int:
@@ -100,7 +101,9 @@ class ScriptedSupervisor:
     ) -> SupervisorResult:
         prompt = "\n\n".join(str(message.get("content", "")) for message in messages)
         model = self._settings.model_for(self._settings.role_chain(role)[0])
-        self.requests.append(RecordedRequest(role=role, model=model, prompt=prompt))
+        self.requests.append(
+            RecordedRequest(role=role, model=model, prompt=prompt, temperature=temperature)
+        )
         queue = self._scripts.get(role)
         if not queue:
             raise ScriptExhausted(f"no scripted reply for role {role!r}")

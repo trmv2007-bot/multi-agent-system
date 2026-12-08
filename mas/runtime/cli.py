@@ -758,6 +758,7 @@ def _report_rows(
         (
             "claims",
             f"{state.counters.claims_extracted} extracted, "
+            f"{state.counters.claims_reused} reused, "
             f"{state.counters.claims_rejected} rejected",
         ),
         ("verdicts", verdict_text or "(none)"),
