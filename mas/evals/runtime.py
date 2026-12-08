@@ -38,8 +38,8 @@ from typing import Any, Final
 from pydantic import BaseModel, ConfigDict
 
 from mas.agents.extractor import extract_claims
-from mas.agents.writer import Answer
-from mas.contracts import derived_claim_id, digest
+from mas.agents.writer import Answer, finalise_answer
+from mas.contracts import derived_claim_id, digest, new_source_id
 from mas.ledger.models import Claim, SnapshotText, finalise_verdict
 from mas.ledger.snapshots import SnapshotStore
 from mas.ledger.store import LedgerStore
@@ -52,6 +52,7 @@ from mas.providers.types import (
     ResponseSchema,
 )
 from mas.runtime.analysis import mark_analysed
+from mas.runtime.completeness import complete_answer
 from mas.runtime.engine import Graph, NodeResult, RunContext, RunStore
 from mas.runtime.research import (
     EXTERNAL_PERMISSIONS,
@@ -906,6 +907,121 @@ def _writer_strips(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
             "status": final.status,
             "degraded": final.degraded,
         }
+
+
+# ---------------------------------------------------------------------------
+# Phase 14: sentence classes, the appended line, and the word cap
+# ---------------------------------------------------------------------------
+
+ZERO_SHA: Final = "0" * 64
+SINGLE_SOURCE_TEXT: Final = (
+    "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty "
+    "vehicle market in 2Q24."
+)
+FILLER_SENTENCE: Final = "So."
+
+
+def _answer_claim(text: str, source_id: str) -> Claim:
+    """A real claim record for the writer path, with no ledger behind it.
+
+    ``finalise_answer`` and the completeness pass read claim text, id and
+    source, so a claim built here exercises the real code without a snapshot.
+    """
+    return Claim(
+        claim_id=derived_claim_id(source_id, text),
+        run_id="run_eval_completeness",
+        source_id=source_id,
+        source_sha256=ZERO_SHA,
+        text=text,
+        quote=text,
+        quote_offset=0,
+        extracted_by="eval",
+    )
+
+
+@scenario("answer_sentences")
+def _scene_answer_sentences(
+    spec: Mapping[str, Any], workdir: Path
+) -> Mapping[str, Any]:
+    """Every sentence is classified, with its position, hash and markers."""
+    del spec, workdir
+    claim = _answer_claim(CLAIM_A, new_source_id())
+    marker = f"[{claim.claim_id}]"
+    draft = (
+        f"Acme reported revenue of 4.2 billion dollars in fiscal 2021 {marker}. "
+        "The figures are provisional and the year is not over."
+    )
+    answer = finalise_answer(draft, [claim])
+    return {
+        "text": answer.text,
+        "sentences": [item.model_dump(mode="json") for item in answer.sentences],
+        "count": len(answer.sentences),
+        "classes": [item.sentence_class for item in answer.sentences],
+        "indexes": [item.index for item in answer.sentences],
+        "hashes": [item.text_sha256 for item in answer.sentences],
+        "hash_lengths": [len(item.text_sha256) for item in answer.sentences],
+        "markers": [item.markers for item in answer.sentences],
+        "uncited_sentences": answer.uncited_sentences,
+        "unique_hashes": len({item.text_sha256 for item in answer.sentences}),
+    }
+
+
+@scenario("answer_baseline")
+def _scene_answer_baseline(
+    spec: Mapping[str, Any], workdir: Path
+) -> Mapping[str, Any]:
+    """No single-source figure and no conflict: the answer is exactly as written."""
+    del spec, workdir
+    first = _answer_claim(SINGLE_SOURCE_TEXT, new_source_id())
+    second = _answer_claim(SINGLE_SOURCE_TEXT, new_source_id())
+    draft = f"{SINGLE_SOURCE_TEXT} [{first.claim_id}][{second.claim_id}]"
+    base = finalise_answer(draft, [first, second])
+    completed, report = complete_answer(base, [first, second], ())
+    return {
+        "text": completed.text,
+        "baseline": base.text,
+        "same_text": completed.text == base.text,
+        "appended": report.appended,
+        "single_source": report.single_source,
+        "corroborated": report.corroborated,
+        "corroboration": list(report.corroboration.values()),
+        "conclusion": report.conclusion,
+        "word_count": completed.word_count,
+        "words": len(completed.text.split()),
+        "words_equal": completed.word_count == len(completed.text.split()),
+    }
+
+
+@scenario("answer_word_cap")
+def _scene_answer_word_cap(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
+    """The appended line never counts toward the cap and never appears twice."""
+    del workdir
+    max_words = int(spec.get("max_words", 40))
+    claim = _answer_claim(CLAIM_A, new_source_id())
+    marker = f"[{claim.claim_id}]"
+    draft = f"Acme reported revenue of 4.2 billion dollars in fiscal 2021 {marker}."
+    while len(draft.split()) < max_words:
+        draft = f"{draft} {FILLER_SENTENCE}"
+    base = finalise_answer(draft, [claim], max_words=max_words)
+    completed, report = complete_answer(base, [claim], ())
+    twice, twice_report = complete_answer(completed, [claim], ())
+    line = report.appended[0] if report.appended else ""
+    return {
+        "text": completed.text,
+        "max_words": max_words,
+        "draft_words": len(draft.split()),
+        "word_count": completed.word_count,
+        "text_words": len(completed.text.split()),
+        "appended": report.appended,
+        "appended_words": len(line.split()),
+        "appears": completed.text.count(line) if line else 0,
+        "twice_text": twice.text,
+        "twice_same": twice.text == completed.text,
+        "twice_appended": twice_report.appended,
+        "twice_appears": twice.text.count(line) if line else 0,
+        "over_cap": len(completed.text.split()) > max_words,
+        "counted_over_cap": completed.word_count > max_words,
+    }
 
 
 def _add_claim(  # noqa: PLR0913, PLR0917 - the arguments are the record's fields

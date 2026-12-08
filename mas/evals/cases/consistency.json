@@ -1601,6 +1601,387 @@
           "expected": "succeeded (conflicted)"
         }
       ]
+    },
+    {
+      "id": "consistency.single_source_figure_marked",
+      "suite": "consistency",
+      "premise": "A figure no second source supports is single-source: the claim records it, breadth recorded no_new_sources for it, and code appends one sentence naming the count.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "completeness",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24.",
+            "quote": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24"
+          }
+        ],
+        "scripts": {
+          "write": [
+            {
+              "payload": {
+                "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24 {{a}}."
+              }
+            }
+          ]
+        }
+      },
+      "checks": [
+        {
+          "id": "classed_single_source",
+          "predicate": "equals",
+          "path": "corroboration_of.a",
+          "expected": "single_source"
+        },
+        {
+          "id": "breadth_no_new_sources",
+          "predicate": "equals",
+          "path": "breadth_of.a",
+          "expected": "no_new_sources"
+        },
+        {
+          "id": "cited_single",
+          "predicate": "length",
+          "path": "single_source",
+          "expected": 1
+        },
+        {
+          "id": "appended_once",
+          "predicate": "length",
+          "path": "appended",
+          "expected": 1
+        },
+        {
+          "id": "line_names_one",
+          "predicate": "equals",
+          "path": "appended.0",
+          "expected": "One figure in this answer comes from a single source."
+        },
+        {
+          "id": "text_carries_line",
+          "predicate": "contains",
+          "path": "text",
+          "expected": "One figure in this answer comes from a single source."
+        },
+        {
+          "id": "no_conclusion",
+          "predicate": "equals",
+          "path": "conclusion",
+          "expected": null
+        },
+        {
+          "id": "no_conflict",
+          "predicate": "equals",
+          "path": "conflict_count",
+          "expected": 0
+        },
+        {
+          "id": "one_call",
+          "predicate": "length",
+          "path": "prompts",
+          "expected": 1
+        }
+      ],
+      "timeout_s": 60
+    },
+    {
+      "id": "consistency.corroborated_figure_unmarked",
+      "suite": "consistency",
+      "premise": "The same figure from two sources is corroborated: no marker, no appended line, and the text is exactly the writer's.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "completeness",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24.",
+            "quote": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24"
+          },
+          {
+            "source": "b",
+            "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24.",
+            "quote": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24"
+          }
+        ],
+        "scripts": {
+          "write": [
+            {
+              "payload": {
+                "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24 {{a}}{{b}}."
+              }
+            }
+          ]
+        }
+      },
+      "checks": [
+        {
+          "id": "classed_corroborated",
+          "predicate": "equals",
+          "path": "corroboration_of.a",
+          "expected": "corroborated"
+        },
+        {
+          "id": "second_corroborated",
+          "predicate": "equals",
+          "path": "corroboration_of.b",
+          "expected": "corroborated"
+        },
+        {
+          "id": "no_single_source",
+          "predicate": "length",
+          "path": "single_source",
+          "expected": 0
+        },
+        {
+          "id": "no_line",
+          "predicate": "length",
+          "path": "appended",
+          "expected": 0
+        },
+        {
+          "id": "text_unchanged",
+          "predicate": "equals",
+          "path": "answer.appended",
+          "expected": []
+        },
+        {
+          "id": "one_call",
+          "predicate": "length",
+          "path": "prompts",
+          "expected": 1
+        }
+      ],
+      "timeout_s": 60
+    },
+    {
+      "id": "consistency.conflict_both_sides_resolved",
+      "suite": "consistency",
+      "premise": "A disagreement presented with both sides is resolved: both claims cited, no line, and no claim is chosen.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "completeness",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24.",
+            "quote": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24"
+          },
+          {
+            "source": "b",
+            "text": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in 2Q24.",
+            "quote": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in 2Q24"
+          }
+        ],
+        "scripts": {
+          "write": [
+            {
+              "payload": {
+                "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24 {{a}}, while a second source put the same share at 7.4% for the same quarter {{b}}."
+              }
+            }
+          ]
+        }
+      },
+      "checks": [
+        {
+          "id": "presented",
+          "predicate": "equals",
+          "path": "outcomes.0.handling",
+          "expected": "presented"
+        },
+        {
+          "id": "resolved",
+          "predicate": "equals",
+          "path": "conclusion",
+          "expected": "resolved"
+        },
+        {
+          "id": "nothing_unresolved",
+          "predicate": "length",
+          "path": "unresolved",
+          "expected": 0
+        },
+        {
+          "id": "no_line",
+          "predicate": "length",
+          "path": "appended",
+          "expected": 0
+        },
+        {
+          "id": "conflict_sentence",
+          "predicate": "equals",
+          "path": "report.conflict_sentences",
+          "expected": 1
+        },
+        {
+          "id": "one_call",
+          "predicate": "length",
+          "path": "prompts",
+          "expected": 1
+        }
+      ],
+      "timeout_s": 60
+    },
+    {
+      "id": "consistency.conflict_one_side_unresolved",
+      "suite": "consistency",
+      "premise": "A draft that cites one side has that citation stripped by the existing rule; the conclusion is unresolved and the final line names both claims instead of dropping one.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "completeness",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24.",
+            "quote": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24"
+          },
+          {
+            "source": "b",
+            "text": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in 2Q24.",
+            "quote": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in 2Q24"
+          }
+        ],
+        "scripts": {
+          "write": [
+            {
+              "payload": {
+                "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24 {{a}}."
+              }
+            },
+            {
+              "payload": {
+                "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24 {{a}}."
+              }
+            }
+          ]
+        }
+      },
+      "checks": [
+        {
+          "id": "violated",
+          "predicate": "equals",
+          "path": "outcomes.0.handling",
+          "expected": "violated"
+        },
+        {
+          "id": "citation_stripped",
+          "predicate": "length",
+          "path": "completed.cited_claim_ids",
+          "expected": 0
+        },
+        {
+          "id": "no_marker_left",
+          "predicate": "not_contains",
+          "path": "text",
+          "expected": "[c_"
+        },
+        {
+          "id": "unresolved",
+          "predicate": "equals",
+          "path": "conclusion",
+          "expected": "unresolved"
+        },
+        {
+          "id": "one_group",
+          "predicate": "length",
+          "path": "unresolved",
+          "expected": 1
+        },
+        {
+          "id": "names_both_claims",
+          "predicate": "length",
+          "path": "unresolved.0.claim_ids",
+          "expected": 2
+        },
+        {
+          "id": "line_appended",
+          "predicate": "length",
+          "path": "appended",
+          "expected": 1
+        },
+        {
+          "id": "line_says_unresolved",
+          "predicate": "contains",
+          "path": "appended.0",
+          "expected": "One disagreement is left unresolved"
+        },
+        {
+          "id": "line_names_both_values",
+          "predicate": "contains",
+          "path": "appended.0",
+          "expected": "7.1% vs 7.4%"
+        },
+        {
+          "id": "no_winner",
+          "predicate": "contains",
+          "path": "appended.0",
+          "expected": "neither side is picked as correct"
+        }
+      ],
+      "timeout_s": 60
+    },
+    {
+      "id": "consistency.conflict_omitted_unresolved",
+      "suite": "consistency",
+      "premise": "Omitting both sides is still allowed, and now it is said: the group is omitted but the run records the conclusion unresolved and its final line names the claims.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "completeness",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24.",
+            "quote": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24"
+          },
+          {
+            "source": "b",
+            "text": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in 2Q24.",
+            "quote": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in 2Q24"
+          }
+        ],
+        "scripts": {
+          "write": [
+            {
+              "payload": {
+                "text": "The captured sources disagree about the battery electric vehicle share for the second quarter of 2024."
+              }
+            }
+          ]
+        }
+      },
+      "checks": [
+        {
+          "id": "omitted",
+          "predicate": "equals",
+          "path": "outcomes.0.handling",
+          "expected": "omitted"
+        },
+        {
+          "id": "unresolved",
+          "predicate": "equals",
+          "path": "conclusion",
+          "expected": "unresolved"
+        },
+        {
+          "id": "line_appended",
+          "predicate": "length",
+          "path": "appended",
+          "expected": 1
+        },
+        {
+          "id": "line_says_unresolved",
+          "predicate": "contains",
+          "path": "appended.0",
+          "expected": "left unresolved"
+        },
+        {
+          "id": "one_call",
+          "predicate": "length",
+          "path": "prompts",
+          "expected": 1
+        }
+      ],
+      "timeout_s": 60
     }
   ]
 }

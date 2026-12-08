@@ -28,6 +28,7 @@ from typing import Final, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from mas.agents.writer import Answer
+from mas.runtime.completeness import CompletenessReport
 from mas.contracts import format_ts, new_run_id, utc_now
 from mas.ledger.models import ConflictRecord
 from mas.runtime.consistency import QualitativeReport
@@ -143,6 +144,28 @@ class BuildCheck(BaseModel):
         return self.status == "passed"
 
 
+class BreadthTargetOutcome(BaseModel):
+    """What the wider search found for one claim it chose to widen (phase 14).
+
+    ``corroborated`` means a second source now supports the same figure;
+    ``no_new_sources`` means the pass searched and came back with nothing that
+    corroborates it, which is what makes the figure single-source *on the
+    record* rather than by assumption; ``not_reached`` means the pass never got
+    as far as searching, so it says nothing about the claim either way.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    claim_id: str
+    reason: str = ""
+    """Why the claim was picked: ``uncorroborated_numeric`` or ``strong_single_source``."""
+    outcome: Literal["corroborated", "no_new_sources", "not_reached"] = "no_new_sources"
+    corroborating: list[str] = Field(default_factory=list)
+    """Claim ids from other sources that now support the same figure."""
+    sources: int = Field(default=0, ge=0)
+    """How many distinct captured sources support the figure after the pass."""
+
+
 class BreadthReport(BaseModel):
     """What the bounded second look did, including the honest non-outcomes.
 
@@ -181,6 +204,8 @@ class BreadthReport(BaseModel):
     """Pages fetched but not extracted because the wall-clock ceiling arrived."""
     validation_skipped: int = Field(default=0, ge=0)
     """Claims left unvalidated because the pass ran out of its wall-clock ceiling."""
+    target_outcomes: list[BreadthTargetOutcome] = Field(default_factory=list)
+    """One record per targeted claim: what the pass found for that figure."""
 
     def line(self) -> str:
         """The one line the CLI and the dashboard show, or ``""`` for no line."""
@@ -271,6 +296,12 @@ class RunState(BaseModel):
     # kept the node out of the graph, which is how a disabled run stays the
     # pre-phase run.
     breadth: BreadthReport | None = None
+    # Answer completeness (phase 14, additive). ``conclusion`` is the one word a
+    # reader needs: resolved means every detected disagreement was presented in
+    # full, unresolved means at least one was omitted or lost a citation. Empty
+    # when the run detected no disagreement, because there is nothing to conclude.
+    completeness: CompletenessReport | None = None
+    conclusion: str = ""
     # Build mode (additive; a research run leaves these at their defaults).
     build_title: str = ""
     build_sections: list[BuildSection] = Field(default_factory=list)
@@ -367,6 +398,7 @@ __all__ = [
     "TERMINAL_STATUSES",
     "AnalysisState",
     "BreadthReport",
+    "BreadthTargetOutcome",
     "BuildCheck",
     "BuildSection",
     "Counters",

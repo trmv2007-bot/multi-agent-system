@@ -162,6 +162,11 @@ class RunSummary(BaseModel):
     """The pair judgment's counts and status; empty before phase 10's first pair."""
     breadth: dict[str, Any] = Field(default_factory=dict)
     """The wider search's counts and one-line summary; empty when it did not run."""
+    completeness: dict[str, Any] = Field(default_factory=dict)
+    """Sentence classes, corroboration and the answer's conclusion (phase 14)."""
+    conclusion: str = ""
+    """``resolved`` when every detected disagreement was presented in full, else
+    ``unresolved``; empty when the run detected no disagreement."""
     outcome: str = ""
     """``succeeded (conflicted)`` when a run's answer had to present a disagreement."""
 
@@ -251,6 +256,30 @@ def _breadth_summary(state: RunState) -> dict[str, Any]:
     if report is None:
         return {}
     return {**report.model_dump(mode="json"), "line": report.line()}
+
+
+def _completeness_summary(state: RunState) -> dict[str, Any]:
+    """What the answer's sentences and figures amount to, in one block.
+
+    Empty before phase 14 wrote a report, so an older run's summary is unchanged
+    rather than carrying zeros that look like a measurement.
+    """
+    report = state.completeness
+    if report is None:
+        return {}
+    return {
+        "conclusion": report.conclusion or "",
+        "cited": report.cited,
+        "uncited": report.uncited,
+        "conflict_sentences": report.conflict_sentences,
+        "sentences": report.sentences,
+        "single_source": list(report.single_source),
+        "corroborated": list(report.corroborated),
+        "conflicted": list(report.conflicted),
+        "unresolved": [group.model_dump(mode="json") for group in report.unresolved],
+        "appended": list(report.appended),
+        "line": report.line,
+    }
 
 
 def _qualitative_summary(state: RunState) -> dict[str, Any]:
@@ -742,6 +771,8 @@ class RunManager:
             conflicts=len(state.conflicts),
             qualitative=_qualitative_summary(state),
             breadth=_breadth_summary(state),
+            completeness=_completeness_summary(state),
+            conclusion=state.conclusion,
             outcome=state.outcome or state.status,
         )
 
@@ -809,6 +840,7 @@ class RunManager:
             "state": state.model_dump(mode="json"),
             "summary": _json(self.summary(state)),
             "conflicts": self.conflicts(run_id)["conflicts"],
+            "completeness": _completeness_summary(state),
         }
 
     def conflicts(self, run_id: str) -> dict[str, Any]:
@@ -1106,6 +1138,24 @@ class RunManager:
             return None
         return {"start": start, "end": start + len(marker), "marker": marker}
 
+    @staticmethod
+    def _corroboration_of(state: RunState, claim_id: str) -> str | None:
+        """The claim's corroboration value, or ``None`` when it has no figure."""
+        if state.completeness is None:
+            return None
+        return state.completeness.corroboration.get(claim_id)
+
+    @staticmethod
+    def _breadth_of(state: RunState, claim_id: str) -> dict[str, Any] | None:
+        """What the wider search found for this claim, when it was a target."""
+        report = state.breadth
+        if report is None:
+            return None
+        for item in report.target_outcomes:
+            if item.claim_id == claim_id:
+                return _json(item)
+        return None
+
     def claims(self, run_id: str) -> dict[str, Any]:
         """Every claim with its latest verdict, source id and position in the answer."""
         state = self.state(run_id)
@@ -1134,6 +1184,8 @@ class RunManager:
                     "challenged": len(record.versions) > 1,
                     "cited_in_answer": claim.claim_id in cited,
                     "answer_span": self._answer_span(state, claim.claim_id),
+                    "corroboration": self._corroboration_of(state, claim.claim_id),
+                    "breadth": self._breadth_of(state, claim.claim_id),
                 }
             )
         counts = _count_verdicts(records)
@@ -1170,6 +1222,8 @@ class RunManager:
                 "state": record.state,
                 "cited_in_answer": claim.claim_id in cited,
                 "answer_span": self._answer_span(state, claim.claim_id),
+                "corroboration": self._corroboration_of(state, claim.claim_id),
+                "breadth": self._breadth_of(state, claim.claim_id),
             },
             "verdicts": [_json(version) for version in record.versions],
             "latest_verdict": None if latest is None else _json(latest),

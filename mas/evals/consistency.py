@@ -58,6 +58,8 @@ from mas.runtime.consistency import (
     parse_signature,
     signatures_of,
 )
+from mas.runtime.breadth import select_breadth_targets, target_outcomes
+from mas.runtime.completeness import complete_answer
 from mas.runtime.engine import RunContext, RunStore
 from mas.runtime.research import ConsistencyNode, FinishNode
 from mas.runtime.state import RunState
@@ -404,6 +406,66 @@ def _scene_writer(fixture: _Fixture, spec: Mapping[str, Any]) -> Mapping[str, An
     }
 
 
+def _scene_completeness(fixture: _Fixture, spec: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The writer's answer through phase 14: classes, corroboration, conclusion.
+
+    The writer runs for real (scripted model, real citation checks), then the
+    deterministic completeness pass classifies the sentences, labels each
+    figure, appends its lines and records the conclusion. ``completeness`` is
+    the whole point of the phase, so the case asserts on the append, not on a
+    count alone.
+    """
+    conflicts = detect_conflicts(fixture.claims, label=_labels(spec))
+    sources = [_writer_source(snapshot, key) for key, snapshot in fixture.sources.items()]
+    question = str(spec.get("question", "Which share is right?"))
+    max_words = int(spec.get("max_words", 220))
+    answer = write_answer(
+        fixture.ctx,
+        question,
+        fixture.claims,
+        sources,
+        conflicts=conflicts,
+        max_words=max_words,
+    )
+    completed, report = complete_answer(answer, fixture.claims, conflicts)
+    selection = select_breadth_targets(fixture.claims, question=question)
+    outcomes = target_outcomes(selection.targets, fixture.claims, searched=True)
+    twice = complete_answer(completed, fixture.claims, conflicts)[0] if spec.get("twice") else None
+    marks = {
+        chr(ord("a") + index): claim.claim_id for index, claim in enumerate(fixture.claims)
+    }
+    return {
+        "conflicts": [record.model_dump(mode="json") for record in conflicts],
+        "conflict_count": len(conflicts),
+        "outcomes": [item.model_dump(mode="json") for item in answer.conflicts],
+        "answer": answer.model_dump(mode="json"),
+        "completed": completed.model_dump(mode="json"),
+        "report": report.model_dump(mode="json"),
+        "conclusion": report.conclusion,
+        "corroboration": report.corroboration,
+        "corroboration_of": {
+            key: report.corroboration.get(claim_id) for key, claim_id in marks.items()
+        },
+        "single_source": report.single_source,
+        "corroborated": report.corroborated,
+        "unresolved": [group.model_dump(mode="json") for group in report.unresolved],
+        "appended": report.appended,
+        "text": completed.text,
+        "text_words": len(completed.text.split()),
+        "word_count": completed.word_count,
+        "breadth": [item.model_dump(mode="json") for item in outcomes],
+        "breadth_of": {
+            key: next(
+                (item.outcome for item in outcomes if item.claim_id == claim_id), None
+            )
+            for key, claim_id in marks.items()
+        },
+        "twice_text": None if twice is None else twice.text,
+        "twice_appended": [] if twice is None else twice.appended,
+        "prompts": fixture.supervisor.prompts_for("write"),
+    }
+
+
 def _writer_source(snapshot: SnapshotText, key: str) -> Any:
     from mas.agents.writer import WriterSource
 
@@ -604,6 +666,7 @@ _SCENARIOS: Final[dict[str, Callable[[_Fixture, Mapping[str, Any]], Mapping[str,
     "ambiguity": _scene_ambiguity,
     "node": _scene_node,
     "writer": _scene_writer,
+    "completeness": _scene_completeness,
     "baseline": _scene_baseline,
     "finish": _scene_finish,
     "candidates": _scene_candidates,

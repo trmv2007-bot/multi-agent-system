@@ -942,6 +942,20 @@ a:hover {
   background: none;
 }
 
+/* One source behind a figure is information, not an error: a quiet dot in the
+   chip's corner, muted ink, never the warning colour. The tooltip and the
+   answer's own final line carry the words. */
+.cite[data-corroboration="single_source"]::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+
 .cite[aria-current="true"] {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
@@ -2338,6 +2352,13 @@ body.build-active #blank {
 .flag--conflict {
   color: var(--warn);
   font-weight: 600;
+}
+
+/* An unresolved disagreement is said, not shouted: the same quiet weight as a
+   breadth line, because the answer's final sentence already names the claims. */
+.answer__meta .flag--unresolved {
+  color: var(--ink-2);
+  font-weight: 500;
 }
 
 .run .flag--conflict {
