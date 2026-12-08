@@ -10,7 +10,9 @@ from __future__ import annotations
 
 from typing import Final
 
-LIVE_SUITES: Final[frozenset[str]] = frozenset({"research", "verify-live"})
+LIVE_SUITES: Final[frozenset[str]] = frozenset(
+    {"research", "verify-live", "extraction"}
+)
 
 DESCRIPTIONS: Final[dict[str, str]] = {
     "smoke": "the harness, trace store and fault injector agree",
@@ -20,10 +22,12 @@ DESCRIPTIONS: Final[dict[str, str]] = {
     "consistency": "cross-claim signatures, conflicts and how the writer handled them",
     "breadth": "the bounded wider search, its caps, its honest non-outcomes",
     "cache": "a second run over the same page costs no request, and knows its age",
+    "reuse": "an extraction is paid for once, reused with provenance, and retried once",
     "runtime": "persistence, resume, cancel, failure and replay",
     "build": "build mode end to end, offline with the scripted model",
     "computer": "the computer-use permission gate, offline on a fake desktop",
     "verify-live": "adversarial claims judged by a real model, live",
+    "extraction": "the same text extracted repeatedly, live, with its variance measured",
     "research": "six live questions, graded on their own evidence trail",
 }
 

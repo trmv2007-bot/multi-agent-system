@@ -77,6 +77,15 @@ def test_the_table_pads_columns() -> None:
     assert lines[2].startswith("y")
 
 
+def test_the_run_report_separates_extracted_and_reused_claims() -> None:
+    state = RunState.new("q", mode="research", run_id=RUN)
+    state.counters.claims_extracted = 4
+    state.counters.claims_reused = 7
+    state.counters.claims_rejected = 1
+    rows = dict(cli._report_rows(state, {"supported": 3}))
+    assert rows["claims"] == "4 extracted, 7 reused, 1 rejected"
+
+
 def test_an_unknown_mode_is_rejected() -> None:
     with pytest.raises(SystemExit):
         cli.main(["run", "q", "--mode", "team"])

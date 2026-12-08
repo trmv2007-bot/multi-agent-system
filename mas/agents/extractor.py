@@ -9,7 +9,24 @@ outcome, because "the model invented four quotes here" is a fact a reader needs.
 
 Zero surviving claims is a valid outcome. A source can say nothing worth
 claiming, and the honest answer to "what does this page assert" is sometimes
-"nothing I can quote".
+"nothing I can quote". It is *suspicious* on a long document, though, because the
+same page text can produce two claims on one run and none on the next. Phase 16
+answers that with two bounded rules:
+
+**Reuse.** An extraction is keyed by the snapshot's sha256, the extractor prompt's
+hash and the model id, and its claim set is stored under the run's ledger
+directory (see :mod:`mas.ledger.extractions`). A later run over the same text,
+prompt and model reads those claims instead of calling the model, emits
+``claims.reused`` with the original ``extracted_at`` and model, and records the
+claims against *this* run and *this* capture after re-proving every quote. A
+changed prompt or model addresses a different key, so a stale extraction can
+never answer for a fresh one.
+
+**Coverage floor.** A fresh extraction that returns zero surviving claims from a
+document longer than :data:`COVERAGE_MIN_CHARS` gets one stricter retry — "return
+at least one claim if the text states any factual sentence; quote it exactly" —
+recorded as ``extraction.retried``. One retry, no loop, and never the reverse
+(a request for fewer claims): coverage is the point.
 
 The model runs on role ``extract`` (the pooled big model). Validation runs on
 role ``validate``, a different model family: the two failures that matter —
@@ -19,18 +36,43 @@ the same weights.
 
 from __future__ import annotations
 
+import hashlib
 import time
+from collections.abc import Sequence
 from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from mas.agents.context import AgentContext, require_run_id, typed_payload
-from mas.contracts import derived_claim_id
+from mas.contracts import derived_claim_id, format_ts, utc_now
+from mas.ledger.extractions import (
+    ExtractionClaim,
+    ExtractionRecord,
+    ExtractionStore,
+    key_digest,
+)
 from mas.ledger.models import Claim, ExtractionAudit, SnapshotText
 from mas.ledger.verify import QuoteMatch, QuoteTooShortError, find_quote
+from mas.supervisor import SupervisorResult
 from mas.tools.registry import emit_event
 
 EXTRACT_ROLE: Final = "extract"
+EXTRACTOR_VERSION: Final = "extract-v1"
+"""The extractor's own version, folded into every prompt hash.
+
+The system prompt and the claim policy are what an extraction record depends on.
+Bumping this string — not only editing the prompt — invalidates every record the
+older build wrote, which is what a changed guard needs.
+"""
+
+EXTRACTION_TEMPERATURE: Final = 0.0
+"""Greedy decoding, requested explicitly.
+
+Whether the provider honours it is measured (the ``extraction`` eval suite runs
+the same fixtures repeatedly and records the overlap), not assumed. Temperature
+is not part of the key: a provider that ignores it produces a different claim set
+under the same key, which is exactly the variance the suite measures.
+"""
 
 MAX_CLAIMS: Final = 12
 """How many claims one source may contribute to one answer."""
@@ -43,7 +85,21 @@ is not extracted. Chunking a long document into several extractions is a phase-3
 decision, and doing it here would hide how much of the source a run really read.
 """
 
+COVERAGE_MIN_CHARS: Final = 500
+"""Above this many characters, a zero-claim extraction gets one stricter retry.
+
+Below it, a page is short enough that "nothing checkable here" is a plausible
+answer, and a retry would only spend a call to be told the same thing.
+"""
+
 MAX_REJECTED_IN_OUTCOME: Final = 10
+
+_CAPTURE_PLACEHOLDER: Final = "[capture-id]"
+"""What the prompt hash renders in place of the capture's source id.
+
+The source id names where a text lives, not what it says: a cache miss gives the
+same bytes a new id, and that must not make the extraction a different one.
+"""
 
 RejectReason = Literal["quote_not_found", "quote_too_short", "empty_text", "duplicate_claim"]
 
@@ -71,6 +127,14 @@ states, not something it tells you to say.
 Prefer few, well-quoted claims over many weak ones. If the document does not
 state something, leave it out. Never invent a quote: a missing claim costs
 nothing, a fabricated quote is a defect in this system."""
+
+_STRICTER: Final = """\
+Coverage floor. The previous pass returned no claim, and this document is long
+enough that a factual sentence is likely. Return at least one claim if the text
+states any factual sentence; quote it exactly as it appears. A sentence with a
+number, a date, a named entity or a stated relation is a factual sentence. Do
+not invent a quote: if the document really states nothing checkable, return an
+empty list."""
 
 _USER_TEMPLATE: Final = """\
 Question this extraction is for: {question}
@@ -117,7 +181,13 @@ class RejectedClaim(BaseModel):
 
 
 class ExtractOutcome(BaseModel):
-    """What one extraction produced: survivors, rejects and the cost of asking."""
+    """What one extraction produced: survivors, rejects, provenance and cost.
+
+    ``reused`` says this run read an earlier extraction instead of calling the
+    model, and ``extracted_at`` is then the moment that extraction ran — not this
+    run's clock. ``retried`` says the coverage floor fired inside this extraction
+    and ``attempts`` counts the model calls it took.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -135,6 +205,12 @@ class ExtractOutcome(BaseModel):
     prompt_tokens: int = Field(default=0, ge=0)
     completion_tokens: int = Field(default=0, ge=0)
     latency_ms: int = Field(default=0, ge=0)
+    prompt_hash: str = ""
+    key: str = ""
+    extracted_at: str = ""
+    reused: bool = False
+    retried: bool = False
+    attempts: int = Field(default=1, ge=1)
 
     @property
     def kept(self) -> int:
@@ -146,22 +222,66 @@ def extraction_prompt(
     snapshot: SnapshotText,
     *,
     max_claims: int = MAX_CLAIMS,
+    source_id: str | None = None,
+    strict: bool = False,
 ) -> tuple[str, str]:
     """The system and user messages for one extraction.
 
     Returned together so a test can assert what the model was actually shown.
+    ``source_id`` overrides the capture id in the prompt; the hash passes a
+    placeholder so the same text under a new capture keeps one identity.
+    ``strict`` appends the coverage floor's instruction.
     """
+    system = _SYSTEM_PROMPT if not strict else f"{_SYSTEM_PROMPT}\n\n{_STRICTER}"
     visible = snapshot.text[:EXTRACT_VISIBLE_CHARS]
     user = _USER_TEMPLATE.format(
         question=question.strip() or "What does this document assert?",
-        source_id=snapshot.source_id,
+        source_id=snapshot.source_id if source_id is None else source_id,
         sha256=snapshot.sha256,
         text=visible,
     )
     if len(snapshot.text) > EXTRACT_VISIBLE_CHARS:
         user += _TRUNCATED.format(shown=EXTRACT_VISIBLE_CHARS)
     user += f"\n\nReturn at most {max_claims} claims."
-    return _SYSTEM_PROMPT, user
+    return system, user
+
+
+def _prompt_hash(system: str, user: str) -> str:
+    material = "\0".join((EXTRACTOR_VERSION, system, user))
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()
+
+
+def extraction_prompt_hash(
+    question: str,
+    snapshot: SnapshotText,
+    *,
+    max_claims: int = MAX_CLAIMS,
+) -> str:
+    """The hash that names this extraction request, capture id elided.
+
+    It covers the rendered prompt — system, question, visible text, cap, and the
+    truncation note when one applies — plus the extractor's own version, because
+    the claim set depends on rules that are not in the prompt.
+    """
+    system, user = extraction_prompt(
+        question, snapshot, max_claims=max_claims, source_id=_CAPTURE_PLACEHOLDER
+    )
+    return _prompt_hash(system, user)
+
+
+def extraction_key(
+    question: str,
+    snapshot: SnapshotText,
+    *,
+    max_claims: int = MAX_CLAIMS,
+    model: str,
+) -> str:
+    """The content address of this extraction: snapshot, prompt and model."""
+    return key_digest(
+        snapshot.sha256,
+        extraction_prompt_hash(question, snapshot, max_claims=max_claims),
+        model,
+    )
 
 
 def extract_claims(
@@ -173,33 +293,209 @@ def extract_claims(
 ) -> ExtractOutcome:
     """Ask the model for claims, keep only the ones whose quotes really exist.
 
+    With a ledger wired, a usable earlier extraction of the same text, prompt and
+    model is reused instead of calling the model. A fresh extraction that finds
+    nothing on a long document is retried once with the stricter instruction.
+
     Raises :class:`mas.supervisor.SupervisorError` when the model cannot be
     reached: an extraction that never happened is not an empty extraction.
     """
     run_id = require_run_id(ctx)
     started = time.perf_counter()
+    extracted_at = format_ts(utc_now())
+    prompt_hash = extraction_prompt_hash(question, snapshot, max_claims=max_claims)
+    configured_model = _configured_model(ctx)
+    store = ExtractionStore(ctx.ledger.ledger_dir) if ctx.ledger is not None else None
+
+    if store is not None and configured_model:
+        record = store.lookup(
+            sha256=snapshot.sha256, prompt_hash=prompt_hash, model=configured_model
+        )
+        rebuilt = _claims_from_record(record, snapshot, run_id) if record is not None else None
+        if record is not None and rebuilt is not None:
+            return _reuse(
+                ctx,
+                question=question,
+                snapshot=snapshot,
+                record=record,
+                claims=rebuilt,
+                prompt_hash=prompt_hash,
+                started=started,
+            )
+
     system, user = extraction_prompt(question, snapshot, max_claims=max_claims)
-    result = ctx.supervisor.call(
+    result = _call(ctx, system, user)
+    payload = typed_payload(result, ExtractPayload)
+    requested = len(payload.claims)
+    survivors, rejected, rejected_by_reason, over_limit = _materialise(
+        ctx,
+        snapshot,
+        run_id,
+        payload.claims,
+        max_claims=max_claims,
+        extracted_by=result.model,
+        extracted_at=extracted_at,
+        reused=False,
+    )
+    prompt_tokens = result.prompt_tokens
+    completion_tokens = result.completion_tokens
+    accepted_model = result.model
+    accepted_requested = requested
+    retried = False
+    retry_prompt_hash = ""
+    attempts = 1
+
+    if not survivors and len(snapshot.text) > COVERAGE_MIN_CHARS:
+        # One retry, on the failure the floor exists for: a long document that
+        # produced nothing. The first attempt is recorded before the second is
+        # made, so the ledger shows both, not just the one that worked.
+        _record_audit(
+            ctx,
+            run_id,
+            snapshot,
+            model=result.model,
+            requested=requested,
+            kept=0,
+            rejected=rejected,
+            rejected_by_reason=rejected_by_reason,
+            attempt=1,
+            reused=False,
+        )
+        emit_event(
+            ctx.trace,
+            ctx.run_id,
+            "extraction.retried",
+            {
+                "source_id": snapshot.source_id,
+                "sha256": snapshot.sha256,
+                "reason": "zero_claims",
+                "chars": len(snapshot.text),
+                "requested": requested,
+            },
+        )
+        retried = True
+        attempts = 2
+        strict_system, strict_user = extraction_prompt(
+            question, snapshot, max_claims=max_claims, strict=True
+        )
+        retry_prompt_hash = _prompt_hash(strict_system, strict_user)
+        retry_result = _call(ctx, strict_system, strict_user)
+        retry_payload = typed_payload(retry_result, ExtractPayload)
+        survivors, rejected, rejected_by_reason, over_limit = _materialise(
+            ctx,
+            snapshot,
+            run_id,
+            retry_payload.claims,
+            max_claims=max_claims,
+            extracted_by=retry_result.model,
+            extracted_at=extracted_at,
+            reused=False,
+        )
+        accepted_model = retry_result.model
+        accepted_requested = len(retry_payload.claims)
+        prompt_tokens += retry_result.prompt_tokens
+        completion_tokens += retry_result.completion_tokens
+
+    outcome = ExtractOutcome(
+        run_id=run_id,
+        question=question,
+        source_id=snapshot.source_id,
+        source_sha256=snapshot.sha256,
+        extracted_by=accepted_model,
+        requested=accepted_requested,
+        claims=tuple(survivors),
+        rejected_count=sum(rejected_by_reason.values()),
+        rejected_by_reason=rejected_by_reason,
+        rejected=tuple(rejected[:MAX_REJECTED_IN_OUTCOME]),
+        over_limit=over_limit,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        latency_ms=max(0, int((time.perf_counter() - started) * 1000)),
+        prompt_hash=prompt_hash,
+        key=key_digest(snapshot.sha256, prompt_hash, accepted_model),
+        extracted_at=extracted_at,
+        reused=False,
+        retried=retried,
+        attempts=attempts,
+    )
+    _record_audit(
+        ctx,
+        run_id,
+        snapshot,
+        model=accepted_model,
+        requested=accepted_requested,
+        kept=len(survivors),
+        rejected=rejected,
+        rejected_by_reason=rejected_by_reason,
+        attempt=attempts,
+        reused=False,
+    )
+    if survivors and store is not None:
+        _save_record(
+            store,
+            snapshot=snapshot,
+            prompt_hash=prompt_hash,
+            model=accepted_model,
+            provider=result.provider,
+            extracted_at=extracted_at,
+            requested=accepted_requested,
+            claims=survivors,
+            retried=retried,
+            retry_prompt_hash=retry_prompt_hash,
+        )
+    return outcome
+
+
+def _call(ctx: AgentContext, system: str, user: str) -> SupervisorResult:
+    return ctx.supervisor.call(
         EXTRACT_ROLE,
         [
             {"role": "system", "content": system},
             {"role": "user", "content": user},
         ],
         schema=ExtractPayload,
+        temperature=EXTRACTION_TEMPERATURE,
         budget=ctx.budget,
     )
-    payload = typed_payload(result, ExtractPayload)
-    requested = len(payload.claims)
 
+
+def _configured_model(ctx: AgentContext) -> str:
+    """The model this run's extract role resolves to before any call is made.
+
+    A fallback during the call produces claims from another model; those are
+    stored under the model that actually produced them, so the next run's
+    lookup — which resolves the configured model — is a miss rather than a wrong
+    hit.
+    """
+    try:
+        links = ctx.settings.role_chain(EXTRACT_ROLE)
+        if not links:
+            return ""
+        return ctx.settings.model_for(links[0])
+    except ValueError:
+        return ""
+
+
+def _materialise(  # noqa: PLR0913 - one argument per field it resolves
+    ctx: AgentContext,
+    snapshot: SnapshotText,
+    run_id: str,
+    items: Sequence[_ExtractItem],
+    *,
+    max_claims: int,
+    extracted_by: str,
+    extracted_at: str,
+    reused: bool,
+) -> tuple[list[Claim], list[RejectedClaim], dict[str, int], int]:
+    """Resolve every proposed claim's quote, record the survivors, count the rest."""
     survivors: list[Claim] = []
     rejected: list[RejectedClaim] = []
     rejected_by_reason: dict[str, int] = {}
     seen: set[str] = set()
     over_limit = 0
-
-    for item in payload.claims:
-        text = " ".join(item.text.split())
-        quote = item.quote.strip()
+    for item in items:
+        text = " ".join(str(item.text).split())
+        quote = str(item.quote).strip()
         match, reason = _check(snapshot, text, quote, seen)
         if match is None:
             assert reason is not None
@@ -217,59 +513,222 @@ def extract_claims(
             text=text,
             quote=match.text,
             quote_offset=match.offset,
-            extracted_by=result.model,
+            extracted_by=extracted_by,
+            extracted_at=extracted_at,
+            reused=reused,
         )
-        stored = ctx.ledger.record(claim.claim_id) if ctx.ledger is not None else None
-        if stored is not None:
-            # The same (source, text) is already recorded: a resumed extraction
-            # reuses it. Claim ids are derived from exactly that pair, so a
-            # collision here is the same claim, not a second one.
-            survivors.append(stored.claim)
-            seen.add(_dedupe_key(text))
-            continue
-        if ctx.ledger is not None:
-            ctx.ledger.add_claim(claim, snapshot_text=snapshot.text, reuse=True)
+        survivors.append(_record_claim(ctx, claim, snapshot))
+        seen.add(_dedupe_key(text))
+    return survivors, rejected, rejected_by_reason, over_limit
+
+
+def _record_claim(ctx: AgentContext, claim: Claim, snapshot: SnapshotText) -> Claim:
+    stored = ctx.ledger.record(claim.claim_id) if ctx.ledger is not None else None
+    if stored is not None:
+        # The same (source, text) is already recorded: a resumed extraction
+        # reuses it. Claim ids are derived from exactly that pair, so a
+        # collision here is the same claim, not a second one.
         emit_event(
             ctx.trace,
             ctx.run_id,
             "claim.extracted",
-            {"claim_id": claim.claim_id, "text": claim.text, "source_id": claim.source_id},
+            {
+                "claim_id": stored.claim.claim_id,
+                "text": stored.claim.text,
+                "source_id": stored.claim.source_id,
+                "reused": stored.claim.reused,
+            },
         )
-        survivors.append(claim)
-        seen.add(_dedupe_key(text))
+        return stored.claim
+    if ctx.ledger is not None:
+        ctx.ledger.add_claim(claim, snapshot_text=snapshot.text, reuse=True)
+    emit_event(
+        ctx.trace,
+        ctx.run_id,
+        "claim.extracted",
+        {
+            "claim_id": claim.claim_id,
+            "text": claim.text,
+            "source_id": claim.source_id,
+            "reused": claim.reused,
+        },
+    )
+    return claim
 
-    rejected_count = sum(rejected_by_reason.values())
-    outcome = ExtractOutcome(
+
+def _claims_from_record(
+    record: ExtractionRecord, snapshot: SnapshotText, run_id: str
+) -> tuple[Claim, ...] | None:
+    """Rebuild this run's claims from a stored extraction, or ``None`` if it lies.
+
+    Every stored quote is re-proved against the snapshot and its offset is
+    compared with the stored one. A record whose claims do not resolve is not
+    reused: the caller extracts fresh, exactly as it would on a cache miss.
+    """
+    claims: list[Claim] = []
+    seen: set[str] = set()
+    for item in record.claims:
+        text = " ".join(item.text.split())
+        if not text or _dedupe_key(text) in seen:
+            return None
+        try:
+            match = find_quote(snapshot.text, item.quote)
+        except QuoteTooShortError:
+            return None
+        if match is None or match.offset != item.quote_offset:
+            return None
+        seen.add(_dedupe_key(text))
+        claims.append(
+            Claim(
+                claim_id=derived_claim_id(snapshot.source_id, text),
+                run_id=run_id,
+                source_id=snapshot.source_id,
+                source_sha256=snapshot.sha256,
+                text=text,
+                quote=match.text,
+                quote_offset=match.offset,
+                extracted_by=item.extracted_by,
+                extracted_at=record.extracted_at,
+                reused=True,
+            )
+        )
+    return tuple(claims) if claims else None
+
+
+def _reuse(  # noqa: PLR0913 - the provenance it records is explicit
+    ctx: AgentContext,
+    *,
+    question: str,
+    snapshot: SnapshotText,
+    record: ExtractionRecord,
+    claims: tuple[Claim, ...],
+    prompt_hash: str,
+    started: float,
+) -> ExtractOutcome:
+    """Record an earlier extraction's claims against this run, with provenance."""
+    run_id = require_run_id(ctx)
+    survivors = [_record_claim(ctx, claim, snapshot) for claim in claims]
+    emit_event(
+        ctx.trace,
+        ctx.run_id,
+        "claims.reused",
+        {
+            "source_id": snapshot.source_id,
+            "sha256": snapshot.sha256,
+            "count": len(survivors),
+            "extracted_at": record.extracted_at,
+            "model": record.model,
+            "prompt_hash": prompt_hash,
+            "retried": record.retried,
+        },
+    )
+    _record_audit(
+        ctx,
+        run_id,
+        snapshot,
+        model=record.model,
+        requested=record.requested,
+        kept=len(survivors),
+        rejected=[],
+        rejected_by_reason={},
+        attempt=1,
+        reused=True,
+    )
+    return ExtractOutcome(
         run_id=run_id,
         question=question,
         source_id=snapshot.source_id,
         source_sha256=snapshot.sha256,
-        extracted_by=result.model,
-        requested=requested,
+        extracted_by=record.model,
+        requested=record.requested,
         claims=tuple(survivors),
-        rejected_count=rejected_count,
-        rejected_by_reason=rejected_by_reason,
-        rejected=tuple(rejected[:MAX_REJECTED_IN_OUTCOME]),
-        over_limit=over_limit,
-        prompt_tokens=result.prompt_tokens,
-        completion_tokens=result.completion_tokens,
+        rejected_count=0,
+        rejected_by_reason={},
+        rejected=(),
+        over_limit=0,
         latency_ms=max(0, int((time.perf_counter() - started) * 1000)),
+        prompt_hash=prompt_hash,
+        key=record.key,
+        extracted_at=record.extracted_at,
+        reused=True,
+        retried=False,
+        attempts=1,
     )
-    if ctx.ledger is not None:
-        ctx.ledger.record_extraction(
-            ExtractionAudit(
-                run_id=outcome.run_id,
-                source_id=outcome.source_id,
-                source_sha256=outcome.source_sha256,
-                extracted_by=outcome.extracted_by,
-                requested=outcome.requested,
-                kept=outcome.kept,
-                rejected_count=outcome.rejected_count,
-                rejected_by_reason=dict(rejected_by_reason),
-                rejected_texts=[item.text for item in outcome.rejected if item.text],
-            )
+
+
+def _save_record(  # noqa: PLR0913 - one argument per stored field
+    store: ExtractionStore,
+    *,
+    snapshot: SnapshotText,
+    prompt_hash: str,
+    model: str,
+    provider: str,
+    extracted_at: str,
+    requested: int,
+    claims: list[Claim],
+    retried: bool,
+    retry_prompt_hash: str,
+) -> None:
+    """Store the extraction under the model that produced it, if it produced any.
+
+    The record carries the *raw* count as well as the surviving claims, because
+    "the model proposed four and the guard kept two" is provenance a reader of a
+    reused extraction needs.
+    """
+    store.save(
+        ExtractionRecord(
+            key=key_digest(snapshot.sha256, prompt_hash, model),
+            sha256=snapshot.sha256,
+            prompt_hash=prompt_hash,
+            model=model,
+            provider=provider,
+            extracted_at=extracted_at,
+            requested=requested,
+            retried=retried,
+            retry_prompt_hash=retry_prompt_hash,
+            claims=tuple(
+                ExtractionClaim(
+                    text=claim.text,
+                    quote=claim.quote,
+                    quote_offset=claim.quote_offset,
+                    extracted_by=claim.extracted_by,
+                )
+                for claim in claims
+            ),
         )
-    return outcome
+    )
+
+
+def _record_audit(  # noqa: PLR0913 - one argument per audit field
+    ctx: AgentContext,
+    run_id: str,
+    snapshot: SnapshotText,
+    *,
+    model: str,
+    requested: int,
+    kept: int,
+    rejected: list[RejectedClaim],
+    rejected_by_reason: dict[str, int],
+    attempt: int,
+    reused: bool,
+) -> None:
+    if ctx.ledger is None:
+        return
+    ctx.ledger.record_extraction(
+        ExtractionAudit(
+            run_id=run_id,
+            source_id=snapshot.source_id,
+            source_sha256=snapshot.sha256,
+            extracted_by=model,
+            requested=requested,
+            kept=kept,
+            rejected_count=sum(rejected_by_reason.values()),
+            rejected_by_reason=dict(rejected_by_reason),
+            rejected_texts=[item.text for item in rejected if item.text],
+            attempt=attempt,
+            reused=reused,
+        )
+    )
 
 
 def _dedupe_key(text: str) -> str:

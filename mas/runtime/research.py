@@ -426,7 +426,7 @@ class ExtractNode:
 
     name = "extract"
 
-    async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
+    async def run(self, state: RunState, ctx: RunContext) -> NodeResult:  # noqa: C901
         sources = [source for source in state.sources if source.ok]
         if not sources:
             state.note("extract: there was no captured source to extract from")
@@ -493,9 +493,13 @@ class ExtractNode:
                 seconds=ctx.clock() - started,
             )
             state.add_claims([claim.claim_id for claim in outcome.claims])
-            state.counters.claims_requested += outcome.requested
-            state.counters.claims_extracted += outcome.kept
-            state.counters.claims_rejected += outcome.rejected_count
+            state.counters.count_extraction(
+                requested=outcome.requested,
+                kept=outcome.kept,
+                rejected=outcome.rejected_count,
+                reused=outcome.reused,
+                retried=outcome.retried,
+            )
         state.refresh_analysis()
         ctx.sync_counters(state)
         if attempted and failed == attempted:
@@ -503,7 +507,13 @@ class ExtractNode:
                 f"every extraction failed ({failed}/{attempted} sources); the model was "
                 "unreachable, not the sources empty"
             )
-        return NodeResult(state, label=f"{state.counters.claims_extracted} claims")
+        label = f"{state.counters.claims_extracted} claims"
+        if state.counters.claims_reused:
+            label = (
+                f"{state.counters.claims_extracted} extracted, "
+                f"{state.counters.claims_reused} reused"
+            )
+        return NodeResult(state, label=label)
 
 
 class ValidateNode:

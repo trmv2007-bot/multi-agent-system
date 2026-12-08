@@ -952,9 +952,13 @@ class BreadthNode:
             max_claims=ctx.max_claims_per_source,
         )
         state.add_claims([claim.claim_id for claim in outcome.claims])
-        state.counters.claims_requested += outcome.requested
-        state.counters.claims_extracted += outcome.kept
-        state.counters.claims_rejected += outcome.rejected_count
+        state.counters.count_extraction(
+            requested=outcome.requested,
+            kept=outcome.kept,
+            rejected=outcome.rejected_count,
+            reused=outcome.reused,
+            retried=outcome.retried,
+        )
         return list(outcome.claims)
 
     @staticmethod

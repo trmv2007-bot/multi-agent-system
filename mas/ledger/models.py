@@ -95,6 +95,15 @@ class Claim(BaseModel):
     quote: str = Field(min_length=1)
     quote_offset: int = Field(ge=0)
     extracted_by: str = Field(min_length=1)
+    extracted_at: str = ""
+    """When the extraction that produced this claim ran (phase 16).
+
+    For a fresh claim it is this run's moment. For a reused claim it is the
+    earlier run's, because that is when the model was actually asked; the
+    record's own ``created_at`` still says when this run wrote it.
+    """
+    reused: bool = False
+    """True when this run read the claim from an extraction record, not a call."""
     created_at: str = Field(default_factory=lambda: format_ts(utc_now()))
 
 
@@ -193,6 +202,10 @@ class ExtractionAudit(BaseModel):
     rejected_count: int = Field(ge=0)
     rejected_by_reason: dict[str, int] = Field(default_factory=dict)
     rejected_texts: list[str] = Field(default_factory=list)
+    attempt: int = Field(default=1, ge=1)
+    """1 for one call, 2 for the coverage floor's stricter retry (phase 16)."""
+    reused: bool = False
+    """True when this run resolved the extraction from a stored record."""
     created_at: str = Field(default_factory=lambda: format_ts(utc_now()))
 
 

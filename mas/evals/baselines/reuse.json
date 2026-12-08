@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "suite": "reuse",
+  "generated_at": "2026-12-08T10:41:52.216659Z",
+  "cases": {
+    "reuse.second_run_makes_no_extract_call": {
+      "status": "pass",
+      "checks": {
+        "first_run_extracts": "pass",
+        "first_run_has_no_reuse": "pass",
+        "first_run_counts_three": "pass",
+        "first_run_emits_no_reuse_event": "pass",
+        "second_run_makes_no_extract_call": "pass",
+        "second_run_counts_nothing_extracted": "pass",
+        "second_run_counts_three_reused": "pass",
+        "second_run_counts_one_reused_extraction": "pass",
+        "reuse_event_emitted": "pass",
+        "reuse_event_count": "pass",
+        "reuse_event_model": "pass",
+        "reuse_event_has_extracted_at": "pass",
+        "reuse_event_has_sha256": "pass",
+        "second_run_succeeded": "pass",
+        "second_run_holds_three_claims": "pass",
+        "second_run_still_validates": "pass",
+        "second_run_claim_marked_reused": "pass",
+        "first_run_claim_not_marked_reused": "pass",
+        "reused_claim_keeps_the_original_model": "pass",
+        "one_record_stored": "pass"
+      }
+    },
+    "reuse.changed_prompt_forces_fresh": {
+      "status": "pass",
+      "checks": {
+        "first_run_extracts": "pass",
+        "second_run_extracts": "pass",
+        "second_run_reuses_nothing": "pass",
+        "second_run_counts_three_extracted": "pass",
+        "second_run_emits_no_reuse_event": "pass",
+        "two_records_stored": "pass"
+      }
+    },
+    "reuse.changed_model_forces_fresh": {
+      "status": "pass",
+      "checks": {
+        "first_run_extracts": "pass",
+        "second_run_extracts": "pass",
+        "second_run_reuses_nothing": "pass",
+        "second_run_emits_no_reuse_event": "pass",
+        "both_records_stored": "pass",
+        "second_run_records_its_own_model": "pass"
+      }
+    },
+    "reuse.reused_claim_carries_provenance": {
+      "status": "pass",
+      "checks": {
+        "first_run_calls_the_model": "pass",
+        "second_run_makes_no_call": "pass",
+        "second_run_is_reused": "pass",
+        "claim_is_marked_reused": "pass",
+        "claim_carries_the_model": "pass",
+        "claim_carries_an_extracted_at": "pass",
+        "extracted_at_is_the_earlier_one": "pass",
+        "first_claim_is_not_reused": "pass",
+        "one_record_stored": "pass"
+      }
+    },
+    "reuse.zero_claim_long_text_retries_once": {
+      "status": "pass",
+      "checks": {
+        "two_calls_not_more": "pass",
+        "retry_counted": "pass",
+        "retry_event_emitted": "pass",
+        "retry_reason": "pass",
+        "retry_document_is_long": "pass",
+        "no_claims_kept": "pass",
+        "run_still_succeeded": "pass",
+        "nothing_reused": "pass"
+      }
+    },
+    "reuse.short_text_zero_claims_does_not_retry": {
+      "status": "pass",
+      "checks": {
+        "one_call": "pass",
+        "no_retry_counted": "pass",
+        "no_retry_event": "pass",
+        "no_claims_kept": "pass",
+        "run_succeeded": "pass"
+      }
+    },
+    "reuse.summary_separates_extracted_and_reused": {
+      "status": "pass",
+      "checks": {
+        "first_run_extracted_three": "pass",
+        "first_run_reused_none": "pass",
+        "first_run_no_reused_extraction": "pass",
+        "second_run_extracted_none": "pass",
+        "second_run_reused_three": "pass",
+        "second_run_one_reused_extraction": "pass",
+        "second_run_emitted_the_event": "pass"
+      }
+    }
+  }
+}

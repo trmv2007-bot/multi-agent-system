@@ -258,8 +258,14 @@ class Counters(BaseModel):
     """Captured sources this run took from the cache instead of the network."""
     claims_requested: int = Field(default=0, ge=0)
     claims_extracted: int = Field(default=0, ge=0)
+    claims_reused: int = Field(default=0, ge=0)
+    """Claims this run read from an earlier extraction instead of the model (phase 16)."""
     claims_rejected: int = Field(default=0, ge=0)
     extract_failures: int = Field(default=0, ge=0)
+    extractions_reused: int = Field(default=0, ge=0)
+    """Sources whose extraction was reused whole this run (phase 16)."""
+    extractions_retried: int = Field(default=0, ge=0)
+    """Zero-claim extractions that got the coverage floor's one retry (phase 16)."""
     fetch_refusals: int = Field(default=0, ge=0)
     """Pages a reservation kept the run from fetching; counted, never captured."""
     sources_analysed: int = Field(default=0, ge=0)
@@ -280,6 +286,31 @@ class Counters(BaseModel):
 
     def count_verdict(self, verdict: str) -> None:
         self.verdicts[verdict] = self.verdicts.get(verdict, 0) + 1
+
+    def count_extraction(
+        self,
+        *,
+        requested: int,
+        kept: int,
+        rejected: int,
+        reused: bool,
+        retried: bool,
+    ) -> None:
+        """Add one source's extraction to the counters, keeping reuse separate.
+
+        ``claims_extracted`` is fresh claims only, so the run summary can say
+        "3 extracted, 8 reused" and a reused claim is never counted as one this
+        run paid for. A retry is counted once, on the extraction, not per call.
+        """
+        self.claims_requested += requested
+        self.claims_rejected += rejected
+        if reused:
+            self.claims_reused += kept
+            self.extractions_reused += 1
+        else:
+            self.claims_extracted += kept
+        if retried:
+            self.extractions_retried += 1
 
 
 class RunState(BaseModel):

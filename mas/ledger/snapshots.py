@@ -36,15 +36,14 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-import tempfile
 import threading
-from contextlib import suppress
 from pathlib import Path
 from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from mas.contracts import format_ts, new_source_id
+from mas.ledger.atomic import write_atomic
 from mas.ledger.cache import SourceCache
 from mas.tools.fetch import FetchResult
 from mas.tools.registry import TraceSink, emit_event
@@ -142,22 +141,6 @@ class SourceRecord(BaseModel):
     title: str = ""
 
 
-def _write_atomic(path: Path, payload: bytes) -> None:
-    """Write ``payload`` to ``path`` in one rename, or leave ``path`` untouched."""
-    handle, temp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
-    temp = Path(temp_name)
-    try:
-        with os.fdopen(handle, "wb") as stream:
-            stream.write(payload)
-            stream.flush()
-            os.fsync(stream.fileno())
-        temp.replace(path)
-    except BaseException:
-        with suppress(OSError):
-            temp.unlink(missing_ok=True)
-        raise
-
-
 class SnapshotStore:
     """One ledger directory: an object store and the capture index beside it."""
 
@@ -230,9 +213,9 @@ class SnapshotStore:
         )
         with self._lock:
             if not text_path.exists() or self._damaged(text_path, sha256):
-                _write_atomic(text_path, payload)
+                write_atomic(text_path, payload)
             if not meta_path.exists():
-                _write_atomic(meta_path, meta.model_dump_json(indent=2).encode("utf-8"))
+                write_atomic(meta_path, meta.model_dump_json(indent=2).encode("utf-8"))
             source_id = new_source_id()
             self._append_index(
                 SourceRecord(
