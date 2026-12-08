@@ -28,6 +28,7 @@ Case spec keys:
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -70,6 +71,8 @@ PERMISSIONS: Final = DefaultPermissions(
     allowed_effects=frozenset({"read", "external"})
 )
 DEFAULT_SOURCE_TEXT: Final = "The rest of the page is context for the claim below."
+FIXTURES_DIR: Final = Path(__file__).resolve().parent / "fixtures" / "consistency"
+"""Captured claims, kept as files so a live defect stays a regression case."""
 
 
 @dataclass
@@ -96,11 +99,32 @@ def run_consistency(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]
     handler = _SCENARIOS.get(scenario)
     if handler is None:
         raise ValueError(f"unknown consistency scenario {scenario!r}")
+    spec = _materialise(spec)
     fixture = _fixture(spec, Path(workdir))
     try:
         return handler(fixture, spec)
     finally:
         fixture.trace.close()
+
+
+def _materialise(spec: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Load a captured-claim fixture into the case, applying a named variant.
+
+    A fixture is the real page's quotes and urls, so the case proves the
+    detector on the data that failed rather than on a convenient rewrite of it.
+    """
+    name = spec.get("fixture")
+    if not name:
+        return spec
+    path = FIXTURES_DIR / f"{name}.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    overrides = data.get("variants", {}).get(str(spec.get("variant", "")), {})
+    claims: list[dict[str, Any]] = []
+    for item in data["claims"]:
+        claim = dict(item)
+        claim.update(overrides.get(claim["source"], {}))
+        claims.append(claim)
+    return {**spec, "claims": claims}
 
 
 # ---------------------------------------------------------------------------
@@ -164,7 +188,7 @@ def _build_claims(fixture: _Fixture, specs: Sequence[Mapping[str, Any]]) -> None
     for item in specs:
         by_source.setdefault(str(item.get("source", "a")), []).append(item)
     for key, items in by_source.items():
-        url = f"https://fixture.test/{key}"
+        url = str(items[0].get("url") or f"https://fixture.test/{key}")
         text = "\n".join(str(item["quote"]) for item in items) + "\n" + DEFAULT_SOURCE_TEXT
         result = FetchResult(
             url=url,
@@ -251,6 +275,7 @@ def _signature_document(signature: Any) -> dict[str, Any] | None:
         "scale": signature.scale,
         "period": signature.period,
         "scope": list(signature.scope),
+        "group": signature.group_id,
         "display": signature.display(),
     }
 

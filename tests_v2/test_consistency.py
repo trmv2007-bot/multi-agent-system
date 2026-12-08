@@ -9,7 +9,7 @@ half of this file.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Final
 
 import pytest
 
@@ -29,9 +29,11 @@ from mas.ledger.models import (
     ConflictValue,
 )
 from mas.runtime.consistency import (
+    _MEASURE_WORDS,
     MAX_AMBIGUITY_CALLS,
     MIN_JUDGEMENT_BUDGET_S,
     PairJudgement,
+    _canonical_subject,
     candidate_pairs,
     detect_conflicts,
     detect_qualitative,
@@ -139,6 +141,111 @@ def test_a_pronoun_subject_is_incomplete() -> None:
 
 def test_no_period_means_no_signature() -> None:
     assert parse_signature("The share of battery electric vehicles was 7.1%.") is None
+
+
+# ---------------------------------------------------------------------------
+# The subject normaliser: one quantity, two sentences
+# ---------------------------------------------------------------------------
+
+SEVEN_ONE: Final = (
+    "In 2Q24, BEV sales accounted for 7.1% of the U.S. LDV market, a similar share to 2Q23."
+)
+"""The 7.1% claim phase 11's run captured from EIA's 2Q24 page."""
+
+SEVEN_FOUR: Final = (
+    "Battery electric vehicle shares of the U.S. LDV market grew from 7.4% in 2Q24 "
+    "to 8.9% in 3Q24."
+)
+"""The 7.4% claim, in the shape the live run read into a separate subject.
+
+The plural "shares" is the live shape: it reads into
+``battery electric vehicle share of us light duty vehicle`` on the parent commit,
+which is the subject phase 11 recorded.
+"""
+
+SEVEN_FOUR_FULL: Final = (
+    "Battery electric vehicle sales grew from 7.4% of the U.S. LDV market in 2Q24 "
+    "to 8.9% in 3Q24."
+)
+"""The same number with the denominator spelled out after it."""
+
+BEV_SHARE: Final = "battery electric vehicle of us light duty vehicle"
+
+
+@pytest.mark.parametrize("word", _MEASURE_WORDS)
+def test_every_measure_word_leaves_the_subject(word: str) -> None:
+    """The table is the vocabulary: every word in it is stripped from the subject."""
+    assert (
+        _canonical_subject(f"battery electric vehicle {word} of us light duty vehicle")
+        == BEV_SHARE
+    )
+
+
+def test_the_live_pair_reads_into_one_subject() -> None:
+    seven_one = parse_signature(SEVEN_ONE)
+    seven_four = parse_signature(SEVEN_FOUR)
+    assert seven_one is not None and seven_four is not None
+    assert seven_one.subject == seven_four.subject == BEV_SHARE
+    assert seven_one.metric == seven_four.metric == "share"
+    assert seven_one.period == seven_four.period == "q2:2024"
+
+
+def test_a_measure_word_that_names_a_thing_stays() -> None:
+    """Dropping the word would leave a bare name, so it is kept."""
+    assert _canonical_subject("Cloudflare share") == "cloudflare share"
+    assert _canonical_subject("market share") == "market share"
+    assert _canonical_subject("share price") == "share price"
+
+
+def test_a_share_phrase_keeps_what_is_shared() -> None:
+    assert _canonical_subject("the share of revenue from cloud") == "revenue from cloud"
+
+
+def test_the_live_pair_is_one_conflict() -> None:
+    record = conflict_for([claim(SEVEN_ONE), claim(SEVEN_FOUR)])
+    assert record.subject == BEV_SHARE
+    assert {value.display for value in record.values} == {"7.1%", "7.4%"}
+    assert record.kind == "cross_measure"
+
+
+def test_the_full_sentence_pair_is_a_value_mismatch() -> None:
+    record = conflict_for([claim(SEVEN_ONE), claim(SEVEN_FOUR_FULL)])
+    assert record.subject == BEV_SHARE
+    assert record.kind == "value_mismatch"
+    assert record.ambiguity is None
+
+
+@pytest.mark.parametrize("country", ["U.S.", "US", "United States", "U.S.A."])
+def test_a_country_surface_does_not_split_a_subject(country: str) -> None:
+    """``U.S.``, ``US``, ``U.S.A.`` and ``United States`` name one market."""
+    signature = parse_signature(
+        f"Battery electric vehicle share of the {country} light-duty vehicle market "
+        "was 7.4% in 2Q24."
+    )
+    assert signature is not None
+    assert signature.subject == BEV_SHARE
+
+
+@pytest.mark.parametrize(
+    "surface", ["battery electric vehicle", "battery-electric vehicle", "Battery electric vehicles", "BEVs"]
+)
+def test_a_numerator_surface_does_not_split_a_subject(surface: str) -> None:
+    """Hyphen, plural and abbreviation forms of the numerator are one subject."""
+    signature = parse_signature(
+        f"{surface} share of the U.S. light-duty vehicle market was 7.4% in 2Q24."
+    )
+    assert signature is not None
+    assert signature.subject == BEV_SHARE
+
+
+@pytest.mark.parametrize("marker", ["[2]", "\u00b2"])
+def test_a_footnote_marker_does_not_split_a_subject(marker: str) -> None:
+    signature = parse_signature(
+        f"Battery electric vehicle sales accounted for 7.4%{marker} of the U.S. LDV "
+        "market in 2Q24."
+    )
+    assert signature is not None
+    assert signature.subject == BEV_SHARE
 
 
 # ---------------------------------------------------------------------------

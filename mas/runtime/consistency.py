@@ -361,6 +361,42 @@ _SCOPE_WORDS: Final = frozenset(
     }
 )
 
+_MEASURE_WORDS: Final[tuple[str, ...]] = (
+    "share",
+    "percentage",
+    "percent",
+    "proportion",
+    "portion",
+    "fraction",
+    "ratio",
+    "rate",
+    "level",
+    "figure",
+    "number",
+    "count",
+    "total",
+    "amount",
+    "value",
+)
+"""The words that name a measure instead of naming what is measured.
+
+Two claims about one quantity often differ only in whether the sentence spells
+the measure out: ``battery electric vehicle of us light duty vehicle`` and
+``battery electric vehicle share of us light duty vehicle`` describe the same
+share of the same market, and the live 7.1%/7.4% pair failed to group on exactly
+that word. The table is the whole vocabulary; :func:`_strip_measure_words` is
+the whole rule for where a word may go.
+"""
+
+_MEASURE_PHRASE_RE: Final = re.compile(
+    r"\b(?:share|percentage|percent|proportion|portion|fraction|ratio)\s+of\b",
+    re.IGNORECASE,
+)
+"""``X share of Y``: the words after ``of`` are the denominator, not the subject."""
+
+_MIN_SUBJECT_WORDS: Final = 2
+"""A bare name is not a subject with its measure word removed (``market share``)."""
+
 _PRONOUNS: Final = frozenset({"it", "they", "this", "that", "these", "those"})
 
 _QUANTIFIER_WORDS: Final = (
@@ -387,11 +423,19 @@ _SUBJECT_SYNONYMS: Final[tuple[tuple[str, str], ...]] = (
     ("light duty vehicle", "light duty vehicle"),
     ("ldv", "light duty vehicle"),
     ("united states of america", "us"),
+    ("united state", "us"),
     ("united states", "us"),
+    ("usa", "us"),
     ("u s a", "us"),
     ("u s", "us"),
     ("us", "us"),
 )
+"""Surface forms that name one subject, matched after singularisation.
+
+``united state`` is the singular form: the words are singularised before this
+table is consulted, so a table entry in the plural would never match
+``United States``.
+"""
 
 _STOP_WORDS: Final = frozenset({"the", "a", "an", "its", "their", "this", "that", "these", "those"})
 
@@ -415,7 +459,16 @@ _REPORTING_WORDS: Final = frozenset(
 )
 
 _PARENTHETICAL_RE: Final = re.compile(r"\([^)]*\)")
+_BRACKETED_RE: Final = re.compile(r"\[[^\]]*\]")
+_FOOTNOTE_RE: Final = re.compile(
+    r"^\s*(?:\[\d{1,3}\]|\(\d{1,3}\)|[\u00b9\u00b2\u00b3\u2070-\u2079])+"
+)
+"""A footnote marker a page puts between a number and the words after it."""
 _WORD_RE: Final = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+def _without_footnote(text: str) -> str:
+    return _FOOTNOTE_RE.sub("", text)
 
 
 class Signature(BaseModel):
@@ -876,7 +929,7 @@ def _period_candidates(  # noqa: C901, PLR0912 - one branch per period form
 
 def _metric_of(text: str, value: _Value) -> str:  # noqa: C901, PLR0911
     before = text[: value.start].lower()
-    after = text[value.end :].lower()
+    after = _without_footnote(text[value.end :].lower())
     attribution = _ends_with_any(before.strip(), _ATTRIBUTION_VERBS)
     clause = _clause_head(text[: value.start]).lower()
     share_prefix = re.search(r"\b(?:share|proportion|percentage)\s+of\b", clause) is not None
@@ -975,28 +1028,39 @@ def _subject_of(
 
 
 def _share_prefix(before: str) -> tuple[str, str]:
-    """``the share of <numerator> in <denominator> grew from`` -> the two phrases."""
+    """``the share of <numerator> in <denominator> grew from`` -> the two phrases.
+
+    A clause that names the numerator before the measure word
+    (``battery electric vehicle share of the U.S. LDV market``) keeps it; only
+    an article before the word leaves the numerator empty, because the words
+    after ``share of`` are then the whole subject.
+    """
     clause = _strip_trailing_verbs(_clause_head(before))
     match = re.search(
         r"\b(?:share|proportion|percentage)\s+of\s+(.+)", clause, re.IGNORECASE
     )
     if match is None:
         return "", ""
+    head = clause[: match.start()].strip(" ,.;:()\"")
+    if not _has_content(head):
+        head = ""
     tail = match.group(1).strip(" ,.;:()\"")
     split = re.search(r"\s+in\s+the\s+", tail, re.IGNORECASE) or re.search(
         r"\s+in\s+", tail, re.IGNORECASE
     )
     if split is None:
-        return "", tail
+        return head, tail
     numerator = tail[: split.start()].strip(" ,.;:()\"")
     denominator = tail[split.end() :].strip(" ,.;:()\"")
     if not numerator or not denominator:
-        return "", tail
+        return head, tail
+    if head:
+        return f"{head} {numerator}", denominator
     return numerator, denominator
 
 
 def _denominator(after: str) -> str:
-    stripped = after.lstrip()
+    stripped = _without_footnote(after).lstrip()
     of_match = re.match(r"of\s+(.+)", stripped, re.IGNORECASE)
     if of_match is None:
         return ""
@@ -1045,11 +1109,38 @@ def _numerator(before: str, denominator: str) -> str:
             lowered = clause.lower().strip()
             break
     if denominator:
+        clause = _cut_measure_phrase(clause)
+        lowered = clause.lower().strip()
         marker = f" in {denominator}".lower()
         position = lowered.find(marker)
         if position > 0:
             clause = clause[:position]
     return clause.strip(" ,.;:()\"")
+
+
+def _cut_measure_phrase(clause: str) -> str:
+    """``battery electric vehicle share of the U.S. LDV market`` -> the vehicle.
+
+    Only reached when the denominator was already read from the words after the
+    number. The words after ``share of`` are then the denominator a second time,
+    and the numerator is what sits before the measure word. A clause whose only
+    words before it are articles keeps the phrase: there is nothing to name.
+    """
+    match = _MEASURE_PHRASE_RE.search(clause)
+    if match is None:
+        return clause
+    head = clause[: match.start()].strip(" ,.;:()\"")
+    if not _has_content(head):
+        return clause
+    return head
+
+
+def _has_content(phrase: str) -> bool:
+    """Whether a phrase names anything, or is only articles and reporting verbs."""
+    return any(
+        word not in _STOP_WORDS and word not in _REPORTING_WORDS
+        for word in _WORD_RE.findall(phrase.lower())
+    )
 
 
 def _attribution_subject(before: str) -> str:
@@ -1127,6 +1218,7 @@ def _normalise_abbreviations(text: str) -> str:
 
 def _canonical_subject(label: str, *, drop_scope: bool = False) -> str:
     text = _PARENTHETICAL_RE.sub(" ", label.lower())
+    text = _BRACKETED_RE.sub(" ", text)
     text = re.sub(r"['\u2019]s\b", "", text)
     text = text.replace("u.s.a.", " us ").replace("u.s.", " us ")
     text = re.sub(r"[^a-z0-9]+", " ", text)
@@ -1139,10 +1231,37 @@ def _canonical_subject(label: str, *, drop_scope: bool = False) -> str:
     joined = " ".join(singular)
     for surface, canonical in _SUBJECT_SYNONYMS:
         joined = re.sub(rf"\b{re.escape(surface)}s?\b", canonical, joined)
-    tokens = joined.split()
+    tokens = _strip_measure_words(joined.split())
     if drop_scope:
         tokens = [word for word in tokens if word not in _SCOPE_SINGULAR]
     return " ".join(tokens)
+
+
+def _strip_measure_words(tokens: Sequence[str]) -> list[str]:
+    """Drop a measure word that names the measure rather than the subject.
+
+    ``battery electric vehicle share of us light duty vehicle`` becomes
+    ``battery electric vehicle of us light duty vehicle``: the phrase already
+    names the numerator and the denominator, so the word between them is noise.
+    ``share of revenue from cloud`` loses its leading ``of`` with the word.
+
+    A word that is the whole subject stays: dropping it from ``market share``
+    or ``Cloudflare share`` would leave a bare noun, and a company's stock is
+    not the company. The floor is two words, and a ``<measure> of <complement>``
+    phrase is exempt because its complement is the subject.
+    """
+    kept = [word for word in tokens if word not in _MEASURE_WORDS]
+    if len(kept) == len(tokens):
+        return list(tokens)
+    phrase = any(
+        tokens[index] in _MEASURE_WORDS and tokens[index + 1] == "of"
+        for index in range(len(tokens) - 1)
+    )
+    while kept and kept[0] == "of":
+        kept.pop(0)
+    if not kept or (len(kept) < _MIN_SUBJECT_WORDS and not phrase):
+        return list(tokens)
+    return kept
 
 
 def _singular(word: str) -> str:

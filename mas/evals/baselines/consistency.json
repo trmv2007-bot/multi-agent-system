@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite": "consistency",
-  "generated_at": "2026-12-08T06:04:41.136849Z",
+  "generated_at": "2026-12-08T07:18:46.779155Z",
   "cases": {
     "consistency.signatures_shapes": {
       "status": "pass",
@@ -62,6 +62,30 @@
       "checks": {
         "one_signature": "pass",
         "no_conflict": "pass"
+      }
+    },
+    "consistency.eia_bev_share_live_pair": {
+      "status": "pass",
+      "checks": {
+        "seven_one_subject": "pass",
+        "seven_four_subject": "pass",
+        "same_period": "pass",
+        "one_conflict": "pass",
+        "both_values": "pass",
+        "seven_one_value": "pass",
+        "seven_four_value": "pass",
+        "scope_difference_asks_the_model": "pass",
+        "same_quantity_label": "pass"
+      }
+    },
+    "consistency.eia_bev_share_value_mismatch": {
+      "status": "pass",
+      "checks": {
+        "one_conflict": "pass",
+        "value_mismatch": "pass",
+        "no_ambiguity_call": "pass",
+        "seven_one_value": "pass",
+        "seven_four_value": "pass"
       }
     },
     "consistency.event_and_state": {
