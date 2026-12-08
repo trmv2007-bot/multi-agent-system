@@ -798,6 +798,700 @@
           "expected": 1
         }
       ]
+    },
+    {
+      "id": "consistency.qualitative_resignation",
+      "suite": "consistency",
+      "premise": "A resignation claim and a still-in-the-job claim from different sources are one candidate pair; the judged contradiction makes the run conflicted with both sides on the record.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "qualitative",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Nvidia chief executive Jensen Huang has resigned from the company.",
+            "quote": "Nvidia chief executive Jensen Huang has resigned from the company."
+          },
+          {
+            "source": "b",
+            "text": "Jensen Huang remains Nvidia's chief executive and is still in the job, the company said.",
+            "quote": "Jensen Huang remains Nvidia's chief executive and is still in the job, the company said."
+          }
+        ],
+        "scripts": {
+          "validate": [
+            {
+              "payload": {
+                "verdicts": [
+                  {
+                    "verdict": "contradicts",
+                    "reason": "One statement says he left the company; the other says he is still in the job.",
+                    "quote_a": "Nvidia chief executive Jensen Huang has resigned from the company.",
+                    "quote_b": "Jensen Huang remains Nvidia's chief executive and is still in the job, the company said."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "checks": [
+        {
+          "id": "one_pair",
+          "predicate": "equals",
+          "path": "report.candidates",
+          "expected": 1
+        },
+        {
+          "id": "judged",
+          "predicate": "equals",
+          "path": "report.judged",
+          "expected": 1
+        },
+        {
+          "id": "contradiction_count",
+          "predicate": "equals",
+          "path": "report.contradictions",
+          "expected": 1
+        },
+        {
+          "id": "kind",
+          "predicate": "equals",
+          "path": "kinds.0",
+          "expected": "qualitative_contradiction"
+        },
+        {
+          "id": "method",
+          "predicate": "equals",
+          "path": "conflicts.0.judgement.method",
+          "expected": "model"
+        },
+        {
+          "id": "quote_a_offset",
+          "predicate": "gte",
+          "path": "conflicts.0.judgement.offset_a",
+          "expected": 0
+        },
+        {
+          "id": "quote_b_offset",
+          "predicate": "gte",
+          "path": "conflicts.0.judgement.offset_b",
+          "expected": 0
+        },
+        {
+          "id": "both_sources",
+          "predicate": "length",
+          "path": "conflicts.0.values",
+          "expected": 2
+        },
+        {
+          "id": "conflicted",
+          "predicate": "equals",
+          "path": "state.conflicted",
+          "expected": true
+        },
+        {
+          "id": "outcome",
+          "predicate": "equals",
+          "path": "outcome",
+          "expected": "succeeded (conflicted)"
+        },
+        {
+          "id": "event_emitted",
+          "predicate": "contains",
+          "path": "events",
+          "expected": "claim.conflict"
+        },
+        {
+          "id": "one_call",
+          "predicate": "length",
+          "path": "validate_prompts",
+          "expected": 1
+        },
+        {
+          "id": "model_recorded",
+          "predicate": "contains",
+          "path": "conflicts.0.judgement.model",
+          "expected": "pooled"
+        }
+      ]
+    },
+    {
+      "id": "consistency.qualitative_writer_presents_both",
+      "suite": "consistency",
+      "premise": "A qualitative conflict follows the same writer rule: citing both sides is presented, with no violation.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "qualitative_writer",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Nvidia chief executive Jensen Huang has resigned from the company.",
+            "quote": "Nvidia chief executive Jensen Huang has resigned from the company."
+          },
+          {
+            "source": "b",
+            "text": "Jensen Huang remains Nvidia's chief executive and is still in the job, the company said.",
+            "quote": "Jensen Huang remains Nvidia's chief executive and is still in the job, the company said."
+          }
+        ],
+        "judge": "contradicts",
+        "scripts": {
+          "write": [
+            {
+              "payload": {
+                "text": "Nvidia's chief executive has resigned {{a}}, while another source says he remains in the job {{b}}."
+              }
+            }
+          ]
+        }
+      },
+      "checks": [
+        {
+          "id": "conflict_found",
+          "predicate": "equals",
+          "path": "status",
+          "expected": "judged"
+        },
+        {
+          "id": "kind",
+          "predicate": "equals",
+          "path": "conflicts.0.kind",
+          "expected": "qualitative_contradiction"
+        },
+        {
+          "id": "presented",
+          "predicate": "equals",
+          "path": "outcomes.0.handling",
+          "expected": "presented"
+        },
+        {
+          "id": "no_violation",
+          "predicate": "equals",
+          "path": "outcomes.0.violations",
+          "expected": 0
+        },
+        {
+          "id": "both_cited",
+          "predicate": "length",
+          "path": "answer.cited_claim_ids",
+          "expected": 2
+        },
+        {
+          "id": "prompt_shows_group",
+          "predicate": "equals",
+          "path": "conflict_section",
+          "expected": true
+        },
+        {
+          "id": "prompt_names_statements",
+          "predicate": "equals",
+          "path": "qualitative_group",
+          "expected": true
+        },
+        {
+          "id": "one_call",
+          "predicate": "length",
+          "path": "prompts",
+          "expected": 1
+        }
+      ]
+    },
+    {
+      "id": "consistency.qualitative_writer_one_sided",
+      "suite": "consistency",
+      "premise": "Citing exactly one side of a qualitative conflict is stripped and rewritten once, the same as any other group.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "qualitative_writer",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Nvidia chief executive Jensen Huang has resigned from the company.",
+            "quote": "Nvidia chief executive Jensen Huang has resigned from the company."
+          },
+          {
+            "source": "b",
+            "text": "Jensen Huang remains Nvidia's chief executive and is still in the job, the company said.",
+            "quote": "Jensen Huang remains Nvidia's chief executive and is still in the job, the company said."
+          }
+        ],
+        "judge": "contradicts",
+        "scripts": {
+          "write": [
+            {
+              "payload": {
+                "text": "Nvidia's chief executive has resigned {{a}}."
+              }
+            },
+            {
+              "payload": {
+                "text": "Nvidia's chief executive has resigned {{a}}, while another source says he remains in the job {{b}}."
+              }
+            }
+          ]
+        }
+      },
+      "checks": [
+        {
+          "id": "rewritten",
+          "predicate": "equals",
+          "path": "outcomes.0.rewritten",
+          "expected": true
+        },
+        {
+          "id": "violation_counted",
+          "predicate": "equals",
+          "path": "outcomes.0.violations",
+          "expected": 1
+        },
+        {
+          "id": "both_cited",
+          "predicate": "length",
+          "path": "answer.cited_claim_ids",
+          "expected": 2
+        }
+      ]
+    },
+    {
+      "id": "consistency.qualitative_unrelated_not_paired",
+      "suite": "consistency",
+      "premise": "Two claims that share only the company name but describe different events are not a candidate pair.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "candidates",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Acme hired 400 engineers in 2024.",
+            "quote": "Acme hired 400 engineers in 2024."
+          },
+          {
+            "source": "b",
+            "text": "Acme opened an office in Berlin in 2024.",
+            "quote": "Acme opened an office in Berlin in 2024."
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "no_pair",
+          "predicate": "equals",
+          "path": "count",
+          "expected": 0
+        },
+        {
+          "id": "no_leftover",
+          "predicate": "equals",
+          "path": "leftover",
+          "expected": 0
+        }
+      ]
+    },
+    {
+      "id": "consistency.qualitative_same_source",
+      "suite": "consistency",
+      "premise": "A source contradicting itself is a different problem: two claims from one source are never paired.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "candidates",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Nvidia chief executive Jensen Huang has resigned from the company.",
+            "quote": "Nvidia chief executive Jensen Huang has resigned from the company."
+          },
+          {
+            "source": "a",
+            "text": "Jensen Huang remains Nvidia's chief executive and is still in the job.",
+            "quote": "Jensen Huang remains Nvidia's chief executive and is still in the job."
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "no_pair",
+          "predicate": "equals",
+          "path": "count",
+          "expected": 0
+        }
+      ]
+    },
+    {
+      "id": "consistency.qualitative_fabricated_quote",
+      "suite": "consistency",
+      "premise": "A contradicts verdict whose quote is not in the claim's own snapshot is downgraded to unrelated with the guard method.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "qualitative",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Nvidia chief executive Jensen Huang has resigned from the company.",
+            "quote": "Nvidia chief executive Jensen Huang has resigned from the company."
+          },
+          {
+            "source": "b",
+            "text": "Jensen Huang remains Nvidia's chief executive and is still in the job, the company said.",
+            "quote": "Jensen Huang remains Nvidia's chief executive and is still in the job, the company said."
+          }
+        ],
+        "scripts": {
+          "validate": [
+            {
+              "payload": {
+                "verdicts": [
+                  {
+                    "verdict": "contradicts",
+                    "reason": "The statements cannot both be true.",
+                    "quote_a": "this sentence never appears in the captured page",
+                    "quote_b": "Jensen Huang remains Nvidia's chief executive and is still in the job, the company said."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "checks": [
+        {
+          "id": "downgraded",
+          "predicate": "equals",
+          "path": "judgements.0.label",
+          "expected": "unrelated"
+        },
+        {
+          "id": "guard_method",
+          "predicate": "equals",
+          "path": "judgements.0.method",
+          "expected": "guard:quote_not_found"
+        },
+        {
+          "id": "no_conflict",
+          "predicate": "equals",
+          "path": "conflict_count",
+          "expected": 0
+        },
+        {
+          "id": "not_conflicted",
+          "predicate": "equals",
+          "path": "state.conflicted",
+          "expected": false
+        },
+        {
+          "id": "outcome_plain",
+          "predicate": "equals",
+          "path": "outcome",
+          "expected": ""
+        }
+      ]
+    },
+    {
+      "id": "consistency.qualitative_judgement_failed",
+      "suite": "consistency",
+      "premise": "A judgment call that fails records judgement_failed and leaves the run exactly as it was.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "qualitative",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Nvidia chief executive Jensen Huang has resigned from the company.",
+            "quote": "Nvidia chief executive Jensen Huang has resigned from the company."
+          },
+          {
+            "source": "b",
+            "text": "Jensen Huang remains Nvidia's chief executive and is still in the job, the company said.",
+            "quote": "Jensen Huang remains Nvidia's chief executive and is still in the job, the company said."
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "status",
+          "predicate": "equals",
+          "path": "report.status",
+          "expected": "judgement_failed"
+        },
+        {
+          "id": "reason_recorded",
+          "predicate": "contains",
+          "path": "reason",
+          "expected": "failed"
+        },
+        {
+          "id": "no_conflict",
+          "predicate": "equals",
+          "path": "conflict_count",
+          "expected": 0
+        },
+        {
+          "id": "not_conflicted",
+          "predicate": "equals",
+          "path": "state.conflicted",
+          "expected": false
+        },
+        {
+          "id": "outcome_plain",
+          "predicate": "equals",
+          "path": "outcome",
+          "expected": ""
+        }
+      ]
+    },
+    {
+      "id": "consistency.qualitative_cap_leftover",
+      "suite": "consistency",
+      "premise": "Over the cap the pass judges 24 pairs and counts the rest as leftovers instead of dropping them silently.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "candidates",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Acme hired engineers in Berlin.",
+            "quote": "Acme hired engineers in Berlin."
+          },
+          {
+            "source": "b",
+            "text": "Acme hired engineers in Munich.",
+            "quote": "Acme hired engineers in Munich."
+          },
+          {
+            "source": "c",
+            "text": "Acme hired engineers in Hamburg.",
+            "quote": "Acme hired engineers in Hamburg."
+          },
+          {
+            "source": "d",
+            "text": "Acme hired engineers in Cologne.",
+            "quote": "Acme hired engineers in Cologne."
+          },
+          {
+            "source": "e",
+            "text": "Acme hired engineers in Stuttgart.",
+            "quote": "Acme hired engineers in Stuttgart."
+          },
+          {
+            "source": "f",
+            "text": "Acme hired engineers in Dresden.",
+            "quote": "Acme hired engineers in Dresden."
+          },
+          {
+            "source": "g",
+            "text": "Acme hired engineers in Leipzig.",
+            "quote": "Acme hired engineers in Leipzig."
+          },
+          {
+            "source": "h",
+            "text": "Acme hired engineers in Bremen.",
+            "quote": "Acme hired engineers in Bremen."
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "capped",
+          "predicate": "equals",
+          "path": "count",
+          "expected": 24
+        },
+        {
+          "id": "leftovers_counted",
+          "predicate": "equals",
+          "path": "leftover",
+          "expected": 4
+        }
+      ]
+    },
+    {
+      "id": "consistency.qualitative_budget_skipped",
+      "suite": "consistency",
+      "premise": "Below the budget floor the judgment is skipped before any call, and the skip is recorded.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "qualitative",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Nvidia chief executive Jensen Huang has resigned from the company.",
+            "quote": "Nvidia chief executive Jensen Huang has resigned from the company."
+          },
+          {
+            "source": "b",
+            "text": "Jensen Huang remains Nvidia's chief executive and is still in the job, the company said.",
+            "quote": "Jensen Huang remains Nvidia's chief executive and is still in the job, the company said."
+          }
+        ],
+        "remaining_s": 5
+      },
+      "checks": [
+        {
+          "id": "status",
+          "predicate": "equals",
+          "path": "report.status",
+          "expected": "skipped: budget"
+        },
+        {
+          "id": "no_call",
+          "predicate": "length",
+          "path": "validate_prompts",
+          "expected": 0
+        },
+        {
+          "id": "pair_counted",
+          "predicate": "equals",
+          "path": "report.candidates",
+          "expected": 1
+        },
+        {
+          "id": "no_conflict",
+          "predicate": "equals",
+          "path": "conflict_count",
+          "expected": 0
+        }
+      ]
+    },
+    {
+      "id": "consistency.qualitative_deterministic",
+      "suite": "consistency",
+      "premise": "The same claims produce the same pair order twice, highest overlap first.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "candidates",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Nvidia chief executive Jensen Huang has resigned from the company.",
+            "quote": "Nvidia chief executive Jensen Huang has resigned from the company."
+          },
+          {
+            "source": "b",
+            "text": "Jensen Huang remains Nvidia's chief executive and is still in the job, the company said.",
+            "quote": "Jensen Huang remains Nvidia's chief executive and is still in the job, the company said."
+          },
+          {
+            "source": "c",
+            "text": "Acme hired 400 engineers in 2024.",
+            "quote": "Acme hired 400 engineers in 2024."
+          },
+          {
+            "source": "d",
+            "text": "Acme opened an office in Berlin in 2024.",
+            "quote": "Acme opened an office in Berlin in 2024."
+          },
+          {
+            "source": "e",
+            "text": "Nvidia hired 900 engineers in Berlin in 2024.",
+            "quote": "Nvidia hired 900 engineers in Berlin in 2024."
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "stable_order",
+          "predicate": "equals",
+          "path": "stable",
+          "expected": true
+        },
+        {
+          "id": "sorted_desc",
+          "predicate": "equals",
+          "path": "sorted_desc",
+          "expected": true
+        }
+      ]
+    },
+    {
+      "id": "consistency.qualitative_and_numeric",
+      "suite": "consistency",
+      "premise": "A run with a numeric conflict and a qualitative contradiction keeps both records, and neither is re-labelled.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "qualitative",
+        "claims": [
+          {
+            "source": "a",
+            "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24.",
+            "quote": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24"
+          },
+          {
+            "source": "b",
+            "text": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in 2Q24.",
+            "quote": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in 2Q24"
+          },
+          {
+            "source": "c",
+            "text": "Nvidia chief executive Jensen Huang has resigned from the company.",
+            "quote": "Nvidia chief executive Jensen Huang has resigned from the company."
+          },
+          {
+            "source": "d",
+            "text": "Jensen Huang remains Nvidia's chief executive and is still in the job, the company said.",
+            "quote": "Jensen Huang remains Nvidia's chief executive and is still in the job, the company said."
+          }
+        ],
+        "scripts": {
+          "validate": [
+            {
+              "payload": {
+                "verdicts": [
+                  {
+                    "verdict": "contradicts",
+                    "reason": "One statement says he left the company; the other says he is still in the job.",
+                    "quote_a": "Nvidia chief executive Jensen Huang has resigned from the company.",
+                    "quote_b": "Jensen Huang remains Nvidia's chief executive and is still in the job, the company said."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "checks": [
+        {
+          "id": "two_conflicts",
+          "predicate": "length",
+          "path": "conflicts",
+          "expected": 2
+        },
+        {
+          "id": "numeric_kind",
+          "predicate": "equals",
+          "path": "conflicts.0.kind",
+          "expected": "value_mismatch"
+        },
+        {
+          "id": "numeric_no_judgement",
+          "predicate": "equals",
+          "path": "conflicts.0.judgement",
+          "expected": null
+        },
+        {
+          "id": "numeric_value",
+          "predicate": "equals",
+          "path": "conflicts.0.values.0.value",
+          "expected": 7.1
+        },
+        {
+          "id": "qualitative_kind",
+          "predicate": "equals",
+          "path": "conflicts.1.kind",
+          "expected": "qualitative_contradiction"
+        },
+        {
+          "id": "qualitative_judged",
+          "predicate": "equals",
+          "path": "conflicts.1.judgement.label",
+          "expected": "contradicts"
+        },
+        {
+          "id": "outcome",
+          "predicate": "equals",
+          "path": "outcome",
+          "expected": "succeeded (conflicted)"
+        }
+      ]
     }
   ]
 }

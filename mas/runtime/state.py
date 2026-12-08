@@ -30,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from mas.agents.writer import Answer
 from mas.contracts import format_ts, new_run_id, utc_now
 from mas.ledger.models import ConflictRecord
+from mas.runtime.consistency import QualitativeReport
 
 RunStatus = Literal["queued", "running", "interrupted", "succeeded", "failed", "cancelled"]
 """Every state a run can be in, including the two the API adds.
@@ -146,6 +147,11 @@ class Counters(BaseModel):
     unsigned_claims: int = Field(default=0, ge=0)
     conflicts: int = Field(default=0, ge=0)
     conflict_violations: int = Field(default=0, ge=0)
+    # The qualitative pass (additive; zero when there was no candidate pair).
+    qualitative_candidates: int = Field(default=0, ge=0)
+    qualitative_judged: int = Field(default=0, ge=0)
+    qualitative_leftover: int = Field(default=0, ge=0)
+    qualitative_conflicts: int = Field(default=0, ge=0)
 
     def count_verdict(self, verdict: str) -> None:
         self.verdicts[verdict] = self.verdicts.get(verdict, 0) + 1
@@ -179,6 +185,8 @@ class RunState(BaseModel):
     conflicts: list[ConflictRecord] = Field(default_factory=list)
     conflicted: bool = False
     outcome: str = ""
+    # What the one qualitative judgment did, including a skip or a failure.
+    qualitative: QualitativeReport | None = None
     # Build mode (additive; a research run leaves these at their defaults).
     build_title: str = ""
     build_sections: list[BuildSection] = Field(default_factory=list)

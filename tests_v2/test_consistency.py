@@ -30,7 +30,11 @@ from mas.ledger.models import (
 )
 from mas.runtime.consistency import (
     MAX_AMBIGUITY_CALLS,
+    MIN_JUDGEMENT_BUDGET_S,
+    PairJudgement,
+    candidate_pairs,
     detect_conflicts,
+    detect_qualitative,
     parse_signature,
 )
 from mas.runtime.state import RunState
@@ -372,7 +376,7 @@ def test_the_retry_message_names_the_group_and_forbids_picking_one() -> None:
     record = acme_conflict()
     message = conflict_retry_message([record])
     assert record.group_id in message
-    assert "either name both values and both sources" in message
+    assert "either name both sides (both values, or both statements)" in message
     assert "Do not average" in message
 
 
@@ -393,3 +397,307 @@ def test_an_answer_with_no_conflict_has_no_outcomes() -> None:
     settled, outcomes, partial = settle_conflicts(answer, [ACME], [])
     assert (settled, outcomes, partial) == (answer, [], [])
     assert isinstance(settled, Answer)
+
+
+# ---------------------------------------------------------------------------
+# Qualitative pairs: the resignation case and its negatives
+# ---------------------------------------------------------------------------
+
+RESIGNED = "Nvidia chief executive Jensen Huang has resigned from the company."
+STAYED = (
+    "Jensen Huang remains Nvidia's chief executive and is still in the job, "
+    "the company said."
+)
+
+
+def qualitative_pair() -> tuple[Claim, Claim]:
+    # The quote is the whole sentence: the guard refuses a quote cut mid-word.
+    return claim(RESIGNED, quote=RESIGNED), claim(STAYED, quote=STAYED)
+
+
+def snapshots_for(*claims: Claim) -> dict[str, str]:
+    return {item.claim_id: item.text + "\nMore context follows." for item in claims}
+
+
+def test_a_resignation_and_a_still_in_the_job_claim_are_a_candidate_pair() -> None:
+    first, second = qualitative_pair()
+    pairs = candidate_pairs([first, second])
+    assert len(pairs) == 1
+    assert pairs[0].claim_ids == (first.claim_id, second.claim_id)
+    assert pairs[0].score >= 0.6
+    assert {"nvidia", "jensen", "huang"} <= set(pairs[0].shared)
+    assert pairs[0].period == ""
+
+
+def test_claims_that_share_only_the_company_are_not_paired() -> None:
+    pairs = candidate_pairs(
+        [
+            claim("Acme hired 400 engineers in 2024."),
+            claim("Acme opened an office in Berlin in 2024."),
+        ]
+    )
+    assert pairs == []
+
+
+def test_the_same_source_is_never_paired_with_itself() -> None:
+    source = new_source_id()
+    pairs = candidate_pairs(
+        [
+            claim(RESIGNED, source=source),
+            claim(STAYED, source=source),
+        ]
+    )
+    assert pairs == []
+
+
+def test_a_difference_that_is_only_the_number_is_not_a_qualitative_pair() -> None:
+    pairs = candidate_pairs(
+        [
+            claim("Acme hired 400 engineers in 2024."),
+            claim("Acme hired 500 engineers in 2024."),
+        ]
+    )
+    assert pairs == []
+
+
+def test_a_pair_with_a_period_on_one_side_only_is_not_compared() -> None:
+    pairs = candidate_pairs(
+        [
+            claim("Nvidia chief executive Jensen Huang resigned from the company in 2024."),
+            claim("Jensen Huang remains Nvidia's chief executive and is still in the job."),
+        ]
+    )
+    assert pairs == []
+
+
+def test_overlapping_periods_are_compatible() -> None:
+    pairs = candidate_pairs(
+        [
+            claim("Acme reported revenue of $4.2 billion in 2021."),
+            claim("Acme reported revenue of $4.4 billion in 4Q21."),
+        ]
+    )
+    assert len(pairs) == 1
+
+
+def test_pairs_are_capped_ordered_and_deterministic() -> None:
+    cities = ["Berlin", "Munich", "Hamburg", "Cologne", "Stuttgart", "Dresden", "Leipzig", "Bremen"]
+    claims = [claim(f"Acme hired engineers in {city}.") for city in cities]
+    first = candidate_pairs(claims)
+    second = candidate_pairs(claims)
+    assert len(first) == 24
+    assert first.leftover == 4
+    assert [pair.pair_id for pair in first] == [pair.pair_id for pair in second]
+    scores = [pair.score for pair in first]
+    assert scores == sorted(scores, reverse=True)
+
+
+def test_a_smaller_cap_counts_the_leftovers() -> None:
+    claims = [claim(f"Acme hired engineers in {city}.") for city in ("Berlin", "Munich", "Hamburg", "Bremen")]
+    pairs = candidate_pairs(claims, max_pairs=2)
+    assert len(pairs) == 2
+    assert pairs.leftover == 4
+
+
+# ---------------------------------------------------------------------------
+# Qualitative judgment and its guards
+# ---------------------------------------------------------------------------
+
+
+def contradicting_judge(quote_a: str | None = None, quote_b: str | None = None) -> Any:
+    def judge(pairs: Sequence[Any], index: Any) -> list[PairJudgement]:
+        del index
+        return [
+            PairJudgement(
+                pair_id=pairs[0].pair_id,
+                verdict="contradicts",
+                reason="one says he left; the other says he is still in the job",
+                quote_a=quote_a if quote_a is not None else pairs[0].claim_a.quote,
+                quote_b=quote_b if quote_b is not None else pairs[0].claim_b.quote,
+            )
+        ]
+
+    return judge
+
+
+def test_a_contradiction_keeps_both_quotes_at_real_offsets() -> None:
+    first, second = qualitative_pair()
+    result = detect_qualitative(
+        [first, second],
+        judge=contradicting_judge(),
+        snapshots=snapshots_for(first, second),
+    )
+    assert result.report.status == "judged"
+    assert result.report.contradictions == 1
+    record = result.conflicts[0]
+    assert record.kind == "qualitative_contradiction"
+    assert record.judgement is not None
+    assert record.judgement.offset_a == first.text.index(RESIGNED)
+    assert record.judgement.offset_b == 0
+    assert record.claim_ids == [first.claim_id, second.claim_id]
+    assert "winner" not in type(record).model_fields
+
+
+def test_a_fabricated_quote_downgrades_the_verdict() -> None:
+    first, second = qualitative_pair()
+    result = detect_qualitative(
+        [first, second],
+        judge=contradicting_judge(quote_a="this sentence never appears in the page"),
+        snapshots=snapshots_for(first, second),
+    )
+    verdict = result.report.judgements[0]
+    assert verdict.label == "unrelated"
+    assert verdict.method == "guard:quote_not_found"
+    assert verdict.offset_a is None
+    assert result.conflicts == ()
+
+
+def test_a_quote_that_ends_mid_word_is_not_a_quote() -> None:
+    first, second = qualitative_pair()
+    result = detect_qualitative(
+        [first, second],
+        judge=contradicting_judge(quote_a=RESIGNED[:25]),
+        snapshots=snapshots_for(first, second),
+    )
+    assert result.report.judgements[0].method == "guard:quote_not_found"
+
+
+def test_a_missing_snapshot_cannot_support_a_contradiction() -> None:
+    first, second = qualitative_pair()
+    result = detect_qualitative(
+        [first, second],
+        judge=contradicting_judge(),
+        snapshots={first.claim_id: first.text},
+    )
+    assert result.report.judgements[0].method == "guard:quote_not_found"
+    assert result.conflicts == ()
+
+
+def test_a_failed_judge_is_recorded_and_invents_nothing() -> None:
+    def judge(pairs: Sequence[Any], index: Any) -> list[PairJudgement]:
+        raise RuntimeError("the provider refused")
+
+    first, second = qualitative_pair()
+    result = detect_qualitative(
+        [first, second], judge=judge, snapshots=snapshots_for(first, second)
+    )
+    assert result.report.status == "judgement_failed"
+    assert "provider refused" in result.report.reason
+    assert result.conflicts == ()
+    assert result.report.candidates == 1
+    assert result.report.judged == 0
+
+
+def test_below_the_budget_floor_the_judgment_is_skipped_without_a_call() -> None:
+    calls = 0
+
+    def judge(pairs: Sequence[Any], index: Any) -> list[PairJudgement]:
+        nonlocal calls
+        calls += 1
+        return []
+
+    first, second = qualitative_pair()
+    result = detect_qualitative(
+        [first, second],
+        judge=judge,
+        snapshots=snapshots_for(first, second),
+        remaining_s=MIN_JUDGEMENT_BUDGET_S - 1,
+    )
+    assert result.report.status == "skipped: budget"
+    assert calls == 0
+    assert result.report.candidates == 1
+
+
+def test_an_unanswered_pair_is_recorded_as_invalid_output() -> None:
+    first, second = qualitative_pair()
+    result = detect_qualitative(
+        [first, second],
+        judge=lambda pairs, index: [],
+        snapshots=snapshots_for(first, second),
+    )
+    verdict = result.report.judgements[0]
+    assert verdict.label == "unrelated"
+    assert verdict.method == "guard:invalid_output"
+    assert result.conflicts == ()
+
+
+def test_a_consistent_pair_is_not_a_conflict() -> None:
+    first, second = qualitative_pair()
+
+    def judge(pairs: Sequence[Any], index: Any) -> list[PairJudgement]:
+        return [
+            PairJudgement(
+                pair_id=pairs[0].pair_id,
+                verdict="consistent",
+                reason="the two statements describe different moments",
+            )
+        ]
+
+    result = detect_qualitative(
+        [first, second], judge=judge, snapshots=snapshots_for(first, second)
+    )
+    assert result.report.status == "judged"
+    assert result.report.judgements[0].label == "consistent"
+    assert result.conflicts == ()
+
+
+def test_the_report_round_trips_in_the_run_state() -> None:
+    first, second = qualitative_pair()
+    result = detect_qualitative(
+        [first, second],
+        judge=contradicting_judge(),
+        snapshots=snapshots_for(first, second),
+    )
+    state = RunState.new("did he resign?", run_id="run_test")
+    state.qualitative = result.report
+    state.conflicts = list(result.conflicts)
+    restored = RunState.model_validate_json(state.model_dump_json())
+    assert restored.qualitative == result.report
+    assert restored.conflicts == list(result.conflicts)
+    assert restored.qualitative is not None
+    assert restored.qualitative.contradictions == 1
+
+
+# ---------------------------------------------------------------------------
+# The writer, for a qualitative group
+# ---------------------------------------------------------------------------
+
+
+def qualitative_conflict() -> tuple[ConflictRecord, Claim, Claim]:
+    first, second = qualitative_pair()
+    result = detect_qualitative(
+        [first, second],
+        judge=contradicting_judge(),
+        snapshots=snapshots_for(first, second),
+    )
+    return result.conflicts[0], first, second
+
+
+def test_the_qualitative_section_names_statements_not_values() -> None:
+    record, first, second = qualitative_conflict()
+    system, user = writer_prompt(
+        "Did he resign?", [first, second], [], conflicts=[record]
+    )
+    assert "Sources disagree about these claims" in user
+    assert "two supported statements" in user
+    assert "cannot both be true" in user
+    assert RESIGNED in user and STAYED in user
+    assert "Cross-source disagreements" in system
+
+
+def test_settle_conflicts_applies_to_a_qualitative_group() -> None:
+    record, first, second = qualitative_conflict()
+    presented = finalise_answer(
+        f"The CEO resigned [{first.claim_id}], a second source says otherwise [{second.claim_id}].",
+        [first, second],
+    )
+    settled, outcomes, partial = settle_conflicts(presented, [first, second], [record])
+    assert partial == []
+    assert outcomes[0].handling == "presented"
+    assert settled.cited_claim_ids == [first.claim_id, second.claim_id]
+
+    one_sided = finalise_answer(f"The CEO resigned [{first.claim_id}].", [first, second])
+    settled, outcomes, partial = settle_conflicts(one_sided, [first, second], [record])
+    assert partial == [record]
+    assert outcomes[0].handling == "violated"
+    assert settled.cited_claim_ids == []

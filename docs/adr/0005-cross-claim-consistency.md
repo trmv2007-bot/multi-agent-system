@@ -1,6 +1,6 @@
 # ADR 0005 — Detect cross-claim conflicts, never resolve them
 
-Status: accepted, 2026-12-08. Adds phase 9 to v2.
+Status: accepted, 2026-12-08. Adds phase 9 to v2; extended by phase 10.
 
 ## Context
 
@@ -52,3 +52,32 @@ turns an evidence question into a vote.
 * The existing answer text for a run with no conflict is unchanged: the prompt
   and the citation checks are byte-identical to phase 3 when `conflicts` is
   empty.
+
+## Phase 10 addendum — qualitative contradictions (2026-12-08)
+
+The phase-8 sweep produced a contradiction the signature parser cannot see: one
+source reported a resignation, another reported the same person still in the
+job. Neither claim carries a comparable number, so phase 9 had nothing to group.
+Phase 10 adds a second, bounded pass rather than widening the numeric parser.
+
+1. **Deterministic candidates first.** The pass pairs supported claims from
+   different sources by a shared signature subject, or by a tested content-word
+   overlap (0.6, two shared words) when neither has a signature. Same-source
+   pairs, pairs the numeric detector already groups, and pairs whose only
+   difference is a number are excluded; the cap is 24 ordered pairs, and what
+   did not fit is counted.
+2. **One judgment, quote-guarded.** One call on the validator's family answers
+   `contradicts`/`consistent`/`unrelated` per pair. A `contradicts` survives
+   only with two quotes that `find_quote` locates in their own snapshots; a
+   verdict without them is downgraded to `unrelated` with
+   `method="guard:quote_not_found"`. A failed call records `judgement_failed`
+   and adds nothing; a low budget records `skipped: budget`.
+3. **Downstream is phase 9's policy, unchanged.** A kept contradiction is a
+   `ConflictRecord` with `kind="qualitative_contradiction"`, the same
+   all-or-nothing citation rule in the writer, the same `succeeded
+   (conflicted)` outcome, API field and dashboard badge. It still has no winner:
+   recency, authority and tie-breaks are not evidence for either kind.
+
+The cost is one extra model call per run that has at least one candidate pair,
+bounded by the pair cap and the 30-second budget floor. The failure mode is
+unchanged from phase 9: a missed conflict, never an invented one.

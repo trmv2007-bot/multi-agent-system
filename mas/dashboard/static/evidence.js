@@ -251,13 +251,11 @@ export class EvidencePanel {
     section.append(label);
     const values = (group.values ?? []).map((item) => item.display).join(" vs ");
     const handled = group.handling === "presented" ? "presented in the answer" : group.handling === "omitted" ? "omitted from the answer" : "not presented";
-    section.append(
-      element(
-        "p",
-        "panel__note",
-        `${values} for the same ${group.metric} in ${group.period}. The run handled this as ${handled}; it does not pick a value.`,
-      ),
-    );
+    const note =
+      group.kind === "qualitative_contradiction"
+        ? `${values} — two supported statements that cannot both be true. The run handled this as ${handled}; it does not pick a side.`
+        : `${values} for the same ${group.metric} in ${group.period}. The run handled this as ${handled}; it does not pick a value.`;
+    section.append(element("p", "panel__note", note));
     const list = element("ul", "conflict-list");
     for (const item of group.values ?? []) {
       const row = element("li", "conflict-side");
