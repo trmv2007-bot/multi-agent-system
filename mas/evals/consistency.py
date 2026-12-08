@@ -35,18 +35,28 @@ from types import SimpleNamespace
 from typing import Any, Final, cast
 
 from mas.agents.context import AgentContext
-from mas.agents.writer import write_answer, writer_prompt
+from mas.agents.writer import Answer, write_answer, writer_prompt
 from mas.contracts import digest, new_claim_id, utc_now
 from mas.evals.ledger import ScriptedSupervisor
 from mas.ledger.models import (
     AmbiguityVerdict,
     Claim,
+    QualitativeLabel,
     SnapshotText,
     finalise_verdict,
 )
 from mas.ledger.snapshots import SnapshotStore
 from mas.ledger.store import LedgerStore
-from mas.runtime.consistency import detect_conflicts, parse_signature, signatures_of
+from mas.runtime.consistency import (
+    MAX_PAIRS,
+    Pair,
+    PairJudgement,
+    candidate_pairs,
+    detect_conflicts,
+    detect_qualitative,
+    parse_signature,
+    signatures_of,
+)
 from mas.runtime.engine import RunContext, RunStore
 from mas.runtime.research import ConsistencyNode, FinishNode
 from mas.runtime.state import RunState
@@ -287,10 +297,17 @@ class _EvalSupervisor:
         return SimpleNamespace(calls=len(self._inner.requests), retries=0)
 
 
-def _run_context(fixture: _Fixture, supervisor: Any | None = None) -> RunContext:
+def _run_context(
+    fixture: _Fixture,
+    supervisor: Any | None = None,
+    *,
+    remaining_s: float | None = None,
+) -> RunContext:
     store = RunStore(fixture.workdir / "state")
     budget: RunBudget = fixture.settings.budgets.to_budget()
     budget.stop_check = lambda: False
+    if remaining_s is not None:
+        budget.started_at = budget.clock() - (budget.deadline_s - remaining_s)
     registry = Registry(permissions=PERMISSIONS)
     return RunContext(
         settings=fixture.settings,
@@ -392,8 +409,6 @@ def _scene_finish(fixture: _Fixture, spec: Mapping[str, Any]) -> Mapping[str, An
     conflicts = detect_conflicts(fixture.claims, label=_labels(spec))
     state = RunState.new("Which share is right?", run_id=fixture.run_id)
     state.conflicts = conflicts
-    from mas.agents.writer import Answer
-
     state.answer = Answer(text="The two sources disagree.", word_count=4)
     ctx = _run_context(fixture)
     result = asyncio.run(FinishNode().run(state, ctx))
@@ -405,6 +420,159 @@ def _scene_finish(fixture: _Fixture, spec: Mapping[str, Any]) -> Mapping[str, An
     }
 
 
+# ---------------------------------------------------------------------------
+# Qualitative pairs
+# ---------------------------------------------------------------------------
+
+
+def _pair_document(pair: Pair) -> dict[str, Any]:
+    return {
+        "pair_id": pair.pair_id,
+        "group_id": pair.group_id,
+        "claim_ids": list(pair.claim_ids),
+        "score": round(pair.score, 3),
+        "shared": list(pair.shared),
+        "subject": pair.subject,
+        "period": pair.period,
+    }
+
+
+def _max_pairs(spec: Mapping[str, Any]) -> int:
+    return int(spec.get("max_pairs", MAX_PAIRS))
+
+
+def _scene_candidates(fixture: _Fixture, spec: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The deterministic pair set, twice, so a case can prove it repeats."""
+    first = candidate_pairs(fixture.claims, max_pairs=_max_pairs(spec))
+    second = candidate_pairs(fixture.claims, max_pairs=_max_pairs(spec))
+    order = [pair.pair_id for pair in first]
+    scores = [pair.score for pair in first]
+    return {
+        "pairs": [_pair_document(pair) for pair in first],
+        "count": len(first),
+        "leftover": first.leftover,
+        "order": order,
+        "order_again": [pair.pair_id for pair in second],
+        "stable": order == [pair.pair_id for pair in second],
+        "scores": scores,
+        "sorted_desc": scores == sorted(scores, reverse=True),
+        "shared": [list(pair.shared) for pair in first],
+    }
+
+
+def _scene_qualitative(fixture: _Fixture, spec: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The real node: pairs in, one judged call, conflicts and outcome out."""
+    remaining = spec.get("remaining_s")
+    state = RunState.new("Did the chief executive resign or stay?", run_id=fixture.run_id)
+    state.claims = [claim.claim_id for claim in fixture.claims]
+    for key, snapshot in fixture.sources.items():
+        state.add_source(_source_ref(snapshot, key))
+    ctx = _run_context(
+        fixture, remaining_s=None if remaining is None else float(remaining)
+    )
+    asyncio.run(ConsistencyNode().run(state, ctx))
+    if spec.get("finish", True):
+        state.answer = Answer(text="The sources disagree.", word_count=3)
+        asyncio.run(FinishNode().run(state, ctx))
+    report = state.qualitative
+    pairs = candidate_pairs(fixture.claims, max_pairs=_max_pairs(spec))
+    return {
+        "state": state.model_dump(mode="json"),
+        "outcome": state.outcome,
+        "status": report.status if report is not None else "",
+        "reason": report.reason if report is not None else "",
+        "report": None if report is None else report.model_dump(mode="json"),
+        "kinds": [record.kind for record in state.conflicts],
+        "conflict_count": len(state.conflicts),
+        "conflicts": [record.model_dump(mode="json") for record in state.conflicts],
+        "judgements": [
+            verdict.model_dump(mode="json")
+            for verdict in (report.judgements if report is not None else [])
+        ],
+        "pairs": [_pair_document(pair) for pair in pairs],
+        "pairs_leftover": pairs.leftover,
+        "validate_prompts": fixture.supervisor.prompts_for("validate"),
+        "events": [event.kind for event in fixture.trace.read(fixture.run_id)],
+        "counters": state.counters.model_dump(mode="json"),
+    }
+
+
+def _judge_from_spec(spec: Mapping[str, Any]) -> Any:
+    """A scripted judgment: contradicts, fabricated, consistent, or a failure."""
+    mode = str(spec.get("judge", "contradicts"))
+
+    def judge(pairs: Sequence[Pair], index: Mapping[str, Claim]) -> list[PairJudgement]:
+        del index
+        if mode == "fail":
+            raise RuntimeError("the judgment provider refused")
+        verdicts: list[PairJudgement] = []
+        for pair in pairs:
+            verdict: QualitativeLabel = (
+                "contradicts" if mode in {"contradicts", "fabricated"} else "consistent"
+            )
+            quote_a = pair.claim_a.quote
+            if mode == "fabricated":
+                quote_a = "this sentence never appears in the captured page"
+            verdicts.append(
+                PairJudgement(
+                    pair_id=pair.pair_id,
+                    verdict=verdict,
+                    reason=(
+                        "the two statements cannot both be true"
+                        if verdict == "contradicts"
+                        else "both can be true"
+                    ),
+                    quote_a=quote_a if verdict == "contradicts" else "",
+                    quote_b=pair.claim_b.quote if verdict == "contradicts" else "",
+                )
+            )
+        return verdicts
+
+    return judge
+
+
+def _claim_snapshots(fixture: _Fixture) -> dict[str, str]:
+    by_source = {snapshot.source_id: snapshot.text for snapshot in fixture.sources.values()}
+    return {
+        claim.claim_id: by_source[claim.source_id] for claim in fixture.claims
+    }
+
+
+def _scene_qualitative_writer(
+    fixture: _Fixture, spec: Mapping[str, Any]
+) -> Mapping[str, Any]:
+    """The writer is handed a qualitative conflict and checked like any other."""
+    result = detect_qualitative(
+        fixture.claims,
+        judge=_judge_from_spec(spec),
+        snapshots=_claim_snapshots(fixture),
+        max_pairs=_max_pairs(spec),
+    )
+    conflicts = list(result.conflicts)
+    sources = [_writer_source(snapshot, key) for key, snapshot in fixture.sources.items()]
+    answer = write_answer(
+        fixture.ctx,
+        "Did the chief executive resign?",
+        fixture.claims,
+        sources,
+        conflicts=conflicts,
+    )
+    system, user = writer_prompt(
+        "Did the chief executive resign?", fixture.claims, sources, conflicts=conflicts
+    )
+    return {
+        "status": result.report.status,
+        "report": result.report.model_dump(mode="json"),
+        "conflicts": [record.model_dump(mode="json") for record in conflicts],
+        "outcomes": [item.model_dump(mode="json") for item in answer.conflicts],
+        "answer": answer.model_dump(mode="json"),
+        "prompts": fixture.supervisor.prompts_for("write"),
+        "conflict_section": "Sources disagree about these claims" in user,
+        "qualitative_group": "two supported statements" in user,
+        "system_has_rules": "Cross-source disagreements" in system,
+    }
+
+
 _SCENARIOS: Final[dict[str, Callable[[_Fixture, Mapping[str, Any]], Mapping[str, Any]]]] = {
     "signatures": _scene_signatures,
     "detect": _scene_detect,
@@ -413,6 +581,9 @@ _SCENARIOS: Final[dict[str, Callable[[_Fixture, Mapping[str, Any]], Mapping[str,
     "writer": _scene_writer,
     "baseline": _scene_baseline,
     "finish": _scene_finish,
+    "candidates": _scene_candidates,
+    "qualitative": _scene_qualitative,
+    "qualitative_writer": _scene_qualitative_writer,
 }
 
 

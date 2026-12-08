@@ -864,6 +864,111 @@ def test_conflicts_endpoint_reports_both_sides(tmp_path: Path) -> None:
         _assert_conflicts_endpoint(client, manager, Answer, ConflictOutcome, ConflictRecord, ConflictValue, SourceRef, new_claim_id, new_run_id, new_source_id)
 
 
+def test_conflicts_endpoint_reports_a_qualitative_contradiction(tmp_path: Path) -> None:
+    from mas.agents.writer import Answer, ConflictOutcome
+    from mas.contracts import new_claim_id, new_run_id, new_source_id
+    from mas.ledger.models import (
+        ConflictRecord,
+        ConflictValue,
+        QualitativeVerdict,
+    )
+    from mas.runtime.state import SourceRef
+
+    with api_client(tmp_path) as (client, manager, _providers):
+        resigned, stayed = new_claim_id(), new_claim_id()
+        source_a, source_b = new_source_id(), new_source_id()
+        quote_a = "The chief executive has resigned from the company."
+        quote_b = "The chief executive remains in the job, the company said."
+        state = RunState.new("Did the chief executive resign?", run_id=new_run_id())
+        state.sources = [
+            SourceRef(
+                source_id=source_a,
+                url="https://fixture.test/resigned",
+                final_url="https://fixture.test/resigned",
+            ),
+            SourceRef(
+                source_id=source_b,
+                url="https://fixture.test/stayed",
+                final_url="https://fixture.test/stayed",
+            ),
+        ]
+        state.conflicts = [
+            ConflictRecord(
+                group_id="q_test",
+                kind="qualitative_contradiction",
+                subject="chief executive",
+                subject_label="chief executive",
+                metric="",
+                period="",
+                period_label="",
+                unit="",
+                values=[
+                    ConflictValue(
+                        claim_id=resigned,
+                        source_id=source_a,
+                        value=0.0,
+                        display=quote_a,
+                        text=quote_a,
+                        quote=quote_a,
+                    ),
+                    ConflictValue(
+                        claim_id=stayed,
+                        source_id=source_b,
+                        value=0.0,
+                        display=quote_b,
+                        text=quote_b,
+                        quote=quote_b,
+                    ),
+                ],
+                judgement=QualitativeVerdict(
+                    pair_id="p_test",
+                    label="contradicts",
+                    reason="one says he left; the other says he is still in the job",
+                    quote_a=quote_a,
+                    quote_b=quote_b,
+                    offset_a=0,
+                    offset_b=0,
+                ),
+            )
+        ]
+        state.answer = Answer(
+            text="The two sources disagree.",
+            word_count=4,
+            conflicts=[
+                ConflictOutcome(
+                    group_id="q_test",
+                    kind="qualitative_contradiction",
+                    claim_ids=[resigned, stayed],
+                    values=[quote_a, quote_b],
+                    source_ids=[source_a, source_b],
+                    handling="presented",
+                )
+            ],
+        )
+        state.status = "succeeded"
+        state.phase = "finish"
+        state.conflicted = True
+        state.outcome = "succeeded (conflicted)"
+        manager.store.create_run(state)
+        manager.store.save_state(state)
+
+        payload = client.get(f"/runs/{state.run_id}/conflicts").json()
+        assert payload["count"] == 1
+        assert payload["outcome"] == "succeeded (conflicted)"
+        record = payload["conflicts"][0]
+        assert record["kind"] == "qualitative_contradiction"
+        assert record["claim_ids"] == [resigned, stayed]
+        assert record["judgement"]["label"] == "contradicts"
+        assert record["judgement"]["method"] == "model"
+        assert record["judgement"]["offset_a"] == 0
+        assert record["values"][0]["source_url"] == "https://fixture.test/resigned"
+        assert record["values"][1]["source_url"] == "https://fixture.test/stayed"
+
+        detail = client.get(f"/runs/{state.run_id}").json()
+        assert detail["summary"]["conflicts"] == 1
+        assert detail["conflicts"][0]["kind"] == "qualitative_contradiction"
+
+
 def _assert_conflicts_endpoint(  # noqa: PLR0913, PLR0917 - the test's inputs are explicit
     client: TestClient,
     manager: RunManager,

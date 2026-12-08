@@ -328,7 +328,7 @@ class ClaimConflictPayload(_Payload):
     """
 
     group_id: str
-    kind: Literal["value_mismatch", "cross_measure"]
+    kind: Literal["value_mismatch", "cross_measure", "qualitative_contradiction"]
     claim_ids: list[str]
     sources: list[str]
     values: list[float]

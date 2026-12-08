@@ -28,8 +28,9 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date, timedelta
 from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -42,7 +43,10 @@ from mas.ledger.models import (
     ConflictKind,
     ConflictRecord,
     ConflictValue,
+    QualitativeLabel,
+    QualitativeVerdict,
 )
+from mas.ledger.verify import QuoteTooShortError, find_quote
 
 RELATIVE_TOLERANCE: Final = CONFLICT_TOLERANCE
 
@@ -1159,17 +1163,652 @@ def _scope_of(label: str) -> set[str]:
     return {_singular(word) for word in words if _singular(word) in _SCOPE_SINGULAR}
 
 
+# ---------------------------------------------------------------------------
+# Qualitative contradictions: pairs with no comparable number
+# ---------------------------------------------------------------------------
+
+MIN_PAIR_OVERLAP: Final = 0.6
+"""Overlap coefficient a pair needs when the claims share no signature subject.
+
+Three of the smaller claim's five content words, or two of three, must be
+shared. The floor is tested from both sides: ``Acme hired 400 engineers in
+Berlin`` against ``Acme opened an office in Berlin`` shares two of four words,
+scores 0.5, and is not paired — the same entity in the same city is not the same
+subject. ``Nvidia chief executive Jensen Huang has resigned`` against ``Jensen
+Huang remains Nvidia's chief executive`` shares six of seven and is.
+"""
+
+MIN_SHARED_WORDS: Final = 2
+"""One shared word is a topic, not a subject; two is the tested floor."""
+
+_MIN_TOKEN_LEN: Final = 2
+_PLURAL_MIN_LEN: Final = 4
+_ING_MIN_LEN: Final = 5
+_MONTHS_PER_YEAR: Final = 12
+_QUARTERS_PER_YEAR: Final = 4
+_MONTHS_PER_QUARTER: Final = 3
+_YEAR_KEY_LEN: Final = 4
+
+MAX_PAIRS: Final = 24
+"""Candidate pairs one run may send to the judgment call.
+
+A cap is the honest way to keep one call bounded: past it the pairs are counted
+and reported as leftovers, never silently dropped.
+"""
+
+MIN_JUDGEMENT_BUDGET_S: Final = 30.0
+"""Remaining run budget below which the pair judgment is skipped.
+
+A call that would race the run deadline is not a check; it is a coin flip on
+whether the run fails at the finish line. The skip is recorded with its reason.
+"""
+
+_CONTENT_STOP_WORDS: Final = _STOP_WORDS | _REPORTING_WORDS | frozenset(
+    {
+        "about",
+        "after",
+        "against",
+        "all",
+        "also",
+        "among",
+        "and",
+        "any",
+        "are",
+        "as",
+        "at",
+        "be",
+        "because",
+        "been",
+        "before",
+        "being",
+        "between",
+        "both",
+        "but",
+        "by",
+        "can",
+        "could",
+        "did",
+        "do",
+        "does",
+        "done",
+        "during",
+        "each",
+        "for",
+        "from",
+        "further",
+        "had",
+        "has",
+        "have",
+        "he",
+        "her",
+        "here",
+        "him",
+        "his",
+        "how",
+        "however",
+        "in",
+        "into",
+        "is",
+        "it",
+        "its",
+        "may",
+        "might",
+        "more",
+        "most",
+        "must",
+        "no",
+        "not",
+        "now",
+        "of",
+        "on",
+        "once",
+        "only",
+        "or",
+        "other",
+        "our",
+        "out",
+        "over",
+        "own",
+        "same",
+        "she",
+        "should",
+        "since",
+        "so",
+        "some",
+        "still",
+        "such",
+        "than",
+        "that",
+        "the",
+        "their",
+        "them",
+        "then",
+        "there",
+        "these",
+        "they",
+        "this",
+        "those",
+        "through",
+        "to",
+        "too",
+        "under",
+        "until",
+        "up",
+        "very",
+        "was",
+        "we",
+        "were",
+        "what",
+        "when",
+        "where",
+        "which",
+        "while",
+        "who",
+        "whom",
+        "why",
+        "will",
+        "with",
+        "would",
+        "you",
+    }
+)
+
+
+@dataclass(frozen=True)
+class Pair:
+    """Two supported claims from different sources that might contradict.
+
+    A pair is a *candidate*, not a finding: it says the two claims are about
+    the same thing, and that only a judgment can say whether they can both be
+    true. ``score`` is 1.0 when both claims carry the same parsed subject, and
+    the content-word overlap coefficient when they do not.
+    """
+
+    claim_a: Claim
+    claim_b: Claim
+    score: float
+    shared: tuple[str, ...]
+    subject: str
+    subject_label: str
+    period: str = ""
+    period_label: str = ""
+
+    @property
+    def claim_ids(self) -> tuple[str, str]:
+        return (self.claim_a.claim_id, self.claim_b.claim_id)
+
+    @property
+    def _digest(self) -> str:
+        joined = "|".join(sorted(self.claim_ids))
+        return hashlib.sha256(joined.encode("utf-8")).hexdigest()[:16]
+
+    @property
+    def pair_id(self) -> str:
+        return f"p_{self._digest}"
+
+    @property
+    def group_id(self) -> str:
+        return f"q_{self._digest}"
+
+
+class PairList(list[Pair]):
+    """The capped pairs, in judgment order, plus how many qualified past the cap."""
+
+    def __init__(self, pairs: Iterable[Pair], *, leftover: int = 0) -> None:
+        super().__init__(pairs)
+        self.leftover = leftover
+
+
+class PairJudgement(BaseModel):
+    """One model answer about one pair, before code checks its quotes.
+
+    Lenient on purpose: an extra field in a model's JSON should not throw away
+    every verdict in the call. The stored record is
+    :class:`~mas.ledger.models.QualitativeVerdict`, which is strict.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    pair_id: str = ""
+    verdict: QualitativeLabel = "unrelated"
+    reason: str = ""
+    quote_a: str = ""
+    quote_b: str = ""
+    model: str = ""
+
+
+class JudgementPayload(BaseModel):
+    """The JSON the pair judgment returns."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    verdicts: list[PairJudgement] = Field(default_factory=list)
+
+
+JudgeFn = Callable[[Sequence[Pair], ClaimIndex], Sequence[PairJudgement]]
+"""Answer every candidate pair. Raises when the call or its JSON failed."""
+
+
+class QualitativeReport(BaseModel):
+    """What the qualitative pass did, kept whether or not it found anything.
+
+    ``status`` is the honest word for the pass: ``judged`` means the one call
+    answered; ``judgement_failed`` and ``skipped: budget`` mean it did not, and
+    the run is exactly as it was before the pass. ``leftovers`` counts the
+    pairs that qualified past the cap, so a run never hides what it did not ask.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    status: Literal["judged", "judgement_failed", "skipped: budget", "no candidates"]
+    reason: str = ""
+    candidates: int = Field(default=0, ge=0)
+    judged: int = Field(default=0, ge=0)
+    leftovers: int = Field(default=0, ge=0)
+    contradictions: int = Field(default=0, ge=0)
+    judgements: list[QualitativeVerdict] = Field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class QualitativeResult:
+    """The pass's report and the conflicts it justified, in pair order."""
+
+    report: QualitativeReport
+    conflicts: tuple[ConflictRecord, ...] = ()
+
+
+@dataclass(frozen=True)
+class _Prepared:
+    claim: Claim
+    signature: Signature | None
+    tokens: tuple[str, ...]
+    periods: tuple[str, ...]
+
+
+def candidate_pairs(claims: Sequence[Claim], *, max_pairs: int = MAX_PAIRS) -> PairList:
+    """Pairs of supported claims from different sources that might contradict.
+
+    Two claims are paired when they share a normalised subject and a compatible
+    period. When both carry a phase-9 signature the subject is that signature's
+    noun phrase, which is exact; otherwise the pair needs a content-word overlap
+    of at least :data:`MIN_PAIR_OVERLAP` and :data:`MIN_SHARED_WORDS` words.
+
+    Three exclusions keep the one judgment call honest:
+
+    * the same source on both sides (a source contradicting itself is a
+      different problem, and this module does not claim to catch it);
+    * two signatures the numeric detector already groups (``same group_id``);
+    * a pair whose words are identical once numbers are removed — that
+      difference is a number, and phase 9 owns numbers.
+
+    Order is by score, descending, with a stable tie-break on the claim ids, so
+    the same input yields the same order twice. The list is capped at
+    ``max_pairs``; ``leftover`` says how many qualified past the cap.
+    """
+    prepared = [_prepare(claim) for claim in claims]
+    found: list[Pair] = []
+    for index, left in enumerate(prepared):
+        for right in prepared[index + 1 :]:
+            pair = _candidate(left, right)
+            if pair is not None:
+                found.append(pair)
+    found.sort(key=lambda pair: (-pair.score, *sorted(pair.claim_ids)))
+    cap = max(0, max_pairs)
+    return PairList(found[:cap], leftover=max(0, len(found) - cap))
+
+
+def detect_qualitative(  # noqa: PLR0913 - the pass's inputs are deliberately explicit
+    claims: Sequence[Claim],
+    *,
+    judge: JudgeFn | None,
+    snapshots: Mapping[str, str],
+    max_pairs: int = MAX_PAIRS,
+    remaining_s: float | None = None,
+    min_budget_s: float = MIN_JUDGEMENT_BUDGET_S,
+) -> QualitativeResult:
+    """Ask one judgment about the candidate pairs, and keep only quotable finds.
+
+    ``snapshots`` maps claim id to the captured text that claim came from. Every
+    ``contradicts`` verdict is re-checked in code: each quote must be found by
+    :func:`~mas.ledger.verify.find_quote` in its own claim's snapshot at a real
+    offset. One unlocatable quote downgrades the verdict to ``unrelated`` with
+    ``method="guard:quote_not_found"`` — the same rule that stops a validator
+    from asserting support it cannot point at.
+
+    A failed call, bad JSON or a missing judge records ``judgement_failed`` and
+    returns no conflicts: the pass never invents a contradiction. A remaining
+    budget below ``min_budget_s`` skips the call, and says so.
+    """
+    pairs = candidate_pairs(claims, max_pairs=max_pairs)
+    if not pairs:
+        return QualitativeResult(report=QualitativeReport(status="no candidates"))
+    if remaining_s is not None and remaining_s < min_budget_s:
+        return QualitativeResult(
+            report=QualitativeReport(
+                status="skipped: budget",
+                reason=(
+                    f"the run had {remaining_s:.0f}s left, below the {min_budget_s:.0f}s "
+                    "floor for one pair judgment; no call was made"
+                ),
+                candidates=len(pairs),
+                leftovers=pairs.leftover,
+            )
+        )
+    if judge is None:
+        return QualitativeResult(
+            report=QualitativeReport(
+                status="judgement_failed",
+                reason="no pair judgment was configured; the pairs were not judged",
+                candidates=len(pairs),
+                leftovers=pairs.leftover,
+            )
+        )
+    index = {claim.claim_id: claim for claim in claims}
+    try:
+        raw = list(judge(pairs, index))
+    except Exception as exc:  # a failed call is a recorded miss, not a crash
+        return QualitativeResult(
+            report=QualitativeReport(
+                status="judgement_failed",
+                reason=f"the pair judgment failed ({type(exc).__name__}: {exc})",
+                candidates=len(pairs),
+                leftovers=pairs.leftover,
+            )
+        )
+    answered = _match_verdicts(pairs, raw)
+    verdicts: list[QualitativeVerdict] = []
+    conflicts: list[ConflictRecord] = []
+    for pair in pairs:
+        verdict = _settle_verdict(pair, answered.get(pair.pair_id), snapshots)
+        verdicts.append(verdict)
+        if verdict.label == "contradicts":
+            conflicts.append(_qualitative_record(pair, verdict))
+    return QualitativeResult(
+        report=QualitativeReport(
+            status="judged",
+            judged=len(answered),
+            contradictions=len(conflicts),
+            judgements=verdicts,
+            candidates=len(pairs),
+            leftovers=pairs.leftover,
+        ),
+        conflicts=tuple(conflicts),
+    )
+
+
+def _prepare(claim: Claim) -> _Prepared:
+    signature = parse_signature(claim.text, claim_id=claim.claim_id)
+    periods: tuple[str, ...]
+    if signature is not None:
+        periods = (signature.period,)
+    else:
+        periods = tuple(dict.fromkeys(key for _s, _e, key, _l in _period_candidates(claim.text)))
+    return _Prepared(
+        claim=claim,
+        signature=signature,
+        tokens=tuple(_content_tokens(claim.text)),
+        periods=periods,
+    )
+
+
+def _candidate(  # noqa: PLR0911 - one early exit per exclusion
+    left: _Prepared, right: _Prepared
+) -> Pair | None:
+    if left.claim.source_id == right.claim.source_id:
+        return None
+    if left.signature is not None and right.signature is not None:
+        if left.signature.group_id == right.signature.group_id:
+            return None
+        if left.signature.subject != right.signature.subject:
+            return None
+        if not _periods_compatible(left.periods, right.periods):
+            return None
+        return Pair(
+            claim_a=left.claim,
+            claim_b=right.claim,
+            score=1.0,
+            shared=(left.signature.subject,),
+            subject=left.signature.subject,
+            subject_label=left.signature.subject_label or left.signature.subject,
+            period=left.signature.period,
+            period_label=left.signature.period_label,
+        )
+    a_tokens = set(left.tokens)
+    b_tokens = set(right.tokens)
+    shared = a_tokens & b_tokens
+    if len(shared) < MIN_SHARED_WORDS:
+        return None
+    score = len(shared) / min(len(a_tokens), len(b_tokens))
+    if score < MIN_PAIR_OVERLAP:
+        return None
+    if sorted(left.tokens) == sorted(right.tokens):
+        return None
+    if not _periods_compatible(left.periods, right.periods):
+        return None
+    ordered = tuple(dict.fromkeys(word for word in left.tokens if word in shared))
+    subject = " ".join(ordered)
+    period = left.periods[0] if left.periods else (right.periods[0] if right.periods else "")
+    return Pair(
+        claim_a=left.claim,
+        claim_b=right.claim,
+        score=score,
+        shared=ordered,
+        subject=subject,
+        subject_label=subject,
+        period=period,
+    )
+
+
+def _content_tokens(text: str) -> list[str]:
+    tokens: list[str] = []
+    for word in re.findall(r"[a-z0-9]+", text.lower()):
+        if word.isdigit() or word in _CONTENT_STOP_WORDS:
+            continue
+        stem = _simple_stem(word)
+        if len(stem) >= _MIN_TOKEN_LEN:
+            tokens.append(stem)
+    return tokens
+
+
+def _simple_stem(word: str) -> str:
+    if len(word) >= _PLURAL_MIN_LEN and word.endswith("ies"):
+        return word[:-3] + "y"
+    if len(word) >= _PLURAL_MIN_LEN and word.endswith(("ches", "shes", "xes", "zes", "ses")):
+        return word[:-2]
+    if len(word) >= _MIN_STEM_WORD and word.endswith("s") and not word.endswith("ss"):
+        return word[:-1]
+    if len(word) >= _ING_MIN_LEN and word.endswith("ing"):
+        return word[:-3]
+    if len(word) >= _PLURAL_MIN_LEN and word.endswith("ed"):
+        return word[:-2]
+    return word
+
+
+def _periods_compatible(left: Sequence[str], right: Sequence[str]) -> bool:
+    if not left and not right:
+        return True
+    if not left or not right:
+        return False
+    return any(_period_overlaps(a, b) for a in left for b in right)
+
+
+def _period_overlaps(left: str, right: str) -> bool:
+    if left == right:
+        return True
+    left_window = _period_window(left)
+    right_window = _period_window(right)
+    if left_window is not None and right_window is not None:
+        return left_window[0] <= right_window[1] and right_window[0] <= left_window[1]
+    if left.startswith("q") and right.startswith("q"):
+        return left[1:].split(":", maxsplit=1)[0] == right[1:].split(":", maxsplit=1)[0]
+    return False
+
+
+def _period_window(key: str) -> tuple[int, int] | None:  # noqa: PLR0911 - period shapes
+    if len(key) == _YEAR_KEY_LEN and key.isdigit():
+        return (date(int(key), 1, 1).toordinal(), date(int(key), 12, 31).toordinal())
+    if key.startswith("q"):
+        quarter, _sep, year = key[1:].partition(":")
+        if not (quarter.isdigit() and year.isdigit() and 1 <= int(quarter) <= _QUARTERS_PER_YEAR):
+            return None
+        month_number = (int(quarter) - 1) * _MONTHS_PER_QUARTER + 1
+        start = date(int(year), month_number, 1)
+        return (start.toordinal(), _month_end(int(year), month_number).toordinal())
+    if key.startswith("m:"):
+        year_text, _sep, month_text = key[2:].partition("-")
+        if not (
+            year_text.isdigit()
+            and month_text.isdigit()
+            and 1 <= int(month_text) <= _MONTHS_PER_YEAR
+        ):
+            return None
+        start = date(int(year_text), int(month_text), 1)
+        return (start.toordinal(), _month_end(int(year_text), int(month_text)).toordinal())
+    if key.startswith("d:"):
+        try:
+            day = date.fromisoformat(key[2:])
+        except ValueError:
+            return None
+        return (day.toordinal(), day.toordinal())
+    return None
+
+
+def _month_end(year: int, month: int) -> date:
+    if month == _MONTHS_PER_YEAR:
+        return date(year, _MONTHS_PER_YEAR, 31)
+    return date(year, month + 1, 1) - timedelta(days=1)
+
+
+def _match_verdicts(
+    pairs: Sequence[Pair], raw: Sequence[PairJudgement]
+) -> dict[str, PairJudgement]:
+    """Bind verdicts to pairs by id, falling back to position for an empty id."""
+    by_id = {pair.pair_id: pair for pair in pairs}
+    remaining = list(pairs)
+    answered: dict[str, PairJudgement] = {}
+    for item in raw:
+        if not isinstance(item, PairJudgement):
+            continue
+        pair = by_id.get(item.pair_id) if item.pair_id else None
+        if pair is None:
+            if item.pair_id or not remaining:
+                continue
+            pair = remaining[0]
+        if pair.pair_id in answered or pair not in remaining:
+            continue
+        answered[pair.pair_id] = item
+        remaining.remove(pair)
+    return answered
+
+
+def _settle_verdict(
+    pair: Pair, item: PairJudgement | None, snapshots: Mapping[str, str]
+) -> QualitativeVerdict:
+    if item is None:
+        return QualitativeVerdict(
+            pair_id=pair.pair_id,
+            label="unrelated",
+            reason="the pair judgment returned no verdict for this pair",
+            method="guard:invalid_output",
+        )
+    reason = item.reason.strip() or "the pair judgment gave no reason"
+    if item.verdict != "contradicts":
+        return QualitativeVerdict(
+            pair_id=pair.pair_id,
+            label=item.verdict,
+            reason=reason,
+            method="model",
+            model=item.model,
+        )
+    first = _locate(snapshots.get(pair.claim_a.claim_id, ""), item.quote_a)
+    second = _locate(snapshots.get(pair.claim_b.claim_id, ""), item.quote_b)
+    if first is None or second is None:
+        return QualitativeVerdict(
+            pair_id=pair.pair_id,
+            label="unrelated",
+            reason=f"{reason} (guard: both quotes were not found in their own snapshots)",
+            quote_a=item.quote_a,
+            quote_b=item.quote_b,
+            method="guard:quote_not_found",
+            model=item.model,
+        )
+    return QualitativeVerdict(
+        pair_id=pair.pair_id,
+        label="contradicts",
+        reason=reason,
+        quote_a=first[0],
+        quote_b=second[0],
+        offset_a=first[1],
+        offset_b=second[1],
+        method="model",
+        model=item.model,
+    )
+
+
+def _locate(snapshot_text: str, quote: str) -> tuple[str, int] | None:
+    if not snapshot_text or not quote.strip():
+        return None
+    try:
+        match = find_quote(snapshot_text, quote)
+    except QuoteTooShortError:
+        return None
+    if match is None:
+        return None
+    return match.text, match.offset
+
+
+def _qualitative_record(pair: Pair, verdict: QualitativeVerdict) -> ConflictRecord:
+    values = [
+        ConflictValue(
+            claim_id=claim.claim_id,
+            source_id=claim.source_id,
+            value=0.0,
+            display=quote,
+            text=claim.text,
+            quote=claim.quote,
+        )
+        for claim, quote in (
+            (pair.claim_a, verdict.quote_a),
+            (pair.claim_b, verdict.quote_b),
+        )
+    ]
+    return ConflictRecord(
+        group_id=pair.group_id,
+        kind="qualitative_contradiction",
+        subject=pair.subject,
+        subject_label=pair.subject_label,
+        metric="",
+        period=pair.period,
+        period_label=pair.period_label,
+        unit="",
+        values=values,
+        judgement=verdict,
+    )
+
 __all__ = [
     "MAX_AMBIGUITY_CALLS",
+    "MAX_PAIRS",
+    "MIN_JUDGEMENT_BUDGET_S",
+    "MIN_PAIR_OVERLAP",
+    "MIN_SHARED_WORDS",
     "RELATIVE_TOLERANCE",
     "AmbiguityLabel",
     "AmbiguityVerdict",
     "ConflictKind",
     "ConflictRecord",
     "ConflictValue",
+    "JudgeFn",
+    "JudgementPayload",
     "LabelFn",
+    "Pair",
+    "PairJudgement",
+    "PairList",
+    "QualitativeReport",
+    "QualitativeResult",
     "Signature",
+    "candidate_pairs",
     "detect_conflicts",
+    "detect_qualitative",
     "group_signatures",
     "parse_signature",
     "signatures_of",

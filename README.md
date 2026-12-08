@@ -268,17 +268,26 @@ dashboard in Chromium. Nothing in CI touches the network or needs a key.
   sweep, a resignation report and a later reinstatement release both passed
   validation, and the answer repeated both as if they agreed: each claim was
   supported by its own source, and nothing compared the two.
-- **Cross-claim consistency is numeric only.** Phase 9 compares supported
-  claims pairwise: if two of them give the same subject, metric and period in
-  the same unit class and the values differ by more than 1% (after scale
-  conversion), the run records a conflict and the writer must present both
-  values and both sources or omit the group. That catches the 7.1%/7.4% share
-  pair from 2026-12-05. It cannot see a contradiction with no comparable number
-  — the resignation/reinstatement pair has no signature — and it does not weigh
-  recency, authority or revisions: a conflict is presented, never resolved by
-  picking a winner, averaging, or trusting the newer source. A claim whose
-  signature is incomplete is left out rather than forced into a group, so a
-  missed conflict is the failure mode, not a fabricated one.
+- **Cross-claim consistency is bounded, and still misses things.** Phase 9
+  compares supported claims pairwise: if two of them give the same subject,
+  metric and period in the same unit class and the values differ by more than 1%
+  (after scale conversion), the run records a conflict and the writer must
+  present both values and both sources or omit the group. That catches the
+  7.1%/7.4% share pair from 2026-12-05. Phase 10 adds one qualitative pass:
+  supported claims from different sources are paired deterministically (a shared
+  signature subject, or a content-word overlap of at least 0.6 with two shared
+  words; compatible periods; at most 24 pairs), and one call on the validator's
+  model labels each pair `contradicts`, `consistent` or `unrelated`. A
+  `contradicts` is kept only when both of its quotes are found in their own
+  snapshots at a real offset; otherwise it is downgraded with
+  `guard:quote_not_found`, a failed call is `judgement_failed`, and a run below
+  30 seconds of budget records `skipped: budget` instead of racing the deadline.
+  Neither kind is ever resolved by recency, authority or a tie-break: a conflict
+  is presented, and a person decides. The pass still misses: a contradiction
+  phrased without shared content words, a pair whose period appears on one side
+  only, a pair that never gets a quote into the snapshot, and anything past the
+  24-pair cap (counted as leftovers, not judged). A missed conflict is the
+  failure mode, not a fabricated one.
 - **The gateway is the only model route.** The default role chains contain only
   the gateway (`pooled-model` first, `pooled-deepseek` second). The Ollama
   adapter exists but is disabled unless `MAS_OLLAMA_ENABLED=true` and a role

@@ -66,7 +66,7 @@ for a run no live writer holds and no terminal event closed. Section 15.
 | `source.captured` | `source_id`, `url`, `status`, `sha256`, `bytes` | A fetch was persisted as an immutable snapshot. `sha256` addresses the stored text. |
 | `claim.extracted` | `claim_id`, `text`, `source_id` | A claim was extracted from a source. |
 | `claim.verdict` | `claim_id`, `verdict`, `reason`, `validator_model`, `evidence_quote?`, `quote_offset?`, `method?` | A validator graded the claim. `quote_offset` is the character offset of the quote in the captured snapshot. `method` (additive, defaults to `model`) is one of `model`, `guard:quote_not_found`, `guard:invalid_output`, `guard:window`; a reader that ignores it reads a windowed verdict as a full one. |
-| `claim.conflict` | `group_id`, `kind`, `claim_ids`, `sources`, `values`, `displays`, `subject`, `metric`, `period`, `relative_difference`, `tolerance` | Two or more supported claims that cannot all be true as written. Additive in phase 9. `kind` is `value_mismatch` or `cross_measure`; the payload names both sides and carries no winner. |
+| `claim.conflict` | `group_id`, `kind`, `claim_ids`, `sources`, `values`, `displays`, `subject`, `metric`, `period`, `relative_difference`, `tolerance` | Two or more supported claims that cannot all be true as written. Additive in phase 9. `kind` is `value_mismatch`, `cross_measure` or (phase 10) `qualitative_contradiction`; the payload names both sides and carries no winner. A qualitative group's `values` carry the two guarded quotes as displays and `0.0` as numbers; its `judgement` lives on the record in the run state, not in the event. |
 | `answer.delta` | `text` | A streaming chunk of the answer. |
 | `answer.final` | `text`, `claims`, `sources` | The answer, with the IDs of the claims and sources it uses. |
 | `build.file` | `path`, `change`, `bytes` | A file was written by build mode. `change` is `created` or `modified`. |
@@ -527,7 +527,58 @@ qualifier says the answer presents a disagreement instead of hiding it.
 averaging the two, preferring the newer source, or preferring the more
 authoritative one. The record has no `winner` field for the same reason a
 verdict has no confidence score: the system reports the disagreement and the
-evidence behind each side, and a person decides.
+evidence behind each side, and a person decides. The rule is the same for a
+qualitative contradiction: recency, source authority and a tie-break are not
+evidence, and the system uses none of them.
+
+### Qualitative contradictions (phase 10)
+
+The numeric detector cannot see two supported claims that contradict without a
+comparable number: one source reports a resignation, another reports the person
+still in the job. Phase 10 adds one bounded pass after the numeric one.
+
+**Candidate pairs are deterministic.** Two supported claims from **different
+sources** are a candidate when they share a normalised subject and a compatible
+period. When both carry a phase-9 signature the subject is that signature's
+noun phrase, which is exact; otherwise the pair needs a content-word overlap of
+at least 0.6 (stopwords, reporting verbs and bare numbers removed, plurals and
+`-ing`/`-ed` reduced) with at least two shared words. The period rule is: both
+absent, or at least one overlapping key (a year contains its quarters, months
+and dates). A pair is never formed when the two claims come from one source (a
+source contradicting itself is a different problem this pass does not claim to
+catch), when the numeric detector already groups them (`same group_id`), or
+when their words are identical once the numbers are removed — that difference is
+a number, and phase 9 owns numbers. Pairs are ordered by score, descending, with
+a stable tie-break on the claim ids, capped at 24 per run; the pairs past the
+cap are counted as `leftovers` and reported, never dropped silently.
+
+**One judgment call per run.** The candidate pairs go to a single typed call on
+role `validate` (the deepseek family, the same family that validates claims). It
+answers `contradicts`, `consistent` or `unrelated` per pair, with a one-sentence
+reason and, for `contradicts`, one verbatim quote from each claim's snapshot.
+
+**Code enforces the quotes.** A `contradicts` verdict is kept only when both
+quotes are found by `find_quote` in that claim's own snapshot, at a real offset;
+a quote that is too short, missing, or ends inside a longer word is not a quote.
+A verdict without two locatable quotes is downgraded to `unrelated` with
+`method="guard:quote_not_found"`, recorded with the verdict's quotes and no
+offsets. This is the same discipline as a claim verdict: a model cannot assert a
+contradiction whose evidence it cannot point at.
+
+**Failure is a recorded miss, never a find.** A provider error, a bad payload
+or a missing judgment records `judgement_failed` with the reason and adds no
+conflict; the run is exactly as it was before the pass. When the remaining run
+budget is below 30 seconds the call is skipped and recorded as
+`skipped: budget`. Both outcomes carry the candidate count and the leftovers, so
+`RunState.qualitative` and the summary show what was not asked.
+
+**The record and downstream policy are unchanged.** A kept contradiction becomes
+a `ConflictRecord` with `kind="qualitative_contradiction"`, every claim id and
+source id, its two quotes as the values' displays, and a `judgement` field with
+the label, reason, quotes, offsets and method. It goes through the same writer
+rule (present both sides with both sources, or omit both; a one-sided citation is
+stripped, counted and retried once), the same `succeeded (conflicted)` outcome,
+the same `GET /runs/{id}/conflicts` field and the same dashboard badge.
 
 ## 14. The explicit runtime: nodes, state, resume, cancel, replay
 
@@ -686,7 +737,8 @@ a body.
 | GET | `/health` | version, provider, breaker states, queue depth, `provider_configured` (never a key) |
 | POST | `/runs` | 202 `{run_id, status}`; `mode="research"` needs `question` (max 2000 chars), `mode="build"` needs `brief` (max 4000); 422 for the wrong or missing field; 429 when the queue is full |
 | GET | `/runs?limit=` | `{runs: [summary], count}` |
-| GET | `/runs/{run_id}` | `{run_id, state: RunState, summary}` |
+| GET | `/runs/{run_id}` | `{run_id, state: RunState, summary, conflicts}` |
+| GET | `/runs/{run_id}/conflicts` | every disagreement group with its sources joined in: numeric (`value_mismatch`, `cross_measure`) and qualitative (`qualitative_contradiction`, with the judged `judgement`); `{run_id, conflicts, count, outcome}` |
 | GET | `/runs/{run_id}/stream` | SSE, section 6 |
 | GET | `/runs/{run_id}/claims` | claims with their latest verdict, source id and the answer span of the `[c_...]` marker |
 | GET | `/runs/{run_id}/claims/{claim_id}` | one claim, every verdict version, the evidence quote and offset, the source metadata |

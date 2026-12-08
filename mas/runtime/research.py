@@ -43,9 +43,15 @@ from mas.ledger.store import LedgerError, LedgerStore
 from mas.providers.types import Messages
 from mas.runtime.consistency import (
     AmbiguityVerdict,
+    ClaimIndex,
+    JudgeFn,
+    JudgementPayload,
     LabelFn,
+    Pair,
+    PairJudgement,
     Signature,
     detect_conflicts,
+    detect_qualitative,
     signatures_of,
 )
 from mas.runtime.engine import Graph, Node, NodeResult, RunContext, RunStore
@@ -61,6 +67,10 @@ PLAN_ROLE: Final = "classify"
 CONSISTENCY_ROLE: Final = "classify"
 """The ambiguity check is a cheap classification, not a second validation."""
 AMBIGUITY_MAX_TOKENS: Final = 220
+JUDGEMENT_ROLE: Final = "validate"
+"""The pair judgment runs on the validator's family: a second, reasoning check."""
+JUDGEMENT_MAX_TOKENS: Final = 1600
+"""One call answers at most 24 pairs, each with a reason and up to two quotes."""
 MIN_CLAIMS_TO_COMPARE: Final = 2
 MAX_QUERIES: Final = 3
 MAX_QUERY_CHARS: Final = 300
@@ -183,6 +193,83 @@ def make_ambiguity_labeler(ctx: AgentContext, urls: dict[str, str]) -> LabelFn:
         )
 
     return label
+
+
+_JUDGEMENT_SYSTEM: Final = """\
+You compare pairs of supported claims taken from different sources. For each
+pair answer exactly one label.
+
+- "contradicts": the two statements cannot both be true at the same time. One
+  says a person left a job and the other says they are still in it; one says a
+  thing opened and the other says it closed; one says a policy exists and the
+  other says it was repealed.
+- "consistent": both can be true at once. They describe different things, or
+  one refines the other.
+- "unrelated": they share words but are not about the same thing.
+
+Never say which source is right, which is newer, or which is more authoritative.
+A contradiction is a fact about the two statements, not about the sources.
+
+Return JSON only:
+{"verdicts": [{"pair_id": "...", "verdict": "contradicts"|"consistent"|"unrelated",
+  "reason": "one sentence", "quote_a": "...", "quote_b": "..."}]}
+
+For "contradicts", quote_a and quote_b must be copied verbatim from the evidence
+quote shown for that claim — a contiguous piece of it, at least 12 characters —
+and each must appear in that claim's own source. Code checks this: a
+contradiction whose quotes cannot be found is downgraded to "unrelated". Leave
+both quotes empty for the other labels. Do not merge pairs or answer a pair
+twice."""
+
+
+def judgement_prompt(
+    pairs: Sequence[Pair], index: ClaimIndex, urls: dict[str, str]
+) -> tuple[str, str]:
+    """The system and user messages for the one pair judgment."""
+    del index
+    lines = [f"Pairs: {len(pairs)}", ""]
+    for number, pair in enumerate(pairs, start=1):
+        period = pair.period_label or pair.period or "none on either side"
+        lines.append(
+            f"Pair {number} — pair_id {pair.pair_id} — shared subject: "
+            f"{pair.subject_label!r} — period: {period}"
+        )
+        for side, claim in (("A", pair.claim_a), ("B", pair.claim_b)):
+            url = urls.get(claim.source_id, "")
+            lines.append(
+                f"  {side} [{claim.claim_id}] source {claim.source_id} "
+                f"({url or 'unknown'}): {claim.text!r}"
+            )
+            lines.append(f"     evidence quote: {claim.quote!r}")
+        lines.append("")
+    lines.append("Answer every pair above, in that order.")
+    return _JUDGEMENT_SYSTEM, "\n".join(lines)
+
+
+def make_qualitative_judge(ctx: AgentContext, urls: dict[str, str]) -> JudgeFn:
+    """One typed call per run that labels every candidate pair at once."""
+
+    def judge(pairs: Sequence[Pair], index: ClaimIndex) -> Sequence[PairJudgement]:
+        system, user = judgement_prompt(pairs, index, urls)
+        result = ctx.supervisor.call(
+            JUDGEMENT_ROLE,
+            [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            schema=JudgementPayload,
+            max_tokens=JUDGEMENT_MAX_TOKENS,
+            temperature=0.0,
+            budget=ctx.budget,
+        )
+        payload = result.parsed if isinstance(result.parsed, JudgementPayload) else None
+        if payload is None:
+            raise ValueError("the pair judgment returned no usable JSON")
+        return [
+            item.model_copy(update={"model": result.model}) for item in payload.verdicts
+        ]
+
+    return judge
 
 
 class PlanPayload(BaseModel):
@@ -460,17 +547,39 @@ class ConsistencyNode:
         records = detect_conflicts(
             supported, label=make_ambiguity_labeler(ctx.agent(), urls)
         )
-        state.conflicts = records
-        state.counters.conflicts = len(records)
-        for record in records:
+        qualitative = detect_qualitative(
+            supported,
+            judge=make_qualitative_judge(ctx.agent(), urls),
+            snapshots=_snapshot_texts(ctx, supported),
+            remaining_s=ctx.budget.remaining_s(),
+        )
+        report = qualitative.report
+        state.qualitative = report
+        state.counters.qualitative_candidates = report.candidates
+        state.counters.qualitative_judged = report.judged
+        state.counters.qualitative_leftover = report.leftovers
+        state.counters.qualitative_conflicts = report.contradictions
+        state.conflicts = [*records, *qualitative.conflicts]
+        state.counters.conflicts = len(state.conflicts)
+        for record in state.conflicts:
             ctx.emit("claim.conflict", record.event_payload())
-        if records:
+        if state.conflicts:
             state.note(
-                f"consistency: {len(records)} group(s) of supported claims disagree; "
-                "the writer must present every value in a group or omit the group"
+                f"consistency: {len(state.conflicts)} group(s) of supported claims "
+                "disagree; the writer must present every side of a group or omit the group"
+            )
+        if report.status != "judged" and report.candidates:
+            state.note(
+                f"consistency: the qualitative pass was {report.status} "
+                f"({report.reason}); {report.candidates} candidate pair(s) were not judged"
+            )
+        elif report.status == "judged":
+            state.note(
+                f"consistency: {report.judged} qualitative pair(s) judged, "
+                f"{report.leftovers} left over the cap"
             )
         _sync_counters(state, ctx)
-        return NodeResult(state, label=f"{len(records)} conflicts")
+        return NodeResult(state, label=f"{len(state.conflicts)} conflicts")
 
 
 class WriteNode:
@@ -632,6 +741,21 @@ def _claims_from_state(state: RunState, ctx: RunContext) -> list[Claim]:
         if record is not None:
             claims.append(record.claim)
     return claims
+
+
+def _snapshot_texts(ctx: RunContext, claims: Sequence[Claim]) -> dict[str, str]:
+    """Each supported claim's own captured text, for the quote guard.
+
+    A snapshot that cannot be read is left out rather than faked: the guard then
+    finds nothing, and a ``contradicts`` about that claim is downgraded.
+    """
+    texts: dict[str, str] = {}
+    for claim in claims:
+        try:
+            texts[claim.claim_id] = ctx.snapshots.get(claim.source_sha256)
+        except (OSError, SnapshotError):
+            continue
+    return texts
 
 
 def _sync_counters(state: RunState, ctx: RunContext) -> None:

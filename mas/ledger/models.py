@@ -375,11 +375,15 @@ def _locate_visible(
     return None
 
 
-ConflictKind = Literal["value_mismatch", "cross_measure"]
-"""Two supported claims that disagree: same measure, or possibly different measures."""
+ConflictKind = Literal["value_mismatch", "cross_measure", "qualitative_contradiction"]
+"""Two supported claims that disagree: same measure, different measures, or no
+comparable number at all (``qualitative_contradiction``)."""
 
 AmbiguityLabel = Literal["same_quantity", "different_measure"]
 """What the one ambiguity call may answer. It never says which value is right."""
+
+QualitativeLabel = Literal["contradicts", "consistent", "unrelated"]
+"""What the one qualitative judgement may answer about a candidate pair."""
 
 CONFLICT_TOLERANCE: Final = 0.01
 """Relative difference above which two normalised values are a disagreement."""
@@ -393,6 +397,29 @@ class AmbiguityVerdict(BaseModel):
     label: AmbiguityLabel
     reason: str = Field(min_length=1)
     method: Literal["model", "fallback"] = "model"
+    model: str = ""
+
+
+class QualitativeVerdict(BaseModel):
+    """What the judgment said about one candidate pair, and how code checked it.
+
+    ``contradicts`` is only ever kept when both quotes resolved in their own
+    snapshots, at a real offset. A verdict without two locatable quotes is
+    downgraded to ``unrelated`` with ``method="guard:quote_not_found"``, which is
+    the same discipline the claim verdicts use: a model cannot assert a
+    contradiction whose evidence it cannot point at.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    pair_id: str
+    label: QualitativeLabel
+    reason: str = Field(min_length=1)
+    quote_a: str = ""
+    quote_b: str = ""
+    offset_a: int | None = Field(default=None, ge=0)
+    offset_b: int | None = Field(default=None, ge=0)
+    method: Literal["model", "guard:quote_not_found", "guard:invalid_output"] = "model"
     model: str = ""
 
 
@@ -415,8 +442,11 @@ class ConflictRecord(BaseModel):
     There is no ``winner`` field, on purpose: a conflict is presented or
     omitted, never resolved by picking a value, averaging, or trusting the
     newer source. ``kind`` is ``value_mismatch`` when the claims describe the
-    same measure and the numbers differ, and ``cross_measure`` when the words
-    around the numbers differ and a model judged them the same quantity anyway.
+    same measure and the numbers differ, ``cross_measure`` when the words
+    around the numbers differ and a model judged them the same quantity anyway,
+    and ``qualitative_contradiction`` when two claims cannot both be true but
+    carry no comparable number at all. A qualitative record's ``judgement``
+    carries the two quotes and their offsets; its values have no number.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -433,6 +463,7 @@ class ConflictRecord(BaseModel):
     relative_difference: float = 0.0
     tolerance: float = CONFLICT_TOLERANCE
     ambiguity: AmbiguityVerdict | None = None
+    judgement: QualitativeVerdict | None = None
 
     @property
     def claim_ids(self) -> list[str]:

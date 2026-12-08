@@ -85,9 +85,10 @@ _EMPTY_LIST: Final = "- (no claim is supported; say that the evidence did not es
 _CONFLICT_SYSTEM_RULES: Final = """
 
 6. Cross-source disagreements are listed after the claims. For each group you
-   must either present it explicitly — one sentence naming both values and both
-   sources, with a citation marker for every claim in the group — or leave the
-   group out entirely. Never cite one claim of a group without the others.
+   must either present it explicitly — one sentence naming both values (or both
+   statements, for a qualitative group) and both sources, with a citation marker
+   for every claim in the group — or leave the group out entirely. Never cite
+   one claim of a group without the others.
 7. Never average the values in a group, never choose one as correct, and never
    call one more recent, more authoritative or more reliable than another. The
    disagreement is the fact to report."""
@@ -304,14 +305,34 @@ def _remove_markers(text: str, claim_ids: set[str]) -> str:
 def conflict_section(
     conflicts: Sequence[ConflictRecord], sources: Sequence[WriterSource]
 ) -> str:
-    """The disagreement block the writer sees, with both values and both sources."""
+    """The disagreement block the writer sees, with both sides and both sources."""
     urls = {source.source_id: (source.final_url or source.url) for source in sources}
-    lines = [
-        "Sources disagree about these quantities. Every claim below was checked and is",
-        "supported by its own source; the values cannot all be true as written:",
-        "",
-    ]
+    qualitative = any(conflict.kind == "qualitative_contradiction" for conflict in conflicts)
+    if qualitative:
+        lines = [
+            "Sources disagree about these claims. Every claim below was checked and is",
+            "supported by its own source; the sides cannot all be true as written:",
+            "",
+        ]
+    else:
+        lines = [
+            "Sources disagree about these quantities. Every claim below was checked and is",
+            "supported by its own source; the values cannot all be true as written:",
+            "",
+        ]
     for conflict in conflicts:
+        if conflict.kind == "qualitative_contradiction":
+            lines.append(
+                f"- group {conflict.group_id} — two supported statements about "
+                f"{conflict.subject_label or conflict.subject} cannot both be true:"
+            )
+            for item in conflict.values:
+                url = urls.get(item.source_id, "")
+                lines.append(
+                    f'    [{item.claim_id}] "{item.display}" '
+                    f"(source {item.source_id}: {url or 'unknown'})"
+                )
+            continue
         lines.append(
             f"- group {conflict.group_id} — {conflict.metric} of {conflict.subject_label} "
             f"in {conflict.period_label or conflict.period}:"
@@ -325,8 +346,9 @@ def conflict_section(
         [
             "",
             "For every group: either present the disagreement in one sentence naming both",
-            "values and both sources and citing every claim in the group, or leave the group",
-            "out entirely. Citing exactly one claim from a group is not allowed.",
+            "sides (both values, or both statements) and both sources and citing every claim",
+            "in the group, or leave the group out entirely. Citing exactly one claim from a",
+            "group is not allowed.",
         ]
     )
     return "\n".join(lines)
@@ -338,9 +360,10 @@ def conflict_retry_message(partial: Sequence[ConflictRecord]) -> str:
     return (
         f"Your draft cited only one claim from disagreement group(s) {groups}. That is not "
         "allowed. Rewrite the whole answer now. For each disagreement group, either name "
-        "both values and both sources in one sentence and cite every claim in the group, "
-        "or omit the group completely. Do not average the values, do not pick one as "
-        "correct, and do not leave a single citation from a group standing."
+        "both sides (both values, or both statements) and both sources in one sentence and "
+        "cite every claim in the group, or omit the group completely. Do not average the "
+        "values, do not pick one side as correct, and do not leave a single citation from "
+        "a group standing."
     )
 
 

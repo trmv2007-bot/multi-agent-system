@@ -192,7 +192,8 @@ export class AnswerView {
         badge.className = "conflict-badge";
         badge.textContent = "sources disagree";
         const values = (group.values ?? []).map((value) => value.display).join(" vs ");
-        badge.title = `This sentence presents a disagreement${values ? `: ${values}` : ""}. Both values are shown; neither is picked as correct.`;
+        const sides = group.kind === "qualitative_contradiction" ? "Both statements are shown" : "Both values are shown";
+        badge.title = `This sentence presents a disagreement${values ? `: ${values}` : ""}. ${sides}; neither is picked as correct.`;
         block.prepend(badge);
       }
     }

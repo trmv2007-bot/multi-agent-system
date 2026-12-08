@@ -151,6 +151,8 @@ class RunSummary(BaseModel):
     sources_failed: int = Field(ge=0)
     error: str | None = None
     conflicts: int = Field(default=0, ge=0)
+    qualitative: dict[str, Any] = Field(default_factory=dict)
+    """The pair judgment's counts and status; empty before phase 10's first pair."""
     outcome: str = ""
     """``succeeded (conflicted)`` when a run's answer had to present a disagreement."""
 
@@ -233,6 +235,19 @@ def _ms_between(start: str, end: str) -> int:
     except ValueError:
         return 0
     return max(0, int((second - first).total_seconds() * 1000))
+
+
+def _qualitative_summary(state: RunState) -> dict[str, Any]:
+    report = state.qualitative
+    if report is None:
+        return {}
+    return {
+        "status": report.status,
+        "candidates": report.candidates,
+        "judged": report.judged,
+        "leftovers": report.leftovers,
+        "contradictions": report.contradictions,
+    }
 
 
 def _json(model: BaseModel) -> dict[str, Any]:
@@ -704,6 +719,7 @@ class RunManager:
             sources_failed=state.counters.sources_failed,
             error=state.error,
             conflicts=len(state.conflicts),
+            qualitative=_qualitative_summary(state),
             outcome=state.outcome or state.status,
         )
 

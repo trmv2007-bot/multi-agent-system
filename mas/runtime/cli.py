@@ -619,6 +619,19 @@ def _print_report(settings: Settings, run_id: str, trace: TraceStore, store: Run
             print(f"- {note}")
 
 
+def _qualitative_row(state: RunState) -> str:
+    """What the pair judgment did, including a skip or a failure."""
+    report = state.qualitative
+    if report is None or not report.candidates:
+        return ""
+    text = f", {report.judged}/{report.candidates} pair(s) judged"
+    if report.leftovers:
+        text += f", {report.leftovers} left over the cap"
+    if report.status != "judged":
+        text += f", {report.status}"
+    return text
+
+
 def _report_rows(
     state: RunState,
     verdicts: dict[str, int],
@@ -654,7 +667,8 @@ def _report_rows(
                 f", {state.counters.conflict_violations} citation violation(s)"
                 if state.counters.conflict_violations
                 else ""
-            ),
+            )
+            + _qualitative_row(state),
         ),
         ("answer", answer_text),
     ]
