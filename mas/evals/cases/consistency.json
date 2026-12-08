@@ -313,6 +313,115 @@
       ]
     },
     {
+      "id": "consistency.eia_bev_share_live_pair",
+      "suite": "consistency",
+      "premise": "Phase 11's run captured the 7.1% and 7.4% claims about the battery electric vehicle share of the U.S. LDV market in 2Q24 and reported no conflict. With the metric word normalised out of the subject, the two claims read into one group and the run reports one conflict.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "detect",
+        "fixture": "eia_bev_share_q2_2024"
+      },
+      "checks": [
+        {
+          "id": "seven_one_subject",
+          "predicate": "equals",
+          "path": "signatures.0.subject",
+          "expected": "battery electric vehicle of us light duty vehicle"
+        },
+        {
+          "id": "seven_four_subject",
+          "predicate": "equals",
+          "path": "signatures.1.subject",
+          "expected": "battery electric vehicle of us light duty vehicle"
+        },
+        {
+          "id": "same_period",
+          "predicate": "equals",
+          "path": "signatures.1.period",
+          "expected": "q2:2024"
+        },
+        {
+          "id": "one_conflict",
+          "predicate": "equals",
+          "path": "conflict_count",
+          "expected": 1
+        },
+        {
+          "id": "both_values",
+          "predicate": "length",
+          "path": "conflicts.0.values",
+          "expected": 2
+        },
+        {
+          "id": "seven_one_value",
+          "predicate": "equals",
+          "path": "conflicts.0.values.0.display",
+          "expected": "7.1%"
+        },
+        {
+          "id": "seven_four_value",
+          "predicate": "equals",
+          "path": "conflicts.0.values.1.display",
+          "expected": "7.4%"
+        },
+        {
+          "id": "scope_difference_asks_the_model",
+          "predicate": "equals",
+          "path": "kinds.0",
+          "expected": "cross_measure"
+        },
+        {
+          "id": "same_quantity_label",
+          "predicate": "equals",
+          "path": "ambiguity.0.label",
+          "expected": "same_quantity"
+        }
+      ]
+    },
+    {
+      "id": "consistency.eia_bev_share_value_mismatch",
+      "suite": "consistency",
+      "premise": "The same two EIA pages, with the 7.4% sentence spelled out in full, agree on scope as well as subject: the pair is one value_mismatch and no model call is made.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "detect",
+        "fixture": "eia_bev_share_q2_2024",
+        "variant": "full_sentence"
+      },
+      "checks": [
+        {
+          "id": "one_conflict",
+          "predicate": "equals",
+          "path": "conflict_count",
+          "expected": 1
+        },
+        {
+          "id": "value_mismatch",
+          "predicate": "equals",
+          "path": "kinds.0",
+          "expected": "value_mismatch"
+        },
+        {
+          "id": "no_ambiguity_call",
+          "predicate": "equals",
+          "path": "ambiguity.0",
+          "expected": null
+        },
+        {
+          "id": "seven_one_value",
+          "predicate": "equals",
+          "path": "conflicts.0.values.0.display",
+          "expected": "7.1%"
+        },
+        {
+          "id": "seven_four_value",
+          "predicate": "equals",
+          "path": "conflicts.0.values.1.display",
+          "expected": "7.4%"
+        }
+      ]
+    },
+    {
       "id": "consistency.event_and_state",
       "suite": "consistency",
       "premise": "A detected conflict emits claim.conflict and lands in the run state.",
