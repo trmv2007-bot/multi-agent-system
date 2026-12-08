@@ -288,3 +288,44 @@ def test_the_page_fits_a_laptop_and_a_phone(page: Page, server_url: str) -> None
     assert sheet["x"] >= -1 and sheet["width"] <= 390 + 1
     page.keyboard.press("Escape")
     page.set_viewport_size({"width": 1280, "height": 800})
+
+
+# ---------------------------------------------------------------------------
+# 6. A conflicted run is marked, badges the disagreeing sentence, and shows
+#    both sides in the evidence panel.
+# ---------------------------------------------------------------------------
+
+CONFLICT_QUESTION = "[conflict] How did US battery electric vehicle sales change in 2024?"
+
+
+def test_a_conflicted_run_shows_both_sides(page: Page, server_url: str) -> None:
+    run_id = start_run_via_api(server_url, CONFLICT_QUESTION)
+    detail = call_json(f"{server_url}/runs/{run_id}")
+    assert detail["summary"]["conflicts"] == 1, detail["summary"]
+    assert detail["summary"]["outcome"] == "succeeded (conflicted)"
+    payload = call_json(f"{server_url}/runs/{run_id}/conflicts")
+    assert payload["count"] == 1
+    assert {value["display"] for value in payload["conflicts"][0]["values"]} == {
+        "7.1%",
+        "7.4%",
+    }
+
+    page.goto(f"{server_url}/", wait_until="networkidle")
+    row = page.locator(f'.run[data-run-id="{run_id}"]')
+    expect(row).to_be_visible()
+    expect(row).to_contain_text("sources disagree")
+    row.click()
+
+    expect(page.locator("#answer-body")).to_contain_text("7.4%")
+    expect(page.locator(".conflict-badge")).to_have_count(1)
+    expect(page.locator("#answer-meta")).to_contain_text("disagreement")
+
+    page.locator(".cite").first.click()
+    page.wait_for_selector(".panel__claim", timeout=TURN_MS)
+    panel = page.locator("#panel")
+    expect(panel).to_contain_text("Sources disagree")
+    expect(panel.locator(".conflict-side")).to_have_count(2)
+    expect(panel).to_contain_text("7.1%")
+    expect(panel).to_contain_text("7.4%")
+    expect(panel.locator(".conflict-side__value")).to_have_count(2)
+    page.keyboard.press("Escape")

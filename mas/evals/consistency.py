@@ -1,0 +1,419 @@
+"""The ``consistency`` eval suite: the detector, the writer and the honest outcome.
+
+Every case is offline and deterministic. A scripted supervisor stands in for
+the model, so the cases prove what the code decides, not what a model happens
+to say: the signature parser is the real one, the detector is the real one, the
+writer's citation checks are the real ones, and the ``consistency`` node runs
+inside the real engine context.
+
+Two kinds of case live here:
+
+* **the parser and detector**, fed claim text and checked on the signature or
+  the conflict record, including the pairs that must *not* conflict;
+* **the writer**, fed a disagreement and a scripted draft, checked on whether
+  the final answer presents both sides, omits them, or has a one-sided citation
+  removed and the violation counted.
+
+Case spec keys:
+
+* ``scenario`` — which scenario below to run;
+* ``texts`` — claim texts for the parser scenarios;
+* ``claims`` — ``[{"source": "a", "text": "...", "quote": "..."}]``; the quote is
+  placed in that source's generated page so the ledger's guard accepts it;
+* ``scripts`` — ``{"write": [...], "classify": [...]}`` scripted replies;
+* ``label`` — ``fail``, ``same_quantity`` or ``different_measure`` for the
+  ambiguity call.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, Final, cast
+
+from mas.agents.context import AgentContext
+from mas.agents.writer import write_answer, writer_prompt
+from mas.contracts import digest, new_claim_id, utc_now
+from mas.evals.ledger import ScriptedSupervisor
+from mas.ledger.models import (
+    AmbiguityVerdict,
+    Claim,
+    SnapshotText,
+    finalise_verdict,
+)
+from mas.ledger.snapshots import SnapshotStore
+from mas.ledger.store import LedgerStore
+from mas.runtime.consistency import detect_conflicts, parse_signature, signatures_of
+from mas.runtime.engine import RunContext, RunStore
+from mas.runtime.research import ConsistencyNode, FinishNode
+from mas.runtime.state import RunState
+from mas.settings import load_settings
+from mas.supervisor import RunBudget
+from mas.tools import DefaultPermissions, Registry
+from mas.tools.fetch import FetchResult
+from mas.trace import TraceStore
+
+PERMISSIONS: Final = DefaultPermissions(
+    allowed_effects=frozenset({"read", "external"})
+)
+DEFAULT_SOURCE_TEXT: Final = "The rest of the page is context for the claim below."
+
+
+@dataclass
+class _Fixture:
+    workdir: Path
+    settings: Any
+    trace: TraceStore
+    run_id: str
+    snapshots: SnapshotStore
+    ledger: LedgerStore
+    supervisor: Any
+    ctx: Any
+    sources: dict[str, SnapshotText] = field(default_factory=dict)
+    claims: list[Claim] = field(default_factory=list)
+    state: RunState | None = None
+
+    def claim(self, index: int) -> Claim:
+        return self.claims[index]
+
+
+def run_consistency(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
+    """Run one consistency case and return what was observed."""
+    scenario = str(spec.get("scenario", ""))
+    handler = _SCENARIOS.get(scenario)
+    if handler is None:
+        raise ValueError(f"unknown consistency scenario {scenario!r}")
+    fixture = _fixture(spec, Path(workdir))
+    try:
+        return handler(fixture, spec)
+    finally:
+        fixture.trace.close()
+
+
+# ---------------------------------------------------------------------------
+# Fixture
+# ---------------------------------------------------------------------------
+
+
+def _fixture(spec: Mapping[str, Any], workdir: Path) -> _Fixture:
+    settings = load_settings(environ={}, env_file=None)
+    trace = TraceStore(workdir / "traces")
+    run_id = trace.start_run("consistency")
+    snapshots = SnapshotStore(workdir / "ledger")
+    ledger = LedgerStore(workdir / "ledger", run_id, trace=trace, snapshots=snapshots)
+    fixture = _Fixture(
+        workdir=workdir,
+        settings=settings,
+        trace=trace,
+        run_id=run_id,
+        snapshots=snapshots,
+        ledger=ledger,
+        supervisor=None,
+        ctx=None,
+    )
+    _build_claims(fixture, spec.get("claims", []))
+    scripts = _substituted_scripts(spec.get("scripts", {}), fixture.claims)
+    fixture.supervisor = ScriptedSupervisor(scripts, settings)
+    fixture.ctx = AgentContext(
+        supervisor=fixture.supervisor,
+        settings=settings,
+        trace=trace,
+        run_id=run_id,
+        ledger=ledger,
+    )
+    return fixture
+
+
+def _substituted_scripts(
+    scripts: Mapping[str, Any], claims: Sequence[Claim]
+) -> dict[str, list[Mapping[str, Any]]]:
+    """Fill ``{{a}}``, ``{{b}}``... with the claim markers the fixture created."""
+    markers = {
+        chr(ord("a") + index): f"[{claim.claim_id}]" for index, claim in enumerate(claims)
+    }
+    substituted: dict[str, list[Mapping[str, Any]]] = {}
+    for role, steps in scripts.items():
+        replaced: list[Mapping[str, Any]] = []
+        for step in steps:
+            payload = dict(step.get("payload", {}))
+            if isinstance(payload.get("text"), str):
+                text = payload["text"]
+                for key, marker in markers.items():
+                    text = text.replace(f"{{{{{key}}}}}", marker)
+                payload["text"] = text
+            replaced.append({**step, "payload": payload})
+        substituted[role] = replaced
+    return substituted
+
+
+def _build_claims(fixture: _Fixture, specs: Sequence[Mapping[str, Any]]) -> None:
+    by_source: dict[str, list[Mapping[str, Any]]] = {}
+    for item in specs:
+        by_source.setdefault(str(item.get("source", "a")), []).append(item)
+    for key, items in by_source.items():
+        url = f"https://fixture.test/{key}"
+        text = "\n".join(str(item["quote"]) for item in items) + "\n" + DEFAULT_SOURCE_TEXT
+        result = FetchResult(
+            url=url,
+            final_url=url,
+            status=200,
+            content_type="text/plain",
+            fetched_at=utc_now(),
+            body_sha256=digest(text),
+            text=text,
+            text_chars=len(text),
+            extractor_version="text-v1",
+            extractor_ok=True,
+        )
+        captured = fixture.snapshots.put(result, trace=fixture.trace, run_id=fixture.run_id)
+        snapshot = SnapshotText(
+            source_id=captured.source_id, sha256=captured.sha256, text=text
+        )
+        fixture.sources[key] = snapshot
+        for item in items:
+            quote = str(item["quote"])
+            text_of_claim = str(item["text"])
+            claim = Claim(
+                claim_id=new_claim_id(),
+                run_id=fixture.run_id,
+                source_id=snapshot.source_id,
+                source_sha256=snapshot.sha256,
+                text=text_of_claim,
+                quote=quote,
+                quote_offset=text.index(quote),
+                extracted_by="scripted",
+            )
+            fixture.ledger.add_claim(claim, snapshot_text=text)
+            verdict = finalise_verdict(
+                claim=claim,
+                version=1,
+                snapshot_text=text,
+                verdict=str(item.get("verdict", "supported")),
+                reason="scripted support for the eval",
+                validator_model="scripted",
+                evidence_quote=quote,
+                evidence_offset=claim.quote_offset,
+            )
+            fixture.ledger.add_verdict(verdict)
+            fixture.claims.append(claim)
+
+
+def _labels(spec: Mapping[str, Any]) -> Callable[[Sequence[Any], Mapping[str, Claim]], AmbiguityVerdict]:
+    mode = str(spec.get("label", "same_quantity"))
+
+    def label(members: Sequence[Any], index: Mapping[str, Claim]) -> AmbiguityVerdict:
+        del index
+        if mode == "fail":
+            raise RuntimeError("the ambiguity provider refused")
+        if mode == "different_measure":
+            return AmbiguityVerdict(
+                label="different_measure",
+                reason="the two numbers count different things",
+                method="model",
+                model="scripted",
+            )
+        return AmbiguityVerdict(
+            label="same_quantity",
+            reason="the two numbers report the same quantity",
+            method="model",
+            model="scripted",
+        )
+
+    return label
+
+
+# ---------------------------------------------------------------------------
+# Scenarios
+# ---------------------------------------------------------------------------
+
+
+def _signature_document(signature: Any) -> dict[str, Any] | None:
+    if signature is None:
+        return None
+    return {
+        "subject": signature.subject,
+        "metric": signature.metric,
+        "unit": signature.unit,
+        "value": signature.value,
+        "scale": signature.scale,
+        "period": signature.period,
+        "scope": list(signature.scope),
+        "display": signature.display(),
+    }
+
+
+def _scene_signatures(fixture: _Fixture, spec: Mapping[str, Any]) -> Mapping[str, Any]:
+    del fixture
+    items = []
+    for text in spec.get("texts", []):
+        signature = parse_signature(str(text))
+        items.append({"text": text, "signature": _signature_document(signature)})
+    return {"signatures": items}
+
+
+def _scene_detect(fixture: _Fixture, spec: Mapping[str, Any]) -> Mapping[str, Any]:
+    conflicts = detect_conflicts(fixture.claims, label=_labels(spec))
+    return {
+        "signatures": [
+            _signature_document(signature) for signature in signatures_of(fixture.claims)
+        ],
+        "conflicts": [record.model_dump(mode="json") for record in conflicts],
+        "conflict_count": len(conflicts),
+        "kinds": [record.kind for record in conflicts],
+        "ambiguity": [
+            None if record.ambiguity is None else record.ambiguity.model_dump(mode="json")
+            for record in conflicts
+        ],
+    }
+
+
+def _scene_ambiguity(fixture: _Fixture, spec: Mapping[str, Any]) -> Mapping[str, Any]:
+    return _scene_detect(fixture, spec)
+
+
+class _EvalSupervisor:
+    """The scripted supervisor plus the health snapshot a node reads."""
+
+    def __init__(self, inner: ScriptedSupervisor) -> None:
+        self._inner = inner
+
+    def call(self, *args: Any, **kwargs: Any) -> Any:
+        return self._inner.call(*args, **kwargs)
+
+    def health(self) -> Any:
+        return SimpleNamespace(calls=len(self._inner.requests), retries=0)
+
+
+def _run_context(fixture: _Fixture, supervisor: Any | None = None) -> RunContext:
+    store = RunStore(fixture.workdir / "state")
+    budget: RunBudget = fixture.settings.budgets.to_budget()
+    budget.stop_check = lambda: False
+    registry = Registry(permissions=PERMISSIONS)
+    return RunContext(
+        settings=fixture.settings,
+        trace=fixture.trace,
+        run_id=fixture.run_id,
+        store=store,
+        ledger=fixture.ledger,
+        snapshots=fixture.snapshots,
+        registry=registry,
+        permissions=PERMISSIONS,
+        supervisor=cast(Any, supervisor or _EvalSupervisor(fixture.supervisor)),
+        budget=budget,
+    )
+
+
+def _scene_node(fixture: _Fixture, spec: Mapping[str, Any]) -> Mapping[str, Any]:
+    state = RunState.new("[conflict] Which share is right?", run_id=fixture.run_id)
+    state.claims = [claim.claim_id for claim in fixture.claims]
+    for key, snapshot in fixture.sources.items():
+        state.add_source(_source_ref(snapshot, key))
+    ctx = _run_context(fixture)
+    result = asyncio.run(ConsistencyNode().run(state, ctx))
+    fixture.state = state
+    return {
+        "state": state.model_dump(mode="json"),
+        "label": result.label,
+        "events": [event.kind for event in fixture.trace.read(fixture.run_id)],
+        "claim_conflict_events": [
+            event.model_dump(mode="json")
+            for event in fixture.trace.read(fixture.run_id)
+            if event.kind == "claim.conflict"
+        ],
+    }
+
+
+def _source_ref(snapshot: SnapshotText, key: str) -> Any:
+    from mas.runtime.state import SourceRef
+
+    return SourceRef(
+        source_id=snapshot.source_id,
+        url=f"https://fixture.test/{key}",
+        final_url=f"https://fixture.test/{key}",
+        sha256=snapshot.sha256,
+    )
+
+
+def _scene_writer(fixture: _Fixture, spec: Mapping[str, Any]) -> Mapping[str, Any]:
+    conflicts = detect_conflicts(fixture.claims, label=_labels(spec))
+    sources = [
+        _writer_source(snapshot, key) for key, snapshot in fixture.sources.items()
+    ]
+    answer = write_answer(
+        fixture.ctx,
+        "[conflict] Which share is right?",
+        fixture.claims,
+        sources,
+        conflicts=conflicts,
+    )
+    system, user = writer_prompt(
+        "[conflict] Which share is right?", fixture.claims, sources, conflicts=conflicts
+    )
+    return {
+        "conflicts": [record.model_dump(mode="json") for record in conflicts],
+        "answer": answer.model_dump(mode="json"),
+        "outcomes": [item.model_dump(mode="json") for item in answer.conflicts],
+        "prompts": fixture.supervisor.prompts_for("write"),
+        "conflict_section": "Sources disagree about these quantities" in user,
+        "system_has_rules": "Cross-source disagreements" in system,
+    }
+
+
+def _writer_source(snapshot: SnapshotText, key: str) -> Any:
+    from mas.agents.writer import WriterSource
+
+    return WriterSource(
+        source_id=snapshot.source_id, url=f"https://fixture.test/{key}"
+    )
+
+
+def _scene_baseline(fixture: _Fixture, spec: Mapping[str, Any]) -> Mapping[str, Any]:
+    """No conflict: the prompt and the answer are what phase 3 produced."""
+    sources = [
+        _writer_source(snapshot, key) for key, snapshot in fixture.sources.items()
+    ]
+    system, user = writer_prompt("How did Acme do?", fixture.claims, sources)
+    answer = write_answer(fixture.ctx, "How did Acme do?", fixture.claims, sources)
+    return {
+        "conflicts": [],
+        "answer": answer.model_dump(mode="json"),
+        "user_prompt": user,
+        "system_prompt": system,
+        "has_conflict_section": "Sources disagree about these quantities" in user,
+        "has_conflict_rules": "Cross-source disagreements" in system,
+        "prompts": fixture.supervisor.prompts_for("write"),
+    }
+
+
+def _scene_finish(fixture: _Fixture, spec: Mapping[str, Any]) -> Mapping[str, Any]:
+    conflicts = detect_conflicts(fixture.claims, label=_labels(spec))
+    state = RunState.new("Which share is right?", run_id=fixture.run_id)
+    state.conflicts = conflicts
+    from mas.agents.writer import Answer
+
+    state.answer = Answer(text="The two sources disagree.", word_count=4)
+    ctx = _run_context(fixture)
+    result = asyncio.run(FinishNode().run(state, ctx))
+    return {
+        "state": state.model_dump(mode="json"),
+        "label": result.label,
+        "outcome": state.outcome,
+        "status": state.status,
+    }
+
+
+_SCENARIOS: Final[dict[str, Callable[[_Fixture, Mapping[str, Any]], Mapping[str, Any]]]] = {
+    "signatures": _scene_signatures,
+    "detect": _scene_detect,
+    "ambiguity": _scene_ambiguity,
+    "node": _scene_node,
+    "writer": _scene_writer,
+    "baseline": _scene_baseline,
+    "finish": _scene_finish,
+}
+
+
+__all__ = ["run_consistency"]

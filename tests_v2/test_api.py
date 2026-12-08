@@ -847,3 +847,97 @@ def test_cors_is_off_by_default_and_narrow_when_configured(tmp_path: Path) -> No
         assert allowed_response.headers["access-control-allow-origin"] == "https://app.test"
         denied = client.get("/health", headers={"Origin": "https://evil.test"})
         assert "access-control-allow-origin" not in denied.headers
+
+
+# ---------------------------------------------------------------------------
+# 11. A run with a disagreement reports it, both sides included.
+# ---------------------------------------------------------------------------
+
+
+def test_conflicts_endpoint_reports_both_sides(tmp_path: Path) -> None:
+    from mas.agents.writer import Answer, ConflictOutcome
+    from mas.contracts import new_claim_id, new_run_id, new_source_id
+    from mas.ledger.models import ConflictRecord, ConflictValue
+    from mas.runtime.state import SourceRef
+
+    with api_client(tmp_path) as (client, manager, _providers):
+        _assert_conflicts_endpoint(client, manager, Answer, ConflictOutcome, ConflictRecord, ConflictValue, SourceRef, new_claim_id, new_run_id, new_source_id)
+
+
+def _assert_conflicts_endpoint(  # noqa: PLR0913, PLR0917 - the test's inputs are explicit
+    client: TestClient,
+    manager: RunManager,
+    Answer: Any,
+    ConflictOutcome: Any,
+    ConflictRecord: Any,
+    ConflictValue: Any,
+    SourceRef: Any,
+    new_claim_id: Any,
+    new_run_id: Any,
+    new_source_id: Any,
+) -> None:
+    low, high = new_claim_id(), new_claim_id()
+    source_a, source_b = new_source_id(), new_source_id()
+    state = RunState.new("Which battery electric vehicle share is right?", run_id=new_run_id())
+    state.sources = [
+        SourceRef(source_id=source_a, url="https://fixture.test/low", final_url="https://fixture.test/low"),
+        SourceRef(source_id=source_b, url="https://fixture.test/high", final_url="https://fixture.test/high"),
+    ]
+    state.conflicts = [
+        ConflictRecord(
+            group_id="g_test",
+            kind="value_mismatch",
+            subject="battery electric vehicle of us light duty vehicle",
+            subject_label="battery electric vehicle sales of the U.S. light-duty vehicle market",
+            metric="share",
+            period="q2:2024",
+            period_label="2Q24",
+            unit="percent",
+            values=[
+                ConflictValue(claim_id=low, source_id=source_a, value=7.1, display="7.1%"),
+                ConflictValue(claim_id=high, source_id=source_b, value=7.4, display="7.4%"),
+            ],
+            relative_difference=0.040541,
+            tolerance=0.01,
+        )
+    ]
+    state.answer = Answer(
+        text="The sources disagree.",
+        word_count=3,
+        conflicts=[
+            ConflictOutcome(
+                group_id="g_test",
+                kind="value_mismatch",
+                claim_ids=[low, high],
+                values=["7.1%", "7.4%"],
+                source_ids=[source_a, source_b],
+                handling="presented",
+            )
+        ],
+    )
+    state.status = "succeeded"
+    state.phase = "finish"
+    state.conflicted = True
+    state.outcome = "succeeded (conflicted)"
+    manager.store.create_run(state)
+    manager.store.save_state(state)
+
+    detail = client.get(f"/runs/{state.run_id}").json()
+    assert detail["summary"]["conflicts"] == 1
+    assert detail["summary"]["outcome"] == "succeeded (conflicted)"
+    assert detail["state"]["outcome"] == "succeeded (conflicted)"
+    assert detail["conflicts"][0]["values"][0]["source_url"] == "https://fixture.test/low"
+
+    payload = client.get(f"/runs/{state.run_id}/conflicts").json()
+    assert payload["count"] == 1
+    assert payload["outcome"] == "succeeded (conflicted)"
+    assert payload["conflicts"][0]["claim_ids"] == [low, high]
+    assert payload["conflicts"][0]["values"][1]["source_url"] == "https://fixture.test/high"
+
+    rows = client.get("/runs").json()["runs"]
+    row = next(item for item in rows if item["run_id"] == state.run_id)
+    assert row["conflicts"] == 1
+    assert row["outcome"] == "succeeded (conflicted)"
+
+    missing = client.get("/runs/run_does_not_exist/conflicts")
+    assert missing.status_code == 404

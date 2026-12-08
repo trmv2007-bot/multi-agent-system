@@ -115,6 +115,8 @@ export class RunsView {
         Math.round(run.duration_ms / 1000),
         run.claims_total,
         run.verdicts,
+        run.conflicts,
+        run.outcome,
         run.question,
         run.error,
       ]),
@@ -150,6 +152,15 @@ export class RunsView {
       time.className = "run__time";
       time.textContent = elapsed(summary.duration_ms);
       meta.append(status, time);
+
+      if (summary.conflicts) {
+        const flag = document.createElement("span");
+        flag.className = "flag flag--conflict";
+        flag.textContent =
+          summary.conflicts === 1 ? "sources disagree" : `${summary.conflicts} disagreements`;
+        flag.title = "This run found at least two supported claims that cannot all be true.";
+        button.append(flag);
+      }
 
       const tallyRow = document.createElement("span");
       tallyRow.className = "run__tally";

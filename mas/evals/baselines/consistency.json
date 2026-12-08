@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "suite": "consistency",
+  "generated_at": "2026-12-08T05:06:39.827901Z",
+  "cases": {
+    "consistency.signatures_shapes": {
+      "status": "pass",
+      "checks": {
+        "percent_metric": "pass",
+        "industry_quarter": "pass",
+        "percent_value": "pass",
+        "spelled_quarter": "pass",
+        "currency_unit": "pass",
+        "currency_scale": "pass",
+        "currency_subject": "pass",
+        "count_unit": "pass",
+        "year_only_is_not_a_value": "pass",
+        "pronoun_subject_is_incomplete": "pass",
+        "fall_is_negative": "pass",
+        "date_period": "pass"
+      }
+    },
+    "consistency.quarter_forms": {
+      "status": "pass",
+      "checks": {
+        "q2_year": "pass",
+        "q2_spelled": "pass",
+        "q2_industry": "pass",
+        "q3_distinct": "pass",
+        "bare_quarter_has_no_year": "pass"
+      }
+    },
+    "consistency.scale_equivalent": {
+      "status": "pass",
+      "checks": {
+        "both_read": "pass",
+        "no_conflict": "pass"
+      }
+    },
+    "consistency.scale_conflict": {
+      "status": "pass",
+      "checks": {
+        "one_conflict": "pass",
+        "value_mismatch": "pass",
+        "both_claims": "pass"
+      }
+    },
+    "consistency.different_period": {
+      "status": "pass",
+      "checks": {
+        "no_conflict": "pass"
+      }
+    },
+    "consistency.different_metric": {
+      "status": "pass",
+      "checks": {
+        "no_conflict": "pass"
+      }
+    },
+    "consistency.incomplete_signature": {
+      "status": "pass",
+      "checks": {
+        "one_signature": "pass",
+        "no_conflict": "pass"
+      }
+    },
+    "consistency.event_and_state": {
+      "status": "pass",
+      "checks": {
+        "event_emitted": "pass",
+        "one_state_record": "pass",
+        "counter": "pass",
+        "event_claim_ids": "pass",
+        "not_yet_conflicted": "pass"
+      }
+    },
+    "consistency.writer_presents_both": {
+      "status": "pass",
+      "checks": {
+        "presented": "pass",
+        "no_violation": "pass",
+        "both_cited": "pass",
+        "one_call": "pass",
+        "prompt_shows_group": "pass"
+      }
+    },
+    "consistency.writer_partial_fixed": {
+      "status": "pass",
+      "checks": {
+        "presented_after_rewrite": "pass",
+        "violation_counted": "pass",
+        "rewritten": "pass",
+        "two_calls": "pass",
+        "answer_cites_both": "pass"
+      }
+    },
+    "consistency.writer_partial_stubborn": {
+      "status": "pass",
+      "checks": {
+        "violated": "pass",
+        "violation_counted": "pass",
+        "no_citation_left": "pass",
+        "marker_removed": "pass"
+      }
+    },
+    "consistency.writer_omits_both": {
+      "status": "pass",
+      "checks": {
+        "omitted": "pass",
+        "no_violation": "pass",
+        "no_citation": "pass",
+        "one_call": "pass"
+      }
+    },
+    "consistency.ambiguity_failure": {
+      "status": "pass",
+      "checks": {
+        "still_a_conflict": "pass",
+        "cross_measure": "pass",
+        "same_quantity": "pass",
+        "fallback_method": "pass",
+        "reason_records_failure": "pass"
+      }
+    },
+    "consistency.ambiguity_different_measure": {
+      "status": "pass",
+      "checks": {
+        "no_conflict": "pass"
+      }
+    },
+    "consistency.status_conflicted": {
+      "status": "pass",
+      "checks": {
+        "outcome": "pass",
+        "status": "pass",
+        "state_outcome": "pass"
+      }
+    },
+    "consistency.no_conflict_baseline": {
+      "status": "pass",
+      "checks": {
+        "no_conflict_section": "pass",
+        "no_conflict_rules": "pass",
+        "answer_unchanged": "pass",
+        "cite_kept": "pass",
+        "no_conflict_outcomes": "pass",
+        "one_call": "pass"
+      }
+    }
+  }
+}

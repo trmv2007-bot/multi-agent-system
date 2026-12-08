@@ -26,11 +26,13 @@ carries the reason. It is never a paragraph invented to fill the space.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from mas.agents.context import AgentContext
 from mas.agents.extractor import extract_claims
 from mas.agents.validator import validate_claim
 from mas.agents.writer import WriterSource, write_answer
@@ -39,6 +41,13 @@ from mas.ledger.models import Claim, SnapshotText
 from mas.ledger.snapshots import SnapshotError, SnapshotStore
 from mas.ledger.store import LedgerError, LedgerStore
 from mas.providers.types import Messages
+from mas.runtime.consistency import (
+    AmbiguityVerdict,
+    LabelFn,
+    Signature,
+    detect_conflicts,
+    signatures_of,
+)
 from mas.runtime.engine import Graph, Node, NodeResult, RunContext, RunStore
 from mas.runtime.state import RunState, SourceRef
 from mas.settings import Settings
@@ -49,6 +58,10 @@ from mas.tools.search import SearchOutcome
 from mas.trace import TraceStore
 
 PLAN_ROLE: Final = "classify"
+CONSISTENCY_ROLE: Final = "classify"
+"""The ambiguity check is a cheap classification, not a second validation."""
+AMBIGUITY_MAX_TOKENS: Final = 220
+MIN_CLAIMS_TO_COMPARE: Final = 2
 MAX_QUERIES: Final = 3
 MAX_QUERY_CHARS: Final = 300
 PLAN_MAX_TOKENS: Final = 220
@@ -81,6 +94,95 @@ _PLAN_USER: Final = """\
 Question: {question}
 
 Return the JSON object with its "queries" list."""
+
+
+_AMBIGUITY_SYSTEM: Final = """\
+You compare two claims that a deterministic parser matched on subject, metric and
+period. They disagree about the number.
+
+Your only job is to say whether the two numbers measure the same quantity.
+
+- "same_quantity": they report the same thing. Different estimates, rounding,
+  revisions or independent surveys of the same measure are still the same
+  quantity, and their disagreement is real.
+- "different_measure": they count different things: a share of a market against
+  a share of sales, gross against net, a stock against a flow, one region
+  against another, a total against a component.
+
+Return JSON only: {"label": "same_quantity"|"different_measure", "reason": "one sentence"}.
+Do not say which number is right. There is no right number for you to pick."""
+
+
+class _AmbiguityPayload(BaseModel):
+    """The one label the ambiguity call may return."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    label: Literal["same_quantity", "different_measure"] = "same_quantity"
+    reason: str = ""
+
+
+def ambiguity_prompt(
+    members: Sequence[Signature], index: dict[str, Claim], urls: dict[str, str]
+) -> tuple[str, str]:
+    """The system and user messages for one ambiguity label."""
+    first = members[0]
+    lines = [
+        f"Matched on: subject {first.subject_label!r}, metric {first.metric!r}, "
+        f"period {first.period_label!r}.",
+        "",
+    ]
+    for member in members:
+        claim = index.get(member.claim_id)
+        text = claim.text if claim is not None else ""
+        source_id = claim.source_id if claim is not None else "?"
+        url = urls.get(source_id, "")
+        lines.append(
+            f"- [{member.claim_id}] {member.display()} - {text!r} "
+            f"(source {source_id}: {url or 'unknown'})"
+        )
+    lines.extend(["", "Return the JSON object with your label and one-sentence reason."])
+    return _AMBIGUITY_SYSTEM, "\n".join(lines)
+
+
+def make_ambiguity_labeler(ctx: AgentContext, urls: dict[str, str]) -> LabelFn:
+    """A label function that makes at most one typed call per candidate group."""
+
+    def label(members: Sequence[Signature], index: dict[str, Claim]) -> AmbiguityVerdict:
+        system, user = ambiguity_prompt(members, index, urls)
+        try:
+            result = ctx.supervisor.call(
+                CONSISTENCY_ROLE,
+                [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+                schema=_AmbiguityPayload,
+                max_tokens=AMBIGUITY_MAX_TOKENS,
+                temperature=0.0,
+                budget=ctx.budget,
+            )
+        except SupervisorError as exc:
+            return AmbiguityVerdict(
+                label="same_quantity",
+                reason=f"the ambiguity call failed ({exc.last_kind}); treated as the same quantity",
+                method="fallback",
+            )
+        payload = result.parsed if isinstance(result.parsed, _AmbiguityPayload) else None
+        if payload is None or not payload.reason.strip():
+            return AmbiguityVerdict(
+                label="same_quantity",
+                reason="the ambiguity call returned no usable label; treated as the same quantity",
+                method="fallback",
+            )
+        return AmbiguityVerdict(
+            label=payload.label,
+            reason=payload.reason.strip(),
+            method="model",
+            model=result.model,
+        )
+
+    return label
 
 
 class PlanPayload(BaseModel):
@@ -330,6 +432,47 @@ class ValidateNode:
             return None
 
 
+class ConsistencyNode:
+    """Find supported claims that disagree, and never decide which one is right.
+
+    Runs on the supported set only: a contradicted or insufficient claim is
+    already excluded, and comparing it with anything would present it as
+    evidence. The detector is deterministic except for the one ambiguity label,
+    and a failed label degrades to ``same_quantity`` with the reason on the
+    record rather than to silence.
+    """
+
+    name = "consistency"
+
+    async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
+        supported = ctx.ledger.supported_claims()
+        state.counters.signatures = len(signatures_of(supported))
+        state.counters.unsigned_claims = len(supported) - state.counters.signatures
+        if len(supported) < MIN_CLAIMS_TO_COMPARE:
+            state.counters.conflicts = 0
+            _sync_counters(state, ctx)
+            return NodeResult(state, label="no pair")
+        urls = {
+            source.source_id: (source.final_url or source.url)
+            for source in state.sources
+            if source.ok
+        }
+        records = detect_conflicts(
+            supported, label=make_ambiguity_labeler(ctx.agent(), urls)
+        )
+        state.conflicts = records
+        state.counters.conflicts = len(records)
+        for record in records:
+            ctx.emit("claim.conflict", record.event_payload())
+        if records:
+            state.note(
+                f"consistency: {len(records)} group(s) of supported claims disagree; "
+                "the writer must present every value in a group or omit the group"
+            )
+        _sync_counters(state, ctx)
+        return NodeResult(state, label=f"{len(records)} conflicts")
+
+
 class WriteNode:
     """Write from supported claims only, and emit the answer event."""
 
@@ -342,9 +485,14 @@ class WriteNode:
             for item in state.sources
             if item.ok
         ]
-        answer = write_answer(ctx.agent(), state.question, supported, sources)
+        answer = write_answer(
+            ctx.agent(), state.question, supported, sources, conflicts=state.conflicts
+        )
         state.answer = answer
-        state.degraded = bool(answer.uncited_sentences or answer.stripped_citations)
+        state.counters.conflict_violations = answer.conflict_violations
+        state.degraded = bool(
+            answer.uncited_sentences or answer.stripped_citations or answer.conflict_violations
+        )
         cited = set(answer.cited_claim_ids)
         ctx.emit(
             "answer.final",
@@ -371,6 +519,8 @@ class FinishNode:
             raise RuntimeError("the run reached finish without an answer")
         if not state.answer.text:
             state.note(f"answer: {state.answer.reason or 'empty'}")
+        state.conflicted = bool(state.conflicts)
+        state.outcome = "succeeded (conflicted)" if state.conflicted else ""
         state.status = "succeeded"
         _sync_counters(state, ctx)
         return NodeResult(state, label="finished")
@@ -383,6 +533,7 @@ def research_nodes() -> list[Node]:
         GatherNode(),
         ExtractNode(),
         ValidateNode(),
+        ConsistencyNode(),
         WriteNode(),
         FinishNode(),
     ]

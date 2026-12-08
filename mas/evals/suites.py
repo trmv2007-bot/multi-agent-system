@@ -17,6 +17,7 @@ DESCRIPTIONS: Final[dict[str, str]] = {
     "providers": "scripted provider faults in, honest outcomes out",
     "tools": "fetch, text extraction, snapshots and the registry gate",
     "ledger": "the quote guard, verdict versions and an honest summary",
+    "consistency": "cross-claim signatures, conflicts and how the writer handled them",
     "runtime": "persistence, resume, cancel, failure and replay",
     "build": "build mode end to end, offline with the scripted model",
     "computer": "the computer-use permission gate, offline on a fake desktop",

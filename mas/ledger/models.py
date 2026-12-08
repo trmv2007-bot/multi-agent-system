@@ -373,3 +373,87 @@ def _locate_visible(
         if match is not None:
             return match.text, start + match.offset
     return None
+
+
+ConflictKind = Literal["value_mismatch", "cross_measure"]
+"""Two supported claims that disagree: same measure, or possibly different measures."""
+
+AmbiguityLabel = Literal["same_quantity", "different_measure"]
+"""What the one ambiguity call may answer. It never says which value is right."""
+
+CONFLICT_TOLERANCE: Final = 0.01
+"""Relative difference above which two normalised values are a disagreement."""
+
+
+class AmbiguityVerdict(BaseModel):
+    """The label for a group whose members describe their measure differently."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    label: AmbiguityLabel
+    reason: str = Field(min_length=1)
+    method: Literal["model", "fallback"] = "model"
+    model: str = ""
+
+
+class ConflictValue(BaseModel):
+    """One side of a disagreement: the claim, its normalised value and its words."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    claim_id: str
+    source_id: str
+    value: float
+    display: str
+    text: str = ""
+    quote: str = ""
+
+
+class ConflictRecord(BaseModel):
+    """Two or more supported claims that cannot all be true as written.
+
+    There is no ``winner`` field, on purpose: a conflict is presented or
+    omitted, never resolved by picking a value, averaging, or trusting the
+    newer source. ``kind`` is ``value_mismatch`` when the claims describe the
+    same measure and the numbers differ, and ``cross_measure`` when the words
+    around the numbers differ and a model judged them the same quantity anyway.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    group_id: str
+    kind: ConflictKind
+    subject: str
+    subject_label: str
+    metric: str
+    period: str
+    period_label: str
+    unit: str
+    values: list[ConflictValue] = Field(min_length=2)
+    relative_difference: float = 0.0
+    tolerance: float = CONFLICT_TOLERANCE
+    ambiguity: AmbiguityVerdict | None = None
+
+    @property
+    def claim_ids(self) -> list[str]:
+        return [item.claim_id for item in self.values]
+
+    @property
+    def sources(self) -> list[str]:
+        return list(dict.fromkeys(item.source_id for item in self.values))
+
+    def event_payload(self) -> dict[str, object]:
+        """The ``claim.conflict`` body, additive to the trace contract."""
+        return {
+            "group_id": self.group_id,
+            "kind": self.kind,
+            "claim_ids": self.claim_ids,
+            "sources": self.sources,
+            "values": [item.value for item in self.values],
+            "displays": [item.display for item in self.values],
+            "subject": self.subject,
+            "metric": self.metric,
+            "period": self.period,
+            "relative_difference": round(self.relative_difference, 6),
+            "tolerance": self.tolerance,
+        }

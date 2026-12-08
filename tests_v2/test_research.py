@@ -124,6 +124,7 @@ def test_the_research_graph_has_the_documented_node_order() -> None:
         "gather",
         "extract",
         "validate",
+        "consistency",
         "write",
         "finish",
     ]

@@ -2290,3 +2290,66 @@ body.build-active #blank {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ── cross-source disagreements ─────────────────────────────────────────── */
+
+.conflict-badge {
+  display: inline-block;
+  margin-right: var(--s2);
+  padding: 1px 7px;
+  border: 1px solid var(--warn);
+  border-radius: 999px;
+  background: var(--warn-wash);
+  color: var(--warn);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+.answer__conflict {
+  border-left: 2px solid var(--warn);
+  padding-left: var(--s3);
+}
+
+.flag--conflict {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.run .flag--conflict {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+.panel__section--conflict {
+  border-left: 2px solid var(--warn);
+  padding-left: var(--s3);
+}
+
+.conflict-list {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conflict-side {
+  padding: var(--s2) 0;
+  border-top: 1px solid var(--rule);
+}
+
+.conflict-side__value {
+  font-family: var(--font-ui);
+  font-weight: 700;
+  color: var(--warn);
+  font-variant-numeric: tabular-nums;
+}
+
+.conflict-side__claim {
+  margin: 2px 0;
+}

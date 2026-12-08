@@ -598,6 +598,20 @@ def _print_report(settings: Settings, run_id: str, trace: TraceStore, store: Run
     elif answer is not None:
         print("")
         print(f"ANSWER   (empty) {answer.reason or ''}")
+    if state.conflicts:
+        print("")
+        print("CONFLICTS")
+        handled = {item.group_id: item for item in (answer.conflicts if answer else [])}
+        for conflict in state.conflicts:
+            sides = " vs ".join(
+                f"{value.display} [{value.claim_id}] ({value.source_id})"
+                for value in conflict.values
+            )
+            print(f"- {conflict.group_id} {conflict.kind}: {sides}")
+            outcome = handled.get(conflict.group_id)
+            if outcome is not None:
+                reason = f" — {outcome.reason}" if outcome.reason else ""
+                print(f"  handled: {outcome.handling}{reason}")
     if state.notes:
         print("")
         print("NOTES")
@@ -624,7 +638,7 @@ def _report_rows(
     verdict_text = " · ".join(f"{name} {count}" for name, count in verdicts.items())
     return [
         ("phase", state.phase),
-        ("status", state.status + (" (degraded)" if state.degraded else "")),
+        ("status", (state.outcome or state.status) + (" (degraded)" if state.degraded else "")),
         ("sources", f"{fetched}/{len(state.sources)} fetched"),
         (
             "claims",
@@ -632,6 +646,16 @@ def _report_rows(
             f"{state.counters.claims_rejected} rejected",
         ),
         ("verdicts", verdict_text or "(none)"),
+        (
+            "consistency",
+            f"{state.counters.signatures} signature(s), "
+            f"{len(state.conflicts)} conflict(s)"
+            + (
+                f", {state.counters.conflict_violations} citation violation(s)"
+                if state.counters.conflict_violations
+                else ""
+            ),
+        ),
         ("answer", answer_text),
     ]
 
