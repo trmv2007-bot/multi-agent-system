@@ -326,6 +326,48 @@ class SourceUnanalysedPayload(_Payload):
     detail: str = ""
 
 
+class SourceReusedPayload(_Payload):
+    """One page a run took from the cache instead of the network (phase 15).
+
+    ``age_s`` is the capture's age at the moment of reuse, and it is the number
+    the answer's evidence carries: a reused page is older than the run, and the
+    trace says by how much. ``source_id`` names the *earlier* capture, which is
+    also the capture the claims of this run cite.
+    """
+
+    url: str
+    sha256: str
+    age_s: int = Field(ge=0)
+    source_id: str = ""
+
+
+class SourceCacheMissedPayload(_Payload):
+    """A URL the cache had a record for and could not use (phase 15).
+
+    Only the interesting misses are events: ``stale`` (outside the window),
+    ``corrupt`` (the object no longer hashes to its address) and ``missing`` (the
+    object is gone). A URL the cache has never seen is the ordinary first fetch
+    and is not announced, so this event always means "there was something, and
+    it was not usable".
+    """
+
+    url: str
+    reason: str
+    age_s: int | None = None
+
+
+class CacheBypassedPayload(_Payload):
+    """A run that refused the cache on purpose (phase 15).
+
+    ``reason`` is ``fresh``: the run was started with ``--fresh`` or
+    ``{"fresh": true}``. Recorded so a run's own trace explains why it fetched
+    pages the ledger already had.
+    """
+
+    reason: str
+    max_age_s: float = 0.0
+
+
 class ClaimExtractedPayload(_Payload):
     claim_id: str
     text: str
@@ -617,6 +659,35 @@ def format_ts(value: datetime) -> str:
     return value.astimezone(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
+_SECONDS_PER_MINUTE: Final = 60
+_SECONDS_PER_HOUR: Final = 3_600
+_SECONDS_PER_DAY: Final = 86_400
+
+
+def age_words(seconds: float) -> str:
+    """How old a capture is, in the words a person reads (phase 15).
+
+    ``0`` is ``now``: a page captured by this run. Everything else is rounded
+    down to the largest whole unit, because "2 days ago" is the fact and "1.9
+    days ago" is a precision nobody asked for. A negative age — a clock that
+    went backwards between capture and lookup — reads as ``now`` rather than as
+    a capture from the future.
+    """
+    total = int(max(0.0, float(seconds)))
+    if total == 0:
+        return "now"
+    if total < _SECONDS_PER_MINUTE:
+        return f"{total} second{'s' if total != 1 else ''} ago"
+    if total < _SECONDS_PER_HOUR:
+        minutes = total // _SECONDS_PER_MINUTE
+        return f"{minutes} minute{'s' if minutes != 1 else ''} ago"
+    if total < _SECONDS_PER_DAY:
+        hours = total // _SECONDS_PER_HOUR
+        return f"{hours} hour{'s' if hours != 1 else ''} ago"
+    days = total // _SECONDS_PER_DAY
+    return f"{days} day{'s' if days != 1 else ''} ago"
+
+
 class RunEvent(BaseModel):
     """The envelope every event shares. Subclasses pin ``kind`` and ``payload``.
 
@@ -731,6 +802,21 @@ class SourceAnalysedEvent(RunEvent):
 class SourceUnanalysedEvent(RunEvent):
     kind: Literal["source.unanalysed"] = "source.unanalysed"
     payload: SourceUnanalysedPayload
+
+
+class SourceReusedEvent(RunEvent):
+    kind: Literal["source.reused"] = "source.reused"
+    payload: SourceReusedPayload
+
+
+class SourceCacheMissedEvent(RunEvent):
+    kind: Literal["source.cache_missed"] = "source.cache_missed"
+    payload: SourceCacheMissedPayload
+
+
+class CacheBypassedEvent(RunEvent):
+    kind: Literal["cache.bypassed"] = "cache.bypassed"
+    payload: CacheBypassedPayload
 
 
 class ClaimExtractedEvent(RunEvent):
@@ -859,6 +945,9 @@ KnownEvent = Annotated[
     | SourceCapturedEvent
     | SourceAnalysedEvent
     | SourceUnanalysedEvent
+    | SourceReusedEvent
+    | SourceCacheMissedEvent
+    | CacheBypassedEvent
     | ClaimExtractedEvent
     | ClaimVerdictEvent
     | ClaimConflictEvent

@@ -1,0 +1,536 @@
+{
+  "schema_version": 1,
+  "suite": "cache",
+  "cases": [
+    {
+      "id": "cache.second_run_makes_no_request",
+      "suite": "cache",
+      "premise": "Two runs over the same URL inside the window: the first fetches once, the second makes zero requests, reuses the earlier capture and emits source.reused with the capture's age.",
+      "input": {
+        "runner": "mas.evals.cache:run_cache",
+        "scenario": "reuse"
+      },
+      "checks": [
+        {
+          "id": "first_run_fetches",
+          "predicate": "equals",
+          "path": "runs.0.requests",
+          "expected": 1
+        },
+        {
+          "id": "first_run_status",
+          "predicate": "equals",
+          "path": "runs.0.status",
+          "expected": "succeeded"
+        },
+        {
+          "id": "second_run_makes_no_request",
+          "predicate": "equals",
+          "path": "runs.1.requests",
+          "expected": 0
+        },
+        {
+          "id": "second_run_fetches_nothing",
+          "predicate": "length",
+          "path": "runs.1.fetches",
+          "expected": 0
+        },
+        {
+          "id": "second_run_status",
+          "predicate": "equals",
+          "path": "runs.1.status",
+          "expected": "succeeded"
+        },
+        {
+          "id": "second_run_reuses_one_source",
+          "predicate": "equals",
+          "path": "runs.1.sources_reused",
+          "expected": 1
+        },
+        {
+          "id": "source_marked_reused",
+          "predicate": "equals",
+          "path": "runs.1.sources.0.reused",
+          "expected": true
+        },
+        {
+          "id": "reused_event_emitted",
+          "predicate": "length",
+          "path": "runs.1.reused_events",
+          "expected": 1
+        },
+        {
+          "id": "reused_event_url",
+          "predicate": "contains",
+          "path": "runs.1.reused_events.0.url",
+          "expected": "acme-2021-results"
+        },
+        {
+          "id": "reused_event_has_age",
+          "predicate": "gte",
+          "path": "runs.1.reused_events.0.age_s",
+          "expected": 0
+        },
+        {
+          "id": "reused_event_sha_matches_source",
+          "predicate": "exists",
+          "path": "runs.1.reused_events.0.sha256"
+        },
+        {
+          "id": "same_capture_id",
+          "predicate": "equals",
+          "path": "same_capture",
+          "expected": true
+        },
+        {
+          "id": "one_index_entry",
+          "predicate": "equals",
+          "path": "index_entries",
+          "expected": 1
+        },
+        {
+          "id": "second_run_still_reads_the_page",
+          "predicate": "gte",
+          "path": "runs.1.claims.0",
+          "expected": "c_"
+        }
+      ]
+    },
+    {
+      "id": "cache.expired_capture_is_fetched_again",
+      "suite": "cache",
+      "premise": "Eight days after the capture, with a seven-day window, the second run fetches again and records the miss as stale.",
+      "input": {
+        "runner": "mas.evals.cache:run_cache",
+        "scenario": "expired"
+      },
+      "checks": [
+        {
+          "id": "first_run_fetches",
+          "predicate": "equals",
+          "path": "runs.0.requests",
+          "expected": 1
+        },
+        {
+          "id": "second_run_fetches",
+          "predicate": "equals",
+          "path": "runs.1.requests",
+          "expected": 1
+        },
+        {
+          "id": "no_reuse",
+          "predicate": "equals",
+          "path": "runs.1.sources_reused",
+          "expected": 0
+        },
+        {
+          "id": "miss_reason_is_stale",
+          "predicate": "equals",
+          "path": "runs.1.missed_events.0.reason",
+          "expected": "stale"
+        },
+        {
+          "id": "index_was_aged",
+          "predicate": "equals",
+          "path": "aged_entries",
+          "expected": 1
+        }
+      ]
+    },
+    {
+      "id": "cache.fresh_bypasses_the_cache",
+      "suite": "cache",
+      "premise": "The same URL twice, the second run with its fresh flag set: it fetches again, records the bypass, and reuses nothing.",
+      "input": {
+        "runner": "mas.evals.cache:run_cache",
+        "scenario": "fresh"
+      },
+      "checks": [
+        {
+          "id": "first_run_fetches",
+          "predicate": "equals",
+          "path": "runs.0.requests",
+          "expected": 1
+        },
+        {
+          "id": "fresh_run_fetches",
+          "predicate": "equals",
+          "path": "runs.1.requests",
+          "expected": 1
+        },
+        {
+          "id": "fresh_recorded_on_the_run",
+          "predicate": "equals",
+          "path": "runs.1.fresh",
+          "expected": true
+        },
+        {
+          "id": "bypass_is_in_the_trace",
+          "predicate": "equals",
+          "path": "runs.1.bypassed_events.0.reason",
+          "expected": "fresh"
+        },
+        {
+          "id": "nothing_reused",
+          "predicate": "equals",
+          "path": "runs.1.sources_reused",
+          "expected": 0
+        },
+        {
+          "id": "source_is_not_marked_reused",
+          "predicate": "equals",
+          "path": "runs.1.sources.0.reused",
+          "expected": false
+        },
+        {
+          "id": "no_reused_event",
+          "predicate": "length",
+          "path": "runs.1.reused_events",
+          "expected": 0
+        },
+        {
+          "id": "the_fresh_capture_is_the_newest",
+          "predicate": "equals",
+          "path": "index_entries",
+          "expected": 2
+        }
+      ]
+    },
+    {
+      "id": "cache.an_http_error_is_not_cached",
+      "suite": "cache",
+      "premise": "A 403 is captured as a failed source and never enters the index, so the next run asks the same URL again and gets the same 403.",
+      "input": {
+        "runner": "mas.evals.cache:run_cache",
+        "scenario": "error"
+      },
+      "checks": [
+        {
+          "id": "first_run_fetches",
+          "predicate": "equals",
+          "path": "runs.0.requests",
+          "expected": 1
+        },
+        {
+          "id": "the_source_failed",
+          "predicate": "contains",
+          "path": "runs.0.sources.0.error",
+          "expected": "http 403"
+        },
+        {
+          "id": "nothing_was_indexed",
+          "predicate": "equals",
+          "path": "index_entries",
+          "expected": 0
+        },
+        {
+          "id": "second_run_tries_again",
+          "predicate": "equals",
+          "path": "runs.1.requests",
+          "expected": 1
+        },
+        {
+          "id": "second_run_not_reused",
+          "predicate": "equals",
+          "path": "runs.1.sources_reused",
+          "expected": 0
+        }
+      ]
+    },
+    {
+      "id": "cache.url_normalisation",
+      "suite": "cache",
+      "premise": "A fragment, a utm parameter, a gclid, a www host and a trailing slash all name one capture; a meaningful query parameter names another.",
+      "input": {
+        "runner": "mas.evals.cache:run_cache",
+        "scenario": "normalise"
+      },
+      "checks": [
+        {
+          "id": "first_spelling_fetches",
+          "predicate": "equals",
+          "path": "runs.0.requests",
+          "expected": 1
+        },
+        {
+          "id": "second_spelling_hits",
+          "predicate": "equals",
+          "path": "runs.1.requests",
+          "expected": 0
+        },
+        {
+          "id": "third_spelling_hits",
+          "predicate": "equals",
+          "path": "runs.2.requests",
+          "expected": 0
+        },
+        {
+          "id": "a_real_parameter_is_another_page",
+          "predicate": "equals",
+          "path": "runs.3.requests",
+          "expected": 1
+        },
+        {
+          "id": "two_entries_not_four",
+          "predicate": "equals",
+          "path": "index_entries",
+          "expected": 2
+        },
+        {
+          "id": "the_index_keys",
+          "predicate": "sequence_equals",
+          "path": "index_urls",
+          "expected": [
+            "https://fixture.test/acme-2021-results",
+            "https://fixture.test/acme-2021-results?id=8"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cache.a_corrupt_object_is_a_miss",
+      "suite": "cache",
+      "premise": "When the stored object no longer hashes to its address the next run fetches again, records the corrupt miss, stores the page again and the object verifies afterwards.",
+      "input": {
+        "runner": "mas.evals.cache:run_cache",
+        "scenario": "corrupt"
+      },
+      "checks": [
+        {
+          "id": "the_object_was_damaged",
+          "predicate": "equals",
+          "path": "damaged_objects",
+          "expected": 1
+        },
+        {
+          "id": "the_second_run_fetches",
+          "predicate": "equals",
+          "path": "runs.1.requests",
+          "expected": 1
+        },
+        {
+          "id": "miss_reason_is_corrupt",
+          "predicate": "equals",
+          "path": "runs.1.missed_events.0.reason",
+          "expected": "corrupt"
+        },
+        {
+          "id": "nothing_reused",
+          "predicate": "equals",
+          "path": "runs.1.sources_reused",
+          "expected": 0
+        },
+        {
+          "id": "the_refetch_repaired_it",
+          "predicate": "sequence_equals",
+          "path": "verify_after",
+          "expected": [
+            null,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cache.prune_dry_run_then_keep_referenced",
+      "suite": "cache",
+      "premise": "With two old captures, one cited by a claim and one not: a dry run deletes nothing, and the real run deletes only the uncited object while reporting the one it kept because a claim cites it.",
+      "input": {
+        "runner": "mas.evals.cache:run_cache",
+        "scenario": "prune"
+      },
+      "checks": [
+        {
+          "id": "two_objects_captured",
+          "predicate": "equals",
+          "path": "before.objects",
+          "expected": 2
+        },
+        {
+          "id": "one_object_is_cited",
+          "predicate": "length",
+          "path": "cited_objects_captured",
+          "expected": 1
+        },
+        {
+          "id": "dry_run_deletes_nothing",
+          "predicate": "equals",
+          "path": "dry.deleted_objects",
+          "expected": 0
+        },
+        {
+          "id": "dry_run_is_a_dry_run",
+          "predicate": "equals",
+          "path": "dry.dry_run",
+          "expected": true
+        },
+        {
+          "id": "dry_run_leaves_the_store_alone",
+          "predicate": "equals",
+          "path": "after_dry.objects",
+          "expected": 2
+        },
+        {
+          "id": "real_run_deletes_one",
+          "predicate": "equals",
+          "path": "real.deleted_objects",
+          "expected": 1
+        },
+        {
+          "id": "real_run_deletes_one_entry",
+          "predicate": "equals",
+          "path": "real.deleted_entries",
+          "expected": 1
+        },
+        {
+          "id": "real_run_reports_the_kept_reference",
+          "predicate": "equals",
+          "path": "real.kept_referenced",
+          "expected": 1
+        },
+        {
+          "id": "one_object_remains",
+          "predicate": "equals",
+          "path": "after_real.objects",
+          "expected": 1
+        },
+        {
+          "id": "no_entry_is_left_dangling",
+          "predicate": "equals",
+          "path": "after_real.missing_objects",
+          "expected": 0
+        },
+        {
+          "id": "dry_run_reports_candidates",
+          "predicate": "equals",
+          "path": "dry.candidate_objects",
+          "expected": 1
+        },
+        {
+          "id": "real_run_reports_candidate",
+          "predicate": "equals",
+          "path": "real.candidate_objects",
+          "expected": 1
+        }
+      ]
+    },
+    {
+      "id": "cache.evidence_carries_age_and_reuse",
+      "suite": "cache",
+      "premise": "A fresh source's evidence says it was captured now and was not reused; a source reused from a capture two days old says reused, carries its age, and its claim cites the capture time rather than the run's.",
+      "input": {
+        "runner": "mas.evals.cache:run_cache",
+        "scenario": "evidence"
+      },
+      "checks": [
+        {
+          "id": "fresh_source_not_reused",
+          "predicate": "equals",
+          "path": "fresh_source.reused",
+          "expected": false
+        },
+        {
+          "id": "fresh_source_age",
+          "predicate": "equals",
+          "path": "fresh_source.age_s",
+          "expected": 0
+        },
+        {
+          "id": "fresh_source_words",
+          "predicate": "equals",
+          "path": "fresh_source.captured_ago",
+          "expected": "now"
+        },
+        {
+          "id": "reused_source_marked",
+          "predicate": "equals",
+          "path": "reused_source.reused",
+          "expected": true
+        },
+        {
+          "id": "reused_source_age_is_two_days",
+          "predicate": "gte",
+          "path": "reused_source.age_s",
+          "expected": 172800
+        },
+        {
+          "id": "reused_source_words",
+          "predicate": "equals",
+          "path": "reused_source.captured_ago",
+          "expected": "2 days ago"
+        },
+        {
+          "id": "reused_claim_reused_flag",
+          "predicate": "equals",
+          "path": "reused_claim_evidence.reused",
+          "expected": true
+        },
+        {
+          "id": "reused_claim_cites_the_capture",
+          "predicate": "equals",
+          "path": "claim_cites_capture_time",
+          "expected": true
+        },
+        {
+          "id": "reused_claim_does_not_cite_the_run",
+          "predicate": "equals",
+          "path": "claim_cites_run_time",
+          "expected": false
+        },
+        {
+          "id": "fresh_claim_not_reused",
+          "predicate": "equals",
+          "path": "fresh_claim_evidence.reused",
+          "expected": false
+        },
+        {
+          "id": "summary_counts_the_reuse",
+          "predicate": "equals",
+          "path": "summary.sources_reused",
+          "expected": 1
+        },
+        {
+          "id": "summary_fresh_is_false",
+          "predicate": "equals",
+          "path": "summary.fresh",
+          "expected": false
+        }
+      ]
+    },
+    {
+      "id": "cache.disabled_fetches_but_still_indexes",
+      "suite": "cache",
+      "premise": "With the switch off every run fetches, and the index is still written, so turning the cache on later can reuse what those runs captured.",
+      "input": {
+        "runner": "mas.evals.cache:run_cache",
+        "scenario": "disabled"
+      },
+      "checks": [
+        {
+          "id": "first_run_fetches",
+          "predicate": "equals",
+          "path": "runs.0.requests",
+          "expected": 1
+        },
+        {
+          "id": "second_run_fetches_too",
+          "predicate": "equals",
+          "path": "runs.1.requests",
+          "expected": 1
+        },
+        {
+          "id": "nothing_reused",
+          "predicate": "equals",
+          "path": "runs.1.sources_reused",
+          "expected": 0
+        },
+        {
+          "id": "the_index_was_still_written",
+          "predicate": "equals",
+          "path": "index_entries",
+          "expected": 2
+        }
+      ]
+    }
+  ]
+}

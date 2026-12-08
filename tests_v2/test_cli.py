@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -109,3 +110,123 @@ def test_resume_refuses_a_computer_run(
     out = capsys.readouterr().out
     assert "cannot resume" in out
     assert "computer run" in out
+
+
+# ---------------------------------------------------------------------------
+# Phase 15: `mas cache stats` and `mas cache prune`, and the run header.
+# ---------------------------------------------------------------------------
+
+
+def _captured(ledger: Path, text: str, *, days: int) -> str:
+    """One capture, aged, written through the real store."""
+    from datetime import timedelta
+
+    from mas.contracts import utc_now
+    from mas.ledger.snapshots import SnapshotStore
+    from mas.tools.fetch import FetchResult
+
+    body = text.encode("utf-8")
+    result = FetchResult(
+        url="https://fixture.test/acme",
+        final_url="https://fixture.test/acme",
+        status=200,
+        content_type="text/plain",
+        fetched_at=utc_now() - timedelta(days=days),
+        body_sha256=__import__("hashlib").sha256(body).hexdigest(),
+        text=text,
+        text_chars=len(text),
+        extractor_version="text-v1",
+        extractor_ok=True,
+    )
+    return SnapshotStore(ledger).put(result).sha256
+
+
+def test_cache_stats_reports_the_store(
+    runtime_dirs: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sha256 = _captured(runtime_dirs / "ledger", "an old capture", days=10)
+    assert cli.main(["cache", "stats"]) == 0
+    out = capsys.readouterr().out
+    assert "objects" in out
+    assert "1 (16 B text" in out or "1 (" in out
+    assert "captures of 1 URL" in out
+    assert sha256[:8] not in out  # the table is counts, not addresses
+
+
+def test_cache_prune_is_a_dry_run_until_yes(
+    runtime_dirs: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from mas.ledger.snapshots import SnapshotStore
+
+    sha256 = _captured(runtime_dirs / "ledger", "an old capture", days=40)
+    text_path = SnapshotStore(runtime_dirs / "ledger").text_path(sha256)
+
+    assert cli.main(["cache", "prune", "--older-than", "30"]) == 0
+    out = capsys.readouterr().out
+    assert "would delete 1 object(s)" in out
+    assert "dry run" in out
+    assert text_path.is_file()
+
+    assert cli.main(["cache", "prune", "--older-than", "30", "--yes"]) == 0
+    out = capsys.readouterr().out
+    assert "deleted 1 object(s)" in out
+    assert "0 object(s) remain" in out
+    assert not text_path.exists()
+
+
+def test_cache_prune_says_what_it_kept_for_a_claim(
+    runtime_dirs: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from mas.ledger.snapshots import SnapshotStore
+
+    sha256 = _captured(runtime_dirs / "ledger", "an old capture a claim cites", days=40)
+    ledger_path = runtime_dirs / "ledger" / "runs" / "run_x" / "ledger.jsonl"
+    _write_claim(ledger_path, sha256)
+
+    assert cli.main(["cache", "prune", "--older-than", "30", "--yes"]) == 0
+    out = capsys.readouterr().out
+    assert "kept 1 object(s) a claim in a ledger cites" in out
+    assert "deleted 0 object(s)" in out
+    assert SnapshotStore(runtime_dirs / "ledger").text_path(sha256).is_file()
+
+
+def test_cache_prune_refuses_two_answers(
+    runtime_dirs: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["cache", "prune", "--older-than", "30", "--yes", "--dry-run"]) == 2
+    assert "pick one" in capsys.readouterr().out
+
+
+def _write_claim(path: Path, sha256: str) -> None:
+    from mas.jsonl import append_json_line
+
+    append_json_line(
+        path,
+        json.dumps(
+            {
+                "record": "claim",
+                "claim": {
+                    "claim_id": "c_x",
+                    "run_id": "run_x",
+                    "source_id": "s_x",
+                    "source_sha256": sha256,
+                    "text": "a claim",
+                    "quote": "a claim",
+                    "quote_offset": 0,
+                    "extracted_by": "m",
+                },
+            }
+        ),
+    )
+
+
+def test_the_run_header_says_the_cache_is_on(
+    runtime_dirs: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run that cannot reach a gateway still prints its cache decision first."""
+    monkeypatch.setenv("MAS_PROVIDER", "stub")
+    monkeypatch.setenv("MAS_BUDGETS__RUN_DEADLINE_S", "1")
+    code = cli.main(["run", "How did Acme grow?", "--max-sources", "1"])
+    out = capsys.readouterr().out
+    assert "cache    on, reuse a capture younger than 7 days" in out
+    assert code in (0, 1)

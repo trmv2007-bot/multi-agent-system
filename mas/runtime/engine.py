@@ -49,6 +49,7 @@ from mas.contracts import (
     PhaseStartedEvent,
     SourceCapturedEvent,
 )
+from mas.ledger.cache import SourceCache
 from mas.ledger.models import Claim, ClaimRecord
 from mas.ledger.snapshots import SnapshotStore
 from mas.ledger.store import LedgerStore
@@ -472,6 +473,11 @@ class RunContext:
     breadth_enabled: bool = True
     breadth_max_seconds: float = 45.0
     breadth_min_remaining_s: float = 30.0
+    # Phase 15: the capture index a node may reuse from, or ``None`` when the
+    # setting is off. The window and the per-run bypass are not here: the window
+    # is settings (``cache.max_age_s``) and the bypass is a fact about the run
+    # (``RunState.fresh``), so a resumed run keeps the decision it started with.
+    cache: SourceCache | None = None
 
     def agent(self) -> AgentContext:
         """The agent context for this run, sharing one budget and one ledger."""

@@ -1489,6 +1489,17 @@ a:hover {
   color: var(--bad);
 }
 
+/* The freshness line: a claim that rests on a capture this run did not make
+   (phase 15). Muted like a note, never coloured like a warning: an older
+   capture is a fact about the evidence, not an error in it. */
+.panel__reuse {
+  margin-top: var(--s2);
+  font-size: 12px;
+  color: var(--ink-3);
+  border-left: 2px solid var(--rule);
+  padding-left: var(--s3);
+}
+
 .panel__loading,
 .panel__missing {
   padding: var(--s6) 0;

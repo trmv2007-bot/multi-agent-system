@@ -64,6 +64,9 @@ for a run no live writer holds and no terminal event closed. Section 15.
 | `tool.call` | `tool`, `effect`, `args_digest` | A tool is about to run. `effect` is its side-effect class; `args_digest` is the SHA-256 of the arguments. |
 | `tool.result` | `tool`, `ok`, `duration_ms`, `bytes` | The tool returned. `bytes` is the size of its serialised result. |
 | `source.captured` | `source_id`, `url`, `status`, `sha256`, `bytes` | A fetch was persisted as an immutable snapshot. `sha256` addresses the stored text. |
+| `source.reused` | `url`, `sha256`, `age_s`, `source_id` | A run took a page from the source cache instead of the network (phase 15). `age_s` is the capture's age at reuse, `source_id` names the earlier capture — the one this run's claims will cite. Additive. |
+| `source.cache_missed` | `url`, `reason`, `age_s?` | The cache had a record for that URL and could not use it: `stale` (outside the window), `corrupt` (the object no longer hashes to its address) or `missing` (the object is gone). A URL the cache never saw is not announced. Additive. |
+| `cache.bypassed` | `reason`, `max_age_s` | The run refused the cache on purpose (`reason` is `fresh`). Written once per run, by gather, before its first fetch. Additive. |
 | `claim.extracted` | `claim_id`, `text`, `source_id` | A claim was extracted from a source. |
 | `claim.verdict` | `claim_id`, `verdict`, `reason`, `validator_model`, `evidence_quote?`, `quote_offset?`, `method?` | A validator graded the claim. `quote_offset` is the character offset of the quote in the captured snapshot. `method` (additive, defaults to `model`) is one of `model`, `guard:quote_not_found`, `guard:invalid_output`, `guard:window`; a reader that ignores it reads a windowed verdict as a full one. |
 | `claim.conflict` | `group_id`, `kind`, `claim_ids`, `sources`, `values`, `displays`, `subject`, `metric`, `period`, `relative_difference`, `tolerance` | Two or more supported claims that cannot all be true as written. Additive in phase 9. `kind` is `value_mismatch`, `cross_measure` or (phase 10) `qualitative_contradiction`; the payload names both sides and carries no winner. A qualitative group's `values` carry the two guarded quotes as displays and `0.0` as numbers; its `judgement` lives on the record in the run state, not in the event. |
@@ -376,6 +379,44 @@ the address names. `sources.jsonl` gets one line per capture with `source_id`
 `extractor_version` — the same text captured twice is one object and two
 captures. `put` emits `source.captured` with `source_id`, `url`, `status`,
 `sha256` and `bytes` (the size of the stored text).
+
+**The source cache (phase 15).** `mas.ledger.cache.SourceCache(ledger_dir)` is
+an index over the same ledger directory, in `cache.jsonl`:
+
+```
+cache.jsonl   one line per capture, keyed by the normalised URL:
+              url, requested_url, final_url, source_id, sha256, fetched_at,
+              status, content_type, extractor_version, title, chars
+```
+
+It is written by `SnapshotStore.put` and nowhere else, under the same lock as
+`sources.jsonl`, so the two indexes cannot drift: every capture is reusable and
+every reusable line is a capture. An entry is written only for a response a run
+may reuse — status below 400, non-empty text, `extractor_ok` — so a 403 is never
+indexed and the next run asks again.
+
+`normalise_url(url)` is the key: case in the scheme and host, a leading `www.`,
+a default port, a trailing slash, a fragment and the tracking parameters
+(`utm_*`, `gclid`, `fbclid`, `ref`, `ref_src`, `mc_cid`, `mc_eid`, `source`) do
+not make a second page; a meaningful query parameter does.
+
+`lookup(url, *, max_age_s)` returns the newest capture of that URL when it is
+inside the window **and its object still verifies**; a missing object or one
+that does not hash to its address is a miss, so a damaged disk can never become
+a quotation. `lookup_detail` also returns the reason (`not_indexed`, `stale`,
+`missing`, `corrupt`) for the trace. `stats()` reports objects, bytes, the
+capture range and the index entries with no object.
+
+`prune(older_than_days, *, dry_run=True, referenced=None)` deletes an object only
+when every capture naming it is older than the cutoff **and** no claim in any
+run's ledger cites it; `ledger_references(ledger_dir)` is that set, read from
+the claim lines. It is a dry run unless asked, because deleting evidence is
+irreversible.
+
+`put` also repairs: an object that exists but no longer hashes to its address is
+rewritten from the bytes in hand, because the alternative is that a re-fetch of
+the same page produces the same address, is never stored, and every later read
+of that capture fails.
 
 **Threading the trace.** Both the registry and the snapshot store take `trace`
 and `run_id` as optional keyword arguments (the store also accepts them at
@@ -727,6 +768,65 @@ in phase 3; with no single-source figure and no conflict the answer text is
 byte-identical to the phase-3 one, which the `runtime.answer_baseline_unchanged`
 eval pins.
 
+## 13d. The source cache (phase 15, additive)
+
+A run costs minutes and tens of thousands of tokens, and the ledger already holds
+the exact text of every page it captured. Phase 15 makes that text reusable under
+an explicit freshness policy, and makes the age of whatever it reuses impossible
+to miss.
+
+**The policy is two settings and one flag.**
+
+| setting | default | meaning |
+| --- | --- | --- |
+| `MAS_CACHE__MAX_AGE_S` | `604800` (7 days) | the window, measured from the capture |
+| `MAS_CACHE__ENABLED` | `true` | with it off, every fetch goes to the network as before, and the index is still written |
+
+`--fresh` on `mas run` and `{"fresh": true}` on `POST /runs` bypass the cache for
+that run. The flag is recorded as `RunState.fresh` before the run starts and is
+never derived from an argument later, so a resumed run keeps the decision it was
+started with. With the flag set, gather emits `cache.bypassed` once and fetches.
+
+**Gather and breadth both consult the cache, in one place.** `capture_page` —
+the function both nodes already use — asks the cache before the fetch, so the
+two nodes cannot answer "may this page be reused?" differently. On a hit:
+
+* no HTTP request is made and no `tool.call` for `fetch` is written;
+* the source reuses the **earlier capture**: its `source_id`, its object and its
+  timestamp, so the claims of this run cite when the page was read;
+* the source carries `reused: true` and `age_s` (the capture's age), and the
+  trace gets `source.reused` with `url`, `sha256`, `age_s` and `source_id`;
+* the page is still read: extract and validate run on the stored text, because a
+  claim is a fact about *this* run and a verdict is never inherited.
+
+On a miss the run fetches and captures exactly as it did in phase 14. A stale,
+missing or corrupt capture is a miss; the two interesting ones are announced as
+`source.cache_missed` with the reason. Nothing else about the run changes: the
+verdict, the writer, the detectors and the breadth policy are untouched.
+
+**Freshness is visible, never assumed.** Every captured `SourceRef` carries
+`reused`, `age_s` and `fetched_at`; a fresh capture is `age_s: 0`. The run
+summary carries `sources_reused` (`Counters.sources_reused`, recomputed from the
+sources by `refresh_analysis`), the CLI prints a `cache` row and the capture
+window at the top of a run, and the API reports the same count. The evidence
+panel prints `captured now` for a page this run fetched and `reused, captured 2
+days ago` for one it did not, with the claim's own note when the claim rests on
+a reused capture. The rule the wording follows: **a reused source's claims cite
+the capture time, not the run time** — the panel never says "fetched" about a
+page the run did not fetch.
+
+**Storage is bounded on purpose.** `mas cache stats` prints the object count and
+bytes, the oldest and newest capture, and how many index entries have no object.
+`mas cache prune --older-than DAYS` deletes objects and their index entries that
+are older than the cutoff and that no claim in any run's ledger cites; it keeps
+and counts the ones a claim does cite (`kept_referenced`), and it is a dry run
+unless `--yes` is passed, because a deleted object cannot be quoted again.
+
+**The failure that is not allowed.** A non-2xx response, an empty body or a
+failed extraction is not cached. A 403 stays a 403, is recorded as a failed
+source for that run, and is retried by the next run — caching a refusal would
+turn one bad minute at a publisher into a week of missing evidence.
+
 ## 14. The explicit runtime: nodes, state, resume, cancel, replay
 
 Phase 3 replaced the graph framework with a list of nodes and one persisted
@@ -882,7 +982,7 @@ a body.
 | GET | `/` | the phase-5 dashboard page (HTML; §16) |
 | GET | `/api` | a JSON index naming every endpoint |
 | GET | `/health` | version, provider, breaker states, queue depth, `provider_configured` (never a key) |
-| POST | `/runs` | 202 `{run_id, status}`; `mode="research"` needs `question` (max 2000 chars), `mode="build"` needs `brief` (max 4000); 422 for the wrong or missing field; 429 when the queue is full |
+| POST | `/runs` | 202 `{run_id, status}`; `mode="research"` needs `question` (max 2000 chars), `mode="build"` needs `brief` (max 4000); `fresh: true` (research only, phase 15) bypasses the source cache and is refused with 422 on any other mode; 422 for the wrong or missing field; 429 when the queue is full |
 | GET | `/runs?limit=` | `{runs: [summary], count}` |
 | GET | `/runs/{run_id}` | `{run_id, state: RunState, summary, conflicts}` |
 | GET | `/runs/{run_id}/conflicts` | every disagreement group with its sources joined in: numeric (`value_mismatch`, `cross_measure`) and qualitative (`qualitative_contradiction`, with the judged `judgement`); `{run_id, conflicts, count, outcome}` |
@@ -911,6 +1011,14 @@ not present the run as a success.
 `<title>`, collapsed and bounded, or `""` when the format has none. A claim
 detail's `source` block carries it, so an evidence panel can name a capture
 without guessing from its URL or its first line.
+
+**Capture age is additive on every source payload (phase 15).** `GET
+/runs/{id}/sources`, the claim detail's `source` block and `GET /runs`'s summary
+carry `reused`, `age_s` and `captured_ago` (the words: `now`, `2 days ago`); the
+claim detail's `evidence` block carries the same facts plus `captured_at`, the
+capture's timestamp. `RunSummary.sources_reused` and `RunSummary.fresh` say what
+the run did with the cache. A reused source's `fetched_at` is the **capture's**
+time, never the run's.
 
 **Local-first.** The server binds `127.0.0.1:8766` by default. A non-loopback
 host requires `MAS_API_TOKEN` and then a bearer token on every route except
@@ -954,6 +1062,13 @@ evidence list) and never as support. `unvalidated` is the store's value, not a
 verdict. The answer's chips use the same claim states, and a chip naming a
 claim that is not `supported` is struck through and labelled as not evidence;
 the writer strips those markers, so the renderer is the second line of defence.
+
+**A reused capture says when it was captured.** A source the run did not fetch
+is rendered as `reused, captured 2 days ago` in the panel's Source section (a
+fresh one as `captured now`), with the capture's absolute timestamp on the
+element's title, and a claim resting on such a capture carries a quiet
+`panel__reuse` line saying so. The panel never says "fetched" about a page this
+run did not fetch (phase 15).
 
 **A challenge appends.** The panel's Challenge button posts to
 `/runs/{id}/claims/{claim_id}/challenge`, then re-reads the claim and renders

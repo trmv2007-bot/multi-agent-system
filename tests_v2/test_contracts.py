@@ -44,6 +44,9 @@ EXPECTED_KINDS = [
     "source.captured",
     "source.analysed",
     "source.unanalysed",
+    "source.reused",
+    "source.cache_missed",
+    "cache.bypassed",
     "claim.extracted",
     "claim.verdict",
     "claim.conflict",
@@ -189,6 +192,18 @@ SAMPLE_PAYLOADS = {
         "claim_id": "c_01M90RM4WMNRYCF223PDCRZDKG",
     },
     "breadth.result": {"found": 2, "fetched": 1, "skipped_reason": ""},
+    "source.reused": {
+        "url": "https://example.test/a",
+        "sha256": "0" * 64,
+        "age_s": 172_800,
+        "source_id": "s_01M90RM4WMNRYCF223PDCRZDKG",
+    },
+    "source.cache_missed": {
+        "url": "https://example.test/a",
+        "reason": "corrupt",
+        "age_s": 90,
+    },
+    "cache.bypassed": {"reason": "fresh", "max_age_s": 604_800.0},
     "answer.delta": {"text": "The sky "},
     "answer.final": {
         "text": "The sky is blue.",

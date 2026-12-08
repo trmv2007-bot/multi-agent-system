@@ -344,6 +344,13 @@ class GatherNode:
     name = "gather"
 
     async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
+        if state.fresh and ctx.cache is not None:
+            max_age_s = ctx.settings.cache.max_age_s
+            ctx.emit("cache.bypassed", {"reason": "fresh", "max_age_s": max_age_s})
+            state.note(
+                "gather: cache bypassed for this run (--fresh); every page is fetched "
+                f"from the network even if this ledger captured it within {max_age_s:.0f}s"
+            )
         queries = state.queries or normalise_queries([], state.question)
         urls = self._search(state, ctx, queries)
         if not urls:
@@ -351,6 +358,7 @@ class GatherNode:
             return NodeResult(state, label="no sources")
         candidates = urls[: ctx.max_sources]
         fetched = 0
+        reused = 0
         refused = 0
         for index, url in enumerate(candidates):
             reservation = analysis_reservation(ctx, state, incoming=1)
@@ -364,10 +372,14 @@ class GatherNode:
                     "room to be analysed"
                 )
                 break
-            if self._capture(state, ctx, url):
+            source = self._capture(state, ctx, url)
+            if source is not None:
                 fetched += 1
+                reused += 1 if source.reused else 0
         ctx.sync_counters(state)
         label = f"{fetched}/{len(candidates)} sources"
+        if reused:
+            label += f" ({reused} reused)"
         if refused:
             label += " (reservation)"
         return NodeResult(state, label=label)
@@ -401,9 +413,12 @@ class GatherNode:
                 urls.append(hit.url)
         return urls
 
-    def _capture(self, state: RunState, ctx: RunContext, url: str) -> bool:
+    def _capture(self, state: RunState, ctx: RunContext, url: str) -> SourceRef | None:
+        """The usable source for ``url``, or ``None`` when it could not be used."""
         source, error = capture_page(state, ctx, url, prefix="gather")
-        return error is None and source.ok
+        if error is not None or not source.ok:
+            return None
+        return source
 
 
 class ExtractNode:
@@ -724,6 +739,9 @@ def research_context(  # noqa: PLR0913 - the wiring is deliberately explicit
 ) -> RunContext:
     """The live context for one research run: real gateway, real tools, real stores."""
     snapshots = SnapshotStore(settings.ledger_dir, trace=trace, run_id=run_id)
+    # The store writes the reuse index on every put, so it already holds the one
+    # object this run should read and reuse from.
+    cache = snapshots.cache if settings.cache.enabled else None
     ledger = LedgerStore(
         settings.ledger_dir,
         run_id,
@@ -770,6 +788,7 @@ def research_context(  # noqa: PLR0913 - the wiring is deliberately explicit
         breadth_enabled=breadth_enabled,
         breadth_max_seconds=settings.breadth.max_seconds,
         breadth_min_remaining_s=settings.breadth.min_remaining_s,
+        cache=cache,
     )
 
 
@@ -792,11 +811,18 @@ async def run_research(
     settings: Settings,
     trace: TraceStore,
     store: RunStore,
+    fresh: bool = False,
     **options: Any,
 ) -> RunState:
-    """Start a trace run and execute the research graph to completion."""
+    """Start a trace run and execute the research graph to completion.
+
+    ``fresh`` is the run's own cache decision (phase 15). It goes into the state
+    rather than the context because a resumed run must keep the decision it was
+    started with, and the state is the only record that survives a restart.
+    """
     run_id = trace.start_run("research", digest(question))
     state = RunState.new(question, mode="research", run_id=run_id)
+    state.fresh = fresh
     graph = research_graph(settings, trace=trace, store=store, run_id=run_id, **options)
     return await graph.run(state)
 

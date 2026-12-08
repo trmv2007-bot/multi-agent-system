@@ -156,6 +156,10 @@ class RunSummary(BaseModel):
     """``3 captured, 2 analysed, 1 unanalysed (deadline)`` (phase 13)."""
     partial: bool = False
     """True when a captured source was not analysed; ``outcome`` stays compatible."""
+    sources_reused: int = Field(default=0, ge=0)
+    """Captured pages this run took from the cache instead of the network (phase 15)."""
+    fresh: bool = False
+    """True when the run bypassed the cache on purpose (``--fresh`` / ``fresh: true``)."""
     error: str | None = None
     conflicts: int = Field(default=0, ge=0)
     qualitative: dict[str, Any] = Field(default_factory=dict)
@@ -311,7 +315,15 @@ def _count_verdicts(records: list[ClaimRecord]) -> VerdictCounts:
 class _Job:
     """One queued run: the id its trace/state row already have, and its knobs."""
 
-    __slots__ = ("allow_computer", "check_command", "max_actions", "max_sources", "mode", "run_id")
+    __slots__ = (
+        "allow_computer",
+        "check_command",
+        "fresh",
+        "max_actions",
+        "max_sources",
+        "mode",
+        "run_id",
+    )
 
     def __init__(  # noqa: PLR0913 - one keyword per knob
         self,
@@ -322,6 +334,7 @@ class _Job:
         check_command: str | None = None,
         allow_computer: bool = False,
         max_actions: int = 12,
+        fresh: bool = False,
     ) -> None:
         self.run_id = run_id
         self.max_sources = max_sources
@@ -329,6 +342,7 @@ class _Job:
         self.check_command = check_command
         self.allow_computer = allow_computer
         self.max_actions = max_actions
+        self.fresh = fresh
 
 
 class RunManager:
@@ -476,6 +490,7 @@ class RunManager:
         check_command: str | None = None,
         allow_computer: bool = False,
         max_actions: int = 12,
+        fresh: bool = False,
     ) -> Submission:
         """Create the run now, queue it, and answer without waiting for it.
 
@@ -509,6 +524,10 @@ class RunManager:
             run_id = trace.start_run(mode, digest(text), allow_computer=bool(allow_computer))
             state = RunState.new(text, mode=mode, run_id=run_id)
             state.status = "queued"
+            # The bypass is a property of the run, written before the worker can
+            # see it: a queued run that is resumed or restarted still refuses the
+            # cache, because the state says so and no argument can be lost.
+            state.fresh = bool(fresh) and mode == "research"
             if mode == BUILD_MODE:
                 state.build_check_command = check_command or None
             if mode == COMPUTER_MODE:
@@ -529,6 +548,7 @@ class RunManager:
                 check_command=check_command,
                 allow_computer=allow_computer,
                 max_actions=max(1, min(int(max_actions), 50)),
+                fresh=bool(fresh),
             )
         )
         return Submission(run_id=run_id, status="queued")
@@ -767,6 +787,8 @@ class RunManager:
             sources_unanalysed=state.counters.sources_unanalysed,
             analysis_line=state.analysis_line(),
             partial=state.partial,
+            sources_reused=sum(1 for source in state.sources if source.ok and source.reused),
+            fresh=state.fresh,
             error=state.error,
             conflicts=len(state.conflicts),
             qualitative=_qualitative_summary(state),
@@ -815,6 +837,10 @@ class RunManager:
                     "analysis_claims": ref.analysis_claims if ref.ok else 0,
                     "analysis_reason": ref.analysis_reason if ref.ok else "",
                     "analysis_error": ref.analysis_error if ref.ok else "",
+                    "reused": ref.reused,
+                    "age_s": ref.age_s,
+                    "captured_ago": ref.captured_ago,
+                    "fetched_at": ref.fetched_at,
                 }
             )
         return {
@@ -1212,6 +1238,16 @@ class RunManager:
             "offset": claim.quote_offset,
             "source_id": claim.source_id,
             "sha256": claim.source_sha256,
+            # The capture this claim rests on, not the run that cited it: a
+            # reused page's claim is as old as its capture, and the panel says so.
+            "captured_at": (
+                meta.fetched_at
+                if meta is not None
+                else (source.fetched_at if source is not None else "")
+            ),
+            "reused": source.reused if source is not None else False,
+            "age_s": source.age_s if source is not None else None,
+            "captured_ago": source.captured_ago if source is not None else "",
         }
         if meta is not None:
             evidence["href"] = meta.final_url or meta.url
@@ -1319,10 +1355,19 @@ class RunManager:
                 else (ref.extractor_version if ref is not None else "")
             ),
             "chars": ref.chars if ref is not None else 0,
-            "fetched_at": meta.fetched_at if meta is not None else "",
+            "fetched_at": (
+                meta.fetched_at
+                if meta is not None
+                else (ref.fetched_at if ref is not None else "")
+            ),
             "content_type": meta.content_type if meta is not None else "",
             "extractor_ok": meta.extractor_ok if meta is not None else None,
             "warnings": list(meta.warnings) if meta is not None else [],
+            # Phase 15: a page the run did not fetch says so, and says when it
+            # was captured. The panel prints "captured 2 days ago", never "now".
+            "reused": ref.reused if ref is not None else False,
+            "age_s": ref.age_s if ref is not None else None,
+            "captured_ago": ref.captured_ago if ref is not None else "",
         }
 
     def source(self, run_id: str, source_id: str, *, full: bool = False) -> dict[str, Any]:

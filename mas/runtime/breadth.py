@@ -50,12 +50,12 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Final, Literal
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from mas.agents.context import AgentContext
 from mas.agents.extractor import extract_claims
 from mas.agents.validator import validate_claim
-from mas.contracts import new_source_id
+from mas.contracts import age_words, format_ts, new_source_id
+from mas.ledger.cache import normalise_url
 from mas.ledger.models import Claim, SnapshotText
 from mas.ledger.snapshots import SnapshotError
 from mas.ledger.store import LedgerError
@@ -83,6 +83,8 @@ MAX_QUERY_CHARS: Final = 300
 MAX_RESULTS: Final = 4
 HTTP_ERROR_THRESHOLD: Final = 400
 MIN_ATTEMPT_S: Final = 5.0
+_ANNOUNCED_MISSES: Final = frozenset({"stale", "corrupt", "missing"})
+"""Why a miss is worth a trace event. An unseen URL is the ordinary first fetch."""
 
 _DEFAULT_PORTS: Final[dict[str, int]] = {"http": 80, "https": 443}
 
@@ -96,18 +98,6 @@ _STRONG_RE: Final = re.compile(
 )
 """The words that make a claim worth checking. Deliberately small: a word list
 that matches everything would spend the two fetches on ordinary prose."""
-
-_TRACKING_PARAMS: Final = frozenset(
-    {
-        "fbclid",
-        "gclid",
-        "mc_cid",
-        "mc_eid",
-        "ref",
-        "ref_src",
-        "source",
-    }
-)
 
 _STOP_WORDS: Final = frozenset(
     {
@@ -467,44 +457,6 @@ def _clip(text: str) -> str:
     return " ".join(text.split())[:MAX_QUERY_CHARS]
 
 
-def normalise_url(url: str) -> str:
-    """A URL's identity for dedupe: scheme, host, path and real query params.
-
-    Two spellings of the same page must compare equal: case in the scheme and
-    host, a leading ``www.``, a default port, a fragment, a trailing slash and
-    the common tracking parameters do not make a second page. The real query
-    parameters stay in their original order; sorting them would claim two
-    different searches are the same page.
-    """
-    raw = (url or "").strip()
-    if not raw:
-        return ""
-    try:
-        parts = urlsplit(raw)
-    except ValueError:
-        return raw
-    scheme = parts.scheme.casefold()
-    host = (parts.hostname or "").casefold()
-    if host.startswith("www."):
-        host = host[4:]
-    try:
-        port = parts.port
-    except ValueError:
-        port = None
-    if port is not None and _DEFAULT_PORTS.get(scheme) != port:
-        host = f"{host}:{port}"
-    path = parts.path or "/"
-    if path != "/":
-        path = path.rstrip("/")
-    query = [
-        (name, value)
-        for name, value in parse_qsl(parts.query, keep_blank_values=True)
-        if name.casefold() not in _TRACKING_PARAMS
-        and not name.casefold().startswith("utm_")
-    ]
-    return urlunsplit((scheme, host, path, urlencode(query), ""))
-
-
 def capture_page(
     state: RunState, ctx: RunContext, url: str, *, prefix: str
 ) -> tuple[SourceRef, str | None]:
@@ -515,7 +467,18 @@ def capture_page(
     error, never an exception; only transport failures raise as ``ToolError``,
     and this function turns those into an error source too. The note carries
     the caller's prefix so the trace says which phase tried.
+
+    Phase 15: the cache is consulted before the fetch, here rather than in each
+    caller, because "can this run reuse that page?" must have one answer for
+    gather and breadth both. A hit reuses the earlier capture — its source id,
+    its object, its timestamp — so the evidence cites when the page was read,
+    not when this run started. A stale, missing or corrupt capture is a miss and
+    the fetch happens; only those three are announced, because an unseen URL is
+    the ordinary case and not news.
     """
+    hit = _reuse(state, ctx, url, prefix=prefix)
+    if hit is not None:
+        return hit, None
     try:
         result = ctx.registry.call(
             "fetch",
@@ -563,9 +526,63 @@ def capture_page(
         status=result.status,
         extractor_version=result.extractor_version,
         chars=snapshot.chars,
+        fetched_at=format_ts(result.fetched_at),
+        age_s=0,
     )
     state.add_source(source)
     return source, None
+
+
+def _reuse(state: RunState, ctx: RunContext, url: str, *, prefix: str) -> SourceRef | None:
+    """The cached capture of ``url`` as a source for this run, or ``None``.
+
+    ``None`` covers both "no cache for this run" and "the cache has nothing
+    usable", because the caller does the same thing either way: fetch. What must
+    not happen is a hit that cannot be read: ``lookup_detail`` verifies the
+    object's hash before it answers, so a damaged object is a miss here and a
+    fetch below, never a citation of bytes nobody can check.
+    """
+    cache = ctx.cache
+    if cache is None or state.fresh:
+        return None
+    max_age_s = ctx.settings.cache.max_age_s
+    hit, reason = cache.lookup_detail(url, max_age_s=max_age_s)
+    if hit is None:
+        if reason in _ANNOUNCED_MISSES:
+            ctx.emit(
+                "source.cache_missed",
+                {"url": url, "reason": reason, "age_s": None},
+            )
+            state.note(
+                f"{prefix}: the cached capture of {url} was not usable ({reason}); fetched again"
+            )
+        return None
+    source = SourceRef(
+        source_id=hit.source_id,
+        url=hit.requested_url or url,
+        requested_url=url,
+        final_url=hit.final_url,
+        title=hit.title,
+        sha256=hit.sha256,
+        status=hit.status,
+        extractor_version=hit.extractor_version,
+        chars=hit.chars,
+        reused=True,
+        age_s=hit.age_s,
+        fetched_at=format_ts(hit.fetched_at),
+    )
+    state.add_source(source)
+    ctx.emit(
+        "source.reused",
+        {
+            "url": url,
+            "sha256": hit.sha256,
+            "age_s": hit.age_s,
+            "source_id": hit.source_id,
+        },
+    )
+    state.note(f"{prefix}: reused the capture of {url} from {age_words(hit.age_s)}")
+    return source
 
 
 def breadth_queries(targets: Sequence[BreadthTarget]) -> list[tuple[str, str]]:
@@ -806,6 +823,8 @@ class BreadthNode:
                 report.fetch_failures += 1
                 continue
             report.fetched += 1
+            if source.reused:
+                report.reused += 1
             if normalise_url(source.final_url or source.url) in captured:
                 self._mirror_existing(state, ctx, source)
                 continue

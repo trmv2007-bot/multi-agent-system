@@ -19,6 +19,7 @@ from collections.abc import Sequence
 from typing import Final
 
 from mas.contracts import BuildFinishEvent, BuildFixEvent, BuildReviewEvent, digest
+from mas.ledger.cache import SourceCache
 from mas.ledger.store import LedgerStore
 from mas.overlay import attach_overlay
 from mas.runtime.build import (
@@ -69,6 +70,8 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911 - one branc
         return _cancel(settings, args.run_id)
     if args.command == "runs":
         return _runs(settings, limit=args.limit)
+    if args.command == "cache":
+        return _cache(settings, args)
     parser.error(f"unknown command {args.command!r}")
     return 2
 
@@ -110,6 +113,14 @@ def _parser() -> argparse.ArgumentParser:
         type=float,
         default=None,
         help="override the run's wall deadline in seconds",
+    )
+    run_parser.add_argument(
+        "--fresh",
+        action="store_true",
+        help=(
+            "bypass the source cache for this run: fetch every page from the network "
+            "even if the ledger captured it inside the freshness window"
+        ),
     )
     run_parser.add_argument(
         "--check-command",
@@ -183,6 +194,41 @@ def _parser() -> argparse.ArgumentParser:
 
     runs_parser = subparsers.add_parser("runs", help="list runs")
     runs_parser.add_argument("--limit", type=int, default=20)
+
+    cache_parser = subparsers.add_parser(
+        "cache", help="inspect and prune the source cache"
+    )
+    cache_commands = cache_parser.add_subparsers(dest="cache_command", required=True)
+    stats_parser = cache_commands.add_parser(
+        "stats", help="object count and bytes, the capture range, missing objects"
+    )
+    stats_parser.add_argument(
+        "--max-age-s",
+        type=float,
+        default=None,
+        help="the window to report against (default: MAS_CACHE__MAX_AGE_S)",
+    )
+    prune_parser = cache_commands.add_parser(
+        "prune",
+        help="delete old unreferenced captures (dry run unless --yes)",
+    )
+    prune_parser.add_argument(
+        "--older-than",
+        type=float,
+        required=True,
+        metavar="DAYS",
+        help="only captures older than this many days are candidates",
+    )
+    prune_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="delete nothing and report what would go (this is already the default)",
+    )
+    prune_parser.add_argument(
+        "--yes",
+        action="store_true",
+        help="actually delete; without it the command is a dry run",
+    )
     return parser
 
 
@@ -214,6 +260,7 @@ def _run(settings: Settings, args: argparse.Namespace) -> int:
     try:
         run_id = trace.start_run("research", digest(args.question))
         state = RunState.new(args.question, mode="research", run_id=run_id)
+        state.fresh = bool(getattr(args, "fresh", False))
         graph = research_graph(
             settings,
             trace=trace,
@@ -224,6 +271,12 @@ def _run(settings: Settings, args: argparse.Namespace) -> int:
         print(f"run      {run_id}")
         print(f"question {args.question}")
         print(f"gateway  {settings.gateway.base_url} ({settings.gateway.model})")
+        if state.fresh:
+            print("cache    bypassed (--fresh): every page is fetched")
+        elif settings.cache.enabled:
+            print(f"cache    on, reuse a capture younger than {_age_window(settings)}")
+        else:
+            print("cache    off (MAS_CACHE__ENABLED=false)")
         try:
             state = asyncio.run(graph.run(state))
         except RunFailed as exc:
@@ -472,6 +525,12 @@ def _resume(settings: Settings, run_id: str, *, max_sources: int) -> int:
         )
         print(f"run      {run_id} (resume, mode {state.mode})")
         print(f"gateway  {settings.gateway.base_url} ({settings.gateway.model})")
+        if state.fresh:
+            print("cache    bypassed (--fresh): every page is fetched")
+        elif settings.cache.enabled:
+            print(f"cache    on, reuse a capture younger than {_age_window(settings)}")
+        else:
+            print("cache    off (MAS_CACHE__ENABLED=false)")
         try:
             state = asyncio.run(graph.resume(run_id))
         except (RunFailed, RunNotResumableError, RunStateError) as exc:
@@ -654,6 +713,17 @@ def _completeness_row(state: RunState) -> str:
     return ", ".join(parts)
 
 
+def _cache_row(state: RunState) -> str:
+    """What the cache did for this run, or ``""`` when it had nothing to say."""
+    captured = sum(1 for source in state.sources if source.ok)
+    reused = sum(1 for source in state.sources if source.ok and source.reused)
+    if state.fresh:
+        return "bypassed (--fresh): every page fetched from the network"
+    if not reused:
+        return ""
+    return f"{reused} of {captured} captured page(s) reused, with their capture age"
+
+
 def _status_line(state: RunState) -> str:
     """The status row: the outcome, then ``partial`` and ``degraded`` when true."""
     text = state.outcome or state.status
@@ -703,6 +773,9 @@ def _report_rows(
             + _qualitative_row(state),
         ),
     ]
+    cache_line = _cache_row(state)
+    if cache_line:
+        rows.append(("cache", cache_line))
     if state.breadth is not None:
         line = state.breadth.line()
         if line:
@@ -786,6 +859,115 @@ def _print_replay(report: ReplayReport) -> None:
     print(_table(("FIELD", "VALUE"), rows))
     if report.detail:
         print(f"detail   {report.detail}")
+
+
+_MINUTE_S: Final = 60.0
+_HOUR_S: Final = 3_600.0
+_DAY_S: Final = 86_400.0
+_BYTES_PER_KB: Final = 1024.0
+
+
+def _age_window(settings: Settings) -> str:
+    """The freshness window in words, for the run header and the cache table."""
+    seconds = settings.cache.max_age_s
+    if seconds <= 0:
+        return "0s (nothing is reused)"
+    if seconds < 2 * _MINUTE_S:
+        return f"{seconds:.0f}s"
+    if seconds < 2 * _HOUR_S:
+        return f"{seconds / _MINUTE_S:.0f} min"
+    if seconds < 2 * _DAY_S:
+        return f"{seconds / _HOUR_S:.0f} h"
+    return f"{seconds / _DAY_S:.0f} days"
+
+
+def _bytes_text(count: int) -> str:
+    value = float(max(0, count))
+    for unit in ("B", "KB", "MB", "GB"):
+        if value < _BYTES_PER_KB or unit == "GB":
+            return f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
+        value /= _BYTES_PER_KB
+    return f"{value:.1f} GB"  # pragma: no cover - the loop returns at GB
+
+
+def _cache(settings: Settings, args: argparse.Namespace) -> int:
+    """``mas cache stats`` and ``mas cache prune``: the store, on the record."""
+    cache = SourceCache(settings.ledger_dir)
+    if args.cache_command == "stats":
+        return _cache_stats(settings, cache, max_age_s=args.max_age_s)
+    return _cache_prune(settings, cache, args)
+
+
+def _cache_stats(settings: Settings, cache: SourceCache, *, max_age_s: float | None) -> int:
+    window = settings.cache.max_age_s if max_age_s is None else max(0.0, max_age_s)
+    stats = cache.stats(max_age_s=window)
+    newest = stats.newest or "(none)"
+    oldest = stats.oldest or "(none)"
+    print(
+        _table(
+            ("FIELD", "VALUE"),
+            [
+                ("ledger", stats.ledger_dir),
+                (
+                    "objects",
+                    f"{stats.objects} ({_bytes_text(stats.object_bytes)} text, "
+                    f"{_bytes_text(stats.meta_bytes)} metadata)",
+                ),
+                ("entries", f"{stats.entries} captures of {stats.urls} URL(s)"),
+                ("oldest", oldest),
+                ("newest", newest),
+                (
+                    "missing",
+                    f"{stats.missing_objects} "
+                    f"{'entry' if stats.missing_objects == 1 else 'entries'} with no object",
+                ),
+                (
+                    "window",
+                    f"reuse a capture younger than {_age_window(settings)}"
+                    if settings.cache.enabled
+                    else "off (MAS_CACHE__ENABLED=false)",
+                ),
+            ],
+        )
+    )
+    if stats.missing_objects:
+        print(
+            "\nThose entries are captures the ledger can no longer show; a lookup on "
+            "their URL is a miss and fetches again. Run `mas cache prune` to clear them."
+        )
+    return 0
+
+
+def _cache_prune(settings: Settings, cache: SourceCache, args: argparse.Namespace) -> int:
+    """Prune is a dry run unless ``--yes``: deleting evidence is irreversible."""
+    if args.dry_run and args.yes:
+        print("--dry-run and --yes disagree; pick one")
+        return 2
+    dry_run = not args.yes
+    report = cache.prune(older_than_days=args.older_than, dry_run=dry_run)
+    kept = (
+        f"kept {report.kept_referenced} object(s) a claim in a ledger cites and "
+        f"{report.kept_recent} inside the cutoff"
+    )
+    objects = f"{report.candidate_objects} object(s)"
+    entries = (
+        f"{report.candidate_entries} index "
+        f"entr{'y' if report.candidate_entries == 1 else 'ies'}"
+    )
+    if dry_run:
+        print(
+            f"would delete {objects} and {entries} older than {report.cutoff} "
+            f"({_bytes_text(report.bytes_reclaimable)}); {kept}"
+        )
+        print("dry run: nothing was deleted. Add --yes to delete.")
+        return 0
+    print(
+        f"deleted {report.deleted_objects} object(s) and {report.deleted_entries} index "
+        f"entr{'y' if report.deleted_entries == 1 else 'ies'} older than "
+        f"{report.cutoff} ({_bytes_text(report.bytes_freed)}); {kept}"
+    )
+    print(f"{report.kept_objects} object(s) remain in {cache.objects_dir}")
+    return 0
 
 
 def _table(headers: tuple[str, ...], rows: Sequence[tuple[str, ...]]) -> str:
