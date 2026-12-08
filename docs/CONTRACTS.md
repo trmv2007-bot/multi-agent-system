@@ -611,6 +611,13 @@ own; the one extract call per page and the bounded validate calls behind it are
 the existing path. A search error, a 404, an extraction failure or a validation
 failure is recorded per source and the run continues.
 
+**The ceiling binds the calls, not just the loop.** The extract and validate calls
+the pass makes receive a budget whose deadline is the smaller of the run's
+remaining time and the pass's own ceiling. A page that would have taken three
+90-second extraction attempts stops at the ceiling, is counted in
+`extract_skipped`/`validation_skipped` (or `extract_failures` when the attempt
+itself failed), and the run continues; it cannot hold the whole run hostage.
+
 **Honest non-outcomes.** `RunState.breadth` is a `BreadthReport` with `status`
 (`disabled`, `not_needed`, `skipped`, `no_new_sources`, `widened`), `queries`,
 `fetched`, `new_claims`, `skipped_reason` and the cap/failure counts. A short run
