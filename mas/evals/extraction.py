@@ -77,7 +77,8 @@ NEWS: Final = _Fixture(
         "revenue, up from 29% in 2020. Hardware sales were flat at 1.6 billion "
         "dollars. Chief executive Mara Ellison said the shift toward subscription "
         "revenue was the main reason margins improved. Acme expects cloud revenue "
-        "to keep growing through 2022, though more slowly."
+        "to keep growing through 2022, though more slowly. The company's shares "
+        "rose 4% on the day the results were published."
     ),
     claims=(
         {
@@ -108,7 +109,8 @@ TABLES: Final = _Fixture(
         "The total rose 6.4% from 2023. The north region remained the largest "
         "market for the third consecutive year. Registrations in the east fell "
         "2.1% as several dealers closed. The table was compiled by the national "
-        "transport office from county records and published in March 2025."
+        "transport office from county records and published in March 2025. The "
+        "office said the figures are provisional and may be revised in June."
     ),
     claims=(
         {

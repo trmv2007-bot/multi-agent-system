@@ -269,6 +269,8 @@ def test_a_record_whose_claim_does_not_quote_the_snapshot_is_a_miss(tmp_path: Pa
     outcome = extract_claims(second.ctx, QUESTION, second.source)
     assert outcome.reused is False
     assert len(second.supervisor.requests) == 1
+    repaired = ExtractionRecord.model_validate_json(path.read_text(encoding="utf-8"))
+    assert repaired.claims[0].quote_offset == record.claims[0].quote_offset
 
 
 # ---------------------------------------------------------------------------

@@ -168,7 +168,7 @@ class ExtractionStore:
         )
         return record if ok else None
 
-    def save(self, record: ExtractionRecord) -> bool:
+    def save(self, record: ExtractionRecord, *, replace: bool = False) -> bool:
         """Store ``record``. Returns ``True`` only when this call wrote the file.
 
         A valid record already at the key is kept: the claim set a key names is
@@ -176,6 +176,11 @@ class ExtractionStore:
         do not overwrite each other's answer. An existing file that does not
         validate is replaced, because a damaged record can never be reused and
         leaving it would make the key permanently cold.
+
+        ``replace`` is for the one case this store cannot see: a record whose
+        fields verify but whose claims do not resolve against the snapshot it
+        names. The caller has the text and proves that, and asks for the record
+        to be replaced rather than left as a permanent miss.
         """
         expected = key_digest(record.sha256, record.prompt_hash, record.model)
         if record.key != expected:
@@ -190,7 +195,7 @@ class ExtractionStore:
                 prompt_hash=record.prompt_hash,
                 model=record.model,
             )
-            if existing is not None:
+            if existing is not None and not replace:
                 return False
             self.dir.mkdir(parents=True, exist_ok=True)
             write_atomic(

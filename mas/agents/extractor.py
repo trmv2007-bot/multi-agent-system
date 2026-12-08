@@ -307,11 +307,13 @@ def extract_claims(
     configured_model = _configured_model(ctx)
     store = ExtractionStore(ctx.ledger.ledger_dir) if ctx.ledger is not None else None
 
+    rejected_record = False
     if store is not None and configured_model:
         record = store.lookup(
             sha256=snapshot.sha256, prompt_hash=prompt_hash, model=configured_model
         )
         rebuilt = _claims_from_record(record, snapshot, run_id) if record is not None else None
+        rejected_record = record is not None and rebuilt is None
         if record is not None and rebuilt is not None:
             return _reuse(
                 ctx,
@@ -442,6 +444,7 @@ def extract_claims(
             claims=survivors,
             retried=retried,
             retry_prompt_hash=retry_prompt_hash,
+            replace=rejected_record,
         )
     return outcome
 
@@ -668,6 +671,7 @@ def _save_record(  # noqa: PLR0913 - one argument per stored field
     claims: list[Claim],
     retried: bool,
     retry_prompt_hash: str,
+    replace: bool,
 ) -> None:
     """Store the extraction under the model that produced it, if it produced any.
 
@@ -695,7 +699,8 @@ def _save_record(  # noqa: PLR0913 - one argument per stored field
                 )
                 for claim in claims
             ),
-        )
+        ),
+        replace=replace,
     )
 
 
