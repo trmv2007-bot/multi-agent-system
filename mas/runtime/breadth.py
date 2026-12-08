@@ -685,13 +685,18 @@ class BreadthNode:
                 state.note(f"breadth: extraction failed for {url}: {type(exc).__name__}: {exc}")
                 continue
             report.new_claims += len(claims)
-            failed, skipped = self._validate_claims(state, ctx, claims, started)
+            failed, skipped, reason = self._validate_claims(state, ctx, claims, started)
             report.validation_skipped += skipped
+            if reason:
+                report.skipped_reason = report.skipped_reason or reason
             if failed:
                 report.validation_failures += failed
                 state.note(f"breadth: validation failed for {failed} claim(s) from {url}")
             if skipped:
-                state.note(f"breadth: {skipped} claim(s) from {url} left unvalidated ({stop or 'ceiling'})")
+                state.note(
+                    f"breadth: {skipped} claim(s) from {url} left unvalidated "
+                    f"({reason or 'ceiling'})"
+                )
 
     @staticmethod
     def _extract_source(
@@ -713,11 +718,13 @@ class BreadthNode:
     @staticmethod
     def _validate_claims(
         state: RunState, ctx: RunContext, claims: Sequence[Claim], started: float
-    ) -> tuple[int, int]:
+    ) -> tuple[int, int, str]:
         failed = 0
         skipped = 0
+        reason = ""
         for index, claim in enumerate(claims):
-            if _stop_reason(ctx, started):
+            reason = _stop_reason(ctx, started)
+            if reason:
                 skipped = len(claims) - index
                 break
             try:
@@ -736,7 +743,7 @@ class BreadthNode:
         state.counters.validations_failed += failed
         summary = ctx.ledger.summary()
         state.counters.verdicts = dict(summary.by_verdict)
-        return failed, skipped
+        return failed, skipped, reason
 
     @staticmethod
     def _emit_result(ctx: RunContext, *, found: int, report: BreadthReport) -> None:
