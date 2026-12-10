@@ -1,0 +1,297 @@
+{
+  "run_id": "run_01M9F6TC3HQKSDE6HD7TPHKP7W",
+  "question": "What were Apple's total net sales and net income in the fourth quarter of fiscal 2024?",
+  "status": "succeeded",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "finish",
+  "started_at": "2026-12-10T05:29:03.955212Z",
+  "completed_at": "2026-12-10T05:31:14.955595Z",
+  "wall_ms": 131107,
+  "wall_s": 131.1,
+  "tokens": {
+    "prompt": 15301,
+    "completion": 4754,
+    "total": 20055
+  },
+  "counters": {
+    "model_calls": 8,
+    "retries": 0,
+    "sources_fetched": 2,
+    "sources_failed": 2,
+    "sources_reused": 0,
+    "claims_requested": 4,
+    "claims_extracted": 4,
+    "claims_reused": 0,
+    "claims_rejected": 0,
+    "extract_failures": 0,
+    "extractions_reused": 0,
+    "extractions_retried": 0,
+    "fetch_refusals": 0,
+    "sources_analysed": 2,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 4,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 0
+    },
+    "signatures": 4,
+    "unsigned_claims": 0,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 0,
+    "qualitative_judged": 0,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0
+  },
+  "sources": {
+    "s_01M9F6TXBCTD5NPAC60B24K10M": {
+      "url": "https://www.apple.com/newsroom/2024/10/apple-reports-fourth-quarter-results/",
+      "final_url": "https://www.apple.com/newsroom/2024/10/apple-reports-fourth-quarter-results/",
+      "status": 200,
+      "sha256": "bfd48de888d5adf1d694567856f934a3e1927e8e758fc297df89864530fb34dd",
+      "chars": 2555,
+      "analysis": "analysed",
+      "analysis_claims": 2,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9F6V53BEW4SPNYBPSYETXNG": {
+      "url": "https://www.apple.com/newsroom/pdfs/fy2024-q4/FY24_Q4_Consolidated_Financial_Statements.pdf",
+      "final_url": "https://www.apple.com/newsroom/pdfs/fy2024-q4/FY24_Q4_Consolidated_Financial_Statements.pdf",
+      "status": 200,
+      "sha256": "bbfef87fcacca0d65e060ef956c28ec87a156fe8c47e5a4bae374410ecc63822",
+      "chars": 7909,
+      "analysis": "analysed",
+      "analysis_claims": 2,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9F6V66XD63J2T7D95869J72": {
+      "url": "https://www.marketbeat.com/earnings/reports/2024-10-31-apple-inc-stock/",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9F6V7HG70T2D2ZNF7JC9Y3S": {
+      "url": "https://www.businesswire.com/news/home/20241031454158/en/Apple-reports-fourth-quarter-results",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    }
+  },
+  "claims": [
+    {
+      "claim_id": "c_251CBGFZ8PRHW4C4G0V7XZDZ7V",
+      "source_id": "s_01M9F6TXBCTD5NPAC60B24K10M",
+      "source_url": "https://www.apple.com/newsroom/2024/10/apple-reports-fourth-quarter-results/",
+      "source_sha256": "bfd48de888d5adf1d694567856f934a3e1927e8e758fc297df89864530fb34dd",
+      "text": "Apple posted quarterly revenue of $94.9 billion for the fiscal 2024 fourth quarter ended September 28, 2024.",
+      "quote": "The Company posted quarterly revenue of $94.9 billion, up 6 percent year over year",
+      "quote_offset": 285,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T05:29:32.051201Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source states Apple's fiscal 2024 fourth quarter (ended September 28, 2024) revenue was $94.9 billion, matching the claim's entity, period, metric and figure exactly.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Apple today announced financial results for its fiscal 2024 fourth quarter ended September 28, 2024. The Company posted quarterly revenue of $94.9 billion, up 6 percent year over year",
+        "evidence_offset": 184
+      },
+      "quote_context": "PRESS RELEASE October 31, 2024\n\nApple reports fourth quarter results\n\niPhone drives record September quarter revenue\n\nServices revenue reaches new all-time high\n\nCUPERTINO, CALIFORNIA Apple today announced financial results for its fiscal 2024 fourth quarter ended September 28, 2024. The Company posted quarterly revenue of $94.9 billion, up 6 percent year over year, and quarterly diluted earnings per share of $0.97. Diluted earnings per share was $1.64,1 up 12 percent year over year when excluding the one-time charge recognized during the fourth quarter of 2024 related to the impact of the reversal of the European General Court\u2019s State Aid decision.\n\n\u201cToday Apple is reporting a new September quarter revenue record of $94.9 billion, up 6 percent from a year ago,\u201d said Tim Cook, Apple\u2019s CEO. \u201cDuring the quarter, we were excited to announce our best products yet, with the all-new iPhone 16 lineup, Apple Watch Series 10, AirPods 4, and remarkable features for hearing health "
+    },
+    {
+      "claim_id": "c_55WY36THGR4J1X7Q05GMTV5JAQ",
+      "source_id": "s_01M9F6TXBCTD5NPAC60B24K10M",
+      "source_url": "https://www.apple.com/newsroom/2024/10/apple-reports-fourth-quarter-results/",
+      "source_sha256": "bfd48de888d5adf1d694567856f934a3e1927e8e758fc297df89864530fb34dd",
+      "text": "Apple posted quarterly diluted earnings per share of $0.97 for the fiscal 2024 fourth quarter ended September 28, 2024.",
+      "quote": "quarterly diluted earnings per share of $0.97",
+      "quote_offset": 373,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T05:29:32.051201Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source directly states, for Apple's fiscal 2024 fourth quarter ended September 28, 2024, that the Company posted quarterly diluted earnings per share of $0.97; the later $1.64 figure is explicitly excluding a one-time charge, so it does not contradict the reported GAAP figure.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Apple today announced financial results for its fiscal 2024 fourth quarter ended September 28, 2024. The Company posted quarterly revenue of $94.9 billion, up 6 percent year over year, and quarterly diluted earnings per share of $0.97.",
+        "evidence_offset": 184
+      },
+      "quote_context": "PRESS RELEASE October 31, 2024\n\nApple reports fourth quarter results\n\niPhone drives record September quarter revenue\n\nServices revenue reaches new all-time high\n\nCUPERTINO, CALIFORNIA Apple today announced financial results for its fiscal 2024 fourth quarter ended September 28, 2024. The Company posted quarterly revenue of $94.9 billion, up 6 percent year over year, and quarterly diluted earnings per share of $0.97. Diluted earnings per share was $1.64,1 up 12 percent year over year when excluding the one-time charge recognized during the fourth quarter of 2024 related to the impact of the reversal of the European General Court\u2019s State Aid decision.\n\n\u201cToday Apple is reporting a new September quarter revenue record of $94.9 billion, up 6 percent from a year ago,\u201d said Tim Cook, Apple\u2019s CEO. \u201cDuring the quarter, we were excited to announce our best products yet, with the all-new iPhone 16 lineup, Apple Watch Series 10, AirPods 4, and remarkable features for hearing health and sleep apnea detection. And this week, we released our first set of features for Appl"
+    },
+    {
+      "claim_id": "c_5808DMG2GD3RXYWVT4ZJVP3D75",
+      "source_id": "s_01M9F6V53BEW4SPNYBPSYETXNG",
+      "source_url": "https://www.apple.com/newsroom/pdfs/fy2024-q4/FY24_Q4_Consolidated_Financial_Statements.pdf",
+      "source_sha256": "bbfef87fcacca0d65e060ef956c28ec87a156fe8c47e5a4bae374410ecc63822",
+      "text": "Apple's total net sales for the three months ended September 28, 2024 were $94,930 million.",
+      "quote": "Total net sal es (1) 94,930 89,498 391,035 383,285",
+      "quote_offset": 377,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T05:29:44.468694Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source's consolidated statement of operations reports total net sales of 94,930 in the Three Months Ended September 28, 2024 column, in millions.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Total net sal es (1) 94,930 89,498 391,035 383,285",
+        "evidence_offset": 377
+      },
+      "quote_context": "Apple Inc.\nCONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS (Unaudited)\n(In millions, except number of shares, which are reflected in thousands, and per-share amounts)\nThree Months Ended Twelve Months Ended\nSeptember 28,\n2024\nSeptember 30,\n2023\nSeptember 28,\n2024\nSeptember 30,\n2023\nNet sales:\nProducts $ 69,958 $ 67,184 $ 294,866\n$ 298,085\nServices 24,972 22,314 96,169 85,200\nTotal net sal es (1) 94,930 89,498 391,035 383,285\nCost of sales:\nProducts 44,566 42,586 185,233 189,282\nServices 6,485 6,485 25,119 24,855\nTotal cost of sal es 51,051 49,071 210,352 214,137\nGross margin 43,879 40,427 180,683 169,148\nOperating expenses:\nResearch and development 7,765 7,307 31,370 29,915\nSelling, general and administrative 6,523 6,151 26,097 24,932\nTotal operat i ng expenses 14,288 13,458 57,467 54,847\nOperating income 29,591 26,969 123,216 114,301\nOther income/(expense), net 19 29 269 (565)\nIncome before provision for income taxes 29,610 26,998 123,485 113,736\nProvision for income taxes 14,874 4,042 29,749 16,741\nNet income $ 14,736 $ 22,956 $ 93,736 $ 96,995\nEarnings per sh"
+    },
+    {
+      "claim_id": "c_0J0VRRBZ06CCQX9DP16Y02EF1F",
+      "source_id": "s_01M9F6V53BEW4SPNYBPSYETXNG",
+      "source_url": "https://www.apple.com/newsroom/pdfs/fy2024-q4/FY24_Q4_Consolidated_Financial_Statements.pdf",
+      "source_sha256": "bbfef87fcacca0d65e060ef956c28ec87a156fe8c47e5a4bae374410ecc63822",
+      "text": "Apple's net income for the three months ended September 28, 2024 was $14,736 million.",
+      "quote": "Net income $ 14,736 $ 22,956 $ 93,736 $ 96,995",
+      "quote_offset": 1015,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T05:29:44.468694Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The income statement's 'Net income' row lists $14,736 in the first column, which corresponds to the Three Months Ended September 28, 2024, matching the claim's entity, period and amount.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Net income $ 14,736 $ 22,956 $ 93,736 $ 96,995",
+        "evidence_offset": 1015
+      },
+      "quote_context": ",184 $ 294,866\n$ 298,085\nServices 24,972 22,314 96,169 85,200\nTotal net sal es (1) 94,930 89,498 391,035 383,285\nCost of sales:\nProducts 44,566 42,586 185,233 189,282\nServices 6,485 6,485 25,119 24,855\nTotal cost of sal es 51,051 49,071 210,352 214,137\nGross margin 43,879 40,427 180,683 169,148\nOperating expenses:\nResearch and development 7,765 7,307 31,370 29,915\nSelling, general and administrative 6,523 6,151 26,097 24,932\nTotal operat i ng expenses 14,288 13,458 57,467 54,847\nOperating income 29,591 26,969 123,216 114,301\nOther income/(expense), net 19 29 269 (565)\nIncome before provision for income taxes 29,610 26,998 123,485 113,736\nProvision for income taxes 14,874 4,042 29,749 16,741\nNet income $ 14,736 $ 22,956 $ 93,736 $ 96,995\nEarnings per share:\nBasic $ 0.97 $ 1.47 $ 6.11 $ 6.16\nDiluted $ 0.97 $ 1.46 $ 6.08 $ 6.13\nShares used in computing earnings per share:\nBasic 15,171,990 15,599,434 15,343,783 15,744,231\nDiluted 15,242,853 15,672,400 15,408,095 15,812,547\n(1) Net sales by reportable segment:\nAmericas $ 41,664 $ 40,115 $ 167,045 $ 162,560\nEurope 24,924 22,463 101,328 94,294\nGreater China 15,033 15,084 66,952 72,559\nJapan 5,926 5,505 25,052 24,257\nRest of Asia Pacific 7,383 6,331 30,658 29,615\nTotal net sal es $ 94,930 $ 89,498 $ 391,035 $ 383,285\n(1) Net sales by category:\niPhone $ 46,222 $ 43,805 $ 201,183 $ 200,583\nMac 7,744 7,614 29,984 29,357\niPad 6,950 6,443 2"
+    }
+  ],
+  "answer": {
+    "text": "Apple's total net sales for the fourth quarter of fiscal 2024 were $94,930 million [c_5808DMG2GD3RXYWVT4ZJVP3D75]. Apple's net income for the same period was $14,736 million [c_0J0VRRBZ06CCQX9DP16Y02EF1F].\n\nTwo figures in this answer come from a single source each.",
+    "word_count": 26,
+    "cited_claim_ids": [
+      "c_5808DMG2GD3RXYWVT4ZJVP3D75",
+      "c_0J0VRRBZ06CCQX9DP16Y02EF1F"
+    ],
+    "stripped_citations": 0,
+    "sentences": [
+      {
+        "index": 1,
+        "text": "Apple's total net sales for the fourth quarter of fiscal 2024 were $94,930 million [c_5808DMG2GD3RXYWVT4ZJVP3D75].",
+        "markers": [
+          "c_5808DMG2GD3RXYWVT4ZJVP3D75"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 2,
+        "text": "Apple's net income for the same period was $14,736 million [c_0J0VRRBZ06CCQX9DP16Y02EF1F].",
+        "markers": [
+          "c_0J0VRRBZ06CCQX9DP16Y02EF1F"
+        ],
+        "class": "cited"
+      }
+    ],
+    "appended": [
+      "Two figures in this answer come from a single source each."
+    ],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": {
+    "conclusion": null,
+    "cited": 2,
+    "uncited": 0,
+    "conflict_sentences": 0,
+    "sentences": 2,
+    "corroboration": {
+      "c_251CBGFZ8PRHW4C4G0V7XZDZ7V": "single_source",
+      "c_55WY36THGR4J1X7Q05GMTV5JAQ": "single_source",
+      "c_5808DMG2GD3RXYWVT4ZJVP3D75": "single_source",
+      "c_0J0VRRBZ06CCQX9DP16Y02EF1F": "single_source"
+    },
+    "single_source": [
+      "c_5808DMG2GD3RXYWVT4ZJVP3D75",
+      "c_0J0VRRBZ06CCQX9DP16Y02EF1F"
+    ],
+    "corroborated": [],
+    "conflicted": [],
+    "unresolved": [],
+    "appended": [
+      "Two figures in this answer come from a single source each."
+    ]
+  },
+  "breadth": {
+    "status": "no_new_sources",
+    "queries": [
+      "Apple's net income for the three months ended September 28, 2024 2024",
+      "Apple's net income for the three months ended September 28, 2024 2024 different figure",
+      "Apple's total net sales for the three months ended September 28, 2024 2024",
+      "Apple's total net sales for the three months ended September 28, 2024 2024 different figure"
+    ],
+    "fetched": 0,
+    "new_claims": 0,
+    "skipped_reason": "",
+    "targets": [
+      "c_0J0VRRBZ06CCQX9DP16Y02EF1F",
+      "c_5808DMG2GD3RXYWVT4ZJVP3D75"
+    ],
+    "overflow": 2,
+    "fetch_attempts": 0,
+    "fetch_overflow": 0,
+    "fetch_refused": 0,
+    "fetch_failures": 0,
+    "search_failures": 4,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 0,
+    "target_outcomes": [
+      {
+        "claim_id": "c_0J0VRRBZ06CCQX9DP16Y02EF1F",
+        "reason": "uncorroborated_numeric",
+        "outcome": "no_new_sources",
+        "corroborating": [],
+        "sources": 1
+      },
+      {
+        "claim_id": "c_5808DMG2GD3RXYWVT4ZJVP3D75",
+        "reason": "uncorroborated_numeric",
+        "outcome": "no_new_sources",
+        "corroborating": [],
+        "sources": 1
+      }
+    ]
+  },
+  "qualitative": {
+    "status": "no candidates",
+    "reason": "",
+    "candidates": 0,
+    "judged": 0,
+    "leftovers": 0,
+    "contradictions": 0,
+    "judgements": []
+  }
+}
