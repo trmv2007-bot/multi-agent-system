@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "suite": "search",
+  "generated_at": "2026-12-10T06:59:14.235116Z",
+  "cases": {
+    "search.duckduckgo_served": {
+      "status": "pass",
+      "checks": {
+        "state": "pass",
+        "provider": "pass",
+        "results": "pass",
+        "not_rotated": "pass",
+        "one_attempt": "pass",
+        "attempt_provider": "pass",
+        "attempt_ok": "pass",
+        "first_url": "pass",
+        "first_title": "pass"
+      }
+    },
+    "search.challenge_rotation": {
+      "status": "pass",
+      "checks": {
+        "state": "pass",
+        "provider": "pass",
+        "results": "pass",
+        "rotated": "pass",
+        "attempts": "pass",
+        "providers": "pass",
+        "states": "pass",
+        "one_result_set": "pass"
+      }
+    },
+    "search.mojeek_parse": {
+      "status": "pass",
+      "checks": {
+        "results": "pass",
+        "hit_shape": "pass",
+        "absolute": "pass",
+        "titled": "pass",
+        "snippets": "pass",
+        "first_url": "pass",
+        "first_snippet": "pass"
+      }
+    },
+    "search.all_blocked": {
+      "status": "pass",
+      "checks": {
+        "state": "pass",
+        "no_provider": "pass",
+        "no_results": "pass",
+        "attempts": "pass",
+        "states": "pass",
+        "query_state": "pass",
+        "state_blocked": "pass",
+        "event": "pass",
+        "reasons": "pass",
+        "not_empty_success": "pass"
+      }
+    },
+    "search.empty_valid": {
+      "status": "pass",
+      "checks": {
+        "state": "pass",
+        "provider": "pass",
+        "no_results": "pass",
+        "not_rotated": "pass",
+        "one_attempt": "pass",
+        "attempt_state": "pass"
+      }
+    },
+    "search.run_state": {
+      "status": "pass",
+      "checks": {
+        "no_error": "pass",
+        "providers": "pass",
+        "states": "pass",
+        "attempts": "pass",
+        "rotations": "pass",
+        "served": "pass",
+        "rotated_once": "pass",
+        "ddg_served": "pass",
+        "mojeek_served": "pass",
+        "lite_failed": "pass",
+        "query_record": "pass"
+      }
+    },
+    "search.no_same_provider_retry": {
+      "status": "pass",
+      "checks": {
+        "not_repeated": "pass",
+        "three_providers": "pass",
+        "three_attempts": "pass",
+        "order": "pass"
+      }
+    },
+    "search.gather_blocked": {
+      "status": "pass",
+      "checks": {
+        "fails": "pass",
+        "query_state": "pass",
+        "state_blocked": "pass",
+        "attempts": "pass",
+        "reason": "pass",
+        "no_sources": "pass",
+        "mojeek_named": "pass"
+      }
+    }
+  }
+}

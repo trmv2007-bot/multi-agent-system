@@ -20,6 +20,7 @@ DESCRIPTIONS: Final[dict[str, str]] = {
     "tools": "fetch, text extraction, snapshots and the registry gate",
     "ledger": "the quote guard, verdict versions and an honest summary",
     "consistency": "cross-claim signatures, conflicts and how the writer handled them",
+    "search": "the provider chain, rotation, and blocked-versus-empty on saved pages",
     "breadth": "the bounded wider search, its caps, its honest non-outcomes",
     "cache": "a second run over the same page costs no request, and knows its age",
     "reuse": "an extraction is paid for once, reused with provenance, and retried once",

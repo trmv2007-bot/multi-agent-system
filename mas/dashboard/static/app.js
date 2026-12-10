@@ -46,6 +46,7 @@ const FAILURE_WORDS = {
   reasoning_only: "The model returned reasoning and no answer.",
   invalid_json: "The model returned something that was not the JSON it was asked for.",
   truncated: "The model's answer was cut off at its output limit.",
+  search_unavailable: "Every search provider blocked the run's queries, so nothing could be read from the web. That is not the same as the question having no answer.",
 };
 
 const STATUS_BADGE = {
@@ -1019,6 +1020,13 @@ function renderAnswerMeta(run) {
     el.answerMeta.append(
       document.createTextNode(" · "),
       node("span", "flag flag--breadth", breadth),
+    );
+  }
+  const search = fmt.searchLine(run.state?.search);
+  if (search) {
+    el.answerMeta.append(
+      document.createTextNode(" · "),
+      node("span", "flag flag--search", search),
     );
   }
   const completeness = run.state?.completeness ?? null;

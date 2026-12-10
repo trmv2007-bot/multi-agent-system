@@ -148,3 +148,21 @@ export function href(url) {
     return "";
   }
 }
+
+export function searchLine(search) {
+  if (!search || typeof search !== "object") return "";
+  const queries = Array.isArray(search.queries) ? search.queries : [];
+  if (!queries.length) return "";
+  const bits = [];
+  const served = (Array.isArray(search.providers) ? search.providers : [])
+    .filter((item) => Number(item.served) > 0)
+    .map((item) => `${item.provider} ${item.served}`);
+  if (served.length) bits.push(`search: ${served.join(", ")}`);
+  const rotations = Math.max(0, Number(search.rotations) || 0);
+  if (rotations > 0) {
+    bits.push(`${rotations} provider rotation${rotations === 1 ? "" : "s"}`);
+  }
+  const blocked = Math.max(0, Number(search.unavailable) || 0);
+  if (blocked > 0) bits.push(`${blocked} blocked`);
+  return bits.join(" · ");
+}

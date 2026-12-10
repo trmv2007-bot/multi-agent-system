@@ -30,6 +30,7 @@ carries the reason. It is never a paragraph invented to fill the space.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Final, Literal
@@ -63,11 +64,17 @@ from mas.runtime.consistency import (
 )
 from mas.runtime.engine import Graph, Node, NodeResult, RunContext, RunStore
 from mas.runtime.reservation import analysis_failure_reason, analysis_reservation
+from mas.runtime.searching import (
+    SEARCH_RETRY_BACKOFF_S,
+    SearchUnavailableError,
+    record_search,
+    record_search_retry,
+)
 from mas.runtime.state import RunState, SourceRef
 from mas.settings import Settings
 from mas.supervisor import RunBudget, Supervisor, SupervisorError
 from mas.tools import DefaultPermissions, Registry, ToolError, default_registry
-from mas.tools.search import SearchOutcome
+from mas.tools.search import SearchAttempt, SearchOutcome
 from mas.trace import TraceStore
 
 PLAN_ROLE: Final = "classify"
@@ -83,6 +90,8 @@ MAX_QUERIES: Final = 3
 MAX_QUERY_CHARS: Final = 300
 PLAN_MAX_TOKENS: Final = 220
 DEFAULT_MAX_SOURCES: Final = 4
+SEARCH_RETRY_MIN_REMAINING_S: Final = 45.0
+"""A whole-chain retry is worth one second only when this much run time is left."""
 MAX_CLAIMS_PER_SOURCE: Final = 4
 """How many claims one source may contribute to the answer.
 
@@ -384,34 +393,103 @@ class GatherNode:
             label += " (reservation)"
         return NodeResult(state, label=label)
 
-    def _search(self, state: RunState, ctx: RunContext, queries: list[str]) -> list[str]:
+    def _search(  # noqa: C901 - the chain, the retry and the counts are one flow
+        self, state: RunState, ctx: RunContext, queries: list[str]
+    ) -> list[str]:
         urls: list[str] = []
         seen: set[str] = set()
+        attempted = 0
+        blocked = 0
         for query in queries:
             if len(urls) >= ctx.max_sources:
                 break
-            try:
-                outcome = ctx.registry.call(
-                    "search",
-                    {"query": query, "max_results": max(2, ctx.max_sources)},
-                    trace=ctx.trace,
-                    run_id=ctx.run_id,
-                    permissions=ctx.permissions,
+            outcome = self._call_search(state, ctx, query)
+            if outcome is None:
+                continue
+            attempted += 1
+            if outcome.state == "search_unavailable" and self._may_retry(state, ctx):
+                record_search(state, ctx, outcome)
+                record_search_retry(ctx, outcome, backoff_s=SEARCH_RETRY_BACKOFF_S)
+                time.sleep(SEARCH_RETRY_BACKOFF_S)
+                retried = self._call_search(state, ctx, query)
+                if retried is not None:
+                    record_search(state, ctx, retried, retry=True)
+                    outcome = retried
+            else:
+                record_search(state, ctx, outcome)
+            if outcome.state == "search_unavailable":
+                blocked += 1
+                tried = "; ".join(
+                    f"{attempt.provider}: {attempt.detail or attempt.state}"
+                    for attempt in outcome.attempts
                 )
-            except ToolError as exc:
-                state.note(f"gather: search failed for {query!r}: {exc.kind}: {exc}")
+                state.note(
+                    f"gather: the search was unavailable for {query!r} "
+                    f"({tried}); this is not an empty result set"
+                )
                 continue
-            if not isinstance(outcome, SearchOutcome):
-                state.note(f"gather: the search tool returned {type(outcome).__name__}")
-                continue
-            if not outcome.results:
+            if outcome.state == "no_results":
                 state.note(f"gather: no results for {query!r}")
+                continue
             for hit in outcome.results:
                 if not hit.url.startswith(("http://", "https://")) or hit.url in seen:
                     continue
                 seen.add(hit.url)
                 urls.append(hit.url)
+        if attempted and blocked == attempted and not urls:
+            raise SearchUnavailableError(
+                "every search was unavailable for every query "
+                f"({state.search.blocked_line()}); the run did not get to search the "
+                "web, which is not the same as finding nothing"
+            )
         return urls
+
+    def _call_search(
+        self, state: RunState, ctx: RunContext, query: str
+    ) -> SearchOutcome | None:
+        """One chain pass through the registry, or ``None`` when the call failed.
+
+        A tool-level failure (timeout, denial, invalid input) has no provider
+        attempts to report, so it is recorded as one synthetic failed attempt:
+        the run still knows the search did not happen, even when the tool never
+        got as far as naming a provider.
+        """
+        try:
+            outcome = ctx.registry.call(
+                "search",
+                {"query": query, "max_results": max(2, ctx.max_sources)},
+                trace=ctx.trace,
+                run_id=ctx.run_id,
+                permissions=ctx.permissions,
+            )
+        except ToolError as exc:
+            state.note(f"gather: search failed for {query!r}: {exc.kind}: {exc}")
+            return SearchOutcome(
+                query=query,
+                provider="",
+                results=(),
+                state="search_unavailable",
+                attempts=(
+                    SearchAttempt(
+                        provider="search-chain",
+                        state="error",
+                        detail=f"{exc.kind}: {exc}",
+                    ),
+                ),
+                rotated=False,
+            )
+        if not isinstance(outcome, SearchOutcome):
+            state.note(f"gather: the search tool returned {type(outcome).__name__}")
+            return None
+        return outcome
+
+    @staticmethod
+    def _may_retry(state: RunState, ctx: RunContext) -> bool:
+        """One whole-chain retry per run, and only with time to spend on it."""
+        return (
+            state.search.retries == 0
+            and ctx.budget.remaining_s() >= SEARCH_RETRY_MIN_REMAINING_S
+        )
 
     def _capture(self, state: RunState, ctx: RunContext, url: str) -> SourceRef | None:
         """The usable source for ``url``, or ``None`` when it could not be used."""
@@ -639,7 +717,12 @@ class WriteNode:
             if item.ok
         ]
         draft = write_answer(
-            ctx.agent(), state.question, supported, sources, conflicts=state.conflicts
+            ctx.agent(),
+            state.question,
+            supported,
+            sources,
+            conflicts=state.conflicts,
+            empty_reason=state.search.empty_reason() if not sources else "",
         )
         answer, report = complete_answer(draft, supported, state.conflicts)
         state.answer = answer
@@ -875,6 +958,7 @@ __all__ = [
     "FinishNode",
     "GatherNode",
     "PlanNode",
+    "SearchUnavailableError",
     "ValidateNode",
     "WriteNode",
     "normalise_queries",

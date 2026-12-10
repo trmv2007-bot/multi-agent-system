@@ -64,8 +64,8 @@ jobs:
         run: pytest tests_v2 -q
 
       # Every offline suite against its committed baseline through the one
-      # entry point. Eleven suites, 140 cases: harness, providers, tools, ledger,
-      # runtime, build, computer, consistency, breadth, cache, reuse. No
+      # entry point. Twelve suites, 152 cases: harness, providers, tools, ledger,
+      # runtime, build, computer, consistency, breadth, cache, reuse, search. No
       # network, no key, no gateway.
       - name: Evals (every offline suite, baseline)
         run: python -m mas.evals.runner --suite all --baseline

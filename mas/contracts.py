@@ -476,6 +476,54 @@ class BreadthResultPayload(_Payload):
     refused: int = Field(default=0, ge=0)
 
 
+class SearchAttemptPayload(_Payload):
+    """One provider's try at one query, as the trace records it."""
+
+    provider: str
+    state: Literal["ok", "no_results", "challenged", "empty", "http_error", "error"]
+    detail: str = ""
+    status: int = Field(default=0, ge=0)
+    latency_ms: int = Field(default=0, ge=0)
+
+
+class SearchFallbackPayload(_Payload):
+    """The chain rotated away from one provider and why (phase 18)."""
+
+    query: str
+    from_provider: str
+    to_provider: str
+    reason: str = ""
+    detail: str = ""
+
+
+class SearchProviderPayload(_Payload):
+    """The one line a run records per query: who served it, out of what."""
+
+    query: str
+    provider: str = ""
+    state: Literal["ok", "no_results", "search_unavailable"] = "ok"
+    results: int = Field(default=0, ge=0)
+    rotated: bool = False
+    attempts: list[SearchAttemptPayload] = Field(default_factory=list)
+
+
+class SearchUnavailablePayload(_Payload):
+    """Every provider refused or failed for this query (phase 18)."""
+
+    query: str
+    providers: list[str] = Field(default_factory=list)
+    reasons: list[str] = Field(default_factory=list)
+
+
+class SearchRetryPayload(_Payload):
+    """The whole chain is being tried once more, after a recorded backoff."""
+
+    query: str
+    backoff_s: float = Field(ge=0)
+    providers: list[str] = Field(default_factory=list)
+    reasons: list[str] = Field(default_factory=list)
+
+
 class AnswerDeltaPayload(_Payload):
     text: str
 
@@ -890,6 +938,26 @@ class BreadthResultEvent(RunEvent):
     payload: BreadthResultPayload
 
 
+class SearchFallbackEvent(RunEvent):
+    kind: Literal["search.fallback"] = "search.fallback"
+    payload: SearchFallbackPayload
+
+
+class SearchProviderEvent(RunEvent):
+    kind: Literal["search.provider"] = "search.provider"
+    payload: SearchProviderPayload
+
+
+class SearchUnavailableEvent(RunEvent):
+    kind: Literal["search.unavailable"] = "search.unavailable"
+    payload: SearchUnavailablePayload
+
+
+class SearchRetryEvent(RunEvent):
+    kind: Literal["search.retry"] = "search.retry"
+    payload: SearchRetryPayload
+
+
 class AnswerDeltaEvent(RunEvent):
     kind: Literal["answer.delta"] = "answer.delta"
     payload: AnswerDeltaPayload
@@ -1001,6 +1069,10 @@ KnownEvent = Annotated[
     | ClaimConflictEvent
     | BreadthQueryEvent
     | BreadthResultEvent
+    | SearchFallbackEvent
+    | SearchProviderEvent
+    | SearchUnavailableEvent
+    | SearchRetryEvent
     | AnswerDeltaEvent
     | AnswerFinalEvent
     | AnswerCompletenessEvent

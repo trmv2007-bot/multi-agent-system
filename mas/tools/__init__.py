@@ -46,7 +46,9 @@ from mas.tools.registry import (
     emit_event,
 )
 from mas.tools.search import (
+    PROVIDER_NAMES,
     SEARCH_TOOL,
+    SearchAttempt,
     SearchError,
     SearchHit,
     SearchInput,
@@ -58,6 +60,7 @@ __all__ = [
     "DEFAULT_MAX_BYTES",
     "DEFAULT_TIMEOUT_S",
     "FETCH_TOOL",
+    "PROVIDER_NAMES",
     "SEARCH_TOOL",
     "ActionResult",
     "ComputerBackend",
@@ -71,6 +74,7 @@ __all__ = [
     "Permissions",
     "PyAutoGuiBackend",
     "Registry",
+    "SearchAttempt",
     "SearchError",
     "SearchHit",
     "SearchInput",

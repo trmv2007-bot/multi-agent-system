@@ -1,0 +1,155 @@
+{
+  "suite": "search",
+  "cases": [
+    {
+      "id": "search.duckduckgo_served",
+      "suite": "search",
+      "premise": "A real DuckDuckGo HTML results page parses to hits, is served by duckduckgo-html, and rotates to no one: the happy path is the pre-chain path.",
+      "input": {
+        "runner": "mas.evals.search:run_search",
+        "scenario": "duckduckgo_served"
+      },
+      "checks": [
+        {"id": "state", "predicate": "equals", "path": "state", "expected": "ok"},
+        {"id": "provider", "predicate": "equals", "path": "provider", "expected": "duckduckgo-html"},
+        {"id": "results", "predicate": "gte", "path": "count", "expected": 1},
+        {"id": "not_rotated", "predicate": "equals", "path": "rotated", "expected": false},
+        {"id": "one_attempt", "predicate": "equals", "path": "attempt_count", "expected": 1},
+        {"id": "attempt_provider", "predicate": "equals", "path": "attempt_providers.0", "expected": "duckduckgo-html"},
+        {"id": "attempt_ok", "predicate": "equals", "path": "attempt_states.0", "expected": "ok"},
+        {"id": "first_url", "predicate": "exists", "path": "urls.0"},
+        {"id": "first_title", "predicate": "exists", "path": "titles.0"}
+      ]
+    },
+    {
+      "id": "search.challenge_rotation",
+      "suite": "search",
+      "premise": "A real DuckDuckGo challenge on both endpoints rotates to Mojeek: three attempts recorded, one result set, served by mojeek.",
+      "input": {
+        "runner": "mas.evals.search:run_search",
+        "scenario": "challenge_rotation"
+      },
+      "checks": [
+        {"id": "state", "predicate": "equals", "path": "state", "expected": "ok"},
+        {"id": "provider", "predicate": "equals", "path": "provider", "expected": "mojeek"},
+        {"id": "results", "predicate": "gte", "path": "count", "expected": 1},
+        {"id": "rotated", "predicate": "equals", "path": "rotated", "expected": true},
+        {"id": "attempts", "predicate": "equals", "path": "attempt_count", "expected": 3},
+        {"id": "providers", "predicate": "sequence_equals", "path": "attempt_providers", "expected": ["duckduckgo-html", "duckduckgo-lite", "mojeek"]},
+        {"id": "states", "predicate": "sequence_equals", "path": "attempt_states", "expected": ["challenged", "challenged", "ok"]},
+        {"id": "one_result_set", "predicate": "equals", "path": "count", "expected": 6}
+      ]
+    },
+    {
+      "id": "search.mojeek_parse",
+      "suite": "search",
+      "premise": "A real Mojeek results page parses to the same SearchHit shape: absolute URLs, titles, snippets.",
+      "input": {
+        "runner": "mas.evals.search:run_search",
+        "scenario": "mojeek_parse"
+      },
+      "checks": [
+        {"id": "results", "predicate": "gte", "path": "count", "expected": 1},
+        {"id": "hit_shape", "predicate": "equals", "path": "all_search_hits", "expected": true},
+        {"id": "absolute", "predicate": "equals", "path": "all_absolute", "expected": true},
+        {"id": "titled", "predicate": "equals", "path": "all_titled", "expected": true},
+        {"id": "snippets", "predicate": "gte", "path": "snippets", "expected": 1},
+        {"id": "first_url", "predicate": "exists", "path": "hits.0.url"},
+        {"id": "first_snippet", "predicate": "exists", "path": "hits.0.snippet"}
+      ]
+    },
+    {
+      "id": "search.all_blocked",
+      "suite": "search",
+      "premise": "All three providers challenged is search_unavailable with the three reasons, not an empty success; the run state says which state it was.",
+      "input": {
+        "runner": "mas.evals.search:run_search",
+        "scenario": "all_blocked"
+      },
+      "checks": [
+        {"id": "state", "predicate": "equals", "path": "state", "expected": "search_unavailable"},
+        {"id": "no_provider", "predicate": "equals", "path": "provider", "expected": ""},
+        {"id": "no_results", "predicate": "equals", "path": "count", "expected": 0},
+        {"id": "attempts", "predicate": "equals", "path": "attempt_count", "expected": 3},
+        {"id": "states", "predicate": "sequence_equals", "path": "attempt_states", "expected": ["challenged", "challenged", "challenged"]},
+        {"id": "query_state", "predicate": "equals", "path": "query_state", "expected": "search_unavailable"},
+        {"id": "state_blocked", "predicate": "equals", "path": "search.unavailable", "expected": 1},
+        {"id": "event", "predicate": "contains", "path": "events", "expected": "search.unavailable"},
+        {"id": "reasons", "predicate": "length", "path": "unavailable_event.providers", "expected": 3},
+        {"id": "not_empty_success", "predicate": "not_contains", "path": "search.queries.0.state", "expected": "no_results"}
+      ]
+    },
+    {
+      "id": "search.empty_valid",
+      "suite": "search",
+      "premise": "A valid page that reports zero results is no_results, not search_unavailable, and does not rotate.",
+      "input": {
+        "runner": "mas.evals.search:run_search",
+        "scenario": "empty_valid"
+      },
+      "checks": [
+        {"id": "state", "predicate": "equals", "path": "state", "expected": "no_results"},
+        {"id": "provider", "predicate": "equals", "path": "provider", "expected": "duckduckgo-html"},
+        {"id": "no_results", "predicate": "equals", "path": "count", "expected": 0},
+        {"id": "not_rotated", "predicate": "equals", "path": "rotated", "expected": false},
+        {"id": "one_attempt", "predicate": "equals", "path": "attempt_count", "expected": 1},
+        {"id": "attempt_state", "predicate": "equals", "path": "attempt_states.0", "expected": "no_results"}
+      ]
+    },
+    {
+      "id": "search.run_state",
+      "suite": "search",
+      "premise": "The real gather node records per query which provider served it, how many attempts it took, and the per-provider totals; two queries are two records.",
+      "input": {
+        "runner": "mas.evals.search:run_search",
+        "scenario": "run_state"
+      },
+      "checks": [
+        {"id": "no_error", "predicate": "equals", "path": "error", "expected": ""},
+        {"id": "providers", "predicate": "sequence_equals", "path": "query_providers", "expected": ["duckduckgo-html", "mojeek"]},
+        {"id": "states", "predicate": "sequence_equals", "path": "query_states", "expected": ["ok", "ok"]},
+        {"id": "attempts", "predicate": "sequence_equals", "path": "query_attempt_counts", "expected": [1, 3]},
+        {"id": "rotations", "predicate": "sequence_equals", "path": "query_rotations", "expected": [false, true]},
+        {"id": "served", "predicate": "equals", "path": "served", "expected": 2},
+        {"id": "rotated_once", "predicate": "equals", "path": "rotations", "expected": 1},
+        {"id": "ddg_served", "predicate": "equals", "path": "provider_served.duckduckgo-html", "expected": 1},
+        {"id": "mojeek_served", "predicate": "equals", "path": "provider_served.mojeek", "expected": 1},
+        {"id": "lite_failed", "predicate": "equals", "path": "provider_served.duckduckgo-lite", "expected": 0},
+        {"id": "query_record", "predicate": "equals", "path": "search.queries.1.attempts.2.state", "expected": "ok"}
+      ]
+    },
+    {
+      "id": "search.no_same_provider_retry",
+      "suite": "search",
+      "premise": "Inside one chain pass no provider is tried twice: the attempt list is each provider exactly once, even when every early one fails.",
+      "input": {
+        "runner": "mas.evals.search:run_search",
+        "scenario": "no_same_provider_retry"
+      },
+      "checks": [
+        {"id": "not_repeated", "predicate": "equals", "path": "repeated", "expected": false},
+        {"id": "three_providers", "predicate": "length", "path": "unique_providers", "expected": 3},
+        {"id": "three_attempts", "predicate": "equals", "path": "attempt_count", "expected": 3},
+        {"id": "order", "predicate": "sequence_equals", "path": "providers", "expected": ["duckduckgo-html", "duckduckgo-lite", "mojeek"]}
+      ]
+    },
+    {
+      "id": "search.gather_blocked",
+      "suite": "search",
+      "premise": "The real gather node fails a run whose every query every provider blocked, records the attempts, and gives the answer reason a blocked sentence, not a no-evidence one.",
+      "input": {
+        "runner": "mas.evals.search:run_search",
+        "scenario": "gather_blocked"
+      },
+      "checks": [
+        {"id": "fails", "predicate": "contains", "path": "error", "expected": "every search was unavailable"},
+        {"id": "query_state", "predicate": "equals", "path": "query_state", "expected": "search_unavailable"},
+        {"id": "state_blocked", "predicate": "equals", "path": "search.unavailable", "expected": 1},
+        {"id": "attempts", "predicate": "equals", "path": "search.attempts", "expected": 3},
+        {"id": "reason", "predicate": "contains", "path": "empty_reason", "expected": "not a finding that the question has no answer"},
+        {"id": "no_sources", "predicate": "equals", "path": "sources", "expected": 0},
+        {"id": "mojeek_named", "predicate": "contains", "path": "blocked_line", "expected": "mojeek"}
+      ]
+    }
+  ]
+}

@@ -74,6 +74,10 @@ for a run no live writer holds and no terminal event closed. Section 15.
 | `claim.conflict` | `group_id`, `kind`, `claim_ids`, `sources`, `values`, `displays`, `subject`, `metric`, `period`, `relative_difference`, `tolerance` | Two or more supported claims that cannot all be true as written. Additive in phase 9. `kind` is `value_mismatch`, `cross_measure` or (phase 10) `qualitative_contradiction`; the payload names both sides and carries no winner. A qualitative group's `values` carry the two guarded quotes as displays and `0.0` as numbers; its `judgement` lives on the record in the run state, not in the event. |
 | `breadth.query` | `query`, `claim_id` | One query the bounded wider search issued, and the uncorroborated claim it was built from. Additive in phase 11. |
 | `breadth.result` | `found`, `fetched`, `skipped_reason` | What the wider search found after dedupe, how many pages it captured, and why it stopped early (empty when it ran to its own end). Additive in phase 11; `found=0` and `fetched=0` are honest outcomes, not failures. |
+| `search.fallback` | `query`, `from_provider`, `to_provider`, `reason`, `detail` | The chain rotated: `from_provider` refused or failed with `reason` (`challenged`, `empty`, `http_error`, `error`), so `to_provider` was tried. One event per rotation. Additive in phase 18. |
+| `search.provider` | `query`, `provider`, `state`, `results`, `rotated`, `attempts` | One query's chain result. `provider` served it (empty when every provider failed), `state` is `ok`, `no_results` or `search_unavailable`, and `attempts` is the full per-provider audit. Additive in phase 18. |
+| `search.unavailable` | `query`, `providers`, `reasons` | Every provider failed for this query. `reasons` names each provider's reason, so a trace reader can tell a block from an empty result set. Additive in phase 18. |
+| `search.retry` | `query`, `backoff_s`, `providers`, `reasons` | The whole chain is about to be tried once more, after a recorded backoff, because the run's budget allowed it. Additive in phase 18. |
 | `answer.delta` | `text` | A streaming chunk of the answer. |
 | `answer.final` | `text`, `claims`, `sources` | The answer, with the IDs of the claims and sources it uses. |
 | `answer.completeness` | `conclusion`, `cited`, `uncited`, `conflict_sentences`, `single_source`, `unresolved`, `appended` | How complete the answer is, decided in code (phase 14). `conclusion` is `resolved`, `unresolved` or empty when no disagreement was detected; `single_source` and `unresolved` carry claim and group IDs, and `appended` carries the lines code added verbatim. |
@@ -915,6 +919,86 @@ API's run summary carries `claims_extracted`, `claims_reused` and
 times each and records claim counts, pairwise Jaccard overlap and wall clock; it
 asserts no variance threshold. The stub provider's exact stability (Jaccard 1.0)
 is pinned offline by `tests_v2/test_extraction_stability.py`.
+
+## 13f. The search provider chain (phase 18, additive)
+
+Phase 17's audit found that a DuckDuckGo challenge could empty a whole run: three
+of eight questions captured no evidence because every query was challenged, and
+the empty answer could not say whether the question was unanswerable or the
+search was blocked. Search is now a chain of three keyless providers, tried in
+this order:
+
+1. `duckduckgo-html` — the same form POST and the same parser as before.
+2. `duckduckgo-lite` — the lite endpoint's GET and its own parser.
+3. `mojeek` — `https://www.mojeek.com/search?q=`, an independent index, parsed
+   with the same lxml path.
+
+**One pass means one try per provider.** A challenge page, an empty parse, an
+HTTP error or a transport error rotates to the next provider immediately; the
+same provider is not tried twice in one pass. A valid page that says it found
+nothing is different: it ends the pass as `no_results` and does not rotate,
+because the search happened and the answer is "none".
+
+**The happy path is unchanged.** When DuckDuckGo serves the query, the chain
+stops at `duckduckgo-html` with the same parser, limit and ordering as phase 17.
+The chain exists for failure, not to change results.
+
+`SearchOutcome` (the tool's return value) is additive:
+
+* `state` — `ok`, `no_results` or `search_unavailable`;
+* `provider` — the provider that served the result set or the valid empty page,
+  empty only when every provider failed;
+* `attempts` — one `SearchAttempt` per provider try: `provider`, `state`
+  (`ok`, `no_results`, `challenged`, `empty`, `http_error`, `error`), `detail`,
+  `status`, `latency_ms`;
+* `rotated` — true when more than one provider was tried.
+
+An unavailable search is a **returned outcome**, not an exception: the run needs
+the attempt list to say what happened. (A tool-level timeout or denial has no
+provider attempts, so the gather node records one synthetic `search-chain`
+attempt with the tool error.)
+
+**Run state.** `RunState.search` is a `SearchReport`:
+
+* `queries` — one `SearchQueryRecord` per query: `query`, `provider`, `state`,
+  `results`, every `attempts` entry, `rotated`, `retries`;
+* `providers` — per-provider `attempts`, `served`, `empty`, `failures`;
+* totals — `attempts`, `rotations` (queries that rotated), `retries`,
+  `served`, `no_results`, `unavailable`.
+
+Gather records every chain pass. Breadth records its own queries in the same
+block. The trace gets `search.fallback` per rotation, `search.provider` per
+query result, `search.unavailable` when every provider failed, and
+`search.retry` before a whole-chain retry.
+
+**A retry is bounded and recorded.** After a query returns
+`search_unavailable`, gather may try the whole chain once more, but only when
+the run has at least 45 seconds left, only once per run, and only after one
+second of backoff. The state says so (`retries`), and the retry's attempts are
+appended to the same query record: a retried query is still one query.
+
+**Blocked is not empty.** `no_results` means a provider answered with a valid
+page that reported zero results. `search_unavailable` means no provider
+produced a usable page. The answer's empty reason keeps the distinction: a
+blocked run says the search was blocked and that this is not a finding that the
+question has no answer; a zero-result run says the search ran and returned
+nothing. If **every** query was blocked and no source was captured, gather
+raises `SearchUnavailableError`; the run fails with `run.failed.kind =
+search_unavailable`, the error names the providers and their reasons, and the
+CLI/dashboard show that failure instead of an empty success.
+
+**People can see who served.** The CLI's report has a `search` row
+(`2 queries, served by duckduckgo-html 1, mojeek 1, 1 rotation(s)`) and the
+dashboard's answer meta shows the same line. A failed blocked run shows the
+provider reasons in its error and notes.
+
+The offline `search` eval suite (`mas/evals/search.py`, `cases/search.json`)
+pins the seven properties against real saved pages under
+`mas/evals/fixtures/search/`: DuckDuckGo served, a challenge rotating
+html → lite → Mojeek with three attempts, the Mojeek hit shape, all-blocked,
+a valid zero-result page, the run-state counts, and no same-provider retry in
+one pass. `tests_v2/test_search.py` and `tests_v2/test_search_resilience.py`
+run the same parsers and records in the unit suite.
 
 ## 14. The explicit runtime: nodes, state, resume, cancel, replay
 

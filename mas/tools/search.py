@@ -5,20 +5,31 @@ through :class:`~mas.tools.registry.Registry` so the trace has a ``tool.call``
 and the phase-7 permission UI has one seam to gate. This module is the search
 half of that seam.
 
-DuckDuckGo's HTML endpoint is used because it needs no key and no SDK. It is
-pickier than its docs suggest: a plain ``GET`` of ``html.duckduckgo.com/html/``
-answers ``202`` with a challenge page from a residential IP, while the same
-query sent as a **form POST** returns the results page. So the tool posts, and
-falls back to the ``lite`` endpoint (different markup) when the post yields no
-result links. If both pages are challenge pages the tool raises
-:class:`SearchError`; "the search engine refused us" and "nothing was found" are
-different facts, and the gather node records them differently.
+**A chain, not a provider.** DuckDuckGo's HTML endpoint is the first choice
+because it needs no key and no SDK, and its result page is parsed exactly as it
+always was. It is also the provider that challenges this machine most often: a
+plain ``GET`` answers ``202`` with an anomaly page, while the same query sent as
+a **form POST** usually returns results. A challenge is sticky by address, so
+retrying DuckDuckGo in the same run is wasted work. The tool therefore falls
+through to the ``lite`` endpoint (different markup, same host) and then to
+Mojeek (an independent index and an independent address), and stops at the first
+provider that returns a result page. On a challenge, an empty parse or an HTTP
+error the chain rotates immediately; a provider is never tried twice in one
+chain pass.
+
+**Blocked is not empty.** A valid page that says it found nothing is
+``no_results``. A chain in which every provider was challenged, errored or
+returned an unusable page is ``search_unavailable`` with the attempt list that
+proves it. The two are different states and the run records them differently:
+"the search was blocked" is never written as "the question has no answer".
 """
 
 from __future__ import annotations
 
 import time
-from typing import Any, Final
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, Final, Literal
 from urllib.parse import parse_qs, urljoin, urlparse
 
 import httpx
@@ -27,9 +38,15 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from mas.tools.registry import Tool
 
-SEARCH_PROVIDER: Final = "duckduckgo"
+PROVIDER_DUCKDUCKGO_HTML: Final = "duckduckgo-html"
+PROVIDER_DUCKDUCKGO_LITE: Final = "duckduckgo-lite"
+PROVIDER_MOJEEK: Final = "mojeek"
+SEARCH_PROVIDER: Final = PROVIDER_DUCKDUCKGO_HTML
+"""The provider a result is attributed to when a caller does not name one."""
+
 DUCKDUCKGO_HTML: Final = "https://html.duckduckgo.com/html/"
 DUCKDUCKGO_LITE: Final = "https://lite.duckduckgo.com/lite/"
+MOJEEK: Final = "https://www.mojeek.com/search"
 
 # DuckDuckGo answers a browser user agent and challenges a bot one. The fetch
 # tool keeps the descriptive agent; search has to look like what it is talking
@@ -43,8 +60,31 @@ DEFAULT_MAX_RESULTS: Final = 6
 DEFAULT_TIMEOUT_S: Final = 20.0
 MAX_RESULTS_LIMIT: Final = 20
 HTTP_ERROR_THRESHOLD: Final = 400
+DETAIL_LIMIT: Final = 300
 
-_NO_RESULTS_MARKERS: Final = ("No results.", "result--no-result", "No results found")
+SearchState = Literal["ok", "no_results", "search_unavailable"]
+"""What one chain pass amounts to.
+
+``ok`` is a result set from a named provider. ``no_results`` is a provider's
+valid page that reports zero results: the search happened. ``search_unavailable``
+is every provider refusing or failing: the search did not happen, and the run
+must say so instead of calling it an empty answer.
+"""
+
+AttemptState = Literal["ok", "no_results", "challenged", "empty", "http_error", "error"]
+
+_NO_RESULTS_MARKERS: Final = (
+    "No results.",
+    "result--no-result",
+    "No results found",
+    "No results for",
+    "There are no results",
+)
+_DUCKDUCKGO_CHALLENGE_MARKERS: Final = (
+    "anomaly-modal",
+    "Unfortunately, bots use DuckDuckGo too.",
+)
+_MOJEEK_CHALLENGE_MARKERS: Final = ("captcha-wrap", "altcha.js")
 
 
 class SearchError(Exception):
@@ -71,8 +111,30 @@ class SearchHit(BaseModel):
     snippet: str = ""
 
 
+class SearchAttempt(BaseModel):
+    """One provider's try at one query, including why it did not serve.
+
+    A chain result carries every attempt, not just the one that succeeded, so a
+    trace reader can say "DuckDuckGo challenged, Mojeek served" without guessing
+    from the answer's silence.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    provider: str
+    state: AttemptState
+    detail: str = ""
+    status: int = 0
+    latency_ms: int = 0
+
+
 class SearchOutcome(BaseModel):
-    """What one search returned, with the provider named for the record."""
+    """What one query returned, with the provider named for the record.
+
+    ``provider`` is the one that served the result set (or the valid empty
+    page); it is empty only when every provider failed. ``state`` says which of
+    the three facts this is, and ``attempts`` is the audit of how it was reached.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -81,6 +143,34 @@ class SearchOutcome(BaseModel):
     status: int = 200
     results: tuple[SearchHit, ...] = ()
     latency_ms: int = 0
+    state: SearchState = "ok"
+    attempts: tuple[SearchAttempt, ...] = ()
+    rotated: bool = False
+
+
+@dataclass(frozen=True)
+class Provider:
+    """One search endpoint and the three functions that make it a provider.
+
+    ``fetch`` performs the request the endpoint expects; ``parse`` extracts hits
+    with that endpoint's markup; ``challenge_markers`` are the strings whose
+    presence on an unusable page means the engine refused us rather than found
+    nothing.
+    """
+
+    name: str
+    endpoint: str
+    method: Literal["GET", "POST"]
+    parse: Callable[[str, int], list[SearchHit]]
+    challenge_markers: tuple[str, ...]
+
+    def request(self, client: httpx.Client, query: str, timeout_s: float) -> httpx.Response:
+        if self.method == "POST":
+            return client.post(self.endpoint, data={"q": query}, timeout=timeout_s)
+        return client.get(self.endpoint, params={"q": query}, timeout=timeout_s)
+
+    def challenged(self, page: str) -> bool:
+        return any(marker in page for marker in self.challenge_markers)
 
 
 def search(
@@ -88,50 +178,184 @@ def search(
     *,
     max_results: int = DEFAULT_MAX_RESULTS,
     timeout_s: float = DEFAULT_TIMEOUT_S,
+    transport: httpx.BaseTransport | None = None,
 ) -> SearchOutcome:
-    """Run one search and return ranked hits; raise :class:`SearchError` on failure."""
+    """Run the provider chain once for ``query``.
+
+    ``transport`` is a test seam: the real tool never passes one, and a
+    transport keeps every fixture-backed test offline. An empty query is the
+    only input error; an unavailable search is a returned outcome, not an
+    exception, because the run has to record the reasons the providers gave.
+    """
+    return run_search_chain(
+        query, max_results=max_results, timeout_s=timeout_s, transport=transport
+    )
+
+
+def run_search_chain(
+    query: str,
+    *,
+    max_results: int = DEFAULT_MAX_RESULTS,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
+    transport: httpx.BaseTransport | None = None,
+) -> SearchOutcome:
+    """Try each provider once, in order, and stop at the first that answers."""
     query = query.strip()
     if not query:
         raise SearchError("an empty query cannot be searched")
     started = time.perf_counter()
     headers = {"User-Agent": USER_AGENT, "Accept": "text/html"}
-    with httpx.Client(timeout=timeout_s, follow_redirects=True, headers=headers) as client:
-        try:
-            response = client.post(DUCKDUCKGO_HTML, data={"q": query})
-        except httpx.HTTPError as exc:
-            raise SearchError(
-                f"the search request failed: {type(exc).__name__}: {exc}"
-            ) from exc
-        status = response.status_code
-        page = response.text
-        hits = parse_duckduckgo(page, max_results)
-        if not hits:
-            lite = _try_lite(client, query, max_results, timeout_s)
-            if lite:
-                hits = lite
-    elapsed = max(0, int((time.perf_counter() - started) * 1000))
-    if hits:
-        return SearchOutcome(query=query, status=status, results=tuple(hits), latency_ms=elapsed)
-    if any(marker in page for marker in _NO_RESULTS_MARKERS):
-        return SearchOutcome(query=query, status=status, results=(), latency_ms=elapsed)
-    raise SearchError(
-        f"the search endpoint returned a page with no result links for {query!r} "
-        "(a challenge page, not an empty result set)"
+    attempts: list[SearchAttempt] = []
+    last_status = 0
+    with httpx.Client(
+        timeout=timeout_s,
+        follow_redirects=True,
+        headers=headers,
+        transport=transport,
+    ) as client:
+        for provider in PROVIDER_CHAIN:
+            attempt_started = time.perf_counter()
+            try:
+                response = provider.request(client, query, timeout_s)
+            except httpx.HTTPError as exc:
+                attempts.append(
+                    SearchAttempt(
+                        provider=provider.name,
+                        state="error",
+                        detail=_detail(f"{type(exc).__name__}: {exc}"),
+                        latency_ms=_elapsed_ms(attempt_started),
+                    )
+                )
+                continue
+            status = response.status_code
+            last_status = status
+            page = response.text
+            if status >= HTTP_ERROR_THRESHOLD:
+                attempts.append(
+                    SearchAttempt(
+                        provider=provider.name,
+                        state="http_error",
+                        detail=f"HTTP {status}",
+                        status=status,
+                        latency_ms=_elapsed_ms(attempt_started),
+                    )
+                )
+                continue
+            try:
+                hits = provider.parse(page, max_results)
+            except SearchError as exc:
+                attempts.append(
+                    SearchAttempt(
+                        provider=provider.name,
+                        state="error",
+                        detail=_detail(str(exc)),
+                        status=status,
+                        latency_ms=_elapsed_ms(attempt_started),
+                    )
+                )
+                continue
+            if hits:
+                attempts.append(
+                    SearchAttempt(
+                        provider=provider.name,
+                        state="ok",
+                        detail=f"{len(hits)} result(s)",
+                        status=status,
+                        latency_ms=_elapsed_ms(attempt_started),
+                    )
+                )
+                return _outcome(
+                    query,
+                    provider=provider.name,
+                    status=status,
+                    results=tuple(hits),
+                    state="ok",
+                    attempts=attempts,
+                    started=started,
+                )
+            if provider.challenged(page):
+                attempts.append(
+                    SearchAttempt(
+                        provider=provider.name,
+                        state="challenged",
+                        detail="the page was a challenge page",
+                        status=status,
+                        latency_ms=_elapsed_ms(attempt_started),
+                    )
+                )
+                continue
+            if _reports_no_results(page):
+                attempts.append(
+                    SearchAttempt(
+                        provider=provider.name,
+                        state="no_results",
+                        detail="the page reported no results",
+                        status=status,
+                        latency_ms=_elapsed_ms(attempt_started),
+                    )
+                )
+                return _outcome(
+                    query,
+                    provider=provider.name,
+                    status=status,
+                    results=(),
+                    state="no_results",
+                    attempts=attempts,
+                    started=started,
+                )
+            attempts.append(
+                SearchAttempt(
+                    provider=provider.name,
+                    state="empty",
+                    detail="the page held no result links",
+                    status=status,
+                    latency_ms=_elapsed_ms(attempt_started),
+                )
+            )
+    return _outcome(
+        query,
+        provider="",
+        status=last_status,
+        results=(),
+        state="search_unavailable",
+        attempts=attempts,
+        started=started,
     )
 
 
-def _try_lite(
-    client: httpx.Client, query: str, max_results: int, timeout_s: float
-) -> list[SearchHit]:
-    try:
-        response = client.get(
-            DUCKDUCKGO_LITE, params={"q": query}, timeout=timeout_s
-        )
-    except httpx.HTTPError:
-        return []
-    if response.status_code >= HTTP_ERROR_THRESHOLD:
-        return []
-    return parse_duckduckgo_lite(response.text, max_results)
+def _outcome(  # noqa: PLR0913 - the outcome's fields are explicit
+    query: str,
+    *,
+    provider: str,
+    status: int,
+    results: tuple[SearchHit, ...],
+    state: SearchState,
+    attempts: list[SearchAttempt],
+    started: float,
+) -> SearchOutcome:
+    return SearchOutcome(
+        query=query,
+        provider=provider,
+        status=status,
+        results=results,
+        latency_ms=_elapsed_ms(started),
+        state=state,
+        attempts=tuple(attempts),
+        rotated=len({attempt.provider for attempt in attempts}) > 1,
+    )
+
+
+def _elapsed_ms(started: float) -> int:
+    return max(0, int((time.perf_counter() - started) * 1000))
+
+
+def _detail(text: str) -> str:
+    return " ".join(text.split())[:DETAIL_LIMIT]
+
+
+def _reports_no_results(page: str) -> bool:
+    lowered = page.lower()
+    return any(marker.lower() in lowered for marker in _NO_RESULTS_MARKERS)
 
 
 def parse_duckduckgo(page: str, limit: int = DEFAULT_MAX_RESULTS) -> list[SearchHit]:
@@ -192,6 +416,70 @@ def parse_duckduckgo_lite(page: str, limit: int = DEFAULT_MAX_RESULTS) -> list[S
     return hits
 
 
+def parse_mojeek(page: str, limit: int = DEFAULT_MAX_RESULTS) -> list[SearchHit]:
+    """Extract results from a Mojeek results page.
+
+    The organic list is ``ul.results-standard``; each row puts the destination
+    in ``h2 a`` (direct, not wrapped in a redirect) and its preview in ``p.s``.
+    Clustered sub-results share the row shape and are kept, because the engine
+    ranked them. Rows with no title link are infoboxes or spelling suggestions,
+    not results.
+    """
+    if limit < 1:
+        return []
+    document = _document(page)
+    hits: list[SearchHit] = []
+    seen: set[str] = set()
+    for item in document.xpath(
+        "//ul[contains(concat(' ', normalize-space(@class), ' '), ' results-standard ')]/li"
+    ):
+        anchors = item.xpath(".//h2//a[@href]") or item.xpath(".//a[@href][@class='title']")
+        if not anchors:
+            continue
+        anchor = anchors[0]
+        url = _absolute(anchor.get("href") or "")
+        if url is None or url in seen:
+            continue
+        title = " ".join(anchor.text_content().split())
+        if not title:
+            continue
+        seen.add(url)
+        snippet_nodes = item.xpath(
+            ".//p[contains(concat(' ', normalize-space(@class), ' '), ' s ')]"
+        )
+        snippet = " ".join(snippet_nodes[0].text_content().split()) if snippet_nodes else ""
+        hits.append(SearchHit(title=title, url=url, snippet=snippet))
+        if len(hits) >= limit:
+            break
+    return hits
+
+
+PROVIDER_CHAIN: Final[tuple[Provider, ...]] = (
+    Provider(
+        name=PROVIDER_DUCKDUCKGO_HTML,
+        endpoint=DUCKDUCKGO_HTML,
+        method="POST",
+        parse=parse_duckduckgo,
+        challenge_markers=_DUCKDUCKGO_CHALLENGE_MARKERS,
+    ),
+    Provider(
+        name=PROVIDER_DUCKDUCKGO_LITE,
+        endpoint=DUCKDUCKGO_LITE,
+        method="GET",
+        parse=parse_duckduckgo_lite,
+        challenge_markers=_DUCKDUCKGO_CHALLENGE_MARKERS,
+    ),
+    Provider(
+        name=PROVIDER_MOJEEK,
+        endpoint=MOJEEK,
+        method="GET",
+        parse=parse_mojeek,
+        challenge_markers=_MOJEEK_CHALLENGE_MARKERS,
+    ),
+)
+PROVIDER_NAMES: Final = tuple(provider.name for provider in PROVIDER_CHAIN)
+
+
 def _document(page: str) -> Any:
     try:
         return lxml_html.fromstring(page)
@@ -228,7 +516,7 @@ def _snippet_for(anchor: object) -> str:
 
 
 def _unwrap(href: str) -> str | None:
-    """An absolute http(s) URL from a result link, or ``None`` for anything else."""
+    """An absolute http(s) URL from a DuckDuckGo result link, or ``None``."""
     raw = (href or "").strip()
     if not raw:
         return None
@@ -250,6 +538,32 @@ def _unwrap(href: str) -> str | None:
     return raw
 
 
+def _absolute(href: str) -> str | None:
+    """An absolute http(s) URL from a Mojeek result link, or ``None``."""
+    raw = (href or "").strip()
+    if not raw:
+        return None
+    if raw.startswith("//"):
+        raw = "https:" + raw
+    elif raw.startswith("/"):
+        raw = urljoin("https://www.mojeek.com/", raw)
+    parsed = urlparse(raw)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        return None
+    if parsed.netloc.endswith("mojeek.com") and parsed.path.startswith(
+        ("/url", "/search", "/preferences")
+    ):
+        target = parse_qs(parsed.query).get("url")
+        if target:
+            raw = target[0]
+            parsed = urlparse(raw)
+            if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+                return None
+        else:
+            return None
+    return raw
+
+
 SEARCH_TOOL = Tool(
     name="search",
     fn=search,
@@ -259,20 +573,31 @@ SEARCH_TOOL = Tool(
     ),
     input_model=SearchInput,
     effect="external",
-    timeout_s=25.0,
+    timeout_s=70.0,
 )
 
 
 __all__ = [
     "DUCKDUCKGO_HTML",
     "DUCKDUCKGO_LITE",
+    "MOJEEK",
+    "PROVIDER_CHAIN",
+    "PROVIDER_DUCKDUCKGO_HTML",
+    "PROVIDER_DUCKDUCKGO_LITE",
+    "PROVIDER_MOJEEK",
+    "PROVIDER_NAMES",
     "SEARCH_PROVIDER",
     "SEARCH_TOOL",
+    "Provider",
+    "SearchAttempt",
     "SearchError",
     "SearchHit",
     "SearchInput",
     "SearchOutcome",
+    "SearchState",
     "parse_duckduckgo",
     "parse_duckduckgo_lite",
+    "parse_mojeek",
+    "run_search_chain",
     "search",
 ]
