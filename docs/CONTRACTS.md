@@ -78,6 +78,9 @@ for a run no live writer holds and no terminal event closed. Section 15.
 | `search.provider` | `query`, `provider`, `state`, `results`, `rotated`, `attempts` | One query's chain result. `provider` served it (empty when every provider failed), `state` is `ok`, `no_results` or `search_unavailable`, and `attempts` is the full per-provider audit. Additive in phase 18. |
 | `search.unavailable` | `query`, `providers`, `reasons` | Every provider failed for this query. `reasons` names each provider's reason, so a trace reader can tell a block from an empty result set. Additive in phase 18. |
 | `search.retry` | `query`, `backoff_s`, `providers`, `reasons` | The whole chain is about to be tried once more, after a recorded backoff, because the run's budget allowed it. Additive in phase 18. |
+| `plan.queries` | `question`, `path`, `queries`, `planned`, `failure` | What the plan node decided to search, and which path produced it: `planned` (the model's own queries, all inside the budget), `shaped_after_plan_failure` (the call failed or returned nothing) or `shaped_for_budget` (a planned query was too long). Additive in phase 19. |
+| `search.shaped_retry` | `query`, `shaped_query`, `backoff_s`, `providers`, `reasons` | A blocked planned query is about to be retried as the shaper's short query, which is a different query, not the same sentence twice. Additive in phase 19. |
+| `search.shaped_retry.result` | `query`, `provider`, `state`, `results` | What the shaped retry itself returned. Additive in phase 19. |
 | `answer.delta` | `text` | A streaming chunk of the answer. |
 | `answer.final` | `text`, `claims`, `sources` | The answer, with the IDs of the claims and sources it uses. |
 | `answer.completeness` | `conclusion`, `cited`, `uncited`, `conflict_sentences`, `single_source`, `unresolved`, `appended` | How complete the answer is, decided in code (phase 14). `conclusion` is `resolved`, `unresolved` or empty when no disagreement was detected; `single_source` and `unresolved` carry claim and group IDs, and `appended` carries the lines code added verbatim. |
@@ -997,8 +1000,77 @@ pins the seven properties against real saved pages under
 `mas/evals/fixtures/search/`: DuckDuckGo served, a challenge rotating
 html → lite → Mojeek with three attempts, the Mojeek hit shape, all-blocked,
 a valid zero-result page, the run-state counts, and no same-provider retry in
-one pass. `tests_v2/test_search.py` and `tests_v2/test_search_resilience.py`
-run the same parsers and records in the unit suite.
+one pass. Phase 19 added three more cases to it: a planner failure becomes a
+shaped plan, an over-long planned query becomes a budget plan, and a blocked
+planned query is retried once in its shaped form and serves.
+`tests_v2/test_search.py` and `tests_v2/test_search_resilience.py` run the same
+parsers and records in the unit suite.
+
+## 13g. Query shaping and `mas doctor` (phase 19, additive)
+
+**Why a shaper.** Phase 18's live runs and phase 17's audit failed the same
+way: when the planner fails, or returns a verbose query, the run sends the
+whole natural-language question, and every provider in the chain answers it
+with a challenge page. The same engines served four- to six-word keyword
+queries seconds later. Query shape, not provider availability, was the
+difference between evidence and a dead end.
+
+**`mas/runtime/queries.py`.** `shape_query(question, plan_hint=None)` returns
+one to three queries and is pure: no model, no network, no synonym list, no
+operator. It strips politeness and the interrogative lead, drops stopwords and
+trailing punctuation, keeps names, numbers, years and quoted phrases, drops
+the dates that are not the year in question (a month survives only beside its
+year; day numbers, ordinals and quarter words go), and splits a comparison
+(`X vs Y`, `how does X compare to Y`, `compare X with Y`, `difference between X
+and Y`, `A's and B's … compare`) into one query per operand when both fit.
+Every output word is a word the person wrote, or a quote they used.
+
+**The budget is measured.** `MAX_QUERY_WORDS = 7`, `MAX_QUERY_CHARS = 70`: the
+phase-18 keyword queries that served were four to six words and 30–36
+characters; the natural-language questions that were challenged were eight to
+ten words and 46–56 characters. A query over either limit is cut by dropping
+the least load-bearing word (an ordinary content word before a proper noun,
+a proper noun before a number or a year), never by inventing one. `fits_budget`
+is the one predicate the plan node and the gather node share.
+
+**The plan node.** `plan_queries(question, planned)` decides and records the
+path in `RunState.plan_path` and in `plan.queries`:
+
+* `planned` — the model's queries exist and all fit the budget; they are used
+  unchanged (the model is a better query writer than a filter when it works);
+* `shaped_after_plan_failure` — the call failed, returned nothing, or returned
+  junk; the shaper's queries are used;
+* `shaped_for_budget` — at least one planned query is over the budget; the
+  shaped fallback goes **first** and the planner's queries follow it, inside
+  the three-query cap. The long query is kept, not discarded: it is tried
+  after the one that is likely to be answered.
+
+**The shaped retry.** When every provider blocks a planned query, gather may
+retry once with the shaper's short query for the same question (at most once
+per run, only with 45 s left, after the same one-second backoff). It is a
+different query, so it is its own `SearchQueryRecord` with `shaped_retry`
+set, and `SearchReport.shaped_retries` counts it. The trace gets
+`search.shaped_retry` before the retry and `search.shaped_retry.result` after
+it. The shaped retry goes before the whole-chain retry: sending the same
+sentence to an address that just challenged it is the phase-18 dead end.
+`SearchReport.line()` ends with `N shaped retry` when it fired, and the CLI's
+report has a `plan` row (`shaped_after_plan_failure · 1 query: "…"`).
+
+**`mas doctor`.** `mas/runtime/doctor.py`, exposed as `mas doctor`
+(`--probe-query`, `--timeout-s`). Each check is one line with a verdict and a
+fix: the gateway (configured, and a real one-token call from the plan node's
+own model; the key is never rendered and every detail is scrubbed of it), the
+search chain (one probe query per provider through the chain's own attempt
+code, so a challenge is reported the same way the run sees it), the trace,
+ledger and state directories (a real write and read), the cache index (a
+damaged line is a failure, not a silent truncation), the role-to-model
+mapping (and the four roles a research run calls must exist), and the optional
+voice and desktop extras. Exit 0 when everything a research run needs works,
+1 otherwise; a skip is reported with its cost and never changes the exit code.
+
+The offline `queries` and `doctor` suites (`mas/evals/queries.py`,
+`mas/evals/doctor.py`) pin the ten real questions' expected queries, the
+budget fallback, the three-query cap, and the three doctor verdicts.
 
 ## 14. The explicit runtime: nodes, state, resume, cancel, replay
 

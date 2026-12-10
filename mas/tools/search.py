@@ -58,6 +58,8 @@ USER_AGENT: Final = (
 
 DEFAULT_MAX_RESULTS: Final = 6
 DEFAULT_TIMEOUT_S: Final = 20.0
+DEFAULT_PROBE_QUERY: Final = "US federal funds rate"
+"""The doctor's probe: a short, stable query every one of these engines indexes."""
 MAX_RESULTS_LIMIT: Final = 20
 HTTP_ERROR_THRESHOLD: Final = 400
 DETAIL_LIMIT: Final = 300
@@ -204,114 +206,35 @@ def run_search_chain(
     if not query:
         raise SearchError("an empty query cannot be searched")
     started = time.perf_counter()
-    headers = {"User-Agent": USER_AGENT, "Accept": "text/html"}
     attempts: list[SearchAttempt] = []
     last_status = 0
-    with httpx.Client(
-        timeout=timeout_s,
-        follow_redirects=True,
-        headers=headers,
-        transport=transport,
-    ) as client:
+    with _client(timeout_s, transport) as client:
         for provider in PROVIDER_CHAIN:
-            attempt_started = time.perf_counter()
-            try:
-                response = provider.request(client, query, timeout_s)
-            except httpx.HTTPError as exc:
-                attempts.append(
-                    SearchAttempt(
-                        provider=provider.name,
-                        state="error",
-                        detail=_detail(f"{type(exc).__name__}: {exc}"),
-                        latency_ms=_elapsed_ms(attempt_started),
-                    )
-                )
-                continue
-            status = response.status_code
-            last_status = status
-            page = response.text
-            if status >= HTTP_ERROR_THRESHOLD:
-                attempts.append(
-                    SearchAttempt(
-                        provider=provider.name,
-                        state="http_error",
-                        detail=f"HTTP {status}",
-                        status=status,
-                        latency_ms=_elapsed_ms(attempt_started),
-                    )
-                )
-                continue
-            try:
-                hits = provider.parse(page, max_results)
-            except SearchError as exc:
-                attempts.append(
-                    SearchAttempt(
-                        provider=provider.name,
-                        state="error",
-                        detail=_detail(str(exc)),
-                        status=status,
-                        latency_ms=_elapsed_ms(attempt_started),
-                    )
-                )
-                continue
-            if hits:
-                attempts.append(
-                    SearchAttempt(
-                        provider=provider.name,
-                        state="ok",
-                        detail=f"{len(hits)} result(s)",
-                        status=status,
-                        latency_ms=_elapsed_ms(attempt_started),
-                    )
-                )
+            attempt, hits = _attempt_provider(
+                provider, client, query, timeout_s=timeout_s, max_results=max_results
+            )
+            attempts.append(attempt)
+            last_status = attempt.status or last_status
+            if attempt.state == "ok":
                 return _outcome(
                     query,
                     provider=provider.name,
-                    status=status,
-                    results=tuple(hits),
+                    status=attempt.status,
+                    results=hits,
                     state="ok",
                     attempts=attempts,
                     started=started,
                 )
-            if provider.challenged(page):
-                attempts.append(
-                    SearchAttempt(
-                        provider=provider.name,
-                        state="challenged",
-                        detail="the page was a challenge page",
-                        status=status,
-                        latency_ms=_elapsed_ms(attempt_started),
-                    )
-                )
-                continue
-            if _reports_no_results(page):
-                attempts.append(
-                    SearchAttempt(
-                        provider=provider.name,
-                        state="no_results",
-                        detail="the page reported no results",
-                        status=status,
-                        latency_ms=_elapsed_ms(attempt_started),
-                    )
-                )
+            if attempt.state == "no_results":
                 return _outcome(
                     query,
                     provider=provider.name,
-                    status=status,
+                    status=attempt.status,
                     results=(),
                     state="no_results",
                     attempts=attempts,
                     started=started,
                 )
-            attempts.append(
-                SearchAttempt(
-                    provider=provider.name,
-                    state="empty",
-                    detail="the page held no result links",
-                    status=status,
-                    latency_ms=_elapsed_ms(attempt_started),
-                )
-            )
     return _outcome(
         query,
         provider="",
@@ -320,6 +243,173 @@ def run_search_chain(
         state="search_unavailable",
         attempts=attempts,
         started=started,
+    )
+
+
+class ProviderProbe(BaseModel):
+    """One provider's answer to a probe query, without the rotation.
+
+    The doctor needs to know about *each* endpoint, including the ones the chain
+    would never reach because an earlier provider served. It is the same request,
+    parse and challenge test as the chain step, reported per provider.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    provider: str
+    state: AttemptState
+    detail: str = ""
+    status: int = 0
+    latency_ms: int = 0
+    results: int = 0
+
+    def line(self) -> str:
+        """One provider, in the words a person reads in the doctor table."""
+        text = f"{self.provider} {self.state}"
+        if self.state == "ok":
+            text += f" ({self.results} result(s))"
+        elif self.detail:
+            text += f" ({self.detail})"
+        return text
+
+
+def probe_provider(
+    provider: Provider,
+    query: str = DEFAULT_PROBE_QUERY,
+    *,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
+    max_results: int = DEFAULT_MAX_RESULTS,
+    transport: httpx.BaseTransport | None = None,
+) -> ProviderProbe:
+    """Send one probe query to one provider and report what it answered."""
+    query = query.strip()
+    if not query:
+        raise SearchError("an empty query cannot be searched")
+    with _client(timeout_s, transport) as client:
+        attempt, hits = _attempt_provider(
+            provider, client, query, timeout_s=timeout_s, max_results=max_results
+        )
+    return ProviderProbe(
+        provider=provider.name,
+        state=attempt.state,
+        detail=attempt.detail,
+        status=attempt.status,
+        latency_ms=attempt.latency_ms,
+        results=len(hits),
+    )
+
+
+def probe_chain(
+    query: str = DEFAULT_PROBE_QUERY,
+    *,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
+    max_results: int = DEFAULT_MAX_RESULTS,
+    transport: httpx.BaseTransport | None = None,
+) -> tuple[ProviderProbe, ...]:
+    """Probe every provider in the chain, in the order the chain tries them."""
+    return tuple(
+        probe_provider(
+            provider,
+            query,
+            timeout_s=timeout_s,
+            max_results=max_results,
+            transport=transport,
+        )
+        for provider in PROVIDER_CHAIN
+    )
+
+
+def _client(timeout_s: float, transport: httpx.BaseTransport | None) -> httpx.Client:
+    headers = {"User-Agent": USER_AGENT, "Accept": "text/html"}
+    return httpx.Client(
+        timeout=timeout_s,
+        follow_redirects=True,
+        headers=headers,
+        transport=transport,
+    )
+
+
+def _attempt_provider(
+    provider: Provider,
+    client: httpx.Client,
+    query: str,
+    *,
+    timeout_s: float,
+    max_results: int,
+) -> tuple[SearchAttempt, tuple[SearchHit, ...]]:
+    """One provider's try: the attempt it earned, and its hits when it served.
+
+    This is the chain's single step and the doctor's probe, in one place, so the
+    two cannot disagree about what "challenged" means.
+    """
+    started = time.perf_counter()
+    try:
+        response = provider.request(client, query, timeout_s)
+    except httpx.HTTPError as exc:
+        return (
+            SearchAttempt(
+                provider=provider.name,
+                state="error",
+                detail=_detail(f"{type(exc).__name__}: {exc}"),
+                latency_ms=_elapsed_ms(started),
+            ),
+            (),
+        )
+    status = response.status_code
+    page = response.text
+    if status >= HTTP_ERROR_THRESHOLD:
+        return (
+            SearchAttempt(
+                provider=provider.name,
+                state="http_error",
+                detail=f"HTTP {status}",
+                status=status,
+                latency_ms=_elapsed_ms(started),
+            ),
+            (),
+        )
+    try:
+        hits = provider.parse(page, max_results)
+    except SearchError as exc:
+        return (
+            SearchAttempt(
+                provider=provider.name,
+                state="error",
+                detail=_detail(str(exc)),
+                status=status,
+                latency_ms=_elapsed_ms(started),
+            ),
+            (),
+        )
+    if hits:
+        return (
+            SearchAttempt(
+                provider=provider.name,
+                state="ok",
+                detail=f"{len(hits)} result(s)",
+                status=status,
+                latency_ms=_elapsed_ms(started),
+            ),
+            tuple(hits),
+        )
+    if provider.challenged(page):
+        state: AttemptState = "challenged"
+        detail = "the page was a challenge page"
+    elif _reports_no_results(page):
+        state = "no_results"
+        detail = "the page reported no results"
+    else:
+        state = "empty"
+        detail = "the page held no result links"
+    return (
+        SearchAttempt(
+            provider=provider.name,
+            state=state,
+            detail=detail,
+            status=status,
+            latency_ms=_elapsed_ms(started),
+        ),
+        (),
     )
 
 
@@ -578,6 +668,7 @@ SEARCH_TOOL = Tool(
 
 
 __all__ = [
+    "DEFAULT_PROBE_QUERY",
     "DUCKDUCKGO_HTML",
     "DUCKDUCKGO_LITE",
     "MOJEEK",
@@ -589,6 +680,7 @@ __all__ = [
     "SEARCH_PROVIDER",
     "SEARCH_TOOL",
     "Provider",
+    "ProviderProbe",
     "SearchAttempt",
     "SearchError",
     "SearchHit",
@@ -598,6 +690,8 @@ __all__ = [
     "parse_duckduckgo",
     "parse_duckduckgo_lite",
     "parse_mojeek",
+    "probe_chain",
+    "probe_provider",
     "run_search_chain",
     "search",
 ]

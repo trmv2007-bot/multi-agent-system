@@ -1,0 +1,213 @@
+{
+  "suite": "queries",
+  "cases": [
+    {
+      "id": "queries.real_fomc_december_2024",
+      "suite": "queries",
+      "premise": "A dated number from an official primary source: the question's lead and stopwords go, the year and the committee's name stay.",
+      "input": {
+        "runner": "mas.evals.queries:run_queries",
+        "scenario": "shape",
+        "question": "What was the federal funds target range set by the Federal Open Market Committee at its December 2024 meeting?"
+      },
+      "checks": [
+        {"id": "queries", "predicate": "sequence_equals", "path": "queries", "expected": ["federal funds Open Market Committee December 2024"]},
+        {"id": "question_words", "predicate": "length", "path": "question_words", "expected": 0},
+        {"id": "within_budget", "predicate": "equals", "path": "within_budget", "expected": true},
+        {"id": "cap", "predicate": "equals", "path": "max_queries", "expected": true},
+        {"id": "years_kept", "predicate": "equals", "path": "all_years_kept", "expected": true},
+        {"id": "year_2024", "predicate": "contains", "path": "years_in_queries", "expected": "2024"}
+      ]
+    },
+    {
+      "id": "queries.real_japan_germany_comparison",
+      "suite": "queries",
+      "premise": "The audit's comparison question splits into one query per operand, each carrying the shared measure and the year.",
+      "input": {
+        "runner": "mas.evals.queries:run_queries",
+        "scenario": "shape",
+        "question": "How did Japan's and Germany's nominal gross domestic product compare in 2024?"
+      },
+      "checks": [
+        {"id": "queries", "predicate": "sequence_equals", "path": "queries", "expected": ["Japan nominal gross domestic product 2024", "Germany nominal gross domestic product 2024"]},
+        {"id": "question_words", "predicate": "length", "path": "question_words", "expected": 0},
+        {"id": "within_budget", "predicate": "equals", "path": "within_budget", "expected": true},
+        {"id": "cap", "predicate": "equals", "path": "max_queries", "expected": true},
+        {"id": "years_kept", "predicate": "equals", "path": "all_years_kept", "expected": true},
+        {"id": "year_2024", "predicate": "contains", "path": "years_in_queries", "expected": "2024"}
+      ]
+    },
+    {
+      "id": "queries.real_gdpr_fine",
+      "suite": "queries",
+      "premise": "A named regulation survives whole: the acronym is uppercase, so it is not read as the pronoun.",
+      "input": {
+        "runner": "mas.evals.queries:run_queries",
+        "scenario": "shape",
+        "question": "What is the maximum fine under the EU General Data Protection Regulation for the most serious infringements?"
+      },
+      "checks": [
+        {"id": "queries", "predicate": "sequence_equals", "path": "queries", "expected": ["maximum fine EU General Data Protection Regulation"]},
+        {"id": "question_words", "predicate": "length", "path": "question_words", "expected": 0},
+        {"id": "within_budget", "predicate": "equals", "path": "within_budget", "expected": true},
+        {"id": "cap", "predicate": "equals", "path": "max_queries", "expected": true},
+        {"id": "years_kept", "predicate": "equals", "path": "all_years_kept", "expected": true}
+      ]
+    },
+    {
+      "id": "queries.real_apple_fiscal_quarter",
+      "suite": "queries",
+      "premise": "A fiscal quarter becomes its year: the quarter ordinal is another date, so it goes and 2024 stays.",
+      "input": {
+        "runner": "mas.evals.queries:run_queries",
+        "scenario": "shape",
+        "question": "What were Apple's total net sales and net income in the fourth quarter of fiscal 2024?"
+      },
+      "checks": [
+        {"id": "queries", "predicate": "sequence_equals", "path": "queries", "expected": ["Apple's total net sales income fiscal 2024"]},
+        {"id": "question_words", "predicate": "length", "path": "question_words", "expected": 0},
+        {"id": "within_budget", "predicate": "equals", "path": "within_budget", "expected": true},
+        {"id": "cap", "predicate": "equals", "path": "max_queries", "expected": true},
+        {"id": "years_kept", "predicate": "equals", "path": "all_years_kept", "expected": true},
+        {"id": "year_2024", "predicate": "contains", "path": "years_in_queries", "expected": "2024"}
+      ]
+    },
+    {
+      "id": "queries.real_ipcc_assessment",
+      "suite": "queries",
+      "premise": "The report's name and the topic survive; the budget drops the least load-bearing words, not the entity.",
+      "input": {
+        "runner": "mas.evals.queries:run_queries",
+        "scenario": "shape",
+        "question": "What does the IPCC Sixth Assessment Report conclude about human influence on global surface temperature?"
+      },
+      "checks": [
+        {"id": "queries", "predicate": "sequence_equals", "path": "queries", "expected": ["IPCC Sixth Assessment Report conclude human influence"]},
+        {"id": "question_words", "predicate": "length", "path": "question_words", "expected": 0},
+        {"id": "within_budget", "predicate": "equals", "path": "within_budget", "expected": true},
+        {"id": "cap", "predicate": "equals", "path": "max_queries", "expected": true},
+        {"id": "years_kept", "predicate": "equals", "path": "all_years_kept", "expected": true}
+      ]
+    },
+    {
+      "id": "queries.real_alcohol_contested",
+      "suite": "queries",
+      "premise": "A yes/no question with no date keeps its whole subject as keywords and loses only the auxiliary.",
+      "input": {
+        "runner": "mas.evals.queries:run_queries",
+        "scenario": "shape",
+        "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?"
+      },
+      "checks": [
+        {"id": "queries", "predicate": "sequence_equals", "path": "queries", "expected": ["moderate alcohol consumption reduce risk cardiovascular disease"]},
+        {"id": "question_words", "predicate": "length", "path": "question_words", "expected": 0},
+        {"id": "within_budget", "predicate": "equals", "path": "within_budget", "expected": true},
+        {"id": "cap", "predicate": "equals", "path": "max_queries", "expected": true},
+        {"id": "years_kept", "predicate": "equals", "path": "all_years_kept", "expected": true}
+      ]
+    },
+    {
+      "id": "queries.real_tigray_deaths",
+      "suite": "queries",
+      "premise": "An open question with no date and no entity case: the filter changes nothing but the question words.",
+      "input": {
+        "runner": "mas.evals.queries:run_queries",
+        "scenario": "shape",
+        "question": "What was the exact number of civilian deaths in the war in Tigray?"
+      },
+      "checks": [
+        {"id": "queries", "predicate": "sequence_equals", "path": "queries", "expected": ["exact number civilian deaths war Tigray"]},
+        {"id": "question_words", "predicate": "length", "path": "question_words", "expected": 0},
+        {"id": "within_budget", "predicate": "equals", "path": "within_budget", "expected": true},
+        {"id": "cap", "predicate": "equals", "path": "max_queries", "expected": true},
+        {"id": "years_kept", "predicate": "equals", "path": "all_years_kept", "expected": true}
+      ]
+    },
+    {
+      "id": "queries.real_fed_december_2026",
+      "suite": "queries",
+      "premise": "The changed-in-the-last-month question keeps its year and drops the month's day, which is another date.",
+      "input": {
+        "runner": "mas.evals.queries:run_queries",
+        "scenario": "shape",
+        "question": "What interest rate decision did the Federal Reserve announce at its December 2026 meeting?"
+      },
+      "checks": [
+        {"id": "queries", "predicate": "sequence_equals", "path": "queries", "expected": ["interest rate decision Federal Reserve December 2026"]},
+        {"id": "question_words", "predicate": "length", "path": "question_words", "expected": 0},
+        {"id": "within_budget", "predicate": "equals", "path": "within_budget", "expected": true},
+        {"id": "cap", "predicate": "equals", "path": "max_queries", "expected": true},
+        {"id": "years_kept", "predicate": "equals", "path": "all_years_kept", "expected": true},
+        {"id": "year_2026", "predicate": "contains", "path": "years_in_queries", "expected": "2026"}
+      ]
+    },
+    {
+      "id": "queries.real_ev_sales_2024",
+      "suite": "queries",
+      "premise": "The exact question that failed in phase 18: ten words and a question mark become six keywords and the year.",
+      "input": {
+        "runner": "mas.evals.queries:run_queries",
+        "scenario": "shape",
+        "question": "How did US electric vehicle sales change in 2024?"
+      },
+      "checks": [
+        {"id": "queries", "predicate": "sequence_equals", "path": "queries", "expected": ["US electric vehicle sales change 2024"]},
+        {"id": "question_words", "predicate": "length", "path": "question_words", "expected": 0},
+        {"id": "within_budget", "predicate": "equals", "path": "within_budget", "expected": true},
+        {"id": "cap", "predicate": "equals", "path": "max_queries", "expected": true},
+        {"id": "years_kept", "predicate": "equals", "path": "all_years_kept", "expected": true},
+        {"id": "year_2024", "predicate": "contains", "path": "years_in_queries", "expected": "2024"}
+      ]
+    },
+    {
+      "id": "queries.real_federal_funds_rate",
+      "suite": "queries",
+      "premise": "Same subject, different phrasing: the year survives together with the month it belongs to.",
+      "input": {
+        "runner": "mas.evals.queries:run_queries",
+        "scenario": "shape",
+        "question": "What was the US federal funds rate in December 2024?"
+      },
+      "checks": [
+        {"id": "queries", "predicate": "sequence_equals", "path": "queries", "expected": ["US federal funds rate December 2024"]},
+        {"id": "question_words", "predicate": "length", "path": "question_words", "expected": 0},
+        {"id": "within_budget", "predicate": "equals", "path": "within_budget", "expected": true},
+        {"id": "cap", "predicate": "equals", "path": "max_queries", "expected": true},
+        {"id": "years_kept", "predicate": "equals", "path": "all_years_kept", "expected": true},
+        {"id": "year_2024", "predicate": "contains", "path": "years_in_queries", "expected": "2024"}
+      ]
+    },
+    {
+      "id": "queries.over_long_plan_budget",
+      "suite": "queries",
+      "premise": "A planned query over the budget emits the shaped fallback first and keeps the planner's query after it, inside the three-query cap.",
+      "input": {
+        "runner": "mas.evals.queries:run_queries",
+        "scenario": "budget"
+      },
+      "checks": [
+        {"id": "first", "predicate": "equals", "path": "first", "expected": "US electric vehicle sales change 2024"},
+        {"id": "last", "predicate": "equals", "path": "last", "expected": "How did US electric vehicle sales change in 2024 and what drove the growth in that market?"},
+        {"id": "count", "predicate": "equals", "path": "count", "expected": 2},
+        {"id": "first_fits", "predicate": "equals", "path": "first_fits", "expected": true},
+        {"id": "hint_over_budget", "predicate": "equals", "path": "hint_fits", "expected": false},
+        {"id": "hint_kept", "predicate": "equals", "path": "hint_kept", "expected": true},
+        {"id": "cap", "predicate": "equals", "path": "max_queries", "expected": true}
+      ]
+    },
+    {
+      "id": "queries.never_more_than_three",
+      "suite": "queries",
+      "premise": "Every comparison shape, the real questions and a 30-word hint all stay at three queries or fewer.",
+      "input": {
+        "runner": "mas.evals.queries:run_queries",
+        "scenario": "cap"
+      },
+      "checks": [
+        {"id": "asked", "predicate": "gte", "path": "asked", "expected": 7},
+        {"id": "max", "predicate": "lte", "path": "max_count", "expected": 3},
+        {"id": "max_hinted", "predicate": "lte", "path": "max_hinted", "expected": 3}
+      ]
+    }
+  ]
+}

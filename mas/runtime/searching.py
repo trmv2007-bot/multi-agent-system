@@ -43,9 +43,10 @@ def record_search(
     outcome: SearchOutcome,
     *,
     retry: bool = False,
+    shaped_retry: bool = False,
 ) -> SearchQueryRecord:
     """Fold ``outcome`` into ``state.search`` and emit its events."""
-    record = state.search.record(outcome, retry=retry)
+    record = state.search.record(outcome, retry=retry, shaped_retry=shaped_retry)
     for previous, current in zip(outcome.attempts, outcome.attempts[1:]):
         if previous.provider == current.provider:
             continue
@@ -82,7 +83,41 @@ def record_search(
                 ],
             },
         )
+    if shaped_retry:
+        ctx.emit(
+            "search.shaped_retry.result",
+            {
+                "query": outcome.query,
+                "provider": outcome.provider,
+                "state": outcome.state,
+                "results": len(outcome.results),
+            },
+        )
     return record
+
+
+def record_search_shaped_retry(
+    ctx: RunContext, outcome: SearchOutcome, *, shaped_query: str, backoff_s: float
+) -> None:
+    """Say that the blocked planned query is being retried in its shaped form.
+
+    The event names both queries, because the point of the retry is the shape
+    change: a reader has to see that the run did not send the same sentence a
+    second time and call it a retry.
+    """
+    ctx.emit(
+        "search.shaped_retry",
+        {
+            "query": outcome.query,
+            "shaped_query": shaped_query,
+            "backoff_s": backoff_s,
+            "providers": [attempt.provider for attempt in outcome.attempts],
+            "reasons": [
+                f"{attempt.provider}: {attempt.detail or attempt.state}"
+                for attempt in outcome.attempts
+            ],
+        },
+    )
 
 
 def record_search_retry(ctx: RunContext, outcome: SearchOutcome, *, backoff_s: float) -> None:
@@ -106,4 +141,5 @@ __all__ = [
     "SearchUnavailableError",
     "record_search",
     "record_search_retry",
+    "record_search_shaped_retry",
 ]

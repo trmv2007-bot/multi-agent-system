@@ -8,12 +8,20 @@ rather than empty.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from mas.agents.writer import write_answer
-from mas.runtime.searching import record_search
+from mas.contracts import digest
+from mas.runtime.engine import RunStore
+from mas.runtime.research import EXTERNAL_PERMISSIONS, GatherNode, research_context
+from mas.runtime.searching import SearchUnavailableError, record_search
 from mas.runtime.state import RunState
-from mas.tools.search import SearchAttempt, SearchHit, SearchOutcome
+from mas.settings import Settings, load_settings
+from mas.tools import Registry, Tool
+from mas.tools.search import SearchAttempt, SearchHit, SearchInput, SearchOutcome
+from mas.trace import TraceStore
 
 
 class _Ctx:
@@ -162,3 +170,160 @@ def test_the_writer_uses_the_run_reason_for_an_empty_answer() -> None:
     )
     assert answer.text == ""
     assert answer.reason == "the search was blocked; this is not a finding"
+
+
+# ---------------------------------------------------------------------------
+# The shaped retry (phase 19)
+# ---------------------------------------------------------------------------
+
+
+def _settings(workdir: Path, *, deadline_s: float = 600.0) -> Settings:
+    base = load_settings(environ={"MAS_PROVIDER": "stub"}, env_file=None)
+    return base.model_copy(
+        update={
+            "provider": "stub",
+            "trace_dir": workdir / "traces",
+            "ledger_dir": workdir / "ledger",
+            "state_dir": workdir / "state",
+            "build_dir": workdir / "builds",
+            "budgets": base.budgets.model_copy(update={"run_deadline_s": deadline_s}),
+            "breadth": base.breadth.model_copy(update={"enabled": False}),
+        }
+    )
+
+
+def _answer_registry(answer: Callable[[str], SearchOutcome]) -> Registry:
+    def do_search(query: str, *, max_results: int = 6, timeout_s: float = 10.0) -> SearchOutcome:
+        del max_results, timeout_s
+        return answer(query)
+
+    registry = Registry(permissions=EXTERNAL_PERMISSIONS)
+    registry.register(
+        Tool(
+            name="search",
+            fn=do_search,
+            description="answers from the case's own script",
+            input_model=SearchInput,
+            effect="external",
+            timeout_s=10.0,
+        )
+    )
+    return registry
+
+
+def _gather(
+    tmp_path: Path,
+    *,
+    question: str,
+    queries: list[str],
+    answer: Callable[[str], SearchOutcome],
+    deadline_s: float = 600.0,
+) -> tuple[list[str], RunState, list[str], str]:
+    """Run the real gather's search step and return what it did."""
+    settings = _settings(tmp_path, deadline_s=deadline_s)
+    trace = TraceStore(settings.trace_dir)
+    store = RunStore(settings.state_dir)
+    run_id = trace.start_run("research", digest(question))
+    state = RunState.new(question, run_id=run_id)
+    state.queries = queries
+    ctx = research_context(
+        settings,
+        trace=trace,
+        store=store,
+        run_id=run_id,
+        registry=_answer_registry(answer),
+        max_sources=4,
+    )
+    error = ""
+    urls: list[str] = []
+    try:
+        urls = GatherNode()._search(state, ctx, queries)
+    except SearchUnavailableError as exc:
+        error = str(exc)
+    finally:
+        kinds = [event.kind for event in trace.read(run_id)]
+        store.close()
+        trace.close()
+    return urls, state, kinds, error
+
+
+def test_a_blocked_plan_is_retried_once_in_its_shaped_form(tmp_path: Path) -> None:
+    question = "How did US electric vehicle sales change in 2024?"
+    shaped = "US electric vehicle sales change 2024"
+
+    def answer(query: str) -> SearchOutcome:
+        if query == question:
+            return _blocked(query)
+        if query == shaped:
+            return _served(query, "duckduckgo-html")
+        raise AssertionError(f"unexpected query {query!r}")
+
+    urls, state, kinds, error = _gather(
+        tmp_path, question=question, queries=[question], answer=answer
+    )
+    assert error == ""
+    assert urls
+    assert [record.query for record in state.search.queries] == [question, shaped]
+    assert state.search.queries[0].state == "search_unavailable"
+    assert state.search.queries[1].state == "ok"
+    assert state.search.queries[1].shaped_retry is True
+    assert state.search.shaped_retries == 1
+    assert "search.shaped_retry" in kinds
+    assert "search.shaped_retry.result" in kinds
+    assert "search.retry" not in kinds
+    assert "1 shaped retry" in state.search.line()
+    assert any("shaped retry" in note for note in state.notes)
+
+
+def test_the_shaped_retry_happens_at_most_once_per_run(tmp_path: Path) -> None:
+    question = "How did US electric vehicle sales change in 2024?"
+    shaped = "US electric vehicle sales change 2024"
+
+    def answer(query: str) -> SearchOutcome:
+        del query
+        return _blocked(shaped)
+
+    urls, state, kinds, error = _gather(
+        tmp_path,
+        question=question,
+        queries=[question, "US EV sales 2024"],
+        answer=answer,
+    )
+    assert urls == []
+    assert "every search was unavailable" in error
+    assert state.search.shaped_retries == 1
+    assert kinds.count("search.shaped_retry") == 1
+    assert state.search.retries == 1
+
+
+def test_the_shaped_query_itself_gets_no_shaped_retry(tmp_path: Path) -> None:
+    question = "How did US electric vehicle sales change in 2024?"
+    shaped = "US electric vehicle sales change 2024"
+
+    def answer(query: str) -> SearchOutcome:
+        del query
+        return _blocked(shaped)
+
+    urls, state, kinds, error = _gather(
+        tmp_path, question=question, queries=[shaped], answer=answer
+    )
+    assert urls == []
+    assert "every search was unavailable" in error
+    assert state.search.shaped_retries == 0
+    assert "search.shaped_retry" not in kinds
+    assert state.search.retries == 1
+
+
+def test_a_short_budget_spends_no_shaped_retry(tmp_path: Path) -> None:
+    question = "How did US electric vehicle sales change in 2024?"
+
+    def answer(query: str) -> SearchOutcome:
+        return _blocked(query)
+
+    urls, state, kinds, error = _gather(
+        tmp_path, question=question, queries=[question], answer=answer, deadline_s=1.0
+    )
+    assert urls == []
+    assert "every search was unavailable" in error
+    assert state.search.shaped_retries == 0
+    assert "search.shaped_retry" not in kinds

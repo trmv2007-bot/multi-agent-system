@@ -21,6 +21,8 @@ DESCRIPTIONS: Final[dict[str, str]] = {
     "ledger": "the quote guard, verdict versions and an honest summary",
     "consistency": "cross-claim signatures, conflicts and how the writer handled them",
     "search": "the provider chain, rotation, and blocked-versus-empty on saved pages",
+    "queries": "the deterministic query shaper: real questions, the budget and the cap",
+    "doctor": "the pre-flight report: all green, a blocked search, a missing key",
     "breadth": "the bounded wider search, its caps, its honest non-outcomes",
     "cache": "a second run over the same page costs no request, and knows its age",
     "reuse": "an extraction is paid for once, reused with provenance, and retried once",

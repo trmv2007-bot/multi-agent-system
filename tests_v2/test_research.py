@@ -9,6 +9,7 @@ from mas.evals.runtime import (
     SNAPSHOT_TEXT,
     URL_A,
     ScriptedProvider,
+    ScriptedStep,
     fixture_settings,
     open_stores,
     research_fixture,
@@ -16,6 +17,7 @@ from mas.evals.runtime import (
     scripted_registry,
 )
 from mas.runtime.engine import Graph
+from mas.runtime.queries import SHAPED_AFTER_PLAN_FAILURE, SHAPED_FOR_BUDGET
 from mas.runtime.research import (
     EXTERNAL_PERMISSIONS,
     PlanNode,
@@ -55,7 +57,7 @@ def test_a_planner_with_too_many_queries_is_capped_and_deduplicated() -> None:
     assert normalise_queries(["a", "a", "b", "c", "d"], "q") == ["a", "b", "c"]
 
 
-def test_a_planner_model_failure_still_leaves_one_query(tmp_path: Path) -> None:
+def test_a_planner_model_failure_is_a_shaped_plan(tmp_path: Path) -> None:
     settings = fixture_settings(tmp_path)
     with open_stores(settings) as (trace, store):
         run_id = trace.start_run("research", "d" * 64)
@@ -69,8 +71,47 @@ def test_a_planner_model_failure_still_leaves_one_query(tmp_path: Path) -> None:
         )
         state = RunState.new("How did Acme grow?", run_id=run_id)
         final = (asyncio.run(PlanNode().run(state, ctx))).state
-        assert final.queries == ["How did Acme grow?"]
+        assert final.queries == ["Acme grow"]
+        assert final.plan_path == SHAPED_AFTER_PLAN_FAILURE
         assert any("planner model failed" in note for note in final.notes)
+        events = [event.kind for event in trace.read(run_id)]
+        assert "plan.queries" in events
+
+
+def test_a_planner_query_over_the_budget_is_shaped_and_tried_first(tmp_path: Path) -> None:
+    settings = fixture_settings(tmp_path)
+    long_query = (
+        "How did US electric vehicle sales change in 2024 and what drove the growth "
+        "in that market?"
+    )
+    provider = ScriptedProvider(
+        [
+            ScriptedStep(
+                match="turn a research question",
+                payload={"queries": [long_query, "US EV sales 2024"]},
+            )
+        ]
+    )
+    with open_stores(settings) as (trace, store):
+        run_id = trace.start_run("research", "d" * 64)
+        supervisor = Supervisor(
+            settings, providers={"gateway": provider}, trace=trace, run_id=run_id
+        )
+        ctx = research_context(
+            settings,
+            trace=trace,
+            store=store,
+            run_id=run_id,
+            registry=scripted_registry(pages={}, results={}),
+            supervisor=supervisor,
+        )
+        state = RunState.new("How did US electric vehicle sales change in 2024?", run_id=run_id)
+        final = (asyncio.run(PlanNode().run(state, ctx))).state
+        assert final.plan_path == SHAPED_FOR_BUDGET
+        assert final.queries[0] == "US electric vehicle sales change 2024"
+        assert final.queries[1] == long_query
+        assert len(final.queries) == 3
+        assert any("over the search budget" in note for note in final.notes)
 
 
 def test_a_failed_fetch_is_recorded_and_the_run_continues(tmp_path: Path) -> None:

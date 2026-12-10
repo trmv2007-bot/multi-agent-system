@@ -36,6 +36,7 @@ from mas.runtime.computer import (
     MAX_ACTIONS_HARD_CAP,
     computer_graph,
 )
+from mas.runtime.doctor import DOCTOR_TIMEOUT_S, run_doctor
 from mas.runtime.engine import (
     ReplayReport,
     RunFailed,
@@ -47,6 +48,7 @@ from mas.runtime.engine import (
 from mas.runtime.research import DEFAULT_MAX_SOURCES, research_graph
 from mas.runtime.state import RunState
 from mas.settings import Settings, load_settings
+from mas.tools.search import DEFAULT_PROBE_QUERY
 from mas.trace import RunNotFoundError as TraceRunNotFoundError
 from mas.trace import TraceStore
 
@@ -72,6 +74,8 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911 - one branc
         return _runs(settings, limit=args.limit)
     if args.command == "cache":
         return _cache(settings, args)
+    if args.command == "doctor":
+        return _doctor(settings, args)
     parser.error(f"unknown command {args.command!r}")
     return 2
 
@@ -229,6 +233,22 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="actually delete; without it the command is a dry run",
     )
+
+    doctor_parser = subparsers.add_parser(
+        "doctor",
+        help="check what a research run needs before it starts one",
+    )
+    doctor_parser.add_argument(
+        "--probe-query",
+        default=None,
+        help="the query each search provider is probed with",
+    )
+    doctor_parser.add_argument(
+        "--timeout-s",
+        type=float,
+        default=DOCTOR_TIMEOUT_S,
+        help=f"per-check network timeout (default {DOCTOR_TIMEOUT_S:.0f} s)",
+    )
     return parser
 
 
@@ -288,6 +308,16 @@ def _run(settings: Settings, args: argparse.Namespace) -> int:
     finally:
         store.close()
         trace.close()
+
+
+def _doctor(settings: Settings, args: argparse.Namespace) -> int:
+    """Print the doctor table and return its exit code: 0 when a run can work."""
+    timeout_s = max(1.0, args.timeout_s)
+    probe_query = str(args.probe_query) if args.probe_query else DEFAULT_PROBE_QUERY
+    report = run_doctor(settings, timeout_s=timeout_s, probe_query=probe_query)
+    print("")
+    print(report.render())
+    return report.exit_code
 
 
 def _run_computer(
@@ -679,6 +709,16 @@ def _print_report(settings: Settings, run_id: str, trace: TraceStore, store: Run
             print(f"- {note}")
 
 
+def _plan_row(state: RunState) -> str:
+    """The queries and the path that produced them (phase 19), or ``""``."""
+    if not state.plan_path:
+        return ""
+    count = len(state.queries)
+    listed = ", ".join(f'"{query}"' for query in state.queries)
+    noun = "query" if count == 1 else "queries"
+    return f"{state.plan_path} · {count} {noun}: {listed}"
+
+
 def _qualitative_row(state: RunState) -> str:
     """What the pair judgment did, including a skip or a failure."""
     report = state.qualitative
@@ -776,6 +816,9 @@ def _report_rows(
             + _qualitative_row(state),
         ),
     ]
+    plan_line = _plan_row(state)
+    if plan_line:
+        rows.append(("plan", plan_line))
     search_line = state.search.line()
     if search_line:
         rows.append(("search", search_line))

@@ -37,11 +37,18 @@ from typing import Any, Final
 import httpx
 
 from mas.contracts import digest, utc_now
+from mas.evals.runtime import ScriptedProvider, ScriptedStep
 from mas.runtime.engine import RunStore
-from mas.runtime.research import EXTERNAL_PERMISSIONS, GatherNode, research_context
+from mas.runtime.research import (
+    EXTERNAL_PERMISSIONS,
+    GatherNode,
+    PlanNode,
+    research_context,
+)
 from mas.runtime.searching import SearchUnavailableError, record_search
 from mas.runtime.state import RunState
 from mas.settings import Settings, load_settings
+from mas.supervisor import Supervisor, SupervisorError
 from mas.tools import Registry, Tool
 from mas.tools.fetch import FetchInput, FetchResult
 from mas.tools.search import (
@@ -58,6 +65,11 @@ HTTP_OK: Final = 200
 HTTP_FORBIDDEN: Final = 403
 HTTP_CHALLENGE: Final = 202
 QUERY: Final = "US battery electric vehicle sales 2024"
+SHAPED_QUESTION: Final = "How did US electric vehicle sales change in 2024?"
+SHAPED_QUERY: Final = "US electric vehicle sales change 2024"
+OVER_LONG_PLAN: Final = (
+    "How did US electric vehicle sales change in 2024 and what drove the growth in that market?"
+)
 
 
 class _Ctx:
@@ -125,7 +137,7 @@ def _document(outcome: SearchOutcome, **extra: Any) -> dict[str, Any]:
     return document
 
 
-def run_search(  # noqa: PLR0911 - one return per named scenario is the clearest dispatch
+def run_search(  # noqa: C901, PLR0911 - one branch per named scenario is the clearest dispatch
     spec: Mapping[str, Any], workdir: Path
 ) -> Mapping[str, Any]:
     """Run one search eval case and return what was observed."""
@@ -212,14 +224,26 @@ def run_search(  # noqa: PLR0911 - one return per named scenario is the clearest
         )
     if scenario == "gather_blocked":
         return _gather_blocked_case(workdir)
+    if scenario == "plan_failure_shaped":
+        return _plan_case(workdir, question=SHAPED_QUESTION, supervisor=_BrokenPlanner())
+    if scenario == "plan_budget_shaped":
+        return _plan_case(
+            workdir,
+            question=SHAPED_QUESTION,
+            supervisor=_budget_planner(workdir),
+        )
+    if scenario == "shaped_retry":
+        return _shaped_retry_case(workdir)
     raise ValueError(f"unknown search eval scenario {scenario!r}")
 
 
-def _settings(workdir: Path, *, deadline_s: float = 600.0) -> Settings:
-    base = load_settings(environ={"MAS_PROVIDER": "stub"}, env_file=None)
+def _settings(
+    workdir: Path, *, deadline_s: float = 600.0, provider: str = "stub"
+) -> Settings:
+    base = load_settings(environ={"MAS_PROVIDER": provider}, env_file=None)
     return base.model_copy(
         update={
-            "provider": "stub",
+            "provider": provider,
             "trace_dir": workdir / "traces",
             "ledger_dir": workdir / "ledger",
             "state_dir": workdir / "state",
@@ -386,6 +410,139 @@ def _gather_blocked_case(workdir: Path) -> Mapping[str, Any]:
         "blocked_line": state.search.blocked_line(),
         "empty_reason": state.search.empty_reason(),
         "sources": len(state.sources),
+    }
+
+
+class _BrokenPlanner:
+    """A supervisor whose one call fails on auth, as a missing key does."""
+
+    def call(self, *args: object, **kwargs: object) -> object:
+        raise SupervisorError("classify", attempts=1, last_kind="auth", links_tried=["gateway"])
+
+    def health(self) -> object:
+        class _Health:
+            calls = 1
+            retries = 0
+
+        return _Health()
+
+
+def _budget_planner(workdir: Path) -> Supervisor:
+    settings = _settings(workdir, provider="gateway")
+    provider = ScriptedProvider(
+        [
+            ScriptedStep(
+                match="turn a research question",
+                payload={"queries": [OVER_LONG_PLAN, "US EV sales 2024"]},
+            )
+        ]
+    )
+    return Supervisor(settings, providers={"gateway": provider})
+
+
+def _plan_case(workdir: Path, *, question: str, supervisor: object) -> Mapping[str, Any]:
+    """Run the real plan node with a planner that fails or overruns the budget."""
+    settings = _settings(workdir, provider="gateway")
+    trace = TraceStore(settings.trace_dir)
+    store = RunStore(settings.state_dir)
+    run_id = trace.start_run("research", digest(question))
+    state = RunState.new(question, run_id=run_id)
+    ctx = research_context(
+        settings,
+        trace=trace,
+        store=store,
+        run_id=run_id,
+        registry=_registry(
+            _transport(
+                html="duckduckgo_html_results.html",
+                lite="duckduckgo_lite_results.html",
+                mojeek="mojeek_results.html",
+            )
+        ),
+        supervisor=supervisor,  # type: ignore[arg-type]
+    )
+    try:
+        result = asyncio.run(PlanNode().run(state, ctx))
+        label = result.label
+    finally:
+        events = [event.kind for event in trace.read(run_id)]
+        plan_events = [
+            event.model_dump(mode="json")["payload"]
+            for event in trace.read(run_id)
+            if event.kind == "plan.queries"
+        ]
+        store.close()
+        trace.close()
+    return {
+        "question": question,
+        "plan_path": state.plan_path,
+        "queries": state.queries,
+        "query_count": len(state.queries),
+        "label": label,
+        "notes": state.notes,
+        "events": events,
+        "plan_event": plan_events[0] if plan_events else {},
+        "budget": {"words": 7, "chars": 70},
+    }
+
+
+def _shaped_retry_case(workdir: Path) -> Mapping[str, Any]:
+    """The planned long question is challenged; the shaped query serves it."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            query = request.content.decode("utf-8").split("q=")[-1].replace("+", " ")
+        else:
+            query = request.url.params.get("q", "")
+        blocked = query != SHAPED_QUERY
+        if blocked:
+            name = "duckduckgo_html_challenge.html"
+        elif request.method == "POST":
+            name = "duckduckgo_html_results.html"
+        elif request.url.host == "lite.duckduckgo.com":
+            name = "duckduckgo_lite_results.html"
+        else:
+            name = "mojeek_results.html"
+        text = _fixture(name)
+        return httpx.Response(HTTP_CHALLENGE if blocked else HTTP_OK, text=text)
+
+    settings = _settings(workdir, deadline_s=600.0)
+    trace = TraceStore(settings.trace_dir)
+    store = RunStore(settings.state_dir)
+    run_id = trace.start_run("research", digest(SHAPED_QUESTION))
+    state = RunState.new(SHAPED_QUESTION, run_id=run_id)
+    state.queries = [SHAPED_QUESTION]
+    ctx = research_context(
+        settings,
+        trace=trace,
+        store=store,
+        run_id=run_id,
+        registry=_registry(httpx.MockTransport(handler)),
+        max_sources=2,
+    )
+    error = ""
+    try:
+        asyncio.run(GatherNode().run(state, ctx))
+    except SearchUnavailableError as exc:  # pragma: no cover - this case turns the dead end around
+        error = str(exc)
+    finally:
+        events = [event.kind for event in trace.read(run_id)]
+        store.close()
+        trace.close()
+    report = state.search
+    return {
+        "error": error,
+        "plan_path": state.plan_path,
+        "queries": [record.query for record in report.queries],
+        "query_states": [record.state for record in report.queries],
+        "query_providers": [record.provider for record in report.queries],
+        "shaped_retry_recorded": [record.shaped_retry for record in report.queries],
+        "shaped_retries": report.shaped_retries,
+        "events": events,
+        "chain_retried": "search.retry" in events,
+        "shaped_retry_events": events.count("search.shaped_retry"),
+        "sources": len(state.sources),
+        "search_line": report.line(),
     }
 
 
