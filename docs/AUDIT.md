@@ -216,10 +216,10 @@ carries `period_flags`; the dashboard adds `N claims dated outside the quote`.
 * `mas/runtime/cli.py`, `mas/api/manager.py`, `mas/dashboard/static/app.js` —
   the reader-visible flag in the three surfaces.
 * `docs/CONTRACTS.md` §13c and `README.md` — the contract and the new limit.
-* `tests_v2/test_completeness.py` — six new tests: token normalisation, clause
-  splitting, the Q2 sentence, the Q1 claim pair, a quote that does state its
-  date, and the wording; plus one CLI test that the `completeness` row names the
-  flag.
+* `tests_v2/test_completeness.py` — seven new tests: token normalisation,
+  clause splitting, the Q2 sentence, the Q1 claim pair, a year covered by a
+  month, a quote that does state its date, and the wording; plus one CLI test
+  that the `completeness` row names the flag.
 * `mas/evals/cases/consistency.json` + four fixtures under
   `mas/evals/fixtures/consistency/` — one regression case per real finding:
   Q2 (1 flag, blocking), Q1 (2 flags, cosmetic), Q4 (2 flags, cosmetic), Q8
@@ -231,10 +231,10 @@ carries `period_flags`; the dashboard adds `N claims dated outside the quote`.
 ```text
 python -m ruff check mas tests_v2 e2e_v2      All checks passed!
 python -m mypy mas                            Success: no issues found in 81 source files
-python -m pytest tests_v2 -q                  779 passed        (772 before; +7)
+python -m pytest tests_v2 -q                  780 passed        (772 before; +8)
 python -m pytest e2e_v2 -q                    18 passed
 python -m mas.evals.runner --suite all --baseline
-                                              11 suites, 143 cases, 143 pass, every baseline match
+                                              11 suites, 144 cases, 144 pass, every baseline match
 ```
 
 The suites were rerun after the last edit. The `consistency` baseline was

@@ -439,6 +439,23 @@ def test_a_claim_period_absent_from_its_quote_is_flagged() -> None:
     }
 
 
+def test_a_year_claim_is_covered_by_a_month_or_day_in_the_quote() -> None:
+    year = _claim_with_quote(
+        "Acme grew in 2024.",
+        "December 2024: Acme grew.",
+    )
+    month = _claim_with_quote(
+        "Acme grew in December 2024.",
+        "2024-12-09: Acme grew.",
+        SOURCE_B,
+    )
+    answer = finalise_answer(
+        f"Acme grew in 2024 [{year.claim_id}] and in December 2024 [{month.claim_id}].",
+        [year, month],
+    )
+    assert find_period_flags(answer, [year, month]) == []
+
+
 def test_a_claim_whose_quote_states_the_date_is_not_flagged() -> None:
     first = _claim_with_quote(
         "Apple's total net sales for the three months ended September 28, 2024 were "

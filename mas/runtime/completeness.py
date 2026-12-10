@@ -59,6 +59,9 @@ group was omitted, one-sided, or lost its citations to the strip rule. Neither
 value says which side is right; there is no such value.
 """
 
+_YEAR_TOKEN_LEN: Final = 4
+_MONTH_TOKEN_LEN: Final = 7
+
 _NUMBER_WORDS: Final[dict[int, str]] = {
     0: "No",
     1: "One",
@@ -292,6 +295,23 @@ def find_period_flags(
     return flags
 
 
+def _period_covered(token: str, quoted: set[str]) -> bool:
+    """True when the quote's periods establish this one, at equal or finer grain.
+
+    A claim that says ``2024`` is supported by a quote that says
+    ``December 2024``; a claim that says ``December 2024`` is supported by a
+    quote that says ``2024-12-09``. The reverse is not true: a year does not
+    establish a month, and a month does not establish a day.
+    """
+    if token in quoted:
+        return True
+    if len(token) == _YEAR_TOKEN_LEN:
+        return any(item.startswith(f"{token}-") for item in quoted)
+    if len(token) == _MONTH_TOKEN_LEN and not token.endswith(("Q1", "Q2", "Q3", "Q4")):
+        return any(item.startswith(f"{token}-") for item in quoted)
+    return False
+
+
 def _claim_period_flags(
     cited: Sequence[str],
     by_id: dict[str, Claim],
@@ -302,7 +322,12 @@ def _claim_period_flags(
     flagged: set[str] = set()
     for claim_id in cited:
         claim = by_id[claim_id]
-        missing = sorted(period_tokens(claim.text) - period_tokens(claim.quote))
+        quoted = period_tokens(claim.quote)
+        missing = sorted(
+            token
+            for token in period_tokens(claim.text)
+            if not _period_covered(token, quoted)
+        )
         if not missing:
             continue
         flags.append(
