@@ -1,0 +1,31 @@
+run      run_01M9F669FKTTDBQVP8G988K16A
+question What was the federal funds target range set by the Federal Open Market Committee at its December 2024 meeting?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD         VALUE
+phase         finish
+status        succeeded
+sources       3 captured, 3 analysed, 1 failed
+claims        5 extracted, 0 reused, 0 rejected
+verdicts      supported 5 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency   3 signature(s), 0 conflict(s)
+breadth       widened the search: nothing new
+completeness  0 corroborated, 3 single-source figure(s)
+answer        22 words, 2 cited claims, 1 cited / 0 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+cost       unpriced (16,973 prompt / 6,330 completion tokens)
+wall       166.4 s
+
+ANSWER
+The Federal Open Market Committee set the federal funds target range at 4‑1/4 to 4‑1/2 percent at its December 2024 meeting. [c_3M8K181J5M77SC1ZTWTCPVAM1Z][c_15ND7TWSS2C6S2DN4NYY8R1EV1]
+
+Two figures in this answer come from a single source each.
+
+NOTES
+- gather: https://www.reuters.com/graphics/INTERESTRATES-AUTOMATED/US-25-YEARS-202412/znpnlqyqdpl/ was not usable (the page had no text)
+- breadth: search failed for 'The Federal Open Market Committee directed the Open Market Desk to maintain the federal funds rate in a target range of 4-1/4 to 4-1/ 2024': failed: search: SearchError: the search endpoint returned a page with no result links for 'The Federal Open Market Committee directed the Open Market Desk to maintain the federal funds rate in a target range of 4-1/4 to 4-1/ 2024' (a challenge page, not an empty result set)
+- breadth: search failed for 'The Federal Open Market Committee directed the Open Market Desk to maintain the federal funds rate in a target range of 4-1/4 to 4-1/ 2024 different figure': failed: search: SearchError: the search endpoint returned a page with no result links for 'The Federal Open Market Committee directed the Open Market Desk to maintain the federal funds rate in a target range of 4-1/4 to 4-1/ 2024 different figure' (a challenge page, not an empty result set)
+- breadth: search failed for 'The Federal Open Market Committee decided to lower the target range for the federal funds rate by 1/ December 2024': failed: search: SearchError: the search endpoint returned a page with no result links for 'The Federal Open Market Committee decided to lower the target range for the federal funds rate by 1/ December 2024' (a challenge page, not an empty result set)
+- breadth: search failed for 'The Federal Open Market Committee decided to lower the target range for the federal funds rate by 1/ December 2024 different figure': failed: search: SearchError: the search endpoint returned a page with no result links for 'The Federal Open Market Committee decided to lower the target range for the federal funds rate by 1/ December 2024 different figure' (a challenge page, not an empty result set)
+- breadth: no_new_sources
+- breadth: 2 claim(s) targeted and not corroborated (c_15ND7TWSS2C6S2DN4NYY8R1EV1, c_3M8K181J5M77SC1ZTWTCPVAM1Z); breadth: no_new_sources for these claims
