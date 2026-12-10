@@ -208,6 +208,92 @@
         {"id": "sources", "predicate": "gte", "path": "sources", "expected": 1},
         {"id": "line", "predicate": "contains", "path": "search_line", "expected": "1 shaped retry"}
       ]
+    },
+    {
+      "id": "search.health_defers_a_challenged_provider",
+      "suite": "search",
+      "premise": "Run one: DuckDuckGo's HTML endpoint challenges and the lite endpoint serves. Run two: the memory moves the challenger to the back of the chain, so the first provider asked is the one that answered last time, and the deferral is named with its cooldown. The file is written atomically: no temp file is left behind.",
+      "input": {
+        "runner": "mas.evals.search:run_search",
+        "scenario": "health_deferred"
+      },
+      "checks": [
+        {"id": "first_state", "predicate": "equals", "path": "first.state", "expected": "ok"},
+        {"id": "first_served_by", "predicate": "equals", "path": "first.provider", "expected": "duckduckgo-lite"},
+        {"id": "first_order", "predicate": "sequence_equals", "path": "first.attempt_providers", "expected": ["duckduckgo-html", "duckduckgo-lite"]},
+        {"id": "first_nothing_deferred", "predicate": "length", "path": "first.deferred", "expected": 0},
+        {"id": "second_order", "predicate": "sequence_equals", "path": "second.attempt_providers", "expected": ["duckduckgo-lite"]},
+        {"id": "second_deferred", "predicate": "sequence_equals", "path": "second.deferred", "expected": ["duckduckgo-html"]},
+        {"id": "reason_names_the_cooldown", "predicate": "contains", "path": "second.deferral_reasons.0", "expected": "cooling for 10 min"},
+        {"id": "file_written", "predicate": "equals", "path": "health_written", "expected": true},
+        {"id": "streak_counted", "predicate": "equals", "path": "streak", "expected": 1},
+        {"id": "no_temp_file_left", "predicate": "length", "path": "tmp_files", "expected": 0},
+        {"id": "no_crash", "predicate": "equals", "path": "second.state", "expected": "ok"}
+      ]
+    },
+    {
+      "id": "search.health_cooldown_expiry_restores_the_order",
+      "suite": "search",
+      "premise": "A challenge inside the ten-minute cooldown puts the provider last; one second past it the chain is the phase-18 order again and that provider is asked first. The memory expires on its own, with no human involved.",
+      "input": {
+        "runner": "mas.evals.search:run_search",
+        "scenario": "health_cooldown"
+      },
+      "checks": [
+        {"id": "cooling_order", "predicate": "sequence_equals", "path": "during_order", "expected": ["duckduckgo-lite", "mojeek", "duckduckgo-html"]},
+        {"id": "cooling_deferred", "predicate": "sequence_equals", "path": "during_deferred", "expected": ["duckduckgo-html"]},
+        {"id": "restored_order", "predicate": "sequence_equals", "path": "after_order", "expected": ["duckduckgo-html", "duckduckgo-lite", "mojeek"]},
+        {"id": "restored_nothing_deferred", "predicate": "length", "path": "after_deferred", "expected": 0},
+        {"id": "asked_first_again", "predicate": "equals", "path": "second.attempt_providers.0", "expected": "duckduckgo-html"}
+      ]
+    },
+    {
+      "id": "search.health_single_healthy_provider_still_serves",
+      "suite": "search",
+      "premise": "Both DuckDuckGo endpoints are cooling, so Mojeek is asked first and serves. Deprioritised is not skipped: the two cooling providers are still in the chain behind it.",
+      "input": {
+        "runner": "mas.evals.search:run_search",
+        "scenario": "health_single_healthy"
+      },
+      "checks": [
+        {"id": "state", "predicate": "equals", "path": "state", "expected": "ok"},
+        {"id": "served_by", "predicate": "equals", "path": "provider", "expected": "mojeek"},
+        {"id": "one_attempt", "predicate": "sequence_equals", "path": "attempt_providers", "expected": ["mojeek"]},
+        {"id": "both_cooling_named", "predicate": "sequence_equals", "path": "deferred", "expected": ["duckduckgo-html", "duckduckgo-lite"]}
+      ]
+    },
+    {
+      "id": "search.health_corrupt_file_is_no_memory",
+      "suite": "search",
+      "premise": "A file that is not JSON is no memory, not a crash: the chain runs in the phase-18 order, the challenge rotates to lite as it always did, and the run is unaffected.",
+      "input": {
+        "runner": "mas.evals.search:run_search",
+        "scenario": "health_corrupt"
+      },
+      "checks": [
+        {"id": "state", "predicate": "equals", "path": "state", "expected": "ok"},
+        {"id": "served_by", "predicate": "equals", "path": "provider", "expected": "duckduckgo-lite"},
+        {"id": "phase_18_order", "predicate": "sequence_equals", "path": "attempt_providers", "expected": ["duckduckgo-html", "duckduckgo-lite"]},
+        {"id": "nothing_deferred", "predicate": "length", "path": "deferred", "expected": 0}
+      ]
+    },
+    {
+      "id": "search.health_event_names_the_deferral",
+      "suite": "search",
+      "premise": "A cooling provider is named in the run state and in the trace: the search line says it was deprioritised, the deferral is counted, and search.health carries the reason and the order actually tried, so the chain ordering is never unexplained.",
+      "input": {
+        "runner": "mas.evals.search:run_search",
+        "scenario": "health_event"
+      },
+      "checks": [
+        {"id": "deferred", "predicate": "sequence_equals", "path": "deferred", "expected": ["mojeek"]},
+        {"id": "passes", "predicate": "sequence_equals", "path": "passes", "expected": [1]},
+        {"id": "line", "predicate": "contains", "path": "line", "expected": "deprioritised mojeek"},
+        {"id": "event", "predicate": "contains", "path": "events", "expected": "search.health"},
+        {"id": "payload_deferred", "predicate": "sequence_equals", "path": "health_payload.deferred", "expected": ["mojeek"]},
+        {"id": "payload_tried", "predicate": "sequence_equals", "path": "health_payload.tried", "expected": ["duckduckgo-html"]},
+        {"id": "payload_reason", "predicate": "contains", "path": "health_payload.reasons.0", "expected": "cooling for"}
+      ]
     }
   ]
 }

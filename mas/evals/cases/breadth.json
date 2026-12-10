@@ -487,6 +487,77 @@
         }
       ],
       "timeout_s": 120
+    },
+    {
+      "id": "breadth.claim_sentence_is_shaped_to_the_budget",
+      "suite": "breadth",
+      "premise": "A 13-word claim sentence (77 characters sent whole) is the shape every provider challenged in phase 19's live run. Breadth now builds its queries from the claim's signature through the shaper, so the base and the disagreement both fit the 7-word / 70-character budget, and the base still names the measure and the quarter.",
+      "input": {
+        "runner": "mas.evals.breadth:run_breadth",
+        "scenario": "shaped_plan"
+      },
+      "checks": [
+        {"id": "claim_is_13_words", "predicate": "equals", "path": "claim_words", "expected": 13},
+        {"id": "two_queries", "predicate": "sequence_equals", "path": "kinds", "expected": ["base", "adversarial"]},
+        {"id": "both_shaped", "predicate": "sequence_equals", "path": "shaped", "expected": [true, true]},
+        {"id": "nothing_dropped", "predicate": "sequence_equals", "path": "dropped", "expected": [false, false]},
+        {"id": "all_in_budget", "predicate": "equals", "path": "all_in_budget", "expected": true},
+        {"id": "base_words", "predicate": "lte", "path": "words.0", "expected": 7},
+        {"id": "base_chars", "predicate": "lte", "path": "chars.0", "expected": 70},
+        {"id": "adversarial_words", "predicate": "lte", "path": "words.1", "expected": 7},
+        {"id": "adversarial_chars", "predicate": "lte", "path": "chars.1", "expected": 70},
+        {"id": "metric_kept", "predicate": "equals", "path": "base_keeps_metric", "expected": true},
+        {"id": "period_kept", "predicate": "equals", "path": "base_keeps_period", "expected": true},
+        {"id": "suffix_kept", "predicate": "equals", "path": "adversarial_keeps_suffix", "expected": true},
+        {"id": "asked_is_the_claim", "predicate": "contains", "path": "asked.0", "expected": "light-duty market"},
+        {"id": "searched_is_shorter", "predicate": "not_contains", "path": "queries.0", "expected": "light-duty"}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "breadth.suffix_dropped_for_budget_is_recorded",
+      "suite": "breadth",
+      "premise": "A strong claim whose only content word is longer than the character budget leaves no room for 'disputed'. The base is still searched, the variant is dropped with its reason on the breadth record, and the drop is a stated fact rather than a silently missing query.",
+      "input": {
+        "runner": "mas.evals.breadth:run_breadth",
+        "scenario": "suffix_dropped"
+      },
+      "checks": [
+        {"id": "kinds", "predicate": "sequence_equals", "path": "kinds", "expected": ["base", "adversarial"]},
+        {"id": "dropped", "predicate": "sequence_equals", "path": "dropped", "expected": [false, true]},
+        {"id": "reason", "predicate": "sequence_equals", "path": "drop_reasons", "expected": ["budget"]},
+        {"id": "base_in_budget", "predicate": "equals", "path": "base_in_budget", "expected": true},
+        {"id": "one_query_sent", "predicate": "length", "path": "queries", "expected": 1},
+        {"id": "dropped_query_names_the_suffix", "predicate": "contains", "path": "dropped_query", "expected": "disputed"}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "breadth.shaped_query_replaces_the_blocked_plan",
+      "suite": "breadth",
+      "premise": "The claim's signature-built base query is over the budget every provider challenges, so breadth sends its shaped form and never spends a request on the long one. The trace carries phase 19's shaped-retry pair (asked query, sent query, the budget as the reason) and the served record is marked as the fallback.",
+      "input": {
+        "runner": "mas.evals.breadth:run_breadth",
+        "scenario": "shaped_retry"
+      },
+      "checks": [
+        {"id": "searched_in_budget", "predicate": "equals", "path": "all_searched_in_budget", "expected": true},
+        {"id": "two_shaped_retries", "predicate": "length", "path": "shaped_retry_events", "expected": 2},
+        {"id": "asked_is_the_claim", "predicate": "contains", "path": "shaped_retry_events.0.query", "expected": "of the US light-duty vehicle market"},
+        {"id": "sent_is_shorter", "predicate": "not_contains", "path": "shaped_retry_events.0.shaped_query", "expected": "light-duty"},
+        {"id": "no_backoff", "predicate": "equals", "path": "shaped_retry_events.0.backoff_s", "expected": 0.0},
+        {"id": "no_provider_asked", "predicate": "length", "path": "shaped_retry_events.0.providers", "expected": 0},
+        {"id": "reason_is_the_budget", "predicate": "contains", "path": "shaped_retry_events.0.reasons.0", "expected": "over the search budget"},
+        {"id": "results_recorded", "predicate": "length", "path": "shaped_retry_results", "expected": 2},
+        {"id": "served_is_the_fallback", "predicate": "sequence_equals", "path": "search_shaped_retry", "expected": [true, true]},
+        {"id": "shaped_retries_counted", "predicate": "equals", "path": "shaped_retries", "expected": 2},
+        {"id": "pair_in_the_trace", "predicate": "contains", "path": "event_kinds", "expected": "search.shaped_retry.result"},
+        {"id": "record_base_shaped", "predicate": "equals", "path": "query_records.0.shaped", "expected": true},
+        {"id": "record_base_kind", "predicate": "equals", "path": "query_records.0.kind", "expected": "base"},
+        {"id": "record_adversarial_shaped", "predicate": "equals", "path": "query_records.1.shaped", "expected": true},
+        {"id": "record_adversarial_kind", "predicate": "equals", "path": "query_records.1.kind", "expected": "adversarial"}
+      ],
+      "timeout_s": 120
     }
   ]
 }

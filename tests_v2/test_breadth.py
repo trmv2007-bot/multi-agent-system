@@ -19,11 +19,13 @@ from mas.runtime.breadth import (
     _analysis_agent,
     _stop_reason,
     breadth_queries,
+    breadth_query_plan,
     build_breadth_queries,
     normalise_url,
     select_breadth_targets,
 )
 from mas.runtime.cli import _report_rows
+from mas.runtime.queries import MAX_QUERY_CHARS, MAX_QUERY_WORDS, fits_budget
 from mas.runtime.state import BreadthReport, RunState
 from mas.settings import load_settings
 from mas.supervisor import RunBudget
@@ -143,15 +145,64 @@ def test_two_queries_per_claim_one_asking_for_disagreement() -> None:
     queries = build_breadth_queries(target)
     assert len(queries) == QUERIES_PER_TARGET == 2
     assert "2Q24" in queries[0]
+    assert "share" in queries[0]
     assert queries[0].startswith("Battery electric vehicle sales")
-    assert queries[1] == f"{queries[0]} different figure"
+    assert queries[1].endswith("different figure")
+    assert queries[1] != f"{queries[0]} different figure"
+    assert all(fits_budget(query) for query in queries)
 
 
 def test_a_strong_claim_asks_for_a_disputed_topic() -> None:
     target = select_breadth_targets([claim(STRONG_TEXT, claim_id="c_a")]).targets[0]
     first, second = build_breadth_queries(target)
-    assert first == "US electric vehicle sales in 2024"
+    assert first == "US electric vehicle sales 2024"
     assert second == f"{first} disputed"
+
+
+def test_a_13_word_claim_sentence_is_shaped_to_the_budget() -> None:
+    text = "Battery electric vehicle sales reached 7.1% of the US light-duty market in 2Q24"
+    assert len(text.split()) == 13
+    target = select_breadth_targets([claim(text, claim_id="c_a")]).targets[0]
+    records = breadth_query_plan([target])
+    assert [record.kind for record in records] == ["base", "adversarial"]
+    for record in records:
+        assert not record.dropped
+        assert record.shaped
+        assert record.words <= MAX_QUERY_WORDS
+        assert record.chars <= MAX_QUERY_CHARS
+        assert fits_budget(record.query)
+    base, adversarial = records
+    assert "share" in base.query
+    assert "2Q24" in base.query
+    assert adversarial.query.endswith("different figure")
+    assert base.query not in adversarial.query
+
+
+def test_a_suffix_the_budget_cannot_hold_is_dropped_and_recorded() -> None:
+    text = (
+        "The nationalelectricvehicleincentiveprogrammeindexrecordmarker was the "
+        "highest ever recorded in 2024."
+    )
+    target = select_breadth_targets([claim(text, claim_id="c_a")]).targets[0]
+    records = breadth_query_plan([target])
+    base, adversarial = records
+    assert not base.dropped
+    assert base.words <= MAX_QUERY_WORDS and base.chars <= MAX_QUERY_CHARS
+    assert adversarial.dropped
+    assert adversarial.drop_reason == "budget"
+    assert adversarial.query.endswith("disputed")
+    assert build_breadth_queries(target) == [base.query]
+
+
+def test_the_plan_records_which_queries_were_shaped() -> None:
+    text = "Battery electric vehicle sales reached 7.1% of the US light-duty market in 2Q24"
+    target = select_breadth_targets([claim(text, claim_id="c_a")]).targets[0]
+    base = breadth_query_plan([target])[0]
+    assert base.asked == (
+        "Battery electric vehicle sales of the US light-duty market share 2Q24"
+    )
+    assert base.shaped
+    assert base.query != base.asked
 
 
 def test_the_query_plan_is_deduplicated_and_bounded() -> None:

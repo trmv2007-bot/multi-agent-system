@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite": "search",
-  "generated_at": "2026-12-10T07:24:28.645064Z",
+  "generated_at": "2026-12-10T08:10:24.791958Z",
   "cases": {
     "search.duckduckgo_served": {
       "status": "pass",
@@ -143,6 +143,62 @@
         "not_the_chain_retry": "pass",
         "sources": "pass",
         "line": "pass"
+      }
+    },
+    "search.health_defers_a_challenged_provider": {
+      "status": "pass",
+      "checks": {
+        "first_state": "pass",
+        "first_served_by": "pass",
+        "first_order": "pass",
+        "first_nothing_deferred": "pass",
+        "second_order": "pass",
+        "second_deferred": "pass",
+        "reason_names_the_cooldown": "pass",
+        "file_written": "pass",
+        "streak_counted": "pass",
+        "no_temp_file_left": "pass",
+        "no_crash": "pass"
+      }
+    },
+    "search.health_cooldown_expiry_restores_the_order": {
+      "status": "pass",
+      "checks": {
+        "cooling_order": "pass",
+        "cooling_deferred": "pass",
+        "restored_order": "pass",
+        "restored_nothing_deferred": "pass",
+        "asked_first_again": "pass"
+      }
+    },
+    "search.health_single_healthy_provider_still_serves": {
+      "status": "pass",
+      "checks": {
+        "state": "pass",
+        "served_by": "pass",
+        "one_attempt": "pass",
+        "both_cooling_named": "pass"
+      }
+    },
+    "search.health_corrupt_file_is_no_memory": {
+      "status": "pass",
+      "checks": {
+        "state": "pass",
+        "served_by": "pass",
+        "phase_18_order": "pass",
+        "nothing_deferred": "pass"
+      }
+    },
+    "search.health_event_names_the_deferral": {
+      "status": "pass",
+      "checks": {
+        "deferred": "pass",
+        "passes": "pass",
+        "line": "pass",
+        "event": "pass",
+        "payload_deferred": "pass",
+        "payload_tried": "pass",
+        "payload_reason": "pass"
       }
     }
   }

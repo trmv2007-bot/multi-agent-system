@@ -456,6 +456,11 @@ class BreadthQueryPayload(_Payload):
 
     query: str
     claim_id: str
+    # Additive (phase 20): the claim-built text the query was shaped from, and
+    # whether the two differ. The query above is what the search tool received;
+    # ``asked`` is what the claim's signature produced before the budget cut.
+    asked: str = ""
+    shaped: bool = False
 
 
 class BreadthResultPayload(_Payload):
@@ -505,6 +510,21 @@ class SearchProviderPayload(_Payload):
     results: int = Field(default=0, ge=0)
     rotated: bool = False
     attempts: list[SearchAttemptPayload] = Field(default_factory=list)
+
+
+class SearchHealthPayload(_Payload):
+    """A chain pass that tried some providers last (phase 20).
+
+    ``deferred`` names the providers the health memory moved to the back of the
+    chain, ``reasons`` says why in the memory's own words (a cooldown, its age
+    and the streak), and ``tried`` is the order the pass actually attempted.
+    A provider can be deferred and still serve: it is tried last, not skipped.
+    """
+
+    query: str
+    deferred: list[str] = Field(default_factory=list)
+    reasons: list[str] = Field(default_factory=list)
+    tried: list[str] = Field(default_factory=list)
 
 
 class SearchUnavailablePayload(_Payload):
@@ -982,6 +1002,11 @@ class SearchUnavailableEvent(RunEvent):
     payload: SearchUnavailablePayload
 
 
+class SearchHealthEvent(RunEvent):
+    kind: Literal["search.health"] = "search.health"
+    payload: SearchHealthPayload
+
+
 class SearchRetryEvent(RunEvent):
     kind: Literal["search.retry"] = "search.retry"
     payload: SearchRetryPayload
@@ -1116,6 +1141,7 @@ KnownEvent = Annotated[
     | SearchFallbackEvent
     | SearchProviderEvent
     | SearchUnavailableEvent
+    | SearchHealthEvent
     | SearchRetryEvent
     | PlanQueriesEvent
     | SearchShapedRetryEvent

@@ -62,14 +62,27 @@ from mas.ledger.store import LedgerError
 from mas.runtime.analysis import mark_analysed, mark_unanalysed
 from mas.runtime.consistency import Signature, parse_signature
 from mas.runtime.engine import NodeResult, RunContext
+from mas.runtime.queries import (
+    MAX_QUERY_CHARS,
+    MAX_QUERY_WORDS,
+    QueryPair,
+    head_words,
+    shape_pair,
+)
 from mas.runtime.reservation import (
     REASON_DEADLINE,
     analysis_failure_reason,
     analysis_reservation,
     source_analysis_budget_s,
 )
-from mas.runtime.searching import record_search
-from mas.runtime.state import BreadthReport, BreadthTargetOutcome, RunState, SourceRef
+from mas.runtime.searching import record_search, record_shaped_substitution
+from mas.runtime.state import (
+    BreadthQueryRecord,
+    BreadthReport,
+    BreadthTargetOutcome,
+    RunState,
+    SourceRef,
+)
 from mas.supervisor import SupervisorError
 from mas.tools import ToolError
 from mas.tools.fetch import FetchResult
@@ -80,7 +93,6 @@ MAX_TARGETS: Final = 2
 MAX_FETCHES: Final = 2
 """How many new pages one run may fetch. The phase's hard cap."""
 QUERIES_PER_TARGET: Final = 2
-MAX_QUERY_CHARS: Final = 300
 MAX_RESULTS: Final = 4
 HTTP_ERROR_THRESHOLD: Final = 400
 MIN_ATTEMPT_S: Final = 5.0
@@ -423,24 +435,126 @@ def _content_tokens(text: str) -> set[str]:
     }
 
 
+SUFFIX_DIFFERENT_FIGURE: Final = "different figure"
+SUFFIX_DISPUTED: Final = "disputed"
+"""The two tested disagreement suffixes: one for a number, one for a claim."""
+HEAD_WORDS: Final = 2
+"""How many words of a subject phrase a budget cut must leave alone."""
+
+
 def build_breadth_queries(target: BreadthTarget) -> list[str]:
-    """Two queries for one claim: the claim itself, then a disagreement."""
-    base = _base_query(target)
+    """The queries for one claim: the shaped base, then the disagreement.
+
+    Both fit the shaper's budget, because a query that does not is challenged by
+    every provider and buys nothing. The adversarial variant is dropped when the
+    budget cannot hold its suffix, and :func:`breadth_query_plan` records it.
+    """
+    text, keep = _claimed_text(target)
+    return shape_pair(text, _suffix(target), keep=keep).queries()
+
+
+def breadth_query_plan(targets: Sequence[BreadthTarget]) -> list[BreadthQueryRecord]:
+    """Every query the pass builds for these claims, with what shaping did to it.
+
+    The base and the adversarial variant per target, deduplicated by query text
+    across targets. A variant the budget could not hold is still a record: it is
+    reported as ``dropped`` with its reason, so a person can see that the pass
+    asked for a disagreement and lost it rather than that it never tried.
+    """
+    records: list[BreadthQueryRecord] = []
+    seen: set[str] = set()
+    for target in targets:
+        text, keep = _claimed_text(target)
+        suffix = _suffix(target)
+        asked = " ".join(text.split())
+        pair = shape_pair(text, suffix, keep=keep)
+        for record in _pair_records(target.claim.claim_id, asked, suffix, pair):
+            key = record.query.casefold()
+            if not record.dropped and key in seen:
+                continue
+            seen.add(key)
+            records.append(record)
+    return records
+
+
+def _pair_records(
+    claim_id: str, asked: str, suffix: str, pair: QueryPair
+) -> list[BreadthQueryRecord]:
+    """The base and adversarial records for one claim, dropped variant included."""
+    base = BreadthQueryRecord(
+        claim_id=claim_id,
+        query=pair.base,
+        kind="base",
+        asked=asked,
+        shaped=pair.base != asked,
+        words=len(pair.base.split()),
+        chars=len(pair.base),
+    )
+    records = [base]
+    adversarial_asked = f"{asked} {suffix}".strip()
+    if pair.adversarial:
+        records.append(
+            BreadthQueryRecord(
+                claim_id=claim_id,
+                query=pair.adversarial,
+                kind="adversarial",
+                asked=adversarial_asked,
+                shaped=pair.adversarial != adversarial_asked,
+                words=len(pair.adversarial.split()),
+                chars=len(pair.adversarial),
+            )
+        )
+    elif pair.suffix_dropped:
+        records.append(
+            BreadthQueryRecord(
+                claim_id=claim_id,
+                query=adversarial_asked,
+                kind="adversarial",
+                asked=adversarial_asked,
+                dropped=True,
+                drop_reason="budget",
+                words=len(adversarial_asked.split()),
+                chars=len(adversarial_asked),
+            )
+        )
+    return records
+
+
+def _suffix(target: BreadthTarget) -> str:
     if target.reason == "uncorroborated_numeric":
-        return [base, _clip(f"{base} different figure")]
-    return [base, _clip(f"{base} disputed")]
+        return SUFFIX_DIFFERENT_FIGURE
+    return SUFFIX_DISPUTED
 
 
-def _base_query(target: BreadthTarget) -> str:
+def _claimed_text(target: BreadthTarget) -> tuple[str, tuple[str, ...]]:
+    """The claim-built query text, and the words a budget cut must leave for last.
+
+    A numeric claim has a parsed signature, so the query is built from it rather
+    than from the claim sentence: the subject in the writer's words, the metric
+    and the period. The subject's head words, the metric and the period label
+    are protected — they are what the query is about, and a cut that removes
+    "share" or "2Q24" leaves a query for a different fact.
+
+    A strong claim has no figure and no signature, so its own words are the only
+    text there is; the shaper is what keeps those short.
+    """
     signature = target.signature
     if signature is None:
-        return _clip(_strong_subject(target.claim.text))
-    parts = [signature.subject_label.strip() or signature.subject]
-    words = {word.casefold() for word in " ".join(parts).split()}
+        text = _strong_subject(target.claim.text)
+        return text, head_words(text, HEAD_WORDS)
+    subject = signature.subject_label.strip() or signature.subject
+    parts = [subject]
+    words = {word.casefold() for word in subject.split()}
     if signature.metric and signature.metric.casefold() not in words:
         parts.append(signature.metric)
-    parts.append(signature.period_label or signature.period)
-    return _clip(" ".join(parts))
+    period = signature.period_label or signature.period
+    parts.append(period)
+    keep = (
+        *head_words(subject, HEAD_WORDS),
+        *signature.metric.split(),
+        *period.split(),
+    )
+    return " ".join(parts), keep
 
 
 def _strong_subject(text: str) -> str:
@@ -452,10 +566,6 @@ def _strong_subject(text: str) -> str:
     ]
     subject = " ".join(words).strip(" .,")
     return subject or " ".join(text.split())
-
-
-def _clip(text: str) -> str:
-    return " ".join(text.split())[:MAX_QUERY_CHARS]
 
 
 def capture_page(
@@ -587,15 +697,16 @@ def _reuse(state: RunState, ctx: RunContext, url: str, *, prefix: str) -> Source
 
 
 def breadth_queries(targets: Sequence[BreadthTarget]) -> list[tuple[str, str]]:
-    """The ordered ``(claim_id, query)`` plan, deduplicated by query text."""
-    plan: list[tuple[str, str]] = []
-    seen: set[str] = set()
-    for target in targets:
-        for query in build_breadth_queries(target)[:QUERIES_PER_TARGET]:
-            if query and query not in seen:
-                seen.add(query)
-                plan.append((target.claim.claim_id, query))
-    return plan
+    """The ordered ``(claim_id, query)`` plan, deduplicated by query text.
+
+    The records carry the shaping facts; this is the pair list the search loop
+    and a caller that only wants the queries read.
+    """
+    return [
+        (record.claim_id, record.query)
+        for record in breadth_query_plan(targets)
+        if not record.dropped
+    ]
 
 
 class BreadthNode:
@@ -652,7 +763,7 @@ class BreadthNode:
             if source.final_url or source.url
         }
         started = ctx.clock()
-        plan = breadth_queries(selection.targets)
+        plan = self._plan(state, selection.targets, report)
         new_urls = self._search_queries(
             state=state,
             ctx=ctx,
@@ -698,6 +809,16 @@ class BreadthNode:
         return NodeResult(state, label=report.line() or "no new sources")
 
     @staticmethod
+    def _plan(
+        state: RunState, targets: Sequence[BreadthTarget], report: BreadthReport
+    ) -> list[BreadthQueryRecord]:
+        """Build the pass's queries, put them on the report, and say how shaping went."""
+        plan = breadth_query_plan(targets)
+        report.query_records = plan
+        _note_shaping(state, plan)
+        return plan
+
+    @staticmethod
     def _record_outcomes(
         state: RunState,
         ctx: RunContext,
@@ -726,55 +847,43 @@ class BreadthNode:
         state: RunState,
         ctx: RunContext,
         report: BreadthReport,
-        plan: Sequence[tuple[str, str]],
+        plan: Sequence[BreadthQueryRecord],
         captured: set[str],
         started: float,
         ceiling: float,
     ) -> list[str]:
-        """Run the query plan in order and return new candidate URLs after dedupe."""
+        """Run the query plan in order and return new candidate URLs after dedupe.
+
+        A shaped query is announced before it is sent, in phase 19's own
+        ``search.shaped_retry`` shape: ``query`` is the claim-built text, the
+        one every provider would challenge, and ``shaped_query`` is what the
+        chain is about to receive. The record's ``shaped_retry`` flag then marks
+        the served query as the fallback it is.
+        """
         new_urls: list[str] = []
         seen_urls = set(captured)
-        for claim_id, query in plan:
+        for record in plan:
+            if record.dropped:
+                continue
+            query = record.query
             stop = _stop_reason(ctx, started, ceiling)
             if stop:
                 report.skipped_reason = stop
                 break
+            _announce_shaped(ctx, record)
             report.queries.append(query)
-            ctx.emit("breadth.query", {"query": query, "claim_id": claim_id})
-            try:
-                outcome = ctx.registry.call(
-                    "search",
-                    {"query": query, "max_results": MAX_RESULTS},
-                    trace=ctx.trace,
-                    run_id=ctx.run_id,
-                    permissions=ctx.permissions,
-                )
-            except ToolError as exc:
-                report.search_failures += 1
-                state.note(f"breadth: search failed for {query!r}: {exc.kind}: {exc}")
-                record_search(
-                    state,
-                    ctx,
-                    SearchOutcome(
-                        query=query,
-                        provider="",
-                        results=(),
-                        state="search_unavailable",
-                        attempts=(
-                            SearchAttempt(
-                                provider="search-chain",
-                                state="error",
-                                detail=f"{exc.kind}: {exc}",
-                            ),
-                        ),
-                    ),
-                )
+            ctx.emit(
+                "breadth.query",
+                {
+                    "query": query,
+                    "claim_id": record.claim_id,
+                    "asked": record.asked,
+                    "shaped": record.shaped,
+                },
+            )
+            outcome = self._search_one(state=state, ctx=ctx, report=report, record=record)
+            if outcome is None:
                 continue
-            if not isinstance(outcome, SearchOutcome):
-                report.search_failures += 1
-                state.note(f"breadth: the search tool returned {type(outcome).__name__}")
-                continue
-            record_search(state, ctx, outcome)
             if outcome.state == "search_unavailable":
                 report.search_failures += 1
                 tried = "; ".join(
@@ -798,6 +907,58 @@ class BreadthNode:
                 seen_urls.add(key)
                 new_urls.append(hit.url)
         return new_urls
+
+    @staticmethod
+    def _search_one(
+        *,
+        state: RunState,
+        ctx: RunContext,
+        report: BreadthReport,
+        record: BreadthQueryRecord,
+    ) -> SearchOutcome | None:
+        """One chain pass, or ``None`` when the call itself failed.
+
+        A tool-level failure (timeout, denial, invalid input) has no provider
+        attempts to report, so it is recorded as one synthetic failed attempt:
+        the run still knows the search did not happen.
+        """
+        query = record.query
+        try:
+            outcome = ctx.registry.call(
+                "search",
+                {"query": query, "max_results": MAX_RESULTS},
+                trace=ctx.trace,
+                run_id=ctx.run_id,
+                permissions=ctx.permissions,
+            )
+        except ToolError as exc:
+            report.search_failures += 1
+            state.note(f"breadth: search failed for {query!r}: {exc.kind}: {exc}")
+            record_search(
+                state,
+                ctx,
+                SearchOutcome(
+                    query=query,
+                    provider="",
+                    results=(),
+                    state="search_unavailable",
+                    attempts=(
+                        SearchAttempt(
+                            provider="search-chain",
+                            state="error",
+                            detail=f"{exc.kind}: {exc}",
+                        ),
+                    ),
+                ),
+                shaped_retry=record.shaped,
+            )
+            return None
+        if not isinstance(outcome, SearchOutcome):
+            report.search_failures += 1
+            state.note(f"breadth: the search tool returned {type(outcome).__name__}")
+            return None
+        record_search(state, ctx, outcome, shaped_retry=record.shaped)
+        return outcome
 
     def _fetch_new_pages(  # noqa: PLR0913 - the linear fetch/record path
         self,
@@ -1043,6 +1204,49 @@ class BreadthNode:
         )
 
 
+def _announce_shaped(ctx: RunContext, record: BreadthQueryRecord) -> None:
+    """Say, before the request, that this query is a shaped form of the plan.
+
+    Phase 19's event, with the same fields: ``query`` is what the claim built
+    and ``shaped_query`` is what the chain receives. Breadth never spends a
+    request on the over-budget text, so the reason is the budget, not a
+    provider.
+    """
+    if not record.shaped:
+        return
+    record_shaped_substitution(
+        ctx,
+        query=record.asked,
+        shaped_query=record.query,
+        reason=(
+            "the claim-built query was over the search budget of "
+            f"{MAX_QUERY_WORDS} words and {MAX_QUERY_CHARS} characters"
+        ),
+    )
+
+
+def _note_shaping(state: RunState, plan: Sequence[BreadthQueryRecord]) -> None:
+    """Say on the run how much of the plan the budget reshaped.
+
+    Two facts a person needs to read the pass honestly: how many queries are not
+    the text the claim built (the shaper made them fit), and how many were not
+    sent at all because the suffix could not fit. Silence would make a dropped
+    disagreement look like a pass that never asked.
+    """
+    shaped = sum(1 for record in plan if record.shaped)
+    dropped = [record for record in plan if record.dropped]
+    parts: list[str] = []
+    if shaped:
+        parts.append(f"{shaped} shaped from the claim's own words")
+    if dropped:
+        parts.append(
+            f"{len(dropped)} dropped for the {MAX_QUERY_WORDS}-word/"
+            f"{MAX_QUERY_CHARS}-char budget"
+        )
+    if parts:
+        state.note("breadth: " + ", ".join(parts))
+
+
 def _analysis_agent(ctx: RunContext) -> AgentContext:
     """The budget one captured page's analysis gets: its own reserved share.
 
@@ -1081,6 +1285,7 @@ __all__ = [
     "BreadthSelection",
     "BreadthTarget",
     "breadth_queries",
+    "breadth_query_plan",
     "build_breadth_queries",
     "capture_page",
     "normalise_url",

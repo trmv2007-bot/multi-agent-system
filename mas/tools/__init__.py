@@ -29,6 +29,11 @@ from mas.tools.fetch import (
     FetchResult,
     fetch,
 )
+from mas.tools.provider_health import (
+    ProviderDeferral,
+    ProviderHealth,
+    ProviderHealthStore,
+)
 from mas.tools.registry import (
     DefaultPermissions,
     Permissions,
@@ -54,6 +59,7 @@ from mas.tools.search import (
     SearchInput,
     SearchOutcome,
     search,
+    search_tool,
 )
 
 __all__ = [
@@ -72,6 +78,9 @@ __all__ = [
     "FetchInput",
     "FetchResult",
     "Permissions",
+    "ProviderDeferral",
+    "ProviderHealth",
+    "ProviderHealthStore",
     "PyAutoGuiBackend",
     "Registry",
     "SearchAttempt",
@@ -96,12 +105,23 @@ __all__ = [
     "fetch",
     "resolve_backend",
     "search",
+    "search_tool",
 ]
 
 
-def default_registry(*, permissions: Permissions | None = None) -> Registry:
-    """A registry holding the built-in tools: ``search`` and ``fetch``."""
+def default_registry(
+    *,
+    permissions: Permissions | None = None,
+    health: ProviderHealthStore | None = None,
+) -> Registry:
+    """A registry holding the built-in tools: ``search`` and ``fetch``.
+
+    ``health`` is the run's provider memory: with one, the search tool tries a
+    provider that challenged inside its cooldown last (never skips it) and
+    records each pass's outcome; without one the tool is the phase-18 chain
+    exactly, which is what every offline test and script gets.
+    """
     registry = Registry(permissions=permissions)
-    registry.register(SEARCH_TOOL)
+    registry.register(search_tool(health))
     registry.register(FETCH_TOOL)
     return registry

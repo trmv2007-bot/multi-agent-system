@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Final
@@ -51,7 +52,10 @@ from mas.settings import Settings, load_settings
 from mas.supervisor import Supervisor, SupervisorError
 from mas.tools import Registry, Tool
 from mas.tools.fetch import FetchInput, FetchResult
+from mas.tools.provider_health import HEALTH_FILE, ProviderHealthStore
 from mas.tools.search import (
+    PROVIDER_CHAIN,
+    SearchAttempt,
     SearchHit,
     SearchInput,
     SearchOutcome,
@@ -137,7 +141,166 @@ def _document(outcome: SearchOutcome, **extra: Any) -> dict[str, Any]:
     return document
 
 
-def run_search(  # noqa: C901, PLR0911 - one branch per named scenario is the clearest dispatch
+
+class _StepClock:
+    """A clock the health cases move by hand: a cooldown is the only thing it times."""
+
+    def __init__(self, now: float = 1_000_000.0) -> None:
+        self.now = now
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _health_store(
+    workdir: Path, clock: _StepClock, *, cooldown_s: float = 600.0
+) -> ProviderHealthStore:
+    settings = _settings(workdir)
+    return ProviderHealthStore(
+        settings.state_dir / HEALTH_FILE, cooldown_s=cooldown_s, clock=clock
+    )
+
+
+def _pass_document(outcome: SearchOutcome) -> dict[str, Any]:
+    return {
+        "provider": outcome.provider,
+        "state": outcome.state,
+        "attempt_providers": [attempt.provider for attempt in outcome.attempts],
+        "attempt_states": [attempt.state for attempt in outcome.attempts],
+        "deferred": [item.provider for item in outcome.deferred],
+        "deferral_reasons": [item.reason for item in outcome.deferred],
+    }
+
+
+def _health_file(workdir: Path) -> dict[str, Any]:
+    path = _settings(workdir).state_dir / HEALTH_FILE
+    if not path.is_file():
+        return {}
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    return payload if isinstance(payload, dict) else {}
+
+
+def _health_deferred_case(workdir: Path) -> Mapping[str, Any]:
+    """A challenge this run moves that provider to the back of the next run's chain."""
+    clock = _StepClock()
+    store = _health_store(workdir, clock)
+    transport = _transport(
+        html="duckduckgo_html_challenge.html",
+        lite="duckduckgo_lite_results.html",
+        mojeek="mojeek_results.html",
+    )
+    first = run_search_chain(QUERY, transport=transport, health=store)
+    clock.now += 60
+    second = run_search_chain(QUERY, transport=transport, health=store)
+    payload = _health_file(workdir)
+    return {
+        "first": _pass_document(first),
+        "second": _pass_document(second),
+        "health_file": payload,
+        "health_written": bool(payload),
+        "streak": payload.get("providers", {})
+        .get("duckduckgo-html", {})
+        .get("consecutive_challenges"),
+        "tmp_files": sorted(
+            path.name for path in (_settings(workdir).state_dir).glob("*.tmp")
+        ),
+    }
+
+
+def _health_cooldown_case(workdir: Path) -> Mapping[str, Any]:
+    """Once the cooldown expires the provider is back in its own place."""
+    clock = _StepClock()
+    store = _health_store(workdir, clock, cooldown_s=600.0)
+    transport = _transport(
+        html="duckduckgo_html_challenge.html",
+        lite="duckduckgo_lite_results.html",
+        mojeek="mojeek_results.html",
+    )
+    run_search_chain(QUERY, transport=transport, health=store)
+    during, deferred_during = store.order(PROVIDER_CHAIN)
+    clock.now += 601
+    after, deferred_after = store.order(PROVIDER_CHAIN)
+    second = run_search_chain(QUERY, transport=transport, health=store)
+    return {
+        "during_order": [provider.name for provider in during],
+        "during_deferred": [item.provider for item in deferred_during],
+        "after_order": [provider.name for provider in after],
+        "after_deferred": [item.provider for item in deferred_after],
+        "second": _pass_document(second),
+    }
+
+
+def _health_single_healthy_case(workdir: Path) -> Mapping[str, Any]:
+    """Two cooling providers do not stop the one healthy provider serving."""
+    clock = _StepClock()
+    store = _health_store(workdir, clock)
+    store.record(
+        [
+            SearchAttempt(provider="duckduckgo-html", state="challenged"),
+            SearchAttempt(provider="duckduckgo-lite", state="challenged"),
+        ]
+    )
+    outcome = run_search_chain(
+        QUERY,
+        transport=_transport(
+            html="duckduckgo_html_results.html",
+            lite="duckduckgo_lite_results.html",
+            mojeek="mojeek_results.html",
+        ),
+        health=store,
+    )
+    return _pass_document(outcome)
+
+
+def _health_corrupt_case(workdir: Path) -> Mapping[str, Any]:
+    """A corrupt file is no memory: the phase-18 order, and the search still runs."""
+    path = _settings(workdir).state_dir / HEALTH_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("{not json at all", encoding="utf-8")
+    clock = _StepClock()
+    store = _health_store(workdir, clock)
+    outcome = run_search_chain(
+        QUERY,
+        transport=_transport(
+            html="duckduckgo_html_challenge.html",
+            lite="duckduckgo_lite_results.html",
+            mojeek="mojeek_results.html",
+        ),
+        health=store,
+    )
+    return _pass_document(outcome)
+
+
+def _health_event_case(workdir: Path) -> Mapping[str, Any]:
+    """The run state and the trace say which provider was moved and why."""
+    clock = _StepClock()
+    store = _health_store(workdir, clock)
+    store.record([SearchAttempt(provider="mojeek", state="challenged")])
+    outcome = run_search_chain(
+        QUERY,
+        transport=_transport(
+            html="duckduckgo_html_results.html",
+            lite="duckduckgo_lite_results.html",
+            mojeek="mojeek_results.html",
+        ),
+        health=store,
+    )
+    state = RunState.new(QUERY, run_id="run_health_eval")
+    ctx = _Ctx()
+    record_search(state, ctx, outcome)  # type: ignore[arg-type]
+    return {
+        "deferred": [item.provider for item in state.search.deferred],
+        "passes": [item.passes for item in state.search.deferred],
+        "line": state.search.line(),
+        "events": [event["kind"] for event in ctx.events],
+        "health_payload": next(
+            (event["payload"] for event in ctx.events if event["kind"] == "search.health"),
+            None,
+        ),
+    }
+
+
+def run_search(  # noqa: C901, PLR0911, PLR0912 - one branch per scenario is clearest
     spec: Mapping[str, Any], workdir: Path
 ) -> Mapping[str, Any]:
     """Run one search eval case and return what was observed."""
@@ -234,6 +397,16 @@ def run_search(  # noqa: C901, PLR0911 - one branch per named scenario is the cl
         )
     if scenario == "shaped_retry":
         return _shaped_retry_case(workdir)
+    if scenario == "health_deferred":
+        return _health_deferred_case(workdir)
+    if scenario == "health_cooldown":
+        return _health_cooldown_case(workdir)
+    if scenario == "health_single_healthy":
+        return _health_single_healthy_case(workdir)
+    if scenario == "health_corrupt":
+        return _health_corrupt_case(workdir)
+    if scenario == "health_event":
+        return _health_event_case(workdir)
     raise ValueError(f"unknown search eval scenario {scenario!r}")
 
 

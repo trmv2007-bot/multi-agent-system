@@ -83,6 +83,16 @@ def record_search(
                 ],
             },
         )
+    if outcome.deferred:
+        ctx.emit(
+            "search.health",
+            {
+                "query": outcome.query,
+                "deferred": [item.provider for item in outcome.deferred],
+                "reasons": [item.reason for item in outcome.deferred],
+                "tried": [attempt.provider for attempt in outcome.attempts],
+            },
+        )
     if shaped_retry:
         ctx.emit(
             "search.shaped_retry.result",
@@ -94,6 +104,31 @@ def record_search(
             },
         )
     return record
+
+
+def record_shaped_substitution(
+    ctx: RunContext, *, query: str, shaped_query: str, reason: str
+) -> None:
+    """Say that a claim-built plan's shaped form is what the chain receives.
+
+    The same ``search.shaped_retry`` event phase 19's gather node emits, with
+    the same fields, so one reader rule covers both: ``query`` is the text the
+    plan asked for, ``shaped_query`` is what the chain was given, and
+    ``reasons`` says why they differ. Breadth never sends the over-budget form,
+    so the attempt lists are empty and the reason is the budget, not a provider:
+    a blocked query and a query that would have been blocked are different
+    facts, and both are recorded in the same place.
+    """
+    ctx.emit(
+        "search.shaped_retry",
+        {
+            "query": query,
+            "shaped_query": shaped_query,
+            "backoff_s": 0.0,
+            "providers": [],
+            "reasons": [reason],
+        },
+    )
 
 
 def record_search_shaped_retry(
@@ -142,4 +177,5 @@ __all__ = [
     "record_search",
     "record_search_retry",
     "record_search_shaped_retry",
+    "record_shaped_substitution",
 ]
