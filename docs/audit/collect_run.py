@@ -100,21 +100,19 @@ def collect(
         answer = state.answer
         sentences: list[dict[str, Any]] = []
         if answer is not None and answer.text:
-            for index, (start, end) in enumerate(_sentence_spans(answer.text), start=1):
+            records = answer.sentences
+            spans = _sentence_spans(answer.text)[: len(records)]
+            for record, (start, end) in zip(records, spans):
                 span = answer.text[start:end]
                 markers = list(
                     dict.fromkeys(match.group(1) for match in _MARKER_RE.finditer(span))
                 )
                 sentences.append(
                     {
-                        "index": index,
+                        "index": record.index,
                         "text": span.strip(),
                         "markers": markers,
-                        "class": (
-                            "cited"
-                            if markers
-                            else "uncited"
-                        ),
+                        "class": record.sentence_class,
                     }
                 )
 
