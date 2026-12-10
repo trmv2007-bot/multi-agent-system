@@ -350,7 +350,10 @@ dashboard in Chromium. Nothing in CI touches the network or needs a key.
 - **The web is not the archive.** Some sites refuse this machine: Wikipedia and
   Britannica answered 403 throughout the phase-8 sweep, and a search result that
   cannot be fetched is recorded as a failed source, not retried somewhere else.
-  Search is DuckDuckGo's HTML endpoint, which can answer with a challenge page.
+  Search tries DuckDuckGo's HTML endpoint, then its lite endpoint, then Mojeek
+  (an independent keyless index) when a challenge or a bad page stops the
+  previous provider; a blocked search is recorded as `search_unavailable`, not
+  as "no results". See `docs/CONTRACTS.md` §13f.
 - **The SSRF guard resolves once.** Private, loopback, link-local and
   cloud-metadata addresses are refused at request time and on every redirect
   hop; a DNS server that rebinds between the check and the connect is out of

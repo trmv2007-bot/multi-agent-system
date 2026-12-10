@@ -299,12 +299,16 @@ def write_answer(  # noqa: PLR0913 - the writer's inputs are deliberately explic
     *,
     conflicts: Sequence[ConflictRecord] = (),
     max_words: int = DEFAULT_MAX_WORDS,
+    empty_reason: str = "",
 ) -> Answer:
     """Ask the writer, then enforce the citation rules in code.
 
     Raises :class:`mas.supervisor.SupervisorError` when the model cannot be
     reached. An empty ``claims`` sequence is not a model call at all: there is
     nothing to write from, so the honest answer is an empty one with a reason.
+    ``empty_reason`` lets the run supply the reason when it knows something the
+    source list cannot say — "the search was blocked" is not "no source was
+    captured".
 
     When ``conflicts`` is not empty, each group must be presented with every
     claim cited or left out entirely. A draft that cites exactly one side is
@@ -313,7 +317,7 @@ def write_answer(  # noqa: PLR0913 - the writer's inputs are deliberately explic
     ``violated``.
     """
     if not claims:
-        return Answer(text="", reason=_no_claims_reason(sources))
+        return Answer(text="", reason=_no_claims_reason(sources, empty_reason=empty_reason))
 
     system, user = writer_prompt(question, claims, sources, conflicts=conflicts, max_words=max_words)
     messages: list[dict[str, str]] = [
@@ -558,7 +562,9 @@ def _outcome(
     )
 
 
-def _no_claims_reason(sources: Sequence[WriterSource]) -> str:
+def _no_claims_reason(sources: Sequence[WriterSource], *, empty_reason: str = "") -> str:
+    if empty_reason:
+        return empty_reason
     if not sources:
         return (
             "no source was captured, so there was no evidence to support an answer; "

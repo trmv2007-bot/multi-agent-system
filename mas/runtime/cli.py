@@ -776,6 +776,9 @@ def _report_rows(
             + _qualitative_row(state),
         ),
     ]
+    search_line = state.search.line()
+    if search_line:
+        rows.append(("search", search_line))
     cache_line = _cache_row(state)
     if cache_line:
         rows.append(("cache", cache_line))

@@ -32,6 +32,7 @@ from mas.contracts import age_words, format_ts, new_run_id, utc_now
 from mas.ledger.models import ConflictRecord
 from mas.runtime.completeness import CompletenessReport
 from mas.runtime.consistency import QualitativeReport
+from mas.tools.search import SearchAttempt, SearchOutcome, SearchState
 
 RunStatus = Literal["queued", "running", "interrupted", "succeeded", "failed", "cancelled"]
 AnalysisState = Literal["pending", "analysed", "unanalysed"]
@@ -313,6 +314,161 @@ class Counters(BaseModel):
             self.extractions_retried += 1
 
 
+class SearchQueryRecord(BaseModel):
+    """One query's trip through the provider chain.
+
+    ``provider`` is the one that served the result set or the valid empty page;
+    it stays empty when every provider failed. ``attempts`` keeps every try,
+    including the ones that only explain why the next provider ran, and
+    ``state`` is the one word the run and the CLI read.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    query: str
+    provider: str = ""
+    state: SearchState = "ok"
+    results: int = Field(default=0, ge=0)
+    attempts: list[SearchAttempt] = Field(default_factory=list)
+    rotated: bool = False
+    retries: int = Field(default=0, ge=0)
+
+
+class SearchProviderCount(BaseModel):
+    """One provider's share of a run's searches, failures included."""
+
+    model_config = ConfigDict(extra="allow")
+
+    provider: str
+    attempts: int = Field(default=0, ge=0)
+    served: int = Field(default=0, ge=0)
+    empty: int = Field(default=0, ge=0)
+    failures: int = Field(default=0, ge=0)
+
+
+class SearchReport(BaseModel):
+    """What the search chain did for this run, per query and per provider.
+
+    A run with no search (a build, or a replay that never gathers) leaves this
+    empty. The block is additive: an older state without it loads with the
+    defaults, and a reader that does not know it ignores it.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    queries: list[SearchQueryRecord] = Field(default_factory=list)
+    providers: list[SearchProviderCount] = Field(default_factory=list)
+    attempts: int = Field(default=0, ge=0)
+    rotations: int = Field(default=0, ge=0)
+    retries: int = Field(default=0, ge=0)
+    served: int = Field(default=0, ge=0)
+    no_results: int = Field(default=0, ge=0)
+    unavailable: int = Field(default=0, ge=0)
+
+    def count_for(self, provider: str) -> SearchProviderCount:
+        for item in self.providers:
+            if item.provider == provider:
+                return item
+        item = SearchProviderCount(provider=provider)
+        self.providers.append(item)
+        return item
+
+    def record(self, outcome: SearchOutcome, *, retry: bool = False) -> SearchQueryRecord:
+        """Fold one chain pass into the query's record and the provider counts.
+
+        A whole-chain retry is the same query, not a second one: its attempts are
+        appended, so the state still answers "which provider served this query"
+        with one record. Aggregates are recomputed from the records, which keeps
+        a query that failed and then succeeded counted as served once.
+        """
+        record = next((item for item in self.queries if item.query == outcome.query), None)
+        if record is None:
+            record = SearchQueryRecord(query=outcome.query)
+            self.queries.append(record)
+        record.provider = outcome.provider or record.provider
+        record.state = outcome.state
+        record.results = len(outcome.results)
+        record.rotated = record.rotated or outcome.rotated
+        record.attempts.extend(outcome.attempts)
+        if retry:
+            record.retries += 1
+            self.retries += 1
+        for attempt in outcome.attempts:
+            count = self.count_for(attempt.provider)
+            count.attempts += 1
+            if attempt.state == "ok":
+                count.served += 1
+            elif attempt.state == "no_results":
+                count.empty += 1
+            else:
+                count.failures += 1
+        self.attempts += len(outcome.attempts)
+        self.rotations = sum(1 for item in self.queries if item.rotated)
+        self.served = sum(1 for item in self.queries if item.state == "ok")
+        self.no_results = sum(1 for item in self.queries if item.state == "no_results")
+        self.unavailable = sum(
+            1 for item in self.queries if item.state == "search_unavailable"
+        )
+        return record
+
+    def line(self) -> str:
+        """The one line the CLI and the dashboard show, or ``""``."""
+        if not self.queries:
+            return ""
+        count = len(self.queries)
+        parts = [f"{count} quer{'y' if count == 1 else 'ies'}"]
+        served_by = [
+            f"{item.provider} {item.served}" for item in self.providers if item.served
+        ]
+        if served_by:
+            parts.append("served by " + ", ".join(served_by))
+        if self.no_results:
+            parts.append(f"{self.no_results} no result(s)")
+        if self.unavailable:
+            parts.append(f"{self.unavailable} blocked")
+        if self.rotations:
+            parts.append(f"{self.rotations} rotation(s)")
+        if self.retries:
+            parts.append(f"{self.retries} chain retried")
+        return ", ".join(parts)
+
+    def blocked_line(self) -> str:
+        """The providers tried for blocked queries and the reason each gave."""
+        reasons: dict[str, str] = {}
+        for query in self.queries:
+            if query.state != "search_unavailable":
+                continue
+            for attempt in query.attempts:
+                reasons.setdefault(attempt.provider, attempt.detail or attempt.state)
+        return "; ".join(f"{provider}: {reason}" for provider, reason in reasons.items())
+
+    def empty_reason(self) -> str:
+        """The sentence a zero-source answer uses instead of "no evidence".
+
+        A blocked search and a search that ran and found nothing are different
+        facts, and the answer says which one happened.
+        """
+        blocked = sum(1 for item in self.queries if item.state == "search_unavailable")
+        if blocked:
+            text = (
+                f"the search was blocked for {blocked} of {len(self.queries)} queries "
+                f"({self.blocked_line()});"
+            )
+            others = len(self.queries) - blocked
+            if others and self.no_results == others:
+                text += " the other query(s) returned no results,"
+            return (
+                f"{text} so no source could be captured; this is not a finding that "
+                "the question has no answer"
+            )
+        if self.queries and self.no_results == len(self.queries):
+            return (
+                "the search ran and returned no results for every query, so no source "
+                "was captured; the run did not guess"
+            )
+        return ""
+
+
 class RunState(BaseModel):
     """Everything a run knows after its last completed node."""
 
@@ -343,6 +499,9 @@ class RunState(BaseModel):
     """
     notes: list[str] = Field(default_factory=list)
     queries: list[str] = Field(default_factory=list)
+    # Phase 18: how the provider chain answered this run's queries. Additive,
+    # and empty on a run that never searched (build, replay, a preview).
+    search: SearchReport = Field(default_factory=SearchReport)
     # Cross-claim consistency (additive). ``conflicts`` is the detector's
     # record, ``conflicted`` is the qualifier on a succeeded run, and
     # ``outcome`` carries it as the words a person reads.
@@ -471,6 +630,9 @@ __all__ = [
     "Counters",
     "RunState",
     "RunStatus",
+    "SearchProviderCount",
+    "SearchQueryRecord",
+    "SearchReport",
     "SourceRef",
     "now_ts",
 ]

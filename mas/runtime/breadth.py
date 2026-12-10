@@ -68,11 +68,12 @@ from mas.runtime.reservation import (
     analysis_reservation,
     source_analysis_budget_s,
 )
+from mas.runtime.searching import record_search
 from mas.runtime.state import BreadthReport, BreadthTargetOutcome, RunState, SourceRef
 from mas.supervisor import SupervisorError
 from mas.tools import ToolError
 from mas.tools.fetch import FetchResult
-from mas.tools.search import SearchOutcome
+from mas.tools.search import SearchAttempt, SearchOutcome
 
 MAX_TARGETS: Final = 2
 """How many claims one run may widen. The phase's hard cap."""
@@ -751,10 +752,42 @@ class BreadthNode:
             except ToolError as exc:
                 report.search_failures += 1
                 state.note(f"breadth: search failed for {query!r}: {exc.kind}: {exc}")
+                record_search(
+                    state,
+                    ctx,
+                    SearchOutcome(
+                        query=query,
+                        provider="",
+                        results=(),
+                        state="search_unavailable",
+                        attempts=(
+                            SearchAttempt(
+                                provider="search-chain",
+                                state="error",
+                                detail=f"{exc.kind}: {exc}",
+                            ),
+                        ),
+                    ),
+                )
                 continue
             if not isinstance(outcome, SearchOutcome):
                 report.search_failures += 1
                 state.note(f"breadth: the search tool returned {type(outcome).__name__}")
+                continue
+            record_search(state, ctx, outcome)
+            if outcome.state == "search_unavailable":
+                report.search_failures += 1
+                tried = "; ".join(
+                    f"{attempt.provider}: {attempt.detail or attempt.state}"
+                    for attempt in outcome.attempts
+                )
+                state.note(
+                    f"breadth: every search provider was blocked for {query!r} "
+                    f"({tried}); this is not a finding that nothing exists"
+                )
+                continue
+            if outcome.state == "no_results":
+                state.note(f"breadth: no results for {query!r}")
                 continue
             for hit in outcome.results:
                 if not hit.url.startswith(("http://", "https://")):

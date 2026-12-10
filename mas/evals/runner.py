@@ -6,7 +6,7 @@
     python -m mas.evals.runner --suite smoke --update-baseline
     python -m mas.evals.runner --suite all --baseline   (every offline suite)
 
-One entry point, fourteen suites. ``--list`` is the index: every suite with its case
+One entry point, fifteen suites. ``--list`` is the index: every suite with its case
 count and whether it needs the network. A live suite is never part of ``all``
 and never runs in CI: without ``--allow-network`` each of its cases is honestly
 unmeasured, and ``--expect-unmeasured`` is the CI gate that asserts exactly that.

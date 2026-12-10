@@ -40,7 +40,7 @@ an adapter at the edge.
 | `mas/ledger/extractions.py` | Reusable extraction records: a claim set addressed by (snapshot sha256, prompt hash, model), verified field by field on read. |
 | `mas/ledger/atomic.py` | The one atomic write: temp file, fsync, rename. Used by snapshots and extraction records. |
 | `mas/tools/registry.py` | The one seam through which a run touches the world: permissions, validation, timeout, and a `tool.call`/`tool.result` pair. |
-| `mas/tools/search.py` | Web search as a registry tool (DuckDuckGo HTML, with the lite endpoint as fallback). |
+| `mas/tools/search.py` | Web search as a registry tool: one query through the DuckDuckGo HTML, DuckDuckGo lite and Mojeek providers (phase 18), with per-provider attempts. |
 | `mas/tools/fetch.py` | Fetch and text extraction (HTML, PDF, JSON, text) with the SSRF guard on every hop. |
 | `mas/tools/computer.py` | Eight desktop tools over one guarded backend, with normalised coordinates and typed outcomes. |
 | `mas/runtime/state.py` | The typed `RunState` a run carries between nodes, and the counters it reports. |
