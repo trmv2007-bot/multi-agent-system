@@ -1052,6 +1052,17 @@ function renderAnswerMeta(run) {
       ),
     );
   }
+  const quantityFlags = completeness?.quantity_flags?.length ?? 0;
+  if (quantityFlags > 0) {
+    el.answerMeta.append(
+      document.createTextNode(" · "),
+      node(
+        "span",
+        "flag",
+        `${quantityFlags} figure${quantityFlags === 1 ? "" : "s"} outside the quote`,
+      ),
+    );
+  }
   if (uncited > 0) {
     el.answerMeta.append(
       document.createTextNode(" · "),

@@ -15,7 +15,9 @@ from mas.runtime.completeness import (
     complete_answer,
     conclusion_of,
     find_period_flags,
+    find_quantity_flags,
     period_line,
+    quantity_line,
     single_source_line,
     unresolved_groups,
     unresolved_line,
@@ -474,3 +476,70 @@ Total net sales (1) 94,930 89,498""",
 def test_the_period_line_reads_correctly_for_one_and_many() -> None:
     assert period_line(1) == ("One cited claim carries a period that its quote does not contain.")
     assert period_line(3) == ("Three cited claims carry periods that their quotes do not contain.")
+
+
+Q5_CLAIM = (
+    "Well-mixed greenhouse gases likely contributed a warming of 1.0\u00b0C to 2.0\u00b0C, "
+    "other human drivers (principally aerosols) contributed a cooling of 0.0\u00b0C to "
+    "0.8\u00b0C, natural drivers changed global surface temperature by \u20130.1\u00b0C to "
+    "0.1\u00b0C, and internal variability changed it by \u20132\u00b0C to 0.2\u00b0C."
+)
+Q5_QUOTE = (
+    "It is likely that well-mixed GHGs contributed a warming of 1.0\u00b0C to 2.0\u00b0C, "
+    "other human drivers (principally aerosols) contributed a cooling of 0.0\u00b0C to "
+    "0.8\u00b0C, natural drivers changed global surface temperature by \u20130.1\u00b0C to "
+    "0.1\u00b0C, and internal variability changed it by \u20132\u00b0C to 0.2\u00b0C."
+)
+
+
+def test_a_figure_the_quote_does_not_state_is_flagged() -> None:
+    """The phase-21 Q5 answer corrected -2\u00b0C to -0.2\u00b0C; the quote kept -2."""
+    claim = _claim_with_quote(Q5_CLAIM, Q5_QUOTE)
+    sentence = Q5_CLAIM.replace("\u20132\u00b0C", "\u20130.2\u00b0C")
+    answer = finalise_answer(f"{sentence} [{claim.claim_id}]", [claim])
+    flags = find_quantity_flags(answer, [claim])
+    assert len(flags) == 1
+    assert flags[0].value == "\u20130.2\u00b0C"
+    assert flags[0].normalised == -0.2
+    assert flags[0].claim_ids == [claim.claim_id]
+    completed, report = complete_answer(answer, [claim])
+    assert report.quantity_flags == flags
+    assert report.appended == ["One cited figure does not appear in the quotes behind it."]
+    assert completed.text.endswith(report.appended[0])
+    assert completed.word_count == answer.word_count
+    twice, second = complete_answer(completed, [claim])
+    assert second.appended == []
+    assert twice.text == completed.text
+
+
+def test_a_figure_one_cited_claim_states_is_supported() -> None:
+    first = _claim_with_quote("Acme revenue was $4.03 trillion.", "$4.03 trillion in 2024.")
+    second = _claim_with_quote("Acme grew 12% in 2024.", "Revenue grew 12% in 2024.", SOURCE_B)
+    answer = finalise_answer(
+        f"Acme's revenue was $4.03 trillion and grew 12% [{first.claim_id}][{second.claim_id}].",
+        [first, second],
+    )
+    assert find_quantity_flags(answer, [first, second]) == []
+
+
+def test_a_bare_count_or_year_is_not_a_figure_flag() -> None:
+    claim = _claim_with_quote(
+        "Around 600,000 civilians died in 2023.",
+        "Around 600,000 civilians died in 2023.",
+    )
+    answer = finalise_answer(
+        "Around 550,000 civilians died in 2024. [" + claim.claim_id + "]",
+        [claim],
+    )
+    assert find_quantity_flags(answer, [claim]) == []
+
+
+def test_an_uncited_sentence_is_not_figure_checked() -> None:
+    claim = _claim_with_quote(Q5_CLAIM, Q5_QUOTE)
+    answer = finalise_answer("The report puts the bound at \u20132\u00b0C.", [claim])
+    assert find_quantity_flags(answer, [claim]) == []
+
+
+def test_the_figure_line_reads_correctly_for_one_and_many() -> None:
+    assert quantity_line(1) == "One cited figure does not appear in the quotes behind it."
+    assert quantity_line(2) == "Two cited figures do not appear in the quotes behind them."

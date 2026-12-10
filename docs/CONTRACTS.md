@@ -812,6 +812,30 @@ different fact. The flag says what the quoted evidence establishes, and the
 evidence panel shows the full snapshot. `tests_v2/test_completeness.py` and
 three `consistency` eval cases pin the real Q1/Q2/Q4 claims and quotes.
 
+**Figures the quote does not state (phase 21, additive).** The round-2 audit
+found the writer changing a number: the IPCC quote says `internal variability
+changed it by –2°C to 0.2°C`, and the answer said `–0.2°C to 0.2°C`. The
+corrected number is the value the IPCC reports, and the citation no longer
+contains it. `CompletenessReport.quantity_flags` records every unit-bearing
+figure in a cited sentence that none of that sentence's cited claims' text or
+quotes states, as `sentence_index`, `claim_ids`, `value` (as the answer wrote
+it), `normalised` and `sentence`. When any fires, code appends one line after
+the existing lines: `One cited figure does not appear in the quotes behind it.`
+(or the plural with a count).
+
+Three limits keep the check precise rather than noisy. Only the sentence side
+needs a unit or a magnitude (`%`, a currency, a degree word, `million`):
+`2024`, `600,000` and `12` are dates, counts and scores, and the period check
+already owns the date-shaped ones. The evidence side is permissive — every
+number in the cited claims counts, unit or not — because a source may write
+`0.8C` where the answer writes `0.8°C`, and a permissive evidence side can only
+miss a defect, never invent one. A sign is read from the character before the
+dash, so `1850–1900` is a range and `–0.2°C` is negative. The flag says the
+quote does not state the figure; it does not say the figure is wrong, and it
+never rewrites the sentence. `tests_v2/test_quantities.py`,
+`tests_v2/test_completeness.py` and the `consistency` case
+`audit_q5_figure_not_in_quote` pin the real Q5 claim and quote.
+
 ## 13d. The source cache (phase 15, additive)
 
 A run costs minutes and tens of thousands of tokens, and the ledger already holds

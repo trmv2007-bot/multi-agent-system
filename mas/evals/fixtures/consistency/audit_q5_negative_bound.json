@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "id": "q5_negative_bound",
+  "premise": "Phase 21 round-2 run run_01M9FM4AJCMTHWX8FRN3HB305M quoted the IPCC's internal-variability bound as -2°C and wrote -0.2°C in the answer. The corrected number is the value the IPCC reports, and the citation no longer contains it.",
+  "captured": "phase 21 audit round 2, 2026-12-11",
+  "claims": [
+    {
+      "source": "a",
+      "url": "https://earth.org/ipcc-assessment-report/",
+      "text": "Well-mixed greenhouse gases likely contributed a warming of 1.0°C to 2.0°C, other human drivers (principally aerosols) contributed a cooling of 0.0°C to 0.8°C, natural drivers changed global surface temperature by –0.1°C to 0.1°C, and internal variability changed it by –2°C to 0.2°C.",
+      "quote": "It is likely\nthat well-mixed [greenhouse gases] GHGs contributed a warming of 1.0°C to 2.0°C, other\nhuman drivers (principally aerosols) contributed a cooling of 0.0°C to 0.8°C, natural\ndrivers changed global surface temperature by –0.1°C to 0.1°C, and internal variability\nchanged it by –2°C to 0.2°C."
+    }
+  ]
+}

@@ -737,7 +737,12 @@ def _completeness_row(state: RunState) -> str:
     report = state.completeness
     if report is None:
         return ""
-    if report.conclusion is None and not report.corroboration and not report.period_flags:
+    if (
+        report.conclusion is None
+        and not report.corroboration
+        and not report.period_flags
+        and not report.quantity_flags
+    ):
         return ""
     parts = []
     if report.corroboration:
@@ -752,6 +757,8 @@ def _completeness_row(state: RunState) -> str:
             )
     if report.period_flags:
         parts.append(f"{len(report.period_flags)} period flag(s)")
+    if report.quantity_flags:
+        parts.append(f"{len(report.quantity_flags)} figure flag(s)")
     return ", ".join(parts)
 
 

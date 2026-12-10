@@ -351,6 +351,13 @@ dashboard in Chromium. Nothing in CI touches the network or needs a key.
   quotes do not contain; it does not rewrite the sentence, because the date is
   often correct and deleting it would invent a different fact. See
   `docs/CONTRACTS.md` §13c.
+- **A quote can be a fragment that omits a figure the writer changed.** Round 2
+  of the audit found the writer correcting a source's typo (`–2°C` became
+  `–0.2°C`): the corrected number is the value the IPCC reports, and the
+  citation no longer contains it. The answer now carries a deterministic
+  caveat naming how many cited figures the quoted evidence does not state; it
+  does not rewrite the number, because a silent correction is still a number
+  the reader cannot check against the source. See `docs/CONTRACTS.md` §13c.
 - **The gateway is the only model route.** The default role chains contain only
   the gateway (`pooled-model` first, `pooled-deepseek` second). The Ollama
   adapter exists but is disabled unless `MAS_OLLAMA_ENABLED=true` and a role

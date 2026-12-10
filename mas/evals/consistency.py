@@ -49,7 +49,7 @@ from mas.ledger.models import (
 from mas.ledger.snapshots import SnapshotStore
 from mas.ledger.store import LedgerStore
 from mas.runtime.breadth import select_breadth_targets, target_outcomes
-from mas.runtime.completeness import complete_answer, period_line
+from mas.runtime.completeness import complete_answer, period_line, quantity_line
 from mas.runtime.consistency import (
     MAX_PAIRS,
     Pair,
@@ -453,6 +453,11 @@ def _scene_completeness(fixture: _Fixture, spec: Mapping[str, Any]) -> Mapping[s
         "period_flag_count": len(report.period_flags),
         "period_line": (
             period_line(len(report.period_flags)) if report.period_flags else ""
+        ),
+        "quantity_flags": [flag.model_dump(mode="json") for flag in report.quantity_flags],
+        "quantity_flag_count": len(report.quantity_flags),
+        "quantity_line": (
+            quantity_line(len(report.quantity_flags)) if report.quantity_flags else ""
         ),
         "appended": report.appended,
         "text": completed.text,
