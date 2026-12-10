@@ -1,0 +1,61 @@
+{
+  "suite": "doctor",
+  "cases": [
+    {
+      "id": "doctor.all_green",
+      "suite": "doctor",
+      "premise": "A stubbed gateway that answers and a stubbed search that serves is an all-green report: exit 0, and the configured key never appears in the output.",
+      "input": {
+        "runner": "mas.evals.doctor:run_doctor_case",
+        "scenario": "all_green"
+      },
+      "checks": [
+        {"id": "exit", "predicate": "equals", "path": "exit_code", "expected": 0},
+        {"id": "no_failures", "predicate": "length", "path": "failures", "expected": 0},
+        {"id": "gateway", "predicate": "equals", "path": "statuses.gateway", "expected": "ok"},
+        {"id": "search", "predicate": "equals", "path": "statuses.search", "expected": "ok"},
+        {"id": "roles", "predicate": "equals", "path": "roles", "expected": 8},
+        {"id": "summary", "predicate": "contains", "path": "summary", "expected": "everything a research run needs works"},
+        {"id": "key_configured", "predicate": "contains", "path": "render", "expected": "key configured"},
+        {"id": "key_never_printed", "predicate": "equals", "path": "secret_in_render", "expected": false}
+      ]
+    },
+    {
+      "id": "doctor.blocked_search",
+      "suite": "doctor",
+      "premise": "Every provider challenged is a failed search check: exit 1, and the report names each provider that challenged.",
+      "input": {
+        "runner": "mas.evals.doctor:run_doctor_case",
+        "scenario": "blocked_search"
+      },
+      "checks": [
+        {"id": "exit", "predicate": "equals", "path": "exit_code", "expected": 1},
+        {"id": "failures", "predicate": "sequence_equals", "path": "failures", "expected": ["search"]},
+        {"id": "search", "predicate": "equals", "path": "statuses.search", "expected": "fail"},
+        {"id": "names_ddg_html", "predicate": "contains", "path": "render", "expected": "duckduckgo-html"},
+        {"id": "names_ddg_lite", "predicate": "contains", "path": "render", "expected": "duckduckgo-lite"},
+        {"id": "names_mojeek", "predicate": "contains", "path": "render", "expected": "mojeek"},
+        {"id": "summary", "predicate": "contains", "path": "summary", "expected": "research runs will fail: search"}
+      ]
+    },
+    {
+      "id": "doctor.missing_key",
+      "suite": "doctor",
+      "premise": "No gateway key is a failed gateway check that says so: exit 1, the fix names the setting, and no key value is printed.",
+      "input": {
+        "runner": "mas.evals.doctor:run_doctor_case",
+        "scenario": "missing_key"
+      },
+      "checks": [
+        {"id": "exit", "predicate": "equals", "path": "exit_code", "expected": 1},
+        {"id": "failures", "predicate": "sequence_equals", "path": "failures", "expected": ["gateway"]},
+        {"id": "gateway", "predicate": "equals", "path": "statuses.gateway", "expected": "fail"},
+        {"id": "detail", "predicate": "contains", "path": "gateway_detail", "expected": "no API key"},
+        {"id": "no_key", "predicate": "equals", "path": "key_configured", "expected": false},
+        {"id": "render", "predicate": "contains", "path": "render", "expected": "no key configured"},
+        {"id": "secret", "predicate": "equals", "path": "secret_in_render", "expected": false},
+        {"id": "search_still_checked", "predicate": "equals", "path": "statuses.search", "expected": "ok"}
+      ]
+    }
+  ]
+}

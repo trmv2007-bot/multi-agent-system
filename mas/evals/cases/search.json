@@ -150,6 +150,64 @@
         {"id": "no_sources", "predicate": "equals", "path": "sources", "expected": 0},
         {"id": "mojeek_named", "predicate": "contains", "path": "blocked_line", "expected": "mojeek"}
       ]
+    },
+    {
+      "id": "search.plan_failure_shaped",
+      "suite": "search",
+      "premise": "A planner that fails on auth is a shaped plan, not the raw question: the path is recorded on the state and in the trace, and the query is the shaper's.",
+      "input": {
+        "runner": "mas.evals.search:run_search",
+        "scenario": "plan_failure_shaped"
+      },
+      "checks": [
+        {"id": "path", "predicate": "equals", "path": "plan_path", "expected": "shaped_after_plan_failure"},
+        {"id": "queries", "predicate": "sequence_equals", "path": "queries", "expected": ["US electric vehicle sales change 2024"]},
+        {"id": "count", "predicate": "equals", "path": "query_count", "expected": 1},
+        {"id": "event", "predicate": "contains", "path": "events", "expected": "plan.queries"},
+        {"id": "event_path", "predicate": "equals", "path": "plan_event.path", "expected": "shaped_after_plan_failure"},
+        {"id": "event_failure", "predicate": "equals", "path": "plan_event.failure", "expected": "auth"},
+        {"id": "note", "predicate": "contains", "path": "notes.0", "expected": "planner model failed (auth)"}
+      ]
+    },
+    {
+      "id": "search.plan_budget_shaped",
+      "suite": "search",
+      "premise": "A planned query over the budget makes the plan a budget plan: the shaped query goes first, the planner's long query follows it, and the cap holds.",
+      "input": {
+        "runner": "mas.evals.search:run_search",
+        "scenario": "plan_budget_shaped"
+      },
+      "checks": [
+        {"id": "path", "predicate": "equals", "path": "plan_path", "expected": "shaped_for_budget"},
+        {"id": "first", "predicate": "equals", "path": "queries.0", "expected": "US electric vehicle sales change 2024"},
+        {"id": "planned_kept", "predicate": "equals", "path": "queries.1", "expected": "How did US electric vehicle sales change in 2024 and what drove the growth in that market?"},
+        {"id": "count", "predicate": "equals", "path": "query_count", "expected": 3},
+        {"id": "label", "predicate": "equals", "path": "label", "expected": "shaped query (budget)"},
+        {"id": "note", "predicate": "contains", "path": "notes.0", "expected": "over the search budget"},
+        {"id": "event_path", "predicate": "equals", "path": "plan_event.path", "expected": "shaped_for_budget"}
+      ]
+    },
+    {
+      "id": "search.shaped_retry",
+      "suite": "search",
+      "premise": "Every provider challenges the planned question; one shaped retry is issued, the shaped query is served, and the run continues with captured sources instead of a dead end.",
+      "input": {
+        "runner": "mas.evals.search:run_search",
+        "scenario": "shaped_retry"
+      },
+      "checks": [
+        {"id": "no_error", "predicate": "equals", "path": "error", "expected": ""},
+        {"id": "retries", "predicate": "equals", "path": "shaped_retries", "expected": 1},
+        {"id": "queries", "predicate": "sequence_equals", "path": "queries", "expected": ["How did US electric vehicle sales change in 2024?", "US electric vehicle sales change 2024"]},
+        {"id": "states", "predicate": "sequence_equals", "path": "query_states", "expected": ["search_unavailable", "ok"]},
+        {"id": "providers", "predicate": "sequence_equals", "path": "query_providers", "expected": ["", "duckduckgo-html"]},
+        {"id": "record_flag", "predicate": "sequence_equals", "path": "shaped_retry_recorded", "expected": [false, true]},
+        {"id": "event", "predicate": "contains", "path": "events", "expected": "search.shaped_retry"},
+        {"id": "event_once", "predicate": "equals", "path": "shaped_retry_events", "expected": 1},
+        {"id": "not_the_chain_retry", "predicate": "equals", "path": "chain_retried", "expected": false},
+        {"id": "sources", "predicate": "gte", "path": "sources", "expected": 1},
+        {"id": "line", "predicate": "contains", "path": "search_line", "expected": "1 shaped retry"}
+      ]
     }
   ]
 }

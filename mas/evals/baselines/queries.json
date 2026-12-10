@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "suite": "queries",
+  "generated_at": "2026-12-10T07:24:29.721165Z",
+  "cases": {
+    "queries.real_fomc_december_2024": {
+      "status": "pass",
+      "checks": {
+        "queries": "pass",
+        "question_words": "pass",
+        "within_budget": "pass",
+        "cap": "pass",
+        "years_kept": "pass",
+        "year_2024": "pass"
+      }
+    },
+    "queries.real_japan_germany_comparison": {
+      "status": "pass",
+      "checks": {
+        "queries": "pass",
+        "question_words": "pass",
+        "within_budget": "pass",
+        "cap": "pass",
+        "years_kept": "pass",
+        "year_2024": "pass"
+      }
+    },
+    "queries.real_gdpr_fine": {
+      "status": "pass",
+      "checks": {
+        "queries": "pass",
+        "question_words": "pass",
+        "within_budget": "pass",
+        "cap": "pass",
+        "years_kept": "pass"
+      }
+    },
+    "queries.real_apple_fiscal_quarter": {
+      "status": "pass",
+      "checks": {
+        "queries": "pass",
+        "question_words": "pass",
+        "within_budget": "pass",
+        "cap": "pass",
+        "years_kept": "pass",
+        "year_2024": "pass"
+      }
+    },
+    "queries.real_ipcc_assessment": {
+      "status": "pass",
+      "checks": {
+        "queries": "pass",
+        "question_words": "pass",
+        "within_budget": "pass",
+        "cap": "pass",
+        "years_kept": "pass"
+      }
+    },
+    "queries.real_alcohol_contested": {
+      "status": "pass",
+      "checks": {
+        "queries": "pass",
+        "question_words": "pass",
+        "within_budget": "pass",
+        "cap": "pass",
+        "years_kept": "pass"
+      }
+    },
+    "queries.real_tigray_deaths": {
+      "status": "pass",
+      "checks": {
+        "queries": "pass",
+        "question_words": "pass",
+        "within_budget": "pass",
+        "cap": "pass",
+        "years_kept": "pass"
+      }
+    },
+    "queries.real_fed_december_2026": {
+      "status": "pass",
+      "checks": {
+        "queries": "pass",
+        "question_words": "pass",
+        "within_budget": "pass",
+        "cap": "pass",
+        "years_kept": "pass",
+        "year_2026": "pass"
+      }
+    },
+    "queries.real_ev_sales_2024": {
+      "status": "pass",
+      "checks": {
+        "queries": "pass",
+        "question_words": "pass",
+        "within_budget": "pass",
+        "cap": "pass",
+        "years_kept": "pass",
+        "year_2024": "pass"
+      }
+    },
+    "queries.real_federal_funds_rate": {
+      "status": "pass",
+      "checks": {
+        "queries": "pass",
+        "question_words": "pass",
+        "within_budget": "pass",
+        "cap": "pass",
+        "years_kept": "pass",
+        "year_2024": "pass"
+      }
+    },
+    "queries.over_long_plan_budget": {
+      "status": "pass",
+      "checks": {
+        "first": "pass",
+        "last": "pass",
+        "count": "pass",
+        "first_fits": "pass",
+        "hint_over_budget": "pass",
+        "hint_kept": "pass",
+        "cap": "pass"
+      }
+    },
+    "queries.never_more_than_three": {
+      "status": "pass",
+      "checks": {
+        "asked": "pass",
+        "max": "pass",
+        "max_hinted": "pass"
+      }
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "suite": "doctor",
+  "generated_at": "2026-12-10T07:24:30.843974Z",
+  "cases": {
+    "doctor.all_green": {
+      "status": "pass",
+      "checks": {
+        "exit": "pass",
+        "no_failures": "pass",
+        "gateway": "pass",
+        "search": "pass",
+        "roles": "pass",
+        "summary": "pass",
+        "key_configured": "pass",
+        "key_never_printed": "pass"
+      }
+    },
+    "doctor.blocked_search": {
+      "status": "pass",
+      "checks": {
+        "exit": "pass",
+        "failures": "pass",
+        "search": "pass",
+        "names_ddg_html": "pass",
+        "names_ddg_lite": "pass",
+        "names_mojeek": "pass",
+        "summary": "pass"
+      }
+    },
+    "doctor.missing_key": {
+      "status": "pass",
+      "checks": {
+        "exit": "pass",
+        "failures": "pass",
+        "gateway": "pass",
+        "detail": "pass",
+        "no_key": "pass",
+        "render": "pass",
+        "secret": "pass",
+        "search_still_checked": "pass"
+      }
+    }
+  }
+}

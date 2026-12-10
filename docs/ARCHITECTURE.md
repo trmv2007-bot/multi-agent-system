@@ -46,9 +46,11 @@ an adapter at the edge.
 | `mas/runtime/state.py` | The typed `RunState` a run carries between nodes, and the counters it reports. |
 | `mas/runtime/engine.py` | The explicit runtime: ordered nodes over one persisted state, the SQLite resume index, replay, cancel. |
 | `mas/runtime/research.py` | The research graph: plan, gather, extract, validate, write, finish. |
+| `mas/runtime/queries.py` | The deterministic query shaper: a question in, one to three short queries out, and which plan path produced them (phase 19). |
+| `mas/runtime/doctor.py` | The pre-flight report: gateway, search providers, directories, cache, roles, optional extras (phase 19). |
 | `mas/runtime/build.py` | The build graph: plan, draft sections, assemble, deterministic checks, review, fix, finish. |
 | `mas/runtime/computer.py` | The computer graph: observe, decide, act, repeat, with the budget and the typed refusals. |
-| `mas/runtime/cli.py` | `mas`: run, build, resume, replay, cancel, runs. |
+| `mas/runtime/cli.py` | `mas`: run, build, resume, replay, cancel, runs, doctor. |
 | `mas/api/app.py` | The FastAPI app: runs, claims, evidence, trace, SSE, files, actions, voice, the static dashboard. |
 | `mas/api/manager.py` | The one process that runs at most one run at a time, queues, cancels and serves summaries. |
 | `mas/api/sse.py` | SSE framing and inclusive `Last-Event-ID` replay. |

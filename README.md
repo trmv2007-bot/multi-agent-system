@@ -230,10 +230,10 @@ python -m mas.evals.runner --list
 ```
 
 prints every suite with its case count and whether it is offline or live.
-Eleven offline suites: `smoke`, `providers`, `tools`, `ledger`, `consistency`,
-`breadth`, `cache`, `reuse`, `runtime`, `build`, `computer` (deterministic, no
-key and no network); and three live ones: `verify-live`, `research`,
-`extraction`.
+Fourteen offline suites: `smoke`, `providers`, `tools`, `ledger`, `consistency`,
+`search`, `queries`, `doctor`, `breadth`, `cache`, `reuse`, `runtime`, `build`,
+`computer` (deterministic, no key and no network); and three live ones:
+`verify-live`, `research`, `extraction`.
 
 ```bash
 python -m mas.evals.runner --suite all --baseline       # every offline suite

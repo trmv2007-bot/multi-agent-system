@@ -332,6 +332,13 @@ class SearchQueryRecord(BaseModel):
     attempts: list[SearchAttempt] = Field(default_factory=list)
     rotated: bool = False
     retries: int = Field(default=0, ge=0)
+    shaped_retry: bool = False
+    """True when this record is the shaper's short fallback for a blocked plan.
+
+    It is a different query, so it gets its own record; the flag is what lets
+    the run and the CLI say the blocked planned query was retried in a shape
+    the engines answer, instead of reporting a dead end.
+    """
 
 
 class SearchProviderCount(BaseModel):
@@ -361,6 +368,7 @@ class SearchReport(BaseModel):
     attempts: int = Field(default=0, ge=0)
     rotations: int = Field(default=0, ge=0)
     retries: int = Field(default=0, ge=0)
+    shaped_retries: int = Field(default=0, ge=0)
     served: int = Field(default=0, ge=0)
     no_results: int = Field(default=0, ge=0)
     unavailable: int = Field(default=0, ge=0)
@@ -373,13 +381,21 @@ class SearchReport(BaseModel):
         self.providers.append(item)
         return item
 
-    def record(self, outcome: SearchOutcome, *, retry: bool = False) -> SearchQueryRecord:
+    def record(
+        self,
+        outcome: SearchOutcome,
+        *,
+        retry: bool = False,
+        shaped_retry: bool = False,
+    ) -> SearchQueryRecord:
         """Fold one chain pass into the query's record and the provider counts.
 
         A whole-chain retry is the same query, not a second one: its attempts are
         appended, so the state still answers "which provider served this query"
-        with one record. Aggregates are recomputed from the records, which keeps
-        a query that failed and then succeeded counted as served once.
+        with one record. A shaped retry is a different, shorter query, so it is
+        its own record with ``shaped_retry`` set. Aggregates are recomputed from
+        the records, which keeps a query that failed and then succeeded counted
+        as served once.
         """
         record = next((item for item in self.queries if item.query == outcome.query), None)
         if record is None:
@@ -390,9 +406,12 @@ class SearchReport(BaseModel):
         record.results = len(outcome.results)
         record.rotated = record.rotated or outcome.rotated
         record.attempts.extend(outcome.attempts)
+        record.shaped_retry = record.shaped_retry or shaped_retry
         if retry:
             record.retries += 1
             self.retries += 1
+        if shaped_retry:
+            self.shaped_retries += 1
         for attempt in outcome.attempts:
             count = self.count_for(attempt.provider)
             count.attempts += 1
@@ -430,6 +449,8 @@ class SearchReport(BaseModel):
             parts.append(f"{self.rotations} rotation(s)")
         if self.retries:
             parts.append(f"{self.retries} chain retried")
+        if self.shaped_retries:
+            parts.append(f"{self.shaped_retries} shaped retry")
         return ", ".join(parts)
 
     def blocked_line(self) -> str:
@@ -499,6 +520,11 @@ class RunState(BaseModel):
     """
     notes: list[str] = Field(default_factory=list)
     queries: list[str] = Field(default_factory=list)
+    # Phase 19: which path produced ``queries`` — ``planned`` when the model's
+    # own queries fit the budget, ``shaped_after_plan_failure`` when it failed
+    # or returned nothing, ``shaped_for_budget`` when a planned query was too
+    # long for the engines. Empty on a run that never planned (a build).
+    plan_path: str = ""
     # Phase 18: how the provider chain answered this run's queries. Additive,
     # and empty on a run that never searched (build, replay, a preview).
     search: SearchReport = Field(default_factory=SearchReport)

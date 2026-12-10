@@ -524,6 +524,35 @@ class SearchRetryPayload(_Payload):
     reasons: list[str] = Field(default_factory=list)
 
 
+class PlanQueriesPayload(_Payload):
+    """The queries a run will search, and which path produced them (phase 19)."""
+
+    question: str
+    path: Literal["planned", "shaped_after_plan_failure", "shaped_for_budget"] = "planned"
+    queries: list[str] = Field(default_factory=list)
+    planned: list[str] = Field(default_factory=list)
+    failure: str = ""
+
+
+class SearchShapedRetryPayload(_Payload):
+    """A blocked planned query is being retried in its shaped form (phase 19)."""
+
+    query: str
+    shaped_query: str
+    backoff_s: float = Field(ge=0)
+    providers: list[str] = Field(default_factory=list)
+    reasons: list[str] = Field(default_factory=list)
+
+
+class SearchShapedRetryResultPayload(_Payload):
+    """What the shaped retry itself returned (phase 19)."""
+
+    query: str
+    provider: str = ""
+    state: Literal["ok", "no_results", "search_unavailable"] = "ok"
+    results: int = Field(default=0, ge=0)
+
+
 class AnswerDeltaPayload(_Payload):
     text: str
 
@@ -958,6 +987,21 @@ class SearchRetryEvent(RunEvent):
     payload: SearchRetryPayload
 
 
+class PlanQueriesEvent(RunEvent):
+    kind: Literal["plan.queries"] = "plan.queries"
+    payload: PlanQueriesPayload
+
+
+class SearchShapedRetryEvent(RunEvent):
+    kind: Literal["search.shaped_retry"] = "search.shaped_retry"
+    payload: SearchShapedRetryPayload
+
+
+class SearchShapedRetryResultEvent(RunEvent):
+    kind: Literal["search.shaped_retry.result"] = "search.shaped_retry.result"
+    payload: SearchShapedRetryResultPayload
+
+
 class AnswerDeltaEvent(RunEvent):
     kind: Literal["answer.delta"] = "answer.delta"
     payload: AnswerDeltaPayload
@@ -1073,6 +1117,9 @@ KnownEvent = Annotated[
     | SearchProviderEvent
     | SearchUnavailableEvent
     | SearchRetryEvent
+    | PlanQueriesEvent
+    | SearchShapedRetryEvent
+    | SearchShapedRetryResultEvent
     | AnswerDeltaEvent
     | AnswerFinalEvent
     | AnswerCompletenessEvent

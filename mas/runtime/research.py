@@ -3,9 +3,10 @@
 Six nodes, in this order:
 
 ``plan``      one cheap call turns the question into up to three search queries.
-              A model that returns junk does not fail the run: the question
-              itself becomes the single query, because a bad plan is worth
-              exactly as much as no plan.
+              A model that fails, returns junk or returns a query over the
+              engines' budget does not fail the run: the shaper filters the
+              question down to a short query, and the path taken is recorded
+              (phase 19). A bad plan is worth exactly as much as no plan.
 ``gather``    search, then fetch up to ``max_sources`` URLs through the registry,
               snapshotting each. A source that will not fetch is recorded with
               its error and does not stop the run.
@@ -63,12 +64,22 @@ from mas.runtime.consistency import (
     signatures_of,
 )
 from mas.runtime.engine import Graph, Node, NodeResult, RunContext, RunStore
+from mas.runtime.queries import (
+    MAX_QUERY_CHARS,
+    MAX_QUERY_WORDS,
+    SHAPED_AFTER_PLAN_FAILURE,
+    SHAPED_FOR_BUDGET,
+    fits_budget,
+    plan_queries,
+    shape_query,
+)
 from mas.runtime.reservation import analysis_failure_reason, analysis_reservation
 from mas.runtime.searching import (
     SEARCH_RETRY_BACKOFF_S,
     SearchUnavailableError,
     record_search,
     record_search_retry,
+    record_search_shaped_retry,
 )
 from mas.runtime.state import RunState, SourceRef
 from mas.settings import Settings
@@ -87,7 +98,7 @@ JUDGEMENT_MAX_TOKENS: Final = 1600
 """One call answers at most 24 pairs, each with a reason and up to two quotes."""
 MIN_CLAIMS_TO_COMPARE: Final = 2
 MAX_QUERIES: Final = 3
-MAX_QUERY_CHARS: Final = 300
+PLANNED_QUERY_CHARS: Final = 300
 PLAN_MAX_TOKENS: Final = 220
 DEFAULT_MAX_SOURCES: Final = 4
 SEARCH_RETRY_MIN_REMAINING_S: Final = 45.0
@@ -304,18 +315,26 @@ def normalise_queries(raw: list[object], question: str) -> list[str]:
     for item in raw:
         if not isinstance(item, str):
             continue
-        query = " ".join(item.split())[:MAX_QUERY_CHARS]
+        query = " ".join(item.split())[:PLANNED_QUERY_CHARS]
         if query and query not in queries:
             queries.append(query)
         if len(queries) >= MAX_QUERIES:
             break
     if not queries:
-        return [" ".join(question.split())[:MAX_QUERY_CHARS] or question]
+        return [" ".join(question.split())[:PLANNED_QUERY_CHARS] or question]
     return queries
 
 
 class PlanNode:
-    """Turn the question into search queries, cheaply and without failing the run."""
+    """Turn the question into search queries, cheaply and without failing the run.
+
+    The model is asked first: when it works it writes better queries than any
+    filter can. A failed call, an empty answer or a query over the shaper's
+    budget is not a failed run. The shaper produces the queries instead, and
+    ``state.plan_path`` records which of the three paths happened, because the
+    query shape is the difference between a search that is answered and one
+    that every provider challenges.
+    """
 
     name = "plan"
 
@@ -325,6 +344,8 @@ class PlanNode:
             {"role": "system", "content": system},
             {"role": "user", "content": user},
         ]
+        failure = ""
+        planned: list[object] = []
         try:
             result = ctx.supervisor.call(
                 PLAN_ROLE,
@@ -335,16 +356,53 @@ class PlanNode:
                 budget=ctx.budget,
             )
         except SupervisorError as exc:
-            state.queries = normalise_queries([], state.question)
-            state.note(f"plan: the planner model failed ({exc.last_kind}); searched the question")
-            ctx.sync_counters(state)
-            return NodeResult(state, label=f"fallback query ({exc.last_kind})")
-        payload = result.parsed if isinstance(result.parsed, PlanPayload) else None
-        state.queries = normalise_queries(list(payload.queries) if payload else [], state.question)
-        if payload is None or not payload.queries:
-            state.note("plan: the planner returned no usable queries; searched the question")
+            failure = exc.last_kind
+        else:
+            payload = result.parsed if isinstance(result.parsed, PlanPayload) else None
+            planned = list(payload.queries) if payload is not None else []
+        queries, path = plan_queries(state.question, planned)
+        state.queries = queries
+        state.plan_path = path
+        ctx.emit(
+            "plan.queries",
+            {
+                "question": state.question,
+                "path": path,
+                "queries": list(queries),
+                "planned": [item for item in planned if isinstance(item, str)],
+                "failure": failure,
+            },
+        )
+        state.note(_plan_note(path, queries, failure=failure))
         ctx.sync_counters(state)
-        return NodeResult(state, label=f"{len(state.queries)} queries")
+        return NodeResult(state, label=_plan_label(path, failure))
+
+
+def _plan_label(path: str, failure: str) -> str:
+    if path == SHAPED_FOR_BUDGET:
+        return "shaped query (budget)"
+    if path == SHAPED_AFTER_PLAN_FAILURE:
+        return f"shaped query ({failure})" if failure else "shaped query (empty plan)"
+    return "planned"
+
+
+def _plan_note(path: str, queries: list[str], *, failure: str) -> str:
+    listed = ", ".join(repr(query) for query in queries)
+    if path == SHAPED_FOR_BUDGET:
+        return (
+            "plan: a planned query was over the search budget of "
+            f"{MAX_QUERY_WORDS} words and {MAX_QUERY_CHARS} characters; searched the "
+            f"shaped query first: {listed}"
+        )
+    if path == SHAPED_AFTER_PLAN_FAILURE:
+        reason = (
+            f"the planner model failed ({failure})"
+            if failure
+            else "the planner returned no queries"
+        )
+        return f"plan: {reason}; searched the shaped query: {listed}"
+    count = len(queries)
+    return f"plan: the planner returned {count} quer{'y' if count == 1 else 'ies'}: {listed}"
 
 
 class GatherNode:
@@ -393,13 +451,14 @@ class GatherNode:
             label += " (reservation)"
         return NodeResult(state, label=label)
 
-    def _search(  # noqa: C901 - the chain, the retry and the counts are one flow
+    def _search(
         self, state: RunState, ctx: RunContext, queries: list[str]
     ) -> list[str]:
         urls: list[str] = []
         seen: set[str] = set()
         attempted = 0
         blocked = 0
+        shaped_used = state.search.shaped_retries > 0
         for query in queries:
             if len(urls) >= ctx.max_sources:
                 break
@@ -407,16 +466,11 @@ class GatherNode:
             if outcome is None:
                 continue
             attempted += 1
-            if outcome.state == "search_unavailable" and self._may_retry(state, ctx):
-                record_search(state, ctx, outcome)
-                record_search_retry(ctx, outcome, backoff_s=SEARCH_RETRY_BACKOFF_S)
-                time.sleep(SEARCH_RETRY_BACKOFF_S)
-                retried = self._call_search(state, ctx, query)
-                if retried is not None:
-                    record_search(state, ctx, retried, retry=True)
-                    outcome = retried
-            else:
-                record_search(state, ctx, outcome)
+            record_search(state, ctx, outcome)
+            if outcome.state == "search_unavailable":
+                outcome, shaped_used = self._retry_blocked(
+                    state, ctx, query, outcome, shaped_used=shaped_used
+                )
             if outcome.state == "search_unavailable":
                 blocked += 1
                 tried = "; ".join(
@@ -443,6 +497,56 @@ class GatherNode:
                 "web, which is not the same as finding nothing"
             )
         return urls
+
+    def _retry_blocked(
+        self,
+        state: RunState,
+        ctx: RunContext,
+        query: str,
+        outcome: SearchOutcome,
+        *,
+        shaped_used: bool,
+    ) -> tuple[SearchOutcome, bool]:
+        """One shaped retry for the question, then at most one whole-chain retry.
+
+        The shaped retry goes first because it is a different query: sending the
+        same sentence a second time to an address that just challenged it is the
+        phase-18 dead end. The chain retry stays for the case where the shaped
+        query is the one that was blocked, or its retry already happened.
+        """
+        if not shaped_used:
+            shaped = self._shaped_retry_query(state, query)
+            if shaped is not None and ctx.budget.remaining_s() >= SEARCH_RETRY_MIN_REMAINING_S:
+                record_search_shaped_retry(
+                    ctx, outcome, shaped_query=shaped, backoff_s=SEARCH_RETRY_BACKOFF_S
+                )
+                time.sleep(SEARCH_RETRY_BACKOFF_S)
+                retried = self._call_search(state, ctx, shaped)
+                if retried is not None:
+                    record_search(state, ctx, retried, shaped_retry=True)
+                    if retried.state != "search_unavailable":
+                        state.note(
+                            f"gather: the shaped retry {shaped!r} served the plan after "
+                            f"{query!r} was blocked"
+                        )
+                    return retried, True
+                return outcome, True
+        if self._may_retry(state, ctx):
+            record_search_retry(ctx, outcome, backoff_s=SEARCH_RETRY_BACKOFF_S)
+            time.sleep(SEARCH_RETRY_BACKOFF_S)
+            retried = self._call_search(state, ctx, query)
+            if retried is not None:
+                record_search(state, ctx, retried, retry=True)
+                return retried, shaped_used
+        return outcome, shaped_used
+
+    @staticmethod
+    def _shaped_retry_query(state: RunState, query: str) -> str | None:
+        """The shaper's short query for this question, when it is a different one."""
+        for candidate in shape_query(state.question):
+            if candidate != query and fits_budget(candidate):
+                return candidate
+        return None
 
     def _call_search(
         self, state: RunState, ctx: RunContext, query: str

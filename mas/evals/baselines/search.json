@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite": "search",
-  "generated_at": "2026-12-10T06:59:14.235116Z",
+  "generated_at": "2026-12-10T07:24:28.645064Z",
   "cases": {
     "search.duckduckgo_served": {
       "status": "pass",
@@ -103,6 +103,46 @@
         "reason": "pass",
         "no_sources": "pass",
         "mojeek_named": "pass"
+      }
+    },
+    "search.plan_failure_shaped": {
+      "status": "pass",
+      "checks": {
+        "path": "pass",
+        "queries": "pass",
+        "count": "pass",
+        "event": "pass",
+        "event_path": "pass",
+        "event_failure": "pass",
+        "note": "pass"
+      }
+    },
+    "search.plan_budget_shaped": {
+      "status": "pass",
+      "checks": {
+        "path": "pass",
+        "first": "pass",
+        "planned_kept": "pass",
+        "count": "pass",
+        "label": "pass",
+        "note": "pass",
+        "event_path": "pass"
+      }
+    },
+    "search.shaped_retry": {
+      "status": "pass",
+      "checks": {
+        "no_error": "pass",
+        "retries": "pass",
+        "queries": "pass",
+        "states": "pass",
+        "providers": "pass",
+        "record_flag": "pass",
+        "event": "pass",
+        "event_once": "pass",
+        "not_the_chain_retry": "pass",
+        "sources": "pass",
+        "line": "pass"
       }
     }
   }
