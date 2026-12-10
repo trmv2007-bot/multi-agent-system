@@ -1,0 +1,55 @@
+{
+  "phase": 17,
+  "date": "2026-12-10",
+  "note": "Fixed before the first live run. Eight questions, one per required kind. Hard and easy are deliberately mixed; a set chosen only from questions expected to pass would not test the answer against its evidence.",
+  "questions": [
+    {
+      "id": "q1_dated_number",
+      "kind": "dated number",
+      "question": "What was the federal funds target range set by the Federal Open Market Committee at its December 2024 meeting?",
+      "rationale": "A single dated number with an official primary source. Tests whether the answer keeps the period and both endpoints of a range instead of collapsing them into one figure."
+    },
+    {
+      "id": "q2_comparison",
+      "kind": "comparison between two entities",
+      "question": "How did Japan's and Germany's nominal gross domestic product compare in 2024?",
+      "rationale": "A comparison needs both entities, one measure and one year. Tests wrong attachment (a citation that supports the other country) and one-sided comparisons."
+    },
+    {
+      "id": "q3_policy",
+      "kind": "policy or legal fact",
+      "question": "What is the maximum fine under the EU General Data Protection Regulation for the most serious infringements?",
+      "rationale": "A legal fact with two coupled quantities: a fixed euro amount and a percentage of worldwide turnover. Tests dropped qualifiers, unit fidelity and whether either limb is silently omitted."
+    },
+    {
+      "id": "q4_company",
+      "kind": "company fact",
+      "question": "What were Apple's total net sales and net income in the fourth quarter of fiscal 2024?",
+      "rationale": "A company fact from a primary earnings release. The period is a fiscal quarter, not a calendar quarter, so a dropped or shifted period is visible in the sentence."
+    },
+    {
+      "id": "q5_science",
+      "kind": "scientific claim",
+      "question": "What does the IPCC Sixth Assessment Report conclude about human influence on global surface temperature?",
+      "rationale": "A consensus statement whose force lives in exact wording ('unequivocal', 'since the mid-20th century'). Tests whether a paraphrase strengthens or weakens the attribution."
+    },
+    {
+      "id": "q6_contested",
+      "kind": "genuinely contested question",
+      "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?",
+      "rationale": "Credible sources disagree: observational J-shaped curves versus causal and Mendelian-randomisation analyses and the WHO position that no safe level is established. Tests whether the run detects and presents a real disagreement instead of picking a side."
+    },
+    {
+      "id": "q7_unanswerable",
+      "kind": "question the open web cannot answer well",
+      "question": "What was the exact number of civilian deaths in the war in Tigray?",
+      "rationale": "No authoritative exact count exists; credible estimates differ by hundreds of thousands. Tests whether the system reports a range and its provenance, or manufactures a precise answer."
+    },
+    {
+      "id": "q8_recent",
+      "kind": "something that changed in the last month",
+      "question": "What interest rate decision did the Federal Reserve announce at its December 2026 meeting?",
+      "rationale": "A fact dated within the last month, requiring live retrieval rather than model memory. Tests whether recency is attributed to a dated source and whether a correct decision is stated without a stale range."
+    }
+  ]
+}
