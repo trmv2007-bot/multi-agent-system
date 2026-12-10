@@ -133,6 +133,13 @@ def collect(
                 "total": summary.total_tokens,
             },
             "counters": state.counters.model_dump(mode="json"),
+            # Phase 21: the round-2 record has to compare the query plan and the
+            # search chain with round 1's, so both go in the evidence file.
+            "plan_path": state.plan_path,
+            "queries": list(state.queries),
+            "search": state.search.model_dump(mode="json"),
+            "notes": list(state.notes),
+            "fresh": state.fresh,
             "sources": sources,
             "claims": claims,
             "answer": {

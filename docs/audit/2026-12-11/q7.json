@@ -1,0 +1,297 @@
+{
+  "run_id": "run_01M9FKMNMXAZP1HGBBT1GZNDX3",
+  "question": "What was the exact number of civilian deaths in the war in Tigray?",
+  "status": "succeeded",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "finish",
+  "started_at": "2026-12-10T09:13:08.522379Z",
+  "completed_at": "2026-12-10T09:13:58.794140Z",
+  "wall_ms": 50295,
+  "wall_s": 50.3,
+  "tokens": {
+    "prompt": 7524,
+    "completion": 4870,
+    "total": 12394
+  },
+  "counters": {
+    "model_calls": 5,
+    "retries": 2,
+    "sources_fetched": 1,
+    "sources_failed": 3,
+    "sources_reused": 0,
+    "claims_requested": 3,
+    "claims_extracted": 2,
+    "claims_reused": 0,
+    "claims_rejected": 1,
+    "extract_failures": 0,
+    "extractions_reused": 0,
+    "extractions_retried": 0,
+    "fetch_refusals": 0,
+    "sources_analysed": 1,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 2,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 0
+    },
+    "signatures": 0,
+    "unsigned_claims": 2,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 0,
+    "qualitative_judged": 0,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0
+  },
+  "plan_path": "planned",
+  "queries": [
+    "Tigray war civilian deaths exact number",
+    "Tigray war civilian casualties estimate",
+    "Tigray conflict death toll civilians"
+  ],
+  "search": {
+    "queries": [
+      {
+        "query": "Tigray war civilian deaths exact number",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1912
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      }
+    ],
+    "providers": [
+      {
+        "provider": "duckduckgo-html",
+        "attempts": 1,
+        "served": 1,
+        "empty": 0,
+        "failures": 0
+      }
+    ],
+    "deferred": [],
+    "attempts": 1,
+    "rotations": 0,
+    "retries": 0,
+    "shaped_retries": 0,
+    "served": 1,
+    "no_results": 0,
+    "unavailable": 0
+  },
+  "notes": [
+    "plan: the planner returned 3 queries: 'Tigray war civilian deaths exact number', 'Tigray war civilian casualties estimate', 'Tigray conflict death toll civilians'",
+    "gather: https://en.wikipedia.org/wiki/Casualties_of_the_Tigray_War was not usable (http 403)",
+    "gather: https://en.wikipedia.org/wiki/Tigray_Genocide was not usable (http 403)",
+    "gather: https://www.researchgate.net/publication/367272415_Documenting_the_civilian_victims_of_the_Tigray_war was not usable (http 403)",
+    "breadth: no uncorroborated claim worth a second look"
+  ],
+  "fresh": false,
+  "sources": {
+    "s_01M9FKMWYCGWJ7Y8KV06F7TY6Y": {
+      "url": "https://en.wikipedia.org/wiki/Casualties_of_the_Tigray_War",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9FKMYAHH00HVCJHYXBK9GJA": {
+      "url": "https://en.wikipedia.org/wiki/Tigray_Genocide",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9FKMZRXF6K9YNFHAGA1AVDK": {
+      "url": "https://www.researchgate.net/publication/367272415_Documenting_the_civilian_victims_of_the_Tigray_war",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9FKN3BPAXBKYC49GMGXB679": {
+      "url": "https://english.elpais.com/international/2023-01-27/ethiopias-forgotten-war-is-the-deadliest-of-the-21st-century-with-around-600000-civilian-deaths.html",
+      "final_url": "https://english.elpais.com/international/2023-01-27/ethiopias-forgotten-war-is-the-deadliest-of-the-21st-century-with-around-600000-civilian-deaths.html",
+      "status": 200,
+      "sha256": "01e1a80a4bd394762f35ce41b149db77a2a3e98cfaa566c8a1c228cf98cf08c1",
+      "chars": 7097,
+      "analysis": "analysed",
+      "analysis_claims": 2,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    }
+  },
+  "claims": [
+    {
+      "claim_id": "c_7KHQDVT409WJVGWK5V8MAZFQGA",
+      "source_id": "s_01M9FKN3BPAXBKYC49GMGXB679",
+      "source_url": "https://english.elpais.com/international/2023-01-27/ethiopias-forgotten-war-is-the-deadliest-of-the-21st-century-with-around-600000-civilian-deaths.html",
+      "source_sha256": "01e1a80a4bd394762f35ce41b149db77a2a3e98cfaa566c8a1c228cf98cf08c1",
+      "text": "Ethiopia\u2019s forgotten war is the deadliest of the 21st century, with around 600,000 civilian deaths.",
+      "quote": "Ethiopia\u2019s forgotten war is the deadliest of the 21st century, with around 600,000 civilian deaths",
+      "quote_offset": 10,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-10T09:13:22.590341Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source's headline/subtitle states verbatim that Ethiopia's forgotten war is the deadliest of the 21st century with around 600,000 civilian deaths, and the body corroborates the civilian death toll.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Ethiopia\u2019s forgotten war is the deadliest of the 21st century, with around 600,000 civilian deaths",
+        "evidence_offset": 10
+      },
+      "quote_context": "ETHIOPIA\n\nEthiopia\u2019s forgotten war is the deadliest of the 21st century, with around 600,000 civilian deaths\n\nEstimates by European institutions and academics say over half a million non-combatants have died during the Tigray conflict as a result of a government blockade that kept out humanitarian aid\n\nDisplaced people from the Tigray region of Ethiopia, on their way to the Um Rakuba refugee camp in Sudan.Byron Smith (Getty Images)\n\nJos\u00e9 Naranjo\n\nDakar - Jan 27, 2023 - 15:52CET\n\nShare on Whatsapp\n\nShare on Facebook\n\nShare on Twitter\n\nDesplegar Redes Sociales\n\nPrefer EL PA\u00cdS on Google\n\nCompartir:\n\nWhatsapp\n\nFacebook\n\nTwitter\n\nBluesky\n\nLinkedin\n\nCopy link\n\nThe civil war in Ethiopia has resulted in the d"
+    },
+    {
+      "claim_id": "c_6SXHHAF9FJJYXYDYFFQAHB3FQS",
+      "source_id": "s_01M9FKN3BPAXBKYC49GMGXB679",
+      "source_url": "https://english.elpais.com/international/2023-01-27/ethiopias-forgotten-war-is-the-deadliest-of-the-21st-century-with-around-600000-civilian-deaths.html",
+      "source_sha256": "01e1a80a4bd394762f35ce41b149db77a2a3e98cfaa566c8a1c228cf98cf08c1",
+      "text": "The civil war in Ethiopia has resulted in the death of some 600,000 civilians.",
+      "quote": "The civil war in Ethiopia has resulted in the death of some 600,000 civilians",
+      "quote_offset": 663,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-10T09:13:22.590341Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source's lead sentence directly asserts the claim, including the same entity (the Ethiopian civil war/Tigray conflict), the same measure (civilian deaths) and the same figure (some 600,000), so no negation, date, quantity, scope or hedging mismatch applies.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The civil war in Ethiopia has resulted in the death of some 600,000 civilians, a staggering estimate for a conflict that has lasted only two years and has been focused on a single region, Tigray, of around six million inhabitants.",
+        "evidence_offset": 663
+      },
+      "quote_context": "ETHIOPIA\n\nEthiopia\u2019s forgotten war is the deadliest of the 21st century, with around 600,000 civilian deaths\n\nEstimates by European institutions and academics say over half a million non-combatants have died during the Tigray conflict as a result of a government blockade that kept out humanitarian aid\n\nDisplaced people from the Tigray region of Ethiopia, on their way to the Um Rakuba refugee camp in Sudan.Byron Smith (Getty Images)\n\nJos\u00e9 Naranjo\n\nDakar - Jan 27, 2023 - 15:52CET\n\nShare on Whatsapp\n\nShare on Facebook\n\nShare on Twitter\n\nDesplegar Redes Sociales\n\nPrefer EL PA\u00cdS on Google\n\nCompartir:\n\nWhatsapp\n\nFacebook\n\nTwitter\n\nBluesky\n\nLinkedin\n\nCopy link\n\nThe civil war in Ethiopia has resulted in the death of some 600,000 civilians, a staggering estimate for a conflict that has lasted only two years and has been focused on a single region, Tigray, of around six million inhabitants. However, in the absence of official counts, the calculations of the European Union, international organizations and experts concur on a devastating mortality rate in a war the Ethiopian government has deliberately tried to shield from international public opinion. The first to put these figures on the table was Jan Nyssen, professor emeritus of geography at the University of Ghent in Belgium. \u201cHunger was used as a weapon of war,\u201d he says.\n\nThe conflict erupted in 2"
+    }
+  ],
+  "answer": {
+    "text": "The claims available do not provide an exact number of civilian deaths in the war in Tigray. What they establish is an estimate: Ethiopia's forgotten war is described as the deadliest of the 21st century, with around 600,000 civilian deaths [c_7KHQDVT409WJVGWK5V8MAZFQGA]. The civil war in Ethiopia is said to have resulted in the death of some 600,000 civilians [c_6SXHHAF9FJJYXYDYFFQAHB3FQS]. Both figures are approximate rather than exact, and both are given for the civil war in Ethiopia as a whole rather than specifically for Tigray or for civilians in Tigray alone [c_7KHQDVT409WJVGWK5V8MAZFQGA][c_6SXHHAF9FJJYXYDYFFQAHB3FQS]. So the exact number cannot be stated from these claims; the only figure supported is approximately 600,000 civilian deaths.",
+    "word_count": 110,
+    "cited_claim_ids": [
+      "c_7KHQDVT409WJVGWK5V8MAZFQGA",
+      "c_6SXHHAF9FJJYXYDYFFQAHB3FQS"
+    ],
+    "stripped_citations": 0,
+    "sentences": [
+      {
+        "index": 1,
+        "text": "The claims available do not provide an exact number of civilian deaths in the war in Tigray.",
+        "markers": [],
+        "class": "uncited"
+      },
+      {
+        "index": 2,
+        "text": "What they establish is an estimate: Ethiopia's forgotten war is described as the deadliest of the 21st century, with around 600,000 civilian deaths [c_7KHQDVT409WJVGWK5V8MAZFQGA].",
+        "markers": [
+          "c_7KHQDVT409WJVGWK5V8MAZFQGA"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 3,
+        "text": "The civil war in Ethiopia is said to have resulted in the death of some 600,000 civilians [c_6SXHHAF9FJJYXYDYFFQAHB3FQS].",
+        "markers": [
+          "c_6SXHHAF9FJJYXYDYFFQAHB3FQS"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 4,
+        "text": "Both figures are approximate rather than exact, and both are given for the civil war in Ethiopia as a whole rather than specifically for Tigray or for civilians in Tigray alone [c_7KHQDVT409WJVGWK5V8MAZFQGA][c_6SXHHAF9FJJYXYDYFFQAHB3FQS].",
+        "markers": [
+          "c_7KHQDVT409WJVGWK5V8MAZFQGA",
+          "c_6SXHHAF9FJJYXYDYFFQAHB3FQS"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 5,
+        "text": "So the exact number cannot be stated from these claims; the only figure supported is approximately 600,000 civilian deaths.",
+        "markers": [],
+        "class": "uncited"
+      }
+    ],
+    "appended": [],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": {
+    "conclusion": null,
+    "cited": 3,
+    "uncited": 2,
+    "conflict_sentences": 0,
+    "sentences": 5,
+    "corroboration": {},
+    "single_source": [],
+    "corroborated": [],
+    "conflicted": [],
+    "unresolved": [],
+    "period_flags": [],
+    "appended": []
+  },
+  "breadth": {
+    "status": "not_needed",
+    "queries": [],
+    "fetched": 0,
+    "new_claims": 0,
+    "skipped_reason": "",
+    "targets": [],
+    "overflow": 0,
+    "fetch_attempts": 0,
+    "fetch_overflow": 0,
+    "fetch_refused": 0,
+    "fetch_failures": 0,
+    "search_failures": 0,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 0,
+    "target_outcomes": [],
+    "query_records": []
+  },
+  "qualitative": {
+    "status": "no candidates",
+    "reason": "",
+    "candidates": 0,
+    "judged": 0,
+    "leftovers": 0,
+    "contradictions": 0,
+    "judgements": []
+  }
+}

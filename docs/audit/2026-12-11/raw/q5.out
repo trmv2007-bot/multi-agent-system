@@ -1,0 +1,25 @@
+run      run_01M9FKKH948X4WHCPDQ6P5R1F2
+question What does the IPCC Sixth Assessment Report conclude about human influence on global surface temperature?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+FAILED   run run_01M9FKKH948X4WHCPDQ6P5R1F2 failed in node 'extract': every extraction failed (1/1 sources); the model was unreachable, not the sources empty
+
+FIELD        VALUE
+phase        extract
+status       failed (partial)
+sources      1 captured, 0 analysed, 1 unanalysed (rate_limit), 3 failed
+claims       0 extracted, 0 reused, 0 rejected
+verdicts     supported 0 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s)
+plan         shaped_after_plan_failure · 1 query: "IPCC Sixth Assessment Report conclude human influence"
+search       1 query, served by duckduckgo-html 1
+answer       (none)
+cost       unpriced (0 prompt / 0 completion tokens)
+wall       16.1 s
+
+NOTES
+- plan: the planner model failed (rate_limit); searched the shaped query: 'IPCC Sixth Assessment Report conclude human influence'
+- gather: https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-3/ was not usable (http 403)
+- gather: https://www.ipcc.ch/assessment-report/ar6/ was not usable (http 403)
+- gather: https://en.wikipedia.org/wiki/IPCC_Sixth_Assessment_Report was not usable (http 403)
+- extract: source https://earth.org/ipcc-assessment-report/ failed: role 'extract' exhausted after 0 attempt(s) on no link; last kind rate_limit: circuit open for gateway:pooled-deepseek

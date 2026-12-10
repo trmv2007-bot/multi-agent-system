@@ -1,0 +1,39 @@
+run      run_01M9FKP9HG59K4KHTHHDXPAN62
+question What interest rate decision did the Federal Reserve announce at its December 2026 meeting?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD         VALUE
+phase         finish
+status        succeeded
+sources       4 captured, 4 analysed
+claims        16 extracted, 0 reused, 0 rejected
+verdicts      supported 16 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency   6 signature(s), 0 conflict(s), 4/4 pair(s) judged
+plan          planned · 3 queries: "Federal Reserve December 2026 interest rate decision", "FOMC December 2026 rate announcement", "Fed funds rate December 2026"
+search        5 queries, served by duckduckgo-html 1, 4 blocked, 4 rotation(s), 4 shaped retry, deprioritised duckduckgo-html, duckduckgo-lite, mojeek
+breadth       widened the search: nothing new
+completeness  0 corroborated, 6 single-source figure(s)
+answer        144 words, 12 cited claims, 7 cited / 0 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+cost       unpriced (41,140 prompt / 15,238 completion tokens)
+wall       140.0 s
+
+ANSWER
+At its December 2026 meeting the Federal Reserve raised interest rates, lifting the target range for the federal funds rate by a quarter point to 4.00 to 4.25 percent [c_7YJEFM7F26T5ERXJX114R5JFE5][c_3YJDVVND9EK7GXVA3AQGXZ8SA8][c_39AJCA1GRD7MB3Q0E024K4AH0X]. The increase was 25 basis points, taking the benchmark rate to a range of 4% to 4.25%, the highest since October 2025 [c_4TF91XC8EY2DYP6CT1VCV5HGAY][c_7D3Z7NVKYR6ZR849BJC3AZA8ZH]. The FOMC directed the Desk to maintain the federal funds rate in a target range of 4 to 4-1/4 percent [c_61X3RJXPZ0N354888EASYJN7Z2].
+
+The vote was unanimous, 12 to 0 [c_080A695V5904VZF373XAGCG8PA][c_6V7JZMDJGHJ217FXGH15VVW07D][c_4TF91XC8EY2DYP6CT1VCV5HGAY]. It was the second increase in three meetings [c_7E56FQ4BRTJMW98JGZTDR5E03D].
+
+Accompanying actions included raising the interest rate paid on reserve balances to 4.15 percent and approving a 1/4 percentage point increase in the primary credit rate to 4.25 percent, both effective December 10, 2026 [c_33506Q4B93K24Y9DCRG92FQ5D7][c_4VXBG535CVJ7C2VE5GH84NCPP7]. The December dot plot projected a 4.6% median rate at year-end 2027, up from 4.1% in September [c_7PTHJYMACSSDRNQE7MHC15C05V].
+
+Five figures in this answer come from a single source each.
+
+NOTES
+- plan: the planner returned 3 queries: 'Federal Reserve December 2026 interest rate decision', 'FOMC December 2026 rate announcement', 'Fed funds rate December 2026'
+- breadth: 4 shaped from the claim's own words
+- breadth: every search provider was blocked for 'Federal Reserve raised interest rate paid 2026' (duckduckgo-html: the page was a challenge page; duckduckgo-lite: the page was a challenge page; mojeek: the page was a challenge page); this is not a finding that nothing exists
+- breadth: every search provider was blocked for 'Federal Reserve raised rate 2026 different figure' (duckduckgo-html: the page was a challenge page; duckduckgo-lite: the page was a challenge page; mojeek: the page was a challenge page); this is not a finding that nothing exists
+- breadth: every search provider was blocked for 'Board Governors approved 1/ rate 2026' (duckduckgo-html: the page was a challenge page; duckduckgo-lite: the page was a challenge page; mojeek: the page was a challenge page); this is not a finding that nothing exists
+- breadth: every search provider was blocked for 'Board Governors 1/ rate 2026 different figure' (duckduckgo-html: the page was a challenge page; duckduckgo-lite: the page was a challenge page; mojeek: the page was a challenge page); this is not a finding that nothing exists
+- breadth: no_new_sources
+- breadth: 2 claim(s) targeted and not corroborated (c_33506Q4B93K24Y9DCRG92FQ5D7, c_4VXBG535CVJ7C2VE5GH84NCPP7); breadth: no_new_sources for these claims
+- consistency: 4 qualitative pair(s) judged, 0 left over the cap

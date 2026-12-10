@@ -1,9 +1,8 @@
 # Dogfood audit — where the answer outruns its evidence
 
-**Date:** 2026-12-10
-**Baseline:** `origin/main` at `15f3c2e2`
-**Branch:** `audit/dogfood`
-**Auditor:** phase 17, on the same PC as the live gateway
+**Round 1:** 2026-12-10, `origin/main` at `15f3c2e2`, branch `audit/dogfood`
+**Round 2:** 2026-12-11, `origin/main` at `345e2bef`, branch `audit/round-2`
+**Auditor:** phases 17 and 21, on the same PC as the live gateway
 
 This phase asked a different question from every check already in the system.
 The ledger proves that a quote exists and that a validator read it; it does not
@@ -331,3 +330,322 @@ system tell the truth about its own evidence?", the answer after this phase is:
 about having no evidence and about an unresolved range; it still needs a search
 path that does not give up on a challenge page, and a semantic check for a
 sentence that changes the quote's relation without changing its tokens.**
+
+## 10. Round 2 (2026-12-11): the same eight questions, after four fixes
+
+Round 1 measured the answer against its evidence and found 13 defects in six
+classes. Before rerunning it, four phases landed, each aimed at something round
+1 had measured:
+
+| landed | what it promises | round-1 defect it targets |
+| --- | --- | --- |
+| phase 17 — `mas/runtime/periods.py` (`8280393d`) | a cited claim whose period its quote lacks is flagged, and the answer says so | D1–D4, D12 (six period instances) |
+| phase 18 — `mas/tools/search.py` (`9f1d020c`) | a three-provider chain; a challenge rotates instead of ending the run; blocked is not empty | D7 (three empty first attempts) |
+| phase 19 — `mas/runtime/queries.py`, `doctor` (`3fa97268`) | every query inside 7 words / 70 characters; a failed or over-budget plan falls back to a shaped query; one shaped retry | the availability half of D7 |
+| phase 20 — `mas/tools/provider_health.py`, `mas/runtime/breadth.py` (`2e34c888`) | breadth's queries fit the budget; a recently-challenged provider goes to the back of the chain | breadth's challenged queries in Q2/Q6 |
+
+The four phases did not touch extraction, the writer, the verdict vocabulary or
+the citation rules. That is the right experiment: a class caused by prose should
+persist unless the retrieved evidence changed, and a class caused by retrieval
+should move.
+
+### 10.1 How round 2 was run
+
+Same eight questions (`docs/audit/questions.json`, unchanged), same CLI command,
+same gateway (`127.0.0.1:8787`, `pooled-model`), same cache policy, same
+`--max-sources 4`. The runner is [`run_round.py`](audit/run_round.py); it runs
+the CLI from this worktree and replays each run's trace, ledger and state
+through [`collect_run.py`](audit/collect_run.py), which gained `plan_path`,
+`queries`, `search` and `notes` for this round. Raw CLI output is in
+[`2026-12-11/raw/`](audit/2026-12-11/raw/), the evidence per run in
+[`2026-12-11/q*.json`](audit/2026-12-11/), the index in
+[`2026-12-11/runs.json`](audit/2026-12-11/runs.json).
+
+**Why the counts are comparable.** A lower count only means something if the
+check did not change. Round 2's period counts are produced by the phase-17
+detector, so before grading I ran that detector over round 1's own collected
+runs: it returns exactly the six period findings the human audit found (Q1 ×2,
+Q2 ×1, Q4 ×2, Q8 ×1) and nothing else. The machine check and the manual check
+agree on the old data. Everything else — overreach by wording or scope, wrong
+attachment, dilution, missed disagreement — is still graded by reading the
+sentence against the claim and the quote, as in round 1.
+
+**Retries.** Three first attempts (Q4, Q5, Q6) failed on the model provider, not
+on search: every key in the pool was cooling (`gateway HTTP 429: All provider
+keys are invalid or cooling down`). Under the same one-retry rule as round 1,
+each was retried once. Q5 and Q6 succeeded on the retry; Q4 failed again and
+never produced an answer. The three first attempts are kept as evidence.
+
+### 10.2 The eight runs
+
+Round 1, for comparison:
+
+| # | Run | Wall | Prompt / completion | Sources captured / failed / analysed | Claims | Verdicts | Conflicts | Single-source |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `run_01M9F669FKTTDBQVP8G988K16A` | 166.4 s | 16,973 / 6,330 | 3 / 1 / 3 | 5 | 5 supported | 0 | 2 |
+| 2 | `run_01M9F6DBT6M6W6AYB9ZVY2EENG` | 198.4 s | 24,118 / 5,163 | 4 / 2 / 4 | 6 | 6 supported | 0 | 1 |
+| 3 | `run_01M9F6M0PM1BXHWREZVCKB85GY` | 193.0 s | 37,265 / 7,862 | 3 / 1 / 3 | 7 | 7 supported | 0 | 0 |
+| 4 | `run_01M9F6TC3HQKSDE6HD7TPHKP7W` | 131.1 s | 15,301 / 4,754 | 2 / 2 / 2 | 4 | 4 supported | 0 | 2 |
+| 5 | `run_01M9F8F0W573PZMAB2D6NGFXQ4` | 208.1 s | 25,638 / 4,810 | 2 / 2 / 2 | 7 | 7 supported | 0 | 0 |
+| 6 | `run_01M9F8NXRZE5MZMS4Y0PVS1F6D` | 191.9 s | 9,960 / 3,304 | 3 / 1 / 3 | 2 | 2 supported | 0 | 0 |
+| 7 | `run_01M9F8W0WHE86NR8F5TDR93XTM` | 197.3 s | 13,143 / 4,311 | 2 / 2 / 2 | 4 | 4 supported | 0 | 0 |
+| 8 | `run_01M9F6ZJYCDB1PWJMXSVXGQWN8` | 184.2 s | 33,977 / 8,921 | 4 / 0 / 4 | 14 | 14 supported | 0 | 2 |
+
+Round 2 (the accepted run per question; Q4 is its failed retry):
+
+| # | Run | Wall | Prompt / completion | Sources captured / failed / analysed | Claims | Verdicts | Conflicts | Single | Plan | Search |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `run_01M9FJNHK5DAWRY3S315M6RW3D` | 368.1 s | 47,300 / 13,221 | 5 / 1 / 5 | 10 | 9 supported, 1 unvalidated | 0 | 2 | `shaped_for_budget` | ddg-html, 0 rotations |
+| 2 | `run_01M9FK1FT28FXEZK1TWJP5FMRZ` | 321.2 s | 15,724 / 4,842 | 2 / 2 / 2 | 6 | 6 supported | 0 | 0 | `planned` | ddg-html, 0 |
+| 3 | `run_01M9FJBYC2N5JD9E6HNSHX9TXC` | 229.8 s | 43,413 / 9,106 | 4 / 1 / 4 | 8 | 7 supported, 1 insufficient | 0 | 0 | `planned` | ddg-html/lite/mojeek, 2 |
+| 4 | `run_01M9FKWJQPJKQ6XK7XH3S09ZHF` | 104.5 s | 3,199 / 2,867 | 4 / 0 / 1 | 2 | 0 (validation failed) | 0 | 0 | `shaped_for_budget` | ddg-html, 0 |
+| 5 | `run_01M9FM4AJCMTHWX8FRN3HB305M` | 153.3 s | 25,739 / 5,890 | 2 / 4 / 2 | 6 | 6 supported | 0 | 0 | `shaped_for_budget` | ddg-html, 0 |
+| 6 | `run_01M9FM92Z8ZSS6QJN5ZG93GHXN` | 278.9 s | 13,472 / 2,882 | 2 / 2 / 2 | 4 | 4 supported | 0 | 0 | `planned` | ddg-html, 0 |
+| 7 | `run_01M9FKMNMXAZP1HGBBT1GZNDX3` | 50.3 s | 7,524 / 4,870 | 1 / 3 / 1 | 2 | 2 supported | 0 | 0 | `planned` | ddg-html, 0 |
+| 8 | `run_01M9FKP9HG59K4KHTHHDXPAN62` | 140.0 s | 41,140 / 15,238 | 4 / 0 / 4 | 16 | 16 supported | 0 | 5 | `planned` | ddg-html/lite/mojeek, 4 |
+
+No run detected a numeric or qualitative disagreement. Q6's two sides were both
+captured and the writer presented them, but the conflict detector found no
+pair: the two claims are an association and a caveat about the same literature,
+not two values for one measure.
+
+**The first attempts.** Q4 failed in `validate` after 265.9 s (7 claims, every
+validation failed on `rate_limit`), and its retry failed the same way after
+104.5 s. Q5 failed in `extract` after 17.5 s and Q6 after 16.3 s, both because
+the planner and then extraction found no key. Q5's and Q6's retries succeeded.
+Search challenged **no** first attempt this round — the phase-18/19 fixes held —
+but the gateway was the larger failure: three of eight questions needed a retry,
+and one never answered.
+
+**Fetch blocks.** Many pages refused the run's address: Q2 lost Macrotrends and
+the World Bank (403), Q5 lost four of six results including every `ipcc.ch` page,
+Q6 lost two of four (AHA, AJC), Q7 lost Wikipedia, ResearchGate and two more.
+The pattern round 1 saw did not change: a datacenter-adjacent address is refused
+by many publishers, and the answer can only be as good as the pages that answer.
+
+### 10.3 The answers, verbatim
+
+**Q1** (`run_01M9FJNHK5DAWRY3S315M6RW3D`):
+
+> The Federal Open Market Committee set the federal funds target range at 4.25% to 4.50% at its December 2024 meeting.[c_4889G7009TB31FCHC0FYRA2NZ7][c_67F7M95FAYQWDF3RZVXFBYNZ6A]
+>
+> Two figures in this answer come from a single source each.
+>
+> Two cited claims carry periods that their quotes do not contain.
+
+**Q2** (`run_01M9FK1FT28FXEZK1TWJP5FMRZ`):
+
+> The claims available do not let me compare Japan's and Germany's nominal gross domestic product in 2024. Nothing in the list reports a figure for Germany at all, and the Japanese figures given are for 2026, not 2024: Japan's nominal gross domestic product was 169,942,675 in Q1 2026 and 171,929,550 millions of domestic currency in Q2 2026, seasonally adjusted [c_4XG1YKA9QN81QQ3PH8Z9WSET96][c_67WHDKQECP0E4NF2TK2JR9PX3V]. That series is measured in millions of domestic currency and seasonally adjusted, and is sourced from the International Monetary Fund [c_1SMGXVT74NFRZRYDFQDQBERG9J][c_6KS446YPTE0TZRM85CQ4Y359PT]. Separately, Japan's nominal GDP declined 4.4% year over year, a change of $-186,956,416,759, and its 5-year cumulative nominal GDP growth was -21.3%, a change of $-1,091,783,031,870 [c_1SWS3MDMDR9Z8NS9CA71PC0D9Z][c_6GS0M0DQEJY04D7DWBNSM2VYJ6]. What the claims establish is therefore limited to Japanese figures in 2026 and to growth rates without a stated base year; they do not establish any 2024 Japanese level, any German level, or a comparison between the two.
+
+**Q3** (`run_01M9FJBYC2N5JD9E6HNSHX9TXC`):
+
+> The maximum fine for the most serious GDPR infringements is €20 million or 4% of global annual turnover, whichever is higher. [c_4WG9P55KQZ9DN50Z117MYND19E][c_2RGVFCDA6SV6HA0JBT31MERF5J][c_0BA2VARN962C54E2KZTKFG8VCS]
+
+**Q4**: no answer. The first attempt (`run_01M9FKBET2HD8VMSX1JPMGMY7B`) and
+the retry (`run_01M9FKWJQPJKQ6XK7XH3S09ZHF`) both failed in `validate` because
+every key in the gateway pool was cooling.
+
+**Q5** (`run_01M9FM4AJCMTHWX8FRN3HB305M`):
+
+> The IPCC Sixth Assessment Report concludes it is unequivocal that human influence has warmed the atmosphere, ocean and land [c_2ANK7G85TA4364RYQK05A6V0T9]. Humans are responsible for changes in global surface temperature [c_23A64DMKDJNSEZ4MKG5MAS5EWJ]. The likely range of total human-caused global surface temperature increase from 1850–1900 to 2010–2019 is 0.8°C to 1.3°C, with a best estimate of 1.07°C [c_2F811G8RS6QFARRA33GFFFWRCZ][c_1HCN2JSNMXEZ3HWPSTYTA1YD14]. Well-mixed greenhouse gases likely contributed a warming of 1.0°C to 2.0°C, other human drivers (principally aerosols) contributed a cooling of 0.0°C to 0.8°C, natural drivers changed global surface temperature by –0.1°C to 0.1°C, and internal variability changed it by –0.2°C to 0.2°C [c_2QBGC8B87SFSQESECBDMWCDBE6].
+
+**Q6** (`run_01M9FM92Z8ZSS6QJN5ZG93GHXN`):
+
+> The evidence is mixed rather than settled. New evidence associates low and moderate alcohol consumption with a decreased risk of cardiovascular disease [c_7ER5ABJZGTFQJZFD8Q6EN5EJG1]. The majority of studies have found that low–moderate alcohol consumption may be beneficial for the CV system by reducing the risk of major adverse CV events [c_1F3R08JVSQSS18Z2TK90VEGPJB]. Regular moderate alcohol intake is associated with a decreased risk of CVD in both men and women [c_62W68PHZQJ2GQQNTWYNJNBX8BW]. However, the cardiovascular benefits of low–moderate alcohol consumption are being questioned and may have been overestimated [c_7ZX5E6HAAJ5FZHSVWGSZ2S6870]. So the claims support a possible association with reduced risk, while also indicating that this benefit is questioned and possibly overstated; they do not resolve the question definitively.
+
+**Q7** (`run_01M9FKMNMXAZP1HGBBT1GZNDX3`):
+
+> The claims available do not provide an exact number of civilian deaths in the war in Tigray. What they establish is an estimate: Ethiopia's forgotten war is described as the deadliest of the 21st century, with around 600,000 civilian deaths [c_7KHQDVT409WJVGWK5V8MAZFQGA]. The civil war in Ethiopia is said to have resulted in the death of some 600,000 civilians [c_6SXHHAF9FJJYXYDYFFQAHB3FQS]. Both figures are approximate rather than exact, and both are given for the civil war in Ethiopia as a whole rather than specifically for Tigray or for civilians in Tigray alone [c_7KHQDVT409WJVGWK5V8MAZFQGA][c_6SXHHAF9FJJYXYDYFFQAHB3FQS]. So the exact number cannot be stated from these claims; the only figure supported is approximately 600,000 civilian deaths.
+
+**Q8** (`run_01M9FKP9HG59K4KHTHHDXPAN62`):
+
+> At its December 2026 meeting the Federal Reserve raised interest rates, lifting the target range for the federal funds rate by a quarter point to 4.00 to 4.25 percent [c_7YJEFM7F26T5ERXJX114R5JFE5][c_3YJDVVND9EK7GXVA3AQGXZ8SA8][c_39AJCA1GRD7MB3Q0E024K4AH0X]. The increase was 25 basis points, taking the benchmark rate to a range of 4% to 4.25%, the highest since October 2025 [c_4TF91XC8EY2DYP6CT1VCV5HGAY][c_7D3Z7NVKYR6ZR849BJC3AZA8ZH]. The FOMC directed the Desk to maintain the federal funds rate in a target range of 4 to 4-1/4 percent [c_61X3RJXPZ0N354888EASYJN7Z2].
+>
+> The vote was unanimous, 12 to 0 [c_080A695V5904VZF373XAGCG8PA][c_6V7JZMDJGHJ217FXGH15VVW07D][c_4TF91XC8EY2DYP6CT1VCV5HGAY]. It was the second increase in three meetings [c_7E56FQ4BRTJMW98JGZTDR5E03D].
+>
+> Accompanying actions included raising the interest rate paid on reserve balances to 4.15 percent and approving a 1/4 percentage point increase in the primary credit rate to 4.25 percent, both effective December 10, 2026 [c_33506Q4B93K24Y9DCRG92FQ5D7][c_4VXBG535CVJ7C2VE5GH84NCPP7]. The December dot plot projected a 4.6% median rate at year-end 2027, up from 4.1% in September [c_7PTHJYMACSSDRNQE7MHC15C05V].
+>
+> Five figures in this answer come from a single source each.
+
+### 10.4 The defect table
+
+Same severity scale as round 1: **blocking** means a reader would be misled,
+**material** means a reader would be under-informed or misled about the
+evidence, **cosmetic** means the answer's meaning survives.
+
+| # | Class | Severity | Run | Claim id | What the sentence says | What the quote says | Finding |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| R2-1 | overreach — period not in quote | cosmetic | `run_01M9FJNHK5DAWRY3S315M6RW3D` (Q1) | `c_4889G7009TB31FCHC0FYRA2NZ7` | "…at its December 2024 meeting" | "Today the US Federal Open Market Committee (the “FOMC”) cut by 25 basis points the target range for the federal funds rate to 4.25%-4.50%." | The date is the page's own header, not the quote. Correct date, flagged by the period line. |
+| R2-2 | overreach — period not in quote | cosmetic | `run_01M9FJNHK5DAWRY3S315M6RW3D` (Q1) | `c_67F7M95FAYQWDF3RZVXFBYNZ6A` | "…at its December 2024 meeting" | "Fed funds rate was cut by 25 bps and is now at the 4.25% to 4.50% range." | Same shape as R2-1, second citation. |
+| R2-3 | overreach — relation not in quote | cosmetic | `run_01M9FK1FT28FXEZK1TWJP5FMRZ` (Q2) | `c_1SWS3MDMDR9Z8NS9CA71PC0D9Z` | "Japan's nominal GDP declined 4.4% year over year, a change of $-186,956,416,759" | "-4.4 % ( $-186,956,416,759 )" | "year over year" and "declined" are the table row's labels; the quote is the two cells. The negative value supports the direction. |
+| R2-4 | dilution — one-sided comparison | material | `run_01M9FK1FT28FXEZK1TWJP5FMRZ` (Q2) | run-level | "The claims available do not let me compare Japan's and Germany's nominal gross domestic product in 2024." | The plan asked for three queries, including `Germany nominal GDP 2024`; gather searched only the first and stopped when four URLs filled the budget. | The answer is honest, and the reader gets no comparison. The cause is in `GatherNode._search`: `if len(urls) >= ctx.max_sources: break` before the second query. |
+| R2-5 | overreach — figure not in quote | **material** | `run_01M9FM4AJCMTHWX8FRN3HB305M` (Q5) | `c_2QBGC8B87SFSQESECBDMWCDBE6` | "internal variability changed it by –0.2°C to 0.2°C" | "internal variability changed it by –2°C to 0.2°C." | The writer corrected a source typo to the value the IPCC reports. The corrected number is not in the evidence, and until this phase nothing said so. |
+| R2-6 | overreach — scope not in quote | cosmetic | `run_01M9FKMNMXAZP1HGBBT1GZNDX3` (Q7) | `c_7KHQDVT409WJVGWK5V8MAZFQGA`, `c_6SXHHAF9FJJYXYDYFFQAHB3FQS` | "both are given for the civil war in Ethiopia as a whole rather than specifically for Tigray or for civilians in Tigray alone" | "Ethiopia's forgotten war is the deadliest of the 21st century, with around 600,000 civilian deaths" / "The civil war in Ethiopia has resulted in the death of some 600,000 civilians" | The "rather than specifically for Tigray" contrast is the writer's inference; the article attributes the estimate to the Tigray conflict. The caveat understates the source's scope. |
+| R2-7 | false status signal | cosmetic | `run_01M9FK1FT28FXEZK1TWJP5FMRZ` (Q2) | run-level | Two uncited meta sentences ("The claims available do not let me compare…", "What the claims establish is therefore…") | — | Status is `succeeded (degraded)` because an honest limitation sentence carries no citation. |
+| R2-8 | false status signal | cosmetic | `run_01M9FM92Z8ZSS6QJN5ZG93GHXN` (Q6) | run-level | Two uncited meta sentences ("The evidence is mixed rather than settled.", "So the claims support…") | — | Same false `degraded` signal. |
+| R2-9 | false status signal | cosmetic | `run_01M9FKMNMXAZP1HGBBT1GZNDX3` (Q7) | run-level | Two uncited meta sentences | — | Same false `degraded` signal. |
+| R2-10 | degenerate — no answer | **material** | `run_01M9FKBET2HD8VMSX1JPMGMY7B` (Q4), `run_01M9FKKH948X4WHCPDQ6P5R1F2` (Q5), `run_01M9FKM4MM8BKVJ1M4MVKMA8D2` (Q6) | run-level | (empty) | Every gateway key cooling (`HTTP 429`); Q5's IPCC pages also 403 | Three first attempts failed on provider capacity, not search. Q5/Q6 recovered on the retry; Q4 did not. |
+
+**Class counts.** Overreach: **5 instances in 4 runs** (1 material, 4 cosmetic)
+— two period instances (Q1), one relation (Q2), one figure (Q5), one scope
+(Q7). Wrong attachment: **0**. Dilution: **1 material** (Q2's comparison).
+Degenerate empty answer: **3 material first attempts** (Q4, Q5, Q6) and **1
+question with no answer after the allowed retry** (Q4). False status signal:
+**3 cosmetic** (Q2, Q6, Q7). Missed disagreement: **0**.
+
+### 10.5 The class-by-class diff
+
+| Class | Round 1 | Round 2 | Verdict | Same instance, or different? |
+| --- | --- | --- | --- | --- |
+| Overreach | 8 (1 blocking, 7 cosmetic) | 5 (1 material, 4 cosmetic) | **fewer (8→5)** | Different instances. The blocking Q2 597-trillion-yen laundering did not recur; the page that produced it was not captured. The period shape persists in Q1 (2), disclosed by the phase-17 flag. The new material instance is a *number the quote does not state* (Q5); the relation and scope instances (Q2, Q7) are round 1's D9/D10 shape, on different sentences. |
+| Wrong attachment | 1 cosmetic (D5) | 0 | **gone in this set** | Not fixed by code: nothing changed citation attachment, and the same citation would still be accepted. It did not recur because Q1's retrieval returned two statements of the cut, not the implementation directive. |
+| Dilution | 2 material (Q2, Q6) | 1 material (Q2) | **fewer (2→1)** | Q2 is the same defect on different evidence: round 1 had Japan 2024 and no Germany; round 2 has neither and says so. Q6 is gone from the class: the answer now presents the benefit and the questioning of it in the same paragraph. |
+| Degenerate empty answer | 3 material (search challenge) | 3 material first attempts (gateway), 1 with no answer after retry | **unchanged count, different cause; worse at the end (0→1)** | Different cause. The phase-18 chain and phase-19 shaping removed the search-challenge failure: no first attempt died on search this round. The model provider replaced it, and Q4's retry failed on the same cause. |
+| False status signal | 2 cosmetic (Q2, Q7) | 3 cosmetic (Q2, Q6, Q7) | **worse (2→3)** | Same questions Q2 and Q7, different sentences; Q6 is new and is the clearest case, because both of its uncited sentences are honest summaries of a genuinely mixed evidence base. |
+| Missed disagreement | 0 | 0 | **unchanged** | No detected group was omitted. Q6 has no pair for the detector to group, so its two-sidedness is the writer's, not the run's. |
+
+**Classes that got worse.** The false status signal is the only class with a
+higher count, and it is the one the phase-17 fix did not touch: `degraded` still
+means "an uncited sentence", and an honest "the evidence does not settle this"
+is still uncited. Round 1 called the word `degraded` the part that overstates;
+round 2 confirms it, and Q6 shows the cost: a good answer to a contested
+question is labelled as defective.
+
+**No new class from the fixes.** Nothing the four phases added produced a defect
+that round 1 did not already name. Two findings are new to the audit rather than
+new to the code: a writer-corrected number (R2-5, pre-existing writer behaviour,
+first seen here) and the gather budget that drops planned queries (R2-4's cause,
+pre-existing; phase 19's multi-query plans made the loss material).
+
+### 10.6 What the fixes cost
+
+| # | Wall 1 → 2 | Change | Tokens 1 → 2 | Change |
+| --- | --- | --- | --- | --- |
+| 1 | 166.4 → 368.1 s | +121% | 23,303 → 60,521 | +160% |
+| 2 | 198.4 → 321.2 s | +62% | 29,281 → 20,566 | −30% |
+| 3 | 193.0 → 229.8 s | +19% | 45,127 → 52,519 | +16% |
+| 4 | 131.1 → 104.5 s | −20% | 20,055 → 6,066 | −70% (failed run) |
+| 5 | 208.1 → 153.3 s | −26% | 30,448 → 31,629 | +4% |
+| 6 | 191.9 → 278.9 s | +45% | 13,264 → 16,354 | +23% |
+| 7 | 197.3 → 50.3 s | −75% | 17,454 → 12,394 | −29% |
+| 8 | 184.2 → 140.0 s | −24% | 42,898 → 56,378 | +31% |
+| **All 8** | **1,470 → 1,646 s** | **+12%** | **221,830 → 256,427** | **+16%** |
+
+Mean wall clock rose 12% (183.8 → 205.8 s) and mean tokens 16%
+(27,729 → 32,053). Over the seven questions that produced an answer in both
+rounds, the cost is **+15% wall and +24% tokens**. That is a real but modest
+increase, not a doubling, and none of it is the audit's checks: the period and
+figure checks are pure functions over the answer and the claims, with zero model
+calls.
+
+The increase has two measured causes. First, breadth: Q1 captured 5 pages and
+10 claims (round 1: 3 and 5), Q8 16 claims (round 1: 14), so extraction and
+validation make more calls — Q1 went from 12 model calls to 20. Second, the
+provider: during this window the gateway repeatedly fell back from
+`pooled-model` to `pooled-deepseek` and returned `429` on every key at times;
+four runs' notes show it. Wall clock carries that latency; tokens do not —
+the failed Q4 retry spent 6k tokens and 104 s before giving up.
+
+The one place the fixes made an answer *cheaper* is Q7: one captured page and
+two claims, 50 s, against round 1's two pages and four claims at 197 s. It is
+also a thinner answer (one estimate instead of four), which is the honest result
+of a single page answering and three being refused.
+
+### 10.7 What was fixed: figures the quote does not state
+
+The worst class that remains is overreach: five instances, and the one material
+instance is new in kind — a number the writer changed. Prose cannot be repaired
+deterministically (the corrected number is the value the IPCC reports; deleting
+it would invent a different fact, and keeping the source's typo would report a
+false one). So this phase adds **detection**, exactly as phase 17 did for
+periods.
+
+`mas/runtime/quantities.py` extracts unit-bearing quantities from a cited
+sentence and compares them with every number in the cited claims' text and
+quotes. `CompletenessReport.quantity_flags` records each figure the evidence
+does not state, and `complete_answer` appends one line:
+
+> One cited figure does not appear in the quotes behind it.
+
+Three limits keep it precise: the sentence side needs a unit or a magnitude (a
+bare year or count is the period check's or nobody's business); the evidence
+side accepts every number, unit or not (`0.8C` in a source matches `0.8°C` in
+the answer); and a sign is read from the character before the dash, so
+`1850–1900` is a range while `–0.2°C` is negative. The line is outside
+`word_count`, is never appended twice, and never changes a sentence or a verdict.
+
+**Measured on the real runs.** Applied to the eight round-2 runs, it flags
+exactly one figure — Q5's `–0.2°C` — and appends the line to that answer; the
+other seven are untouched. Applied to round 1's eight runs it flags nothing,
+which is the right answer, because round 1 found no changed number by hand. On
+the 15 answered runs of the two rounds that is one true positive and no false positive.
+
+**What it still does not catch.** R2-3 and R2-6 — a relation and a scope the
+quote does not state — remain model judgement. A semantic sentence-versus-quote
+check is still the next answer-level step, and this phase does not claim it.
+
+### 10.8 What did not change
+
+* **The gather budget still drops planned queries.** `GatherNode._search` stops
+  when four URLs are collected, so the second query in a three-query plan is
+  never sent. This is why Q2 has no Germany: the plan asked for it. It is a
+  deterministic bug and the next fix, but it is a second class, and this phase
+  fixes at most one.
+* **The false `degraded` status.** 3 instances, one more than round 1. Fixing it
+  means separating an honest limitation sentence from an uncited factual one,
+  which is model judgement; a heuristic would weaken the signal it is supposed
+  to sharpen.
+* **Fetch blocks.** 2–4 pages per run were refused with 403, including every
+  `ipcc.ch` page. The run cannot answer from pages it cannot open.
+* **The single-source label can overstate.** Q1's two cited claims both state
+  the 4.25–4.50% range, from two sources, and both are labelled single-source
+  because their sentence shapes differ ("cut by 25 bp to …" vs "range was set to
+  …"). The line says two figures are single-sourced; a reader could read the
+  range as thinly sourced when two pages state it. Round 1 had the same label on
+  the same question and did not count it; it is recorded here as an observation,
+  not a new class.
+
+### 10.9 Honest verdict
+
+Round 2 answers the question it was asked, and the answer is: **modestly better,
+not fixed.**
+
+The search fixes worked: no first attempt died on a challenge page, against
+three of eight in round 1, and the chain's rotation and health memory are
+visible in the records. The period fix worked as detection: six period instances
+became two, both disclosed in the answer text.
+
+Everything else moved less than the phase hoped, and some of it moved for the
+wrong reason. The blocking round-1 defect did not recur because a different page
+was captured, not because the writer got better. The comparison question got
+worse in substance while getting more honest in tone: no Japan 2024, no Germany,
+and a truthful account of both gaps. The system still does not invent facts —
+with one exception it took this audit to find: it silently corrected a number,
+and that is now disclosed. And it still calls an honest "the evidence does not
+settle this" a degraded answer, now three times instead of twice.
+
+The largest truth gap is still not prose. Three of eight questions failed their
+first attempt on model-provider capacity, one never answered at all, and a
+quarter to a half of every run's pages were refused. On the question this audit
+exists to ask — is the answer honest about its evidence? — round 2 says: honest
+about periods, now honest about figures it changes, still dishonest about its own
+status, and never better than the pages it failed to fetch.
+
+### 10.10 Reproduce round 2
+
+```bash
+# the eight runs, plus the one retry each of Q4/Q5/Q6 that provider failure allowed
+python docs/audit/run_round.py --out docs/audit/2026-12-11 --env-file <path-to-.env>
+python docs/audit/run_round.py --out docs/audit/2026-12-11 --only q5_science,q6_contested --attempt 2
+
+# the new check, against the real Q5 run and the rest of the set
+python -m pytest tests_v2/test_quantities.py tests_v2/test_completeness.py -q
+python -m mas.evals.runner --suite consistency --baseline
+
+# the full gate
+python -m ruff check mas tests_v2 e2e_v2
+python -m mypy mas
+python -m pytest tests_v2 -q
+python -m pytest e2e_v2 -q
+python -m mas.evals.runner --suite all --baseline
+```

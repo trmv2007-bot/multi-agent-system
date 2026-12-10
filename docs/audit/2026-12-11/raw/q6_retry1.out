@@ -1,0 +1,29 @@
+run      run_01M9FM92Z8ZSS6QJN5ZG93GHXN
+question Does moderate alcohol consumption reduce the risk of cardiovascular disease?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD        VALUE
+phase        finish
+status       succeeded (degraded)
+sources      2 captured, 2 analysed, 2 failed
+claims       4 extracted, 0 reused, 0 rejected
+verdicts     supported 4 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s)
+plan         planned · 3 queries: "moderate alcohol consumption cardiovascular disease risk", "alcohol and heart disease meta-analysis", "moderate drinking CVD protective effect study"
+search       1 query, served by duckduckgo-html 1, deprioritised duckduckgo-lite, mojeek
+cache        2 of 2 captured page(s) reused, with their capture age
+answer       113 words, 4 cited claims, 4 cited / 2 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+cost       unpriced (13,472 prompt / 2,882 completion tokens)
+wall       278.9 s
+
+ANSWER
+The evidence is mixed rather than settled. New evidence associates low and moderate alcohol consumption with a decreased risk of cardiovascular disease [c_7ER5ABJZGTFQJZFD8Q6EN5EJG1]. The majority of studies have found that low–moderate alcohol consumption may be beneficial for the CV system by reducing the risk of major adverse CV events [c_1F3R08JVSQSS18Z2TK90VEGPJB]. Regular moderate alcohol intake is associated with a decreased risk of CVD in both men and women [c_62W68PHZQJ2GQQNTWYNJNBX8BW]. However, the cardiovascular benefits of low–moderate alcohol consumption are being questioned and may have been overestimated [c_7ZX5E6HAAJ5FZHSVWGSZ2S6870]. So the claims support a possible association with reduced risk, while also indicating that this benefit is questioned and possibly overstated; they do not resolve the question definitively.
+
+NOTES
+- plan: the planner returned 3 queries: 'moderate alcohol consumption cardiovascular disease risk', 'alcohol and heart disease meta-analysis', 'moderate drinking CVD protective effect study'
+- gather: reused the capture of https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/ from 11 minutes ago
+- gather: reused the capture of https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/ from 11 minutes ago
+- gather: https://www.ajconline.org/article/S0002-9149%2825%2900590-9/fulltext was not usable (http 403)
+- gather: https://www.ahajournals.org/doi/10.1161/CIR.0000000000001341 was not usable (http 403)
+- breadth: no uncorroborated claim worth a second look

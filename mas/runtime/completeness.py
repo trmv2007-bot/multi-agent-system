@@ -40,6 +40,7 @@ from mas.agents.writer import Answer, ConflictOutcome, SentenceClass, sentence_s
 from mas.ledger.models import Claim, ConflictRecord
 from mas.runtime.consistency import parse_signature
 from mas.runtime.periods import clause_spans, period_tokens
+from mas.runtime.quantities import missing_quantities, quantities_stated
 
 Corroboration = Literal["corroborated", "single_source", "conflict"]
 """How many independent sources stand behind one figure.
@@ -113,6 +114,26 @@ class PeriodFlag(BaseModel):
     quote: str = ""
 
 
+class QuantityFlag(BaseModel):
+    """One unit-bearing figure in a cited sentence that its evidence does not state.
+
+    The sentence may cite several claims; the check is against all of them, so a
+    figure one cited claim carries is supported. ``value`` is the figure as the
+    answer wrote it (``-0.2°C``), not a normalised number, because the reader
+    needs to recognise it in the sentence. The flag never says the figure is
+    wrong — a writer may have corrected a source's typo — only that the quoted
+    evidence does not contain it.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    sentence_index: int = Field(ge=0)
+    claim_ids: list[str] = Field(default_factory=list)
+    value: str = ""
+    normalised: float = 0.0
+    sentence: str = ""
+
+
 class CompletenessReport(BaseModel):
     """The answer's completeness record: sentence classes, corroboration, outcome.
 
@@ -141,6 +162,8 @@ class CompletenessReport(BaseModel):
     unresolved: list[UnresolvedGroup] = Field(default_factory=list)
     period_flags: list[PeriodFlag] = Field(default_factory=list)
     """Periods the answer attributes to a claim that its quote does not state."""
+    quantity_flags: list[QuantityFlag] = Field(default_factory=list)
+    """Figures the answer states that its cited claims' evidence does not state."""
     appended: list[str] = Field(default_factory=list)
     """The lines code added at the end of the answer, in the order added."""
 
@@ -393,6 +416,48 @@ def period_line(count: int) -> str:
     return f"{_number(count)} cited claims carry periods that their quotes do not contain."
 
 
+def find_quantity_flags(
+    answer: Answer, claims: Sequence[Claim]
+) -> list[QuantityFlag]:
+    """Every cited sentence figure that none of its cited claims' evidence states.
+
+    The check is per sentence, against the union of the cited claims' text and
+    quotes: a sentence that cites two claims for its two figures is supported if
+    each figure is in one of them. Only cited sentences are checked, because an
+    uncited sentence is already visible as uncited.
+    """
+    by_id = {claim.claim_id: claim for claim in claims}
+    flags: list[QuantityFlag] = []
+    spans = sentence_spans(answer.text)[: len(answer.sentences)]
+    for record, (start, end) in zip(answer.sentences, spans):
+        markers = [marker for marker in record.markers if marker in by_id]
+        if not markers:
+            continue
+        sentence = answer.text[start:end]
+        evidence: set[float] = set()
+        for marker in markers:
+            claim = by_id[marker]
+            evidence |= quantities_stated(f"{claim.text}\n{claim.quote}")
+        for value, display in sorted(missing_quantities(sentence, evidence).items()):
+            flags.append(
+                QuantityFlag(
+                    sentence_index=record.index,
+                    claim_ids=markers,
+                    value=display,
+                    normalised=value,
+                    sentence=sentence.strip(),
+                )
+            )
+    return flags
+
+
+def quantity_line(count: int) -> str:
+    """The one sentence that says how many figures the quotes do not state."""
+    if count == 1:
+        return "One cited figure does not appear in the quotes behind it."
+    return f"{_number(count)} cited figures do not appear in the quotes behind them."
+
+
 def complete_answer(
     answer: Answer,
     claims: Sequence[Claim],
@@ -416,6 +481,7 @@ def complete_answer(
     unresolved = unresolved_groups(conflicts, cited, answer.conflicts)
     conclusion = conclusion_of(unresolved, conflicts)
     periods = find_period_flags(answer, claims)
+    quantities = find_quantity_flags(answer, claims)
 
     appended: list[str] = []
     text = answer.text
@@ -427,6 +493,8 @@ def complete_answer(
             lines.append(unresolved_line(unresolved))
         if periods:
             lines.append(period_line(len(periods)))
+        if quantities:
+            lines.append(quantity_line(len(quantities)))
         for line in lines:
             if line in answer.appended or text.rstrip().endswith(line):
                 continue
@@ -446,6 +514,7 @@ def complete_answer(
         conflicted=conflicted,
         unresolved=unresolved,
         period_flags=periods,
+        quantity_flags=quantities,
         appended=appended,
     )
     if appended:
@@ -491,13 +560,16 @@ __all__ = [
     "Conclusion",
     "Corroboration",
     "PeriodFlag",
+    "QuantityFlag",
     "UnresolvedGroup",
     "assess_corroboration",
     "complete_answer",
     "conclusion_of",
     "corroborating_claim_ids",
     "find_period_flags",
+    "find_quantity_flags",
     "period_line",
+    "quantity_line",
     "sentence_counts",
     "single_source_line",
     "unresolved_groups",

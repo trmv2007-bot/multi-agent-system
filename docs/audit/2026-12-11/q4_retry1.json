@@ -1,0 +1,242 @@
+{
+  "run_id": "run_01M9FKWJQPJKQ6XK7XH3S09ZHF",
+  "question": "What were Apple's total net sales and net income in the fourth quarter of fiscal 2024?",
+  "status": "failed",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "validate",
+  "started_at": "2026-12-10T09:17:27.686003Z",
+  "completed_at": "2026-12-10T09:19:12.139269Z",
+  "wall_ms": 104470,
+  "wall_s": 104.5,
+  "tokens": {
+    "prompt": 3199,
+    "completion": 2867,
+    "total": 6066
+  },
+  "counters": {
+    "model_calls": 7,
+    "retries": 6,
+    "sources_fetched": 4,
+    "sources_failed": 0,
+    "sources_reused": 3,
+    "claims_requested": 2,
+    "claims_extracted": 2,
+    "claims_reused": 0,
+    "claims_rejected": 0,
+    "extract_failures": 3,
+    "extractions_reused": 0,
+    "extractions_retried": 0,
+    "fetch_refusals": 0,
+    "sources_analysed": 1,
+    "sources_unanalysed": 3,
+    "validations_failed": 2,
+    "verdicts": {
+      "supported": 0,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 0
+    },
+    "signatures": 0,
+    "unsigned_claims": 0,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 0,
+    "qualitative_judged": 0,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0
+  },
+  "plan_path": "shaped_for_budget",
+  "queries": [
+    "Apple's total net sales income fiscal 2024",
+    "Apple Q4 fiscal 2024 net sales net income",
+    "Apple fourth quarter 2024 earnings results"
+  ],
+  "search": {
+    "queries": [
+      {
+        "query": "Apple's total net sales income fiscal 2024",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2291
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": [
+          {
+            "provider": "duckduckgo-html",
+            "reason": "challenged 1 minute ago, 4 in a row; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 87,
+            "consecutive_challenges": 4
+          },
+          {
+            "provider": "duckduckgo-lite",
+            "reason": "challenged 1 minute ago, 6 in a row; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 87,
+            "consecutive_challenges": 6
+          },
+          {
+            "provider": "mojeek",
+            "reason": "challenged 1 minute ago, 6 in a row; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 87,
+            "consecutive_challenges": 6
+          }
+        ]
+      }
+    ],
+    "providers": [
+      {
+        "provider": "duckduckgo-html",
+        "attempts": 1,
+        "served": 1,
+        "empty": 0,
+        "failures": 0
+      }
+    ],
+    "deferred": [
+      {
+        "provider": "duckduckgo-html",
+        "passes": 1,
+        "reason": "challenged 1 minute ago, 4 in a row; cooling for 10 min, so it was tried last"
+      },
+      {
+        "provider": "duckduckgo-lite",
+        "passes": 1,
+        "reason": "challenged 1 minute ago, 6 in a row; cooling for 10 min, so it was tried last"
+      },
+      {
+        "provider": "mojeek",
+        "passes": 1,
+        "reason": "challenged 1 minute ago, 6 in a row; cooling for 10 min, so it was tried last"
+      }
+    ],
+    "attempts": 1,
+    "rotations": 0,
+    "retries": 0,
+    "shaped_retries": 0,
+    "served": 1,
+    "no_results": 0,
+    "unavailable": 0
+  },
+  "notes": [
+    "plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: \"Apple's total net sales income fiscal 2024\", 'Apple Q4 fiscal 2024 net sales net income', 'Apple fourth quarter 2024 earnings results'",
+    "gather: reused the capture of https://www.apple.com/newsroom/pdfs/fy2024-q4/FY24_Q4_Consolidated_Financial_Statements.pdf from 8 minutes ago",
+    "gather: reused the capture of https://www.sec.gov/Archives/edgar/data/320193/000032019325000008/aapl-20241228.htm from 8 minutes ago",
+    "gather: reused the capture of https://www.apple.com/newsroom/pdfs/fy2025-q4/FY25_Q4_Consolidated_Financial_Statements.pdf from 9 minutes ago",
+    "extract: source https://www.sec.gov/Archives/edgar/data/320193/000032019325000008/aapl-20241228.htm failed: role 'extract' exhausted after 6 attempt(s) on gateway:pooled-model, gateway:pooled-deepseek; last kind rate_limit: gateway HTTP 429 (rate_limit): {\"detail\":\"All provider keys are invalid or cooling down: CUSTOM_KEY_67555C1C: cooldown 58s (503 upstream unavailable; key paused 60s); CUSTOM_KEY_77CDA8B3: cooldown 27s (upstream timeout after 60s; k",
+    "extract: source https://corpdigest.com/blog/apple-revenue-breakdown failed: role 'extract' exhausted after 0 attempt(s) on no link; last kind rate_limit: circuit open for gateway:pooled-deepseek",
+    "extract: source https://www.apple.com/newsroom/pdfs/fy2025-q4/FY25_Q4_Consolidated_Financial_Statements.pdf failed: role 'extract' exhausted after 0 attempt(s) on no link; last kind rate_limit: circuit open for gateway:pooled-deepseek"
+  ],
+  "fresh": false,
+  "sources": {
+    "s_01M9FKCNFNNVY5RGH8T65MMVT3": {
+      "url": "https://www.apple.com/newsroom/pdfs/fy2024-q4/FY24_Q4_Consolidated_Financial_Statements.pdf",
+      "final_url": "https://www.apple.com/newsroom/pdfs/fy2024-q4/FY24_Q4_Consolidated_Financial_Statements.pdf",
+      "status": 200,
+      "sha256": "bbfef87fcacca0d65e060ef956c28ec87a156fe8c47e5a4bae374410ecc63822",
+      "chars": 7909,
+      "analysis": "analysed",
+      "analysis_claims": 2,
+      "analysis_reason": "",
+      "reused": true,
+      "age_s": 528,
+      "error": null
+    },
+    "s_01M9FKD2AQ0W71NJQKWKB9062Z": {
+      "url": "https://www.sec.gov/Archives/edgar/data/320193/000032019325000008/aapl-20241228.htm",
+      "final_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019325000008/aapl-20241228.htm",
+      "status": 200,
+      "sha256": "5f2ea51c3fc58467279f71a95ff4d5ab9958b55e90e4c9038fbfcf860e4cd90c",
+      "chars": 72307,
+      "analysis": "unanalysed",
+      "analysis_claims": 0,
+      "analysis_reason": "rate_limit",
+      "reused": true,
+      "age_s": 515,
+      "error": null
+    },
+    "s_01M9FKWVS9NXJ5KR46XR9NHEZ3": {
+      "url": "https://corpdigest.com/blog/apple-revenue-breakdown",
+      "final_url": "https://corpdigest.com/blog/apple-revenue-breakdown",
+      "status": 200,
+      "sha256": "d1086c26ee6fe10fae3357f7152dc0e0bbab185ffdb6caed39ca26da1b99851a",
+      "chars": 6589,
+      "analysis": "unanalysed",
+      "analysis_claims": 0,
+      "analysis_reason": "rate_limit",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9FKBZGFCEC9JG3G7SYH1Q1H": {
+      "url": "https://www.apple.com/newsroom/pdfs/fy2025-q4/FY25_Q4_Consolidated_Financial_Statements.pdf",
+      "final_url": "https://www.apple.com/newsroom/pdfs/fy2025-q4/FY25_Q4_Consolidated_Financial_Statements.pdf",
+      "status": 200,
+      "sha256": "aa154c57c6523f22e500182cc7edbaadbee43626811f42c04063a040ae743294",
+      "chars": 7870,
+      "analysis": "unanalysed",
+      "analysis_claims": 0,
+      "analysis_reason": "rate_limit",
+      "reused": true,
+      "age_s": 553,
+      "error": null
+    }
+  },
+  "claims": [
+    {
+      "claim_id": "c_0BZVPX9P7GCJRGHXRF665GVMBM",
+      "source_id": "s_01M9FKCNFNNVY5RGH8T65MMVT3",
+      "source_url": "https://www.apple.com/newsroom/pdfs/fy2024-q4/FY24_Q4_Consolidated_Financial_Statements.pdf",
+      "source_sha256": "bbfef87fcacca0d65e060ef956c28ec87a156fe8c47e5a4bae374410ecc63822",
+      "text": "Apple's total net sales for the three months ended September 28, 2024 were $94,930 million.",
+      "quote": "Three Months Ended Twelve Months Ended\nSeptember 28,\n2024\nSeptember 30,\n2023\nSeptember 28,\n2024\nSeptember 30,\n2023\nNet sales:\nProducts $ 69,958 $ 67,184 $ 294,866\n$ 298,085\nServices 24,972 22,314 96,169 85,200\nTotal net sal es (1) 94,930 89,498 391,035 383,285",
+      "quote_offset": 167,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-10T09:17:37.008431Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "unvalidated"
+      },
+      "quote_context": "Apple Inc.\nCONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS (Unaudited)\n(In millions, except number of shares, which are reflected in thousands, and per-share amounts)\nThree Months Ended Twelve Months Ended\nSeptember 28,\n2024\nSeptember 30,\n2023\nSeptember 28,\n2024\nSeptember 30,\n2023\nNet sales:\nProducts $ 69,958 $ 67,184 $ 294,866\n$ 298,085\nServices 24,972 22,314 96,169 85,200\nTotal net sal es (1) 94,930 89,498 391,035 383,285\nCost of sales:\nProducts 44,566 42,586 185,233 189,282\nServices 6,485 6,485 25,119 24,855\nTotal cost of sal es 51,051 49,071 210,352 214,137\nGross margin 43,879 40,427 180,683 169,148\nOperating expenses:\nResearch and development 7,765 7,307 31,370 29,915\nSelling, general and administrative 6,523 6,151 26,097 24,932\nTotal operat i ng expenses 14,288 13,458 57,467 54,847\nOperating income 29,591 26,969 123,216 114,301\nOther income/(expense"
+    },
+    {
+      "claim_id": "c_0ARJJY36MWG97R3JH7E412JSVP",
+      "source_id": "s_01M9FKCNFNNVY5RGH8T65MMVT3",
+      "source_url": "https://www.apple.com/newsroom/pdfs/fy2024-q4/FY24_Q4_Consolidated_Financial_Statements.pdf",
+      "source_sha256": "bbfef87fcacca0d65e060ef956c28ec87a156fe8c47e5a4bae374410ecc63822",
+      "text": "Apple's net income for the three months ended September 28, 2024 was $14,736 million.",
+      "quote": "Three Months Ended Twelve Months Ended\nSeptember 28, 2024 September 28, 2024\nAs Reported\n(GAAP) Non-GAAP\nAdjustments (a) As Adjusted\n(Non-GAAP) As Reported\n(GAAP) Non-GAAP\nAdjustments (a) As Adjusted\n(Non-GAAP)\nIncome before provision for income taxes $ 29,610 $ \u2014 $ 29,610 $ 123,485 $ \u2014 $ 123,485\nProvision for income taxes 14,874 (10,246) (b) 4,628 29,749 (10,246) (b) 19,503\nNet income $ 14,736 $ 10,246 (b) $ 24,982 $ 93,736 $ 10,246 (b) $ 103,982",
+      "quote_offset": 5543,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-10T09:17:37.008431Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "unvalidated"
+      },
+      "quote_context": " (77,550)\nProceeds from issuance of term debt, net \u2014 5,228\nRepayments of term debt (9,958) (11,151)\nProceeds from/(Repayments of) commercial paper, net 3,960 (3,978)\nOther (361) (581)\nCash used in financing activities (121,983) (108,488)\nIncrease/(Decrease) in cash, cash equivalents, and restricted cash and cash equivalents (794) 5,760\nCash, cash equivalents, and restricted cash and cash equivalents, ending balances $ 29,943 $ 30,737\nSupplemental cash flow disclosure:\nCash paid for income taxes, net $ 26,102 $ 18,679\n\nApple Inc.\nRECONCILIATION OF NON-GAAP TO GAAP RESULTS OF OPERATIONS (Unaudited)\n(In millions, except number of shares, which are reflected in thousands, and per-share amounts)\nThree Months Ended Twelve Months Ended\nSeptember 28, 2024 September 28, 2024\nAs Reported\n(GAAP) Non-GAAP\nAdjustments (a) As Adjusted\n(Non-GAAP) As Reported\n(GAAP) Non-GAAP\nAdjustments (a) As Adjusted\n(Non-GAAP)\nIncome before provision for income taxes $ 29,610 $ \u2014 $ 29,610 $ 123,485 $ \u2014 $ 123,485\nProvision for income taxes 14,874 (10,246) (b) 4,628 29,749 (10,246) (b) 19,503\nNet income $ 14,736 $ 10,246 (b) $ 24,982 $ 93,736 $ 10,246 (b) $ 103,982\nDiluted earnings per share $ 0.97 $ 0.67 (c) $ 1.64 $ 6.08 $ 0.67 (c) $ 6.75\nShares used in computing diluted earnings per share 15,242,853 \u2014 15,242,853 15,408,095 \u2014 15,408,095\n(a) These adjustments reconcile certain of the Company\u2019s GAAP results o"
+    }
+  ],
+  "answer": {
+    "text": "",
+    "word_count": 0,
+    "cited_claim_ids": [],
+    "stripped_citations": 0,
+    "sentences": [],
+    "appended": [],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": null,
+  "breadth": null,
+  "qualitative": null
+}

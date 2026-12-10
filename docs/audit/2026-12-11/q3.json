@@ -1,0 +1,661 @@
+{
+  "run_id": "run_01M9FJBYC2N5JD9E6HNSHX9TXC",
+  "question": "What is the maximum fine under the EU General Data Protection Regulation for the most serious infringements?",
+  "status": "succeeded",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "finish",
+  "started_at": "2026-12-10T08:50:53.962813Z",
+  "completed_at": "2026-12-10T08:54:43.724419Z",
+  "wall_ms": 229832,
+  "wall_s": 229.8,
+  "tokens": {
+    "prompt": 43413,
+    "completion": 9106,
+    "total": 52519
+  },
+  "counters": {
+    "model_calls": 17,
+    "retries": 0,
+    "sources_fetched": 4,
+    "sources_failed": 1,
+    "sources_reused": 0,
+    "claims_requested": 10,
+    "claims_extracted": 8,
+    "claims_reused": 0,
+    "claims_rejected": 2,
+    "extract_failures": 0,
+    "extractions_reused": 0,
+    "extractions_retried": 2,
+    "fetch_refusals": 0,
+    "sources_analysed": 4,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 7,
+      "contradicted": 0,
+      "insufficient_evidence": 1,
+      "ambiguous": 0
+    },
+    "signatures": 3,
+    "unsigned_claims": 4,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 2,
+    "qualitative_judged": 2,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0
+  },
+  "plan_path": "planned",
+  "queries": [
+    "GDPR maximum fine most serious infringements",
+    "GDPR Article 83(5) maximum fine",
+    "EU GDPR 20 million 4% turnover fine"
+  ],
+  "search": {
+    "queries": [
+      {
+        "query": "GDPR maximum fine most serious infringements",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2267
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      },
+      {
+        "query": "Amazon fined amount 2021",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2174
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": []
+      },
+      {
+        "query": "Amazon fined amount 2021 different figure",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1870
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": []
+      },
+      {
+        "query": "Meta Platforms Limited Instagram fined amount 2022",
+        "provider": "",
+        "state": "search_unavailable",
+        "results": 0,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "challenged",
+            "detail": "the page was a challenge page",
+            "status": 202,
+            "latency_ms": 1297
+          },
+          {
+            "provider": "duckduckgo-lite",
+            "state": "challenged",
+            "detail": "the page was a challenge page",
+            "status": 202,
+            "latency_ms": 1535
+          },
+          {
+            "provider": "mojeek",
+            "state": "challenged",
+            "detail": "the page was a challenge page",
+            "status": 200,
+            "latency_ms": 1408
+          }
+        ],
+        "rotated": true,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": []
+      },
+      {
+        "query": "Meta Platforms Limited amount 2022 different figure",
+        "provider": "",
+        "state": "search_unavailable",
+        "results": 0,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "challenged",
+            "detail": "the page was a challenge page",
+            "status": 202,
+            "latency_ms": 1326
+          },
+          {
+            "provider": "duckduckgo-lite",
+            "state": "challenged",
+            "detail": "the page was a challenge page",
+            "status": 202,
+            "latency_ms": 1279
+          },
+          {
+            "provider": "mojeek",
+            "state": "challenged",
+            "detail": "the page was a challenge page",
+            "status": 200,
+            "latency_ms": 1697
+          }
+        ],
+        "rotated": true,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": [
+          {
+            "provider": "duckduckgo-html",
+            "reason": "challenged just now; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 0,
+            "consecutive_challenges": 1
+          },
+          {
+            "provider": "duckduckgo-lite",
+            "reason": "challenged just now; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 0,
+            "consecutive_challenges": 1
+          },
+          {
+            "provider": "mojeek",
+            "reason": "challenged just now; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 0,
+            "consecutive_challenges": 1
+          }
+        ]
+      }
+    ],
+    "providers": [
+      {
+        "provider": "duckduckgo-html",
+        "attempts": 5,
+        "served": 3,
+        "empty": 0,
+        "failures": 2
+      },
+      {
+        "provider": "duckduckgo-lite",
+        "attempts": 2,
+        "served": 0,
+        "empty": 0,
+        "failures": 2
+      },
+      {
+        "provider": "mojeek",
+        "attempts": 2,
+        "served": 0,
+        "empty": 0,
+        "failures": 2
+      }
+    ],
+    "deferred": [
+      {
+        "provider": "duckduckgo-html",
+        "passes": 1,
+        "reason": "challenged just now; cooling for 10 min, so it was tried last"
+      },
+      {
+        "provider": "duckduckgo-lite",
+        "passes": 1,
+        "reason": "challenged just now; cooling for 10 min, so it was tried last"
+      },
+      {
+        "provider": "mojeek",
+        "passes": 1,
+        "reason": "challenged just now; cooling for 10 min, so it was tried last"
+      }
+    ],
+    "attempts": 9,
+    "rotations": 2,
+    "retries": 0,
+    "shaped_retries": 4,
+    "served": 3,
+    "no_results": 0,
+    "unavailable": 2
+  },
+  "notes": [
+    "plan: the planner returned 3 queries: 'GDPR maximum fine most serious infringements', 'GDPR Article 83(5) maximum fine', 'EU GDPR 20 million 4% turnover fine'",
+    "gather: https://www.gdpreu.org/gdpr-compliance/gdpr-fines-and-penalties/ was not usable (http 403)",
+    "breadth: 4 shaped from the claim's own words",
+    "breadth: every search provider was blocked for 'Meta Platforms Limited Instagram fined amount 2022' (duckduckgo-html: the page was a challenge page; duckduckgo-lite: the page was a challenge page; mojeek: the page was a challenge page); this is not a finding that nothing exists",
+    "breadth: every search provider was blocked for 'Meta Platforms Limited amount 2022 different figure' (duckduckgo-html: the page was a challenge page; duckduckgo-lite: the page was a challenge page; mojeek: the page was a challenge page); this is not a finding that nothing exists",
+    "breadth: widened the search: 1 page, 1 new claim",
+    "breadth: stopped early (ceiling)",
+    "consistency: 2 qualitative pair(s) judged, 0 left over the cap"
+  ],
+  "fresh": false,
+  "sources": {
+    "s_01M9FJC990GC06K2B1JQVACMSX": {
+      "url": "https://www.recordinglaw.com/world-laws/world-data-privacy-laws/eu-data-privacy-laws/gdpr-fines-and-penalties/",
+      "final_url": "https://www.recordinglaw.com/world-laws/world-data-privacy-laws/eu-data-privacy-laws/gdpr-fines-and-penalties/",
+      "status": 200,
+      "sha256": "7508c588d6bf42db7989cb177b06dee559359c9bf7fb58047ee5ca07d766c7ce",
+      "chars": 50897,
+      "analysis": "analysed",
+      "analysis_claims": 1,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9FJCB9ZJ3SKEX5YHJS7G7Q7": {
+      "url": "https://www.gdpreu.org/gdpr-compliance/gdpr-fines-and-penalties/",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9FJCD7KECT4PNCW5SVA3Y59": {
+      "url": "https://deepstrike.io/blog/gdpr-fines-statistics",
+      "final_url": "https://deepstrike.io/blog/gdpr-fines-statistics",
+      "status": 200,
+      "sha256": "2e469d03fa6cdd48b0d804ba0a866f8454c88e06ea5189d1f96c2a9539b42c56",
+      "chars": 52577,
+      "analysis": "analysed",
+      "analysis_claims": 2,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9FJCF4NS09S8DYAB63CB57W": {
+      "url": "https://termly.io/resources/articles/biggest-gdpr-fines/",
+      "final_url": "https://termly.io/resources/articles/biggest-gdpr-fines/",
+      "status": 200,
+      "sha256": "14228c26ddd83ec6907e4f5b06d764f056423d05a54546a5551c5ca104da4554",
+      "chars": 70710,
+      "analysis": "analysed",
+      "analysis_claims": 4,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9FJHHN17PPYE9YNVEF5HCVW": {
+      "url": "https://www.cnn.com/2021/07/30/tech/amazon-eu-privacy-fine/",
+      "final_url": "https://www.cnn.com/2021/07/30/tech/amazon-eu-privacy-fine/",
+      "status": 200,
+      "sha256": "8322655cfb3234d1b0580af76405e66ffb207dd489ca89de840933cf18c78403",
+      "chars": 5742,
+      "analysis": "analysed",
+      "analysis_claims": 1,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    }
+  },
+  "claims": [
+    {
+      "claim_id": "c_4WG9P55KQZ9DN50Z117MYND19E",
+      "source_id": "s_01M9FJC990GC06K2B1JQVACMSX",
+      "source_url": "https://www.recordinglaw.com/world-laws/world-data-privacy-laws/eu-data-privacy-laws/gdpr-fines-and-penalties/",
+      "source_sha256": "7508c588d6bf42db7989cb177b06dee559359c9bf7fb58047ee5ca07d766c7ce",
+      "text": "The maximum fine for the most serious GDPR infringements is EUR 20 million or 4% of global annual turnover, whichever is higher.",
+      "quote": "GDPR Article 83 sets two penalty tiers: up to EUR 10 million or 2% of global annual turnover for organizational violations, and up to EUR 20 million or 4% for breaches of core processing principles, data subject rights, or transfer requirements, whichever is higher.",
+      "quote_offset": 550,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T08:51:11.315843Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source states the same figure and scope: for the most serious violations (core processing principles, data subject rights, transfer requirements) the maximum is EUR 20 million or 4% of total worldwide annual turnover, whichever is higher, matching the claim's quantity, unit and entity scope.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "GDPR Article 83 sets two penalty tiers: up to EUR 10 million or 2% of global annual turnover for organizational violations, and up to EUR 20 million or 4% for breaches of core processing principles, data subject rights, or transfer requirements, whichever is higher.",
+        "evidence_offset": 550
+      },
+      "quote_context": "EnglishDeutschEspa\u00f1olFran\u00e7ais\u65e5\u672c\u8a9ePortugu\u00eas\u4e2d\u6587\n\nData Privacy LawsInternational Laws\n\nGDPR Fines and Penalties: Latest Enforcement Tracker (2026)\n\nIndependently fact-checkedLaw current as of August 20, 2026By Recording Law Editorial Team\u00b7Published March 28, 2026Reviewed November 1, 202636 min read\n\nIndependently fact-checked against primary sources (last audited October 27, 2026). \u00b7 Law checked current as of August 20, 2026. \u00b7 31 primary sources cited on this page. How we verify our legal content\n\nAdd Recording Law as a preferred source on Google\n\nGDPR Article 83 sets two penalty tiers: up to EUR 10 million or 2% of global annual turnover for organizational violations, and up to EUR 20 million or 4% for breaches of core processing principles, data subject rights, or transfer requirements, whichever is higher.\n\nThe GDPR gives European data protection authorities the power to impose substantial administrative fines on organizations that violate its provisions. DLA Piper's January 2026 survey put the fines issued from May 25, 2018 to January 10, 2026 at about EUR 7.1 billion, and the CMS Enforcement Tracker lists 3,366 fines totaling about EUR 7.58 billion as of October 2026.\n\nThis guide explains the penalty structure in detail, covers t"
+    },
+    {
+      "claim_id": "c_2RGVFCDA6SV6HA0JBT31MERF5J",
+      "source_id": "s_01M9FJCD7KECT4PNCW5SVA3Y59",
+      "source_url": "https://deepstrike.io/blog/gdpr-fines-statistics",
+      "source_sha256": "2e469d03fa6cdd48b0d804ba0a866f8454c88e06ea5189d1f96c2a9539b42c56",
+      "text": "The maximum GDPR fine for the most serious infringements is \u20ac20 million or 4% of a company's total worldwide annual turnover, whichever is higher.",
+      "quote": "The maximum GDPR fine is \u20ac20 million or 4% of a company's total worldwide annual turnover, whichever is higher, for the most serious infringements under GDPR Article 83",
+      "quote_offset": 338,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T08:51:29.848454Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source directly states the same maximum fine amount, percentage, turnover base, and scope for the most serious infringements, so the quantity and scope checks are satisfied.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The maximum GDPR fine is \u20ac20 million or 4% of a company's total worldwide annual turnover, whichever is higher, for the most serious infringements under GDPR Article 83",
+        "evidence_offset": 338
+      },
+      "quote_context": "$/$\n\nLoginContact Us\n\nJuly 8, 2026\n\nUpdated: November 26, 2026\n\nGDPR Fines Statistics 2026: Biggest & Maximum Fines\n\nMaximum GDPR fines under Article 83 and UK GDPR, the biggest fines so far, yearly and country totals, average fine caveats, and security lessons for privacy, legal, GRC and security teams.\n\nMohammed Khalil\n\nShort answer: The maximum GDPR fine is \u20ac20 million or 4% of a company's total worldwide annual turnover, whichever is higher, for the most serious infringements under GDPR Article 83, and \u20ac10 million or 2% for the lower tier. The biggest GDPR fine so far is the \u20ac1.2 billion penalty the Irish Data Protection Commission imposed on Meta in 2023. The second largest is the Dutch DPA's \u20ac825 million fine against Uber (August 2026, under appeal). For overall GDPR fines statistics, the CMS Enforcement Tracker listed about \u20ac7.59 billion across 3,409 fines as of 2 November 2026.\n\nExecutive Summary / TL;DR\n\nGDPR fines statistics show a high-tail enforcement pattern: most penalties are much smaller than the largest he"
+    },
+    {
+      "claim_id": "c_0BA2VARN962C54E2KZTKFG8VCS",
+      "source_id": "s_01M9FJCD7KECT4PNCW5SVA3Y59",
+      "source_url": "https://deepstrike.io/blog/gdpr-fines-statistics",
+      "source_sha256": "2e469d03fa6cdd48b0d804ba0a866f8454c88e06ea5189d1f96c2a9539b42c56",
+      "text": "The maximum GDPR fine is \u20ac20 million or 4% of total worldwide annual turnover of the preceding financial year, whichever is higher, covering core processing principles, lawful basis, consent conditions, data subject rights, international transfers, and failure to comply with a supervisory authority's order.",
+      "quote": "The maximum GDPR fine is \u20ac20 million or 4% of total worldwide annual turnover of the preceding financial year, whichever is higher. That ceiling covers the basic processing principles, lawful basis and consent conditions, data subject rights, international transfers and failure to comply with a supervisory authority's order (Article 83(5) and 83(6)).",
+      "quote_offset": 13147,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T08:51:29.848454Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "Check 3 (quantities/units) and check 4 (scope) pass: the source states the identical ceiling (\u20ac20 million or 4% of total worldwide annual turnover of the preceding financial year, whichever is higher) and lists the same covered infringements, including failure to comply with a supervisory authority's order.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The maximum GDPR fine is \u20ac20 million or 4% of total worldwide annual turnover of the preceding financial year, whichever is higher. That ceiling covers the basic processing principles, lawful basis and consent conditions, data subject rights, international transfers and failure to comply with a supervisory authority's order (Article 83(5) and 83(6)).",
+        "evidence_offset": 13147
+      },
+      "quote_context": "ill a cap, not a typical fine.\n\nArticle 83(6)\n\nUp to \u20ac20 million or 4% of total worldwide annual turnover of the preceding financial year, whichever is higher.\n\nNon-compliance with an order by the supervisory authority.\n\nOften missed in simplified articles; it carries the same high-tier cap.\n\nSupervisory authorities consider factors such as nature, gravity, duration, intentional or negligent character, mitigation, previous infringements, cooperation, affected data categories, notification, and other Article 83(2) factors. Use EDPB fine-calculation guidance for current methodology and legal counsel for organization-specific interpretation.\n\nMaximum GDPR Fine: Tier 1, Tier 2 and UK GDPR Caps\n\nThe maximum GDPR fine is \u20ac20 million or 4% of total worldwide annual turnover of the preceding financial year, whichever is higher. That ceiling covers the basic processing principles, lawful basis and consent conditions, data subject rights, international transfers and failure to comply with a supervisory authority's order (Article 83(5) and 83(6)). Other controller and processor obligations, including security of processing, breach notification and data protection by design, carry a lower ceiling of \u20ac10 million or 2% (Article 83(4)).\n\nMany guides call these \"tier 1\" (the lower \u20ac10 million or 2% cap) and \"tier 2\" (the higher \u20ac20 million or 4% cap). The GDPR text itself does not use those la"
+    },
+    {
+      "claim_id": "c_5G1TW2F65ZPP3RCYF0RCNY9Z2H",
+      "source_id": "s_01M9FJCF4NS09S8DYAB63CB57W",
+      "source_url": "https://termly.io/resources/articles/biggest-gdpr-fines/",
+      "source_sha256": "14228c26ddd83ec6907e4f5b06d764f056423d05a54546a5551c5ca104da4554",
+      "text": "Meta was fined \u20ac1.2 billion by the Irish supervisory authority on May 22, 2023, for transferring EU/EEA Facebook user data to the US in violation of GDPR international transfer guidelines.",
+      "quote": "On May 22, 2023, the supervisory authority in Ireland slapped social media conglomerate Meta with a record-breaking \u20ac1.2 billion fine for transferring data collected from Facebook users in the EU/EEA to the US, violating GDPR international transfer guidelines.",
+      "quote_offset": 5197,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T08:52:18.651632Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source states the claim's entity, date, authority, amount, and violation in a single sentence that matches the excerpt verbatim.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "On May 22, 2023, the supervisory authority in Ireland slapped social media conglomerate Meta with a record-breaking \u20ac1.2 billion fine for transferring data collected from Facebook users in the EU/EEA to the US, violating GDPR international transfer guidelines.",
+        "evidence_offset": 5197
+      },
+      "quote_context": "n 2018\n\nBarreiro Montijo Hospital \u2014 \u20ac400,000 ($441,000)\n\nKnuddels.de \u2014 \u20ac20,000 ($22,000)\n\nIncrease in GDPR Fines and Sums Year Over Year\n\nGDPR Compliance Is Essential\n\nUse our simple GDPR solutions to help your website or app meet GDPR requirements.\n\nTop 10 GDPR Fines Ever Issued\n\nThe GDPR structures and issues fines based on a company\u2019s international revenue. That\u2019s why you\u2019ll see some familiar names on the list below.\n\nThese ten companies were found to violate the GDPR\u2019s rules and forced to pay fines to the tune of tens or hundreds of millions of euros.\n\n1. Meta \u2014 \u20ac1.2 billion ($1.3 billion)\n\nYear Issued: 2023\n\nFacebook\u2019s parent company, Meta, now holds the biggest GDPR fine ever issued.\n\nOn May 22, 2023, the supervisory authority in Ireland slapped social media conglomerate Meta with a record-breaking \u20ac1.2 billion fine for transferring data collected from Facebook users in the EU/EEA to the US, violating GDPR international transfer guidelines.\n\nAccording to data privacy regulators, Meta failed to comply with the EU\u2019s highest court\u2019s Schrems II decision from 2020, invalidating the EU-S Privacy Shield Framework.\n\nIn addition to the massive fine, Meta has been told to stop the international transfers and has five months to comply with the corrections. Meta announced that it plans to appeal the decision, likely leading to a lengthy legal process. Check back for future updates.\n\n"
+    },
+    {
+      "claim_id": "c_11DM4KS20GZR0FAHVH5AZE9ERW",
+      "source_id": "s_01M9FJCF4NS09S8DYAB63CB57W",
+      "source_url": "https://termly.io/resources/articles/biggest-gdpr-fines/",
+      "source_sha256": "14228c26ddd83ec6907e4f5b06d764f056423d05a54546a5551c5ca104da4554",
+      "text": "Amazon was fined \u20ac746 million in 2021 for tracking user data without appropriate consent or opt-out means.",
+      "quote": "The online retailer\u2019s Luxembourg EU headquarters was found to be tracking user data without acquiring appropriate consent from users or providing the means to opt out from this tracking \u2014 resulting in Amazon being hit with what had been the largest GDPR fine at the time.",
+      "quote_offset": 5959,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T08:52:18.651632Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source gives Amazon's fine as \u20ac746 million with Year Issued: 2021, and describes the violation as tracking user data without appropriate consent or opt-out means \u2014 matching the claim's quantity, date, entity and reason.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "2. Amazon \u2014 \u20ac746 million ($780.9 million)\n\nYear Issued: 2021\n\nThe online retailer\u2019s Luxembourg EU headquarters was found to be tracking user data without acquiring appropriate consent from users or providing the means to opt out from this tracking",
+        "evidence_offset": 5897
+      },
+      "quote_context": "social media conglomerate Meta with a record-breaking \u20ac1.2 billion fine for transferring data collected from Facebook users in the EU/EEA to the US, violating GDPR international transfer guidelines.\n\nAccording to data privacy regulators, Meta failed to comply with the EU\u2019s highest court\u2019s Schrems II decision from 2020, invalidating the EU-S Privacy Shield Framework.\n\nIn addition to the massive fine, Meta has been told to stop the international transfers and has five months to comply with the corrections. Meta announced that it plans to appeal the decision, likely leading to a lengthy legal process. Check back for future updates.\n\n2. Amazon \u2014 \u20ac746 million ($780.9 million)\n\nYear Issued: 2021\n\nThe online retailer\u2019s Luxembourg EU headquarters was found to be tracking user data without acquiring appropriate consent from users or providing the means to opt out from this tracking \u2014 resulting in Amazon being hit with what had been the largest GDPR fine at the time.\n\n3. Meta Platforms Limited (Instagram) \u2014 \u20ac405 million ($442 million)\n\nYear issued: 2022\n\nThe social media conglomerate was fined by Ireland\u2019s data protection authority in 2022 for wrongfully processing the personal data of children.\n\nSpecifically, the violation involved publicly disclosing the email addresses and phone numbers of children who access Instagram\u2019s business account feature and making children\u2019s accounts public b"
+    },
+    {
+      "claim_id": "c_1VEVQVC9AHM2J35B84XR7A645C",
+      "source_id": "s_01M9FJCF4NS09S8DYAB63CB57W",
+      "source_url": "https://termly.io/resources/articles/biggest-gdpr-fines/",
+      "source_sha256": "14228c26ddd83ec6907e4f5b06d764f056423d05a54546a5551c5ca104da4554",
+      "text": "Meta Platforms Limited (Instagram) was fined \u20ac405 million in 2022 for wrongfully processing children's personal data, including publicly disclosing email addresses and phone numbers of children using business accounts and making children's accounts public by default.",
+      "quote": "The social media conglomerate was fined by Ireland\u2019s data protection authority in 2022 for wrongfully processing the personal data of children.\n\nSpecifically, the violation involved publicly disclosing the email addresses and phone numbers of children who access Instagram\u2019s business account feature and making children\u2019s accounts public by default.",
+      "quote_offset": 6320,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T08:52:18.651632Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states Meta Platforms Limited (Instagram) was fined \u20ac405 million with year issued 2022, and describes the same violation involving children's data, email addresses and phone numbers of the business account feature, and public-by-default accounts, matching the claim's entity, amount, date and scope.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The social media conglomerate was fined by Ireland\u2019s data protection authority in 2022 for wrongfully processing the personal data of children.",
+        "evidence_offset": 6320
+      },
+      "quote_context": "mework.\n\nIn addition to the massive fine, Meta has been told to stop the international transfers and has five months to comply with the corrections. Meta announced that it plans to appeal the decision, likely leading to a lengthy legal process. Check back for future updates.\n\n2. Amazon \u2014 \u20ac746 million ($780.9 million)\n\nYear Issued: 2021\n\nThe online retailer\u2019s Luxembourg EU headquarters was found to be tracking user data without acquiring appropriate consent from users or providing the means to opt out from this tracking \u2014 resulting in Amazon being hit with what had been the largest GDPR fine at the time.\n\n3. Meta Platforms Limited (Instagram) \u2014 \u20ac405 million ($442 million)\n\nYear issued: 2022\n\nThe social media conglomerate was fined by Ireland\u2019s data protection authority in 2022 for wrongfully processing the personal data of children.\n\nSpecifically, the violation involved publicly disclosing the email addresses and phone numbers of children who access Instagram\u2019s business account feature and making children\u2019s accounts public by default.\n\n4. Meta Platforms Ireland Limited (Facebook & Instagram) \u2014 \u20ac390 million ($425 million)\n\nYear issued: 2023\n\nFacebook and Instagram, both part of Meta, were fined by Ireland\u2019s Data Protection Commission for using reliance on a contact as their legal basis for most of its data processing in a way that was unclear to users.\n\nFacebook violations accoun"
+    },
+    {
+      "claim_id": "c_2Q6YM1PM7DQQY7R11G12XR08XQ",
+      "source_id": "s_01M9FJCF4NS09S8DYAB63CB57W",
+      "source_url": "https://termly.io/resources/articles/biggest-gdpr-fines/",
+      "source_sha256": "14228c26ddd83ec6907e4f5b06d764f056423d05a54546a5551c5ca104da4554",
+      "text": "The GDPR structures and issues fines based on a company's international revenue.",
+      "quote": "The GDPR structures and issues fines based on a company\u2019s international revenue.",
+      "quote_offset": 4779,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T08:52:18.651632Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source directly asserts the claim: the sentence appears verbatim in the excerpt, matching entity (GDPR), metric (fine structure based on international revenue), and scope.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The GDPR structures and issues fines based on a company\u2019s international revenue.",
+        "evidence_offset": 4779
+      },
+      "quote_context": " Million)\n\nBBVA \u2014 \u20ac5 Million ($5.5 Million)\n\nCarrefour Group \u2014 \u20ac3.05 Million ($3.5 Million)\n\nCapio St. G\u00f6ran AB \u2014 30 Million Swedish Kroner ($3.2 Million)\n\nBiggest GDPR Fines in 2019\n\nGoogle \u2014 \u20ac50 Million ($56.8 Million)\n\nEni Gas e Luce \u2014 \u20ac11.5 Million ($12.7 Million)\n\n&1 Telecom GmbH \u2014 \u20ac9.55 Million ($10.55 Million)\n\nBulgarian National Revenue Agency \u2014 5.1 Million Bulgarian Lev ($2.9 Million)\n\nBiggest GDPR Fines in 2018\n\nBarreiro Montijo Hospital \u2014 \u20ac400,000 ($441,000)\n\nKnuddels.de \u2014 \u20ac20,000 ($22,000)\n\nIncrease in GDPR Fines and Sums Year Over Year\n\nGDPR Compliance Is Essential\n\nUse our simple GDPR solutions to help your website or app meet GDPR requirements.\n\nTop 10 GDPR Fines Ever Issued\n\nThe GDPR structures and issues fines based on a company\u2019s international revenue. That\u2019s why you\u2019ll see some familiar names on the list below.\n\nThese ten companies were found to violate the GDPR\u2019s rules and forced to pay fines to the tune of tens or hundreds of millions of euros.\n\n1. Meta \u2014 \u20ac1.2 billion ($1.3 billion)\n\nYear Issued: 2023\n\nFacebook\u2019s parent company, Meta, now holds the biggest GDPR fine ever issued.\n\nOn May 22, 2023, the supervisory authority in Ireland slapped social media conglomerate Meta with a record-breaking \u20ac1.2 billion fine for transferring data collected from Facebook users in the EU/EEA to the US, violating GDPR international transfer guidelines.\n\nAccording to data pr"
+    },
+    {
+      "claim_id": "c_71VCFGK5RX96T897WPF6N7GFHJ",
+      "source_id": "s_01M9FJHHN17PPYE9YNVEF5HCVW",
+      "source_url": "https://www.cnn.com/2021/07/30/tech/amazon-eu-privacy-fine/",
+      "source_sha256": "8322655cfb3234d1b0580af76405e66ffb207dd489ca89de840933cf18c78403",
+      "text": "Under the EU's privacy law, violations can carry penalties of up to \u20ac20 million or 4% of a company's global revenue, whichever is higher.",
+      "quote": "Under the EU\u00e2\u0080\u0099s privacy law, violations can carry penalties of up to \u00e2\u0082\u00ac20 million or 4% of a company\u00e2\u0080\u0099s global revenue, whichever is higher.",
+      "quote_offset": 5469,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T08:53:57.575823Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "insufficient_evidence",
+        "reason": "the evidence quote is not present in the snapshot (whitespace-normalised, case-sensitive); the validator did not quote the source it was shown",
+        "method": "guard:quote_not_found",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": null,
+        "evidence_offset": null
+      },
+      "quote_context": "K have increasingly been scrutinizing the business practices of companies including Amazon, Apple (AAPL), Facebook (FB) and Google (GOOG) amid allegations they have harmed competition and abused consumer privacy. GDPR, or the General Data Protection Regulation, seeks to rein in how digital platforms use consumer data and to regulate data breaches.\n\nIn a further statement to CNN Business, Amazon said customer information had not been leaked or exposed.\n\n\u00e2\u0080\u009cMaintaining the security of our customers\u00e2\u0080\u0099 information and their trust are top priorities,\u00e2\u0080\u009d the statement said. \u00e2\u0080\u009cThere has been no data breach, and no customer data has been exposed to any third party. These facts are undisputed.\u00e2\u0080\u009d\n\nUnder the EU\u00e2\u0080\u0099s privacy law, violations can carry penalties of up to \u00e2\u0082\u00ac20 million or 4% of a company\u00e2\u0080\u0099s global revenue, whichever is higher.\n\nDigital privacy European Union\n\nSee all topics\n\nEmail Copy link Post to X Post to Facebook Post to Threads\n\nLink Copied!\n\nFollow"
+    }
+  ],
+  "answer": {
+    "text": "The maximum fine for the most serious GDPR infringements is \u20ac20 million or 4% of global annual turnover, whichever is higher. [c_4WG9P55KQZ9DN50Z117MYND19E][c_2RGVFCDA6SV6HA0JBT31MERF5J][c_0BA2VARN962C54E2KZTKFG8VCS]",
+    "word_count": 22,
+    "cited_claim_ids": [
+      "c_4WG9P55KQZ9DN50Z117MYND19E",
+      "c_2RGVFCDA6SV6HA0JBT31MERF5J",
+      "c_0BA2VARN962C54E2KZTKFG8VCS"
+    ],
+    "stripped_citations": 0,
+    "sentences": [
+      {
+        "index": 1,
+        "text": "The maximum fine for the most serious GDPR infringements is \u20ac20 million or 4% of global annual turnover, whichever is higher. [c_4WG9P55KQZ9DN50Z117MYND19E][c_2RGVFCDA6SV6HA0JBT31MERF5J][c_0BA2VARN962C54E2KZTKFG8VCS]",
+        "markers": [
+          "c_4WG9P55KQZ9DN50Z117MYND19E",
+          "c_2RGVFCDA6SV6HA0JBT31MERF5J",
+          "c_0BA2VARN962C54E2KZTKFG8VCS"
+        ],
+        "class": "cited"
+      }
+    ],
+    "appended": [],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": {
+    "conclusion": null,
+    "cited": 1,
+    "uncited": 0,
+    "conflict_sentences": 0,
+    "sentences": 1,
+    "corroboration": {
+      "c_5G1TW2F65ZPP3RCYF0RCNY9Z2H": "single_source",
+      "c_11DM4KS20GZR0FAHVH5AZE9ERW": "single_source",
+      "c_1VEVQVC9AHM2J35B84XR7A645C": "single_source"
+    },
+    "single_source": [],
+    "corroborated": [],
+    "conflicted": [],
+    "unresolved": [],
+    "period_flags": [],
+    "appended": []
+  },
+  "breadth": {
+    "status": "widened",
+    "queries": [
+      "Amazon fined amount 2021",
+      "Amazon fined amount 2021 different figure",
+      "Meta Platforms Limited Instagram fined amount 2022",
+      "Meta Platforms Limited amount 2022 different figure"
+    ],
+    "fetched": 1,
+    "new_claims": 1,
+    "skipped_reason": "ceiling",
+    "targets": [
+      "c_11DM4KS20GZR0FAHVH5AZE9ERW",
+      "c_1VEVQVC9AHM2J35B84XR7A645C"
+    ],
+    "overflow": 1,
+    "fetch_attempts": 1,
+    "fetch_overflow": 0,
+    "fetch_refused": 0,
+    "fetch_failures": 0,
+    "search_failures": 2,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 0,
+    "target_outcomes": [
+      {
+        "claim_id": "c_11DM4KS20GZR0FAHVH5AZE9ERW",
+        "reason": "uncorroborated_numeric",
+        "outcome": "no_new_sources",
+        "corroborating": [],
+        "sources": 1
+      },
+      {
+        "claim_id": "c_1VEVQVC9AHM2J35B84XR7A645C",
+        "reason": "uncorroborated_numeric",
+        "outcome": "no_new_sources",
+        "corroborating": [],
+        "sources": 1
+      }
+    ],
+    "query_records": [
+      {
+        "claim_id": "c_11DM4KS20GZR0FAHVH5AZE9ERW",
+        "query": "Amazon fined amount 2021",
+        "kind": "base",
+        "asked": "Amazon was fined amount 2021",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 4,
+        "chars": 24
+      },
+      {
+        "claim_id": "c_11DM4KS20GZR0FAHVH5AZE9ERW",
+        "query": "Amazon fined amount 2021 different figure",
+        "kind": "adversarial",
+        "asked": "Amazon was fined amount 2021 different figure",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 6,
+        "chars": 41
+      },
+      {
+        "claim_id": "c_1VEVQVC9AHM2J35B84XR7A645C",
+        "query": "Meta Platforms Limited Instagram fined amount 2022",
+        "kind": "base",
+        "asked": "Meta Platforms Limited (Instagram) was fined amount 2022",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 50
+      },
+      {
+        "claim_id": "c_1VEVQVC9AHM2J35B84XR7A645C",
+        "query": "Meta Platforms Limited amount 2022 different figure",
+        "kind": "adversarial",
+        "asked": "Meta Platforms Limited (Instagram) was fined amount 2022 different figure",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 51
+      }
+    ]
+  },
+  "qualitative": {
+    "status": "judged",
+    "reason": "",
+    "candidates": 2,
+    "judged": 2,
+    "leftovers": 0,
+    "contradictions": 0,
+    "judgements": [
+      {
+        "pair_id": "p_30a2b49d82084db0",
+        "label": "consistent",
+        "reason": "Both statements give the same GDPR maximum fine for the most serious infringements: \u20ac20 million or 4% of annual turnover, whichever is higher.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      },
+      {
+        "pair_id": "p_91f9090cf4c0e025",
+        "label": "consistent",
+        "reason": "Both statements agree on the same GDPR maximum fine ceiling, with one adding detail about the turnover reference period and covered violations.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      }
+    ]
+  }
+}

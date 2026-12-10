@@ -1,0 +1,165 @@
+{
+  "run_id": "run_01M9FKKH948X4WHCPDQ6P5R1F2",
+  "question": "What does the IPCC Sixth Assessment Report conclude about human influence on global surface temperature?",
+  "status": "failed",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "extract",
+  "started_at": "2026-12-10T09:12:31.283116Z",
+  "completed_at": "2026-12-10T09:12:47.347118Z",
+  "wall_ms": 16081,
+  "wall_s": 16.1,
+  "tokens": {
+    "prompt": 0,
+    "completion": 0,
+    "total": 0
+  },
+  "counters": {
+    "model_calls": 2,
+    "retries": 4,
+    "sources_fetched": 1,
+    "sources_failed": 3,
+    "sources_reused": 0,
+    "claims_requested": 0,
+    "claims_extracted": 0,
+    "claims_reused": 0,
+    "claims_rejected": 0,
+    "extract_failures": 1,
+    "extractions_reused": 0,
+    "extractions_retried": 0,
+    "fetch_refusals": 0,
+    "sources_analysed": 0,
+    "sources_unanalysed": 1,
+    "validations_failed": 0,
+    "verdicts": {},
+    "signatures": 0,
+    "unsigned_claims": 0,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 0,
+    "qualitative_judged": 0,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0
+  },
+  "plan_path": "shaped_after_plan_failure",
+  "queries": [
+    "IPCC Sixth Assessment Report conclude human influence"
+  ],
+  "search": {
+    "queries": [
+      {
+        "query": "IPCC Sixth Assessment Report conclude human influence",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2146
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      }
+    ],
+    "providers": [
+      {
+        "provider": "duckduckgo-html",
+        "attempts": 1,
+        "served": 1,
+        "empty": 0,
+        "failures": 0
+      }
+    ],
+    "deferred": [],
+    "attempts": 1,
+    "rotations": 0,
+    "retries": 0,
+    "shaped_retries": 0,
+    "served": 1,
+    "no_results": 0,
+    "unavailable": 0
+  },
+  "notes": [
+    "plan: the planner model failed (rate_limit); searched the shaped query: 'IPCC Sixth Assessment Report conclude human influence'",
+    "gather: https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-3/ was not usable (http 403)",
+    "gather: https://www.ipcc.ch/assessment-report/ar6/ was not usable (http 403)",
+    "gather: https://en.wikipedia.org/wiki/IPCC_Sixth_Assessment_Report was not usable (http 403)",
+    "extract: source https://earth.org/ipcc-assessment-report/ failed: role 'extract' exhausted after 0 attempt(s) on no link; last kind rate_limit: circuit open for gateway:pooled-deepseek"
+  ],
+  "fresh": false,
+  "sources": {
+    "s_01M9FKKSYRXPEH4FFYRSF8ZRHA": {
+      "url": "https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-3/",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9FKKTT0QF1Y8D0M6MRJEH60": {
+      "url": "https://www.ipcc.ch/assessment-report/ar6/",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9FKKWCWG9SQWWRPY3KWHR8R": {
+      "url": "https://en.wikipedia.org/wiki/IPCC_Sixth_Assessment_Report",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9FKM0XRSW3EMFYB8TERBZFM": {
+      "url": "https://earth.org/ipcc-assessment-report/",
+      "final_url": "https://earth.org/ipcc-assessment-report/",
+      "status": 200,
+      "sha256": "e688df15dc189928e180b09338c9a0e11768b75f90d86b992560f872d36a4cdb",
+      "chars": 20461,
+      "analysis": "unanalysed",
+      "analysis_claims": 0,
+      "analysis_reason": "rate_limit",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    }
+  },
+  "claims": [],
+  "answer": {
+    "text": "",
+    "word_count": 0,
+    "cited_claim_ids": [],
+    "stripped_citations": 0,
+    "sentences": [],
+    "appended": [],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": null,
+  "breadth": null,
+  "qualitative": null
+}

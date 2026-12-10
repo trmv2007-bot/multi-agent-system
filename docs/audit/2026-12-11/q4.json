@@ -1,0 +1,282 @@
+{
+  "run_id": "run_01M9FKBET2HD8VMSX1JPMGMY7B",
+  "question": "What were Apple's total net sales and net income in the fourth quarter of fiscal 2024?",
+  "status": "failed",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "validate",
+  "started_at": "2026-12-10T09:08:06.652395Z",
+  "completed_at": "2026-12-10T09:12:29.013154Z",
+  "wall_ms": 262413,
+  "wall_s": 262.4,
+  "tokens": {
+    "prompt": 8432,
+    "completion": 19125,
+    "total": 27557
+  },
+  "counters": {
+    "model_calls": 12,
+    "retries": 8,
+    "sources_fetched": 4,
+    "sources_failed": 0,
+    "sources_reused": 0,
+    "claims_requested": 7,
+    "claims_extracted": 7,
+    "claims_reused": 0,
+    "claims_rejected": 0,
+    "extract_failures": 1,
+    "extractions_reused": 0,
+    "extractions_retried": 0,
+    "fetch_refusals": 0,
+    "sources_analysed": 3,
+    "sources_unanalysed": 1,
+    "validations_failed": 7,
+    "verdicts": {
+      "supported": 0,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 0
+    },
+    "signatures": 0,
+    "unsigned_claims": 0,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 0,
+    "qualitative_judged": 0,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0
+  },
+  "plan_path": "shaped_for_budget",
+  "queries": [
+    "Apple's total net sales income fiscal 2024",
+    "Apple Q4 fiscal 2024 net sales net income",
+    "Apple fourth quarter fiscal 2024 results"
+  ],
+  "search": {
+    "queries": [
+      {
+        "query": "Apple's total net sales income fiscal 2024",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1883
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      }
+    ],
+    "providers": [
+      {
+        "provider": "duckduckgo-html",
+        "attempts": 1,
+        "served": 1,
+        "empty": 0,
+        "failures": 0
+      }
+    ],
+    "deferred": [],
+    "attempts": 1,
+    "rotations": 0,
+    "retries": 0,
+    "shaped_retries": 0,
+    "served": 1,
+    "no_results": 0,
+    "unavailable": 0
+  },
+  "notes": [
+    "plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: \"Apple's total net sales income fiscal 2024\", 'Apple Q4 fiscal 2024 net sales net income', 'Apple fourth quarter fiscal 2024 results'",
+    "extract: source https://www.sec.gov/Archives/edgar/data/320193/000032019325000008/aapl-20241228.htm failed: role 'extract' exhausted after 3 attempt(s) on gateway:pooled-deepseek; last kind rate_limit: gateway HTTP 429 (rate_limit): {\"detail\":\"All provider keys are invalid or cooling down: CUSTOM_KEY_67555C1C: cooldown 56s (503 upstream unavailable; key paused 60s); CUSTOM_KEY_77CDA8B3: cooldown 28s (upstream timeout after 60s; k"
+  ],
+  "fresh": false,
+  "sources": {
+    "s_01M9FKBZGFCEC9JG3G7SYH1Q1H": {
+      "url": "https://www.apple.com/newsroom/pdfs/fy2025-q4/FY25_Q4_Consolidated_Financial_Statements.pdf",
+      "final_url": "https://www.apple.com/newsroom/pdfs/fy2025-q4/FY25_Q4_Consolidated_Financial_Statements.pdf",
+      "status": 200,
+      "sha256": "aa154c57c6523f22e500182cc7edbaadbee43626811f42c04063a040ae743294",
+      "chars": 7870,
+      "analysis": "analysed",
+      "analysis_claims": 2,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9FKCNFNNVY5RGH8T65MMVT3": {
+      "url": "https://www.apple.com/newsroom/pdfs/fy2024-q4/FY24_Q4_Consolidated_Financial_Statements.pdf",
+      "final_url": "https://www.apple.com/newsroom/pdfs/fy2024-q4/FY24_Q4_Consolidated_Financial_Statements.pdf",
+      "status": 200,
+      "sha256": "bbfef87fcacca0d65e060ef956c28ec87a156fe8c47e5a4bae374410ecc63822",
+      "chars": 7909,
+      "analysis": "analysed",
+      "analysis_claims": 1,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9FKCZXSHG9JYNJW61VJ1C73": {
+      "url": "https://www.apple.com/newsroom/pdfs/fy2025-q2/FY25_Q2_Consolidated_Financial_Statements.pdf",
+      "final_url": "https://www.apple.com/newsroom/pdfs/fy2025-q2/FY25_Q2_Consolidated_Financial_Statements.pdf",
+      "status": 200,
+      "sha256": "e37a9851545ab13bb3ebe10b1e5e2168ae408d098e3b54bc2fe619b1ed59df0b",
+      "chars": 5206,
+      "analysis": "analysed",
+      "analysis_claims": 4,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9FKD2AQ0W71NJQKWKB9062Z": {
+      "url": "https://www.sec.gov/Archives/edgar/data/320193/000032019325000008/aapl-20241228.htm",
+      "final_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019325000008/aapl-20241228.htm",
+      "status": 200,
+      "sha256": "5f2ea51c3fc58467279f71a95ff4d5ab9958b55e90e4c9038fbfcf860e4cd90c",
+      "chars": 72307,
+      "analysis": "unanalysed",
+      "analysis_claims": 0,
+      "analysis_reason": "rate_limit",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    }
+  },
+  "claims": [
+    {
+      "claim_id": "c_23HH86H53J1502KNM17BW5EEEY",
+      "source_id": "s_01M9FKBZGFCEC9JG3G7SYH1Q1H",
+      "source_url": "https://www.apple.com/newsroom/pdfs/fy2025-q4/FY25_Q4_Consolidated_Financial_Statements.pdf",
+      "source_sha256": "aa154c57c6523f22e500182cc7edbaadbee43626811f42c04063a040ae743294",
+      "text": "For the three months ended September 28, 2024, Apple's total net sales were $94,930 million.",
+      "quote": "Apple Inc.\nCONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS (Unaudited)\n(In millions, except number of shares, which are reflected in thousands, and per-share amounts)\nThree Months Ended Twelve Months Ended\nSeptember 27, 2025 September 28, 2024 September 27, 2025 September 28, 2024\nNet sales:\nProducts $ 73,716 $ 69,958 $ 307,003 $ 294,866\nServices 28,750 24,972 109,158 96,169\nTotal net sales (1) 102,466 94,930 416,161 391,035",
+      "quote_offset": 0,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-10T09:08:59.413757Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "unvalidated"
+      },
+      "quote_context": "Apple Inc.\nCONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS (Unaudited)\n(In millions, except number of shares, which are reflected in thousands, and per-share amounts)\nThree Months Ended Twelve Months Ended\nSeptember 27, 2025 September 28, 2024 September 27, 2025 September 28, 2024\nNet sales:\nProducts $ 73,716 $ 69,958 $ 307,003 $ 294,866\nServices 28,750 24,972 109,158 96,169\nTotal net sales (1) 102,466 94,930 416,161 391,035\nCost of sales:\nProducts 47,019 44,566 194,116 185,233\nServices 7,106 6,485 26,844 25,119\nTotal cost of sales 54,125 51,051 220,960 210,352\nGross margin 48,341 43,879 195,201 180,683\nOperating expenses:\nResearch and development 8,866 7,765 34,550 31,370\nSelling, general a"
+    },
+    {
+      "claim_id": "c_1QVEDWG7Z8ZMHR7HA5Z3W3Z77K",
+      "source_id": "s_01M9FKBZGFCEC9JG3G7SYH1Q1H",
+      "source_url": "https://www.apple.com/newsroom/pdfs/fy2025-q4/FY25_Q4_Consolidated_Financial_Statements.pdf",
+      "source_sha256": "aa154c57c6523f22e500182cc7edbaadbee43626811f42c04063a040ae743294",
+      "text": "Apple's as reported (GAAP) net income for the three months ended September 28, 2024 was $14,736 million.",
+      "quote": "Apple Inc.\nRECONCILIATION OF 2024 NON-GAAP TO GAAP RESULTS OF OPERATIONS (Unaudited)\n(In millions, except number of shares, which are reflected in thousands, and per-share amounts)\nThree Months Ended Twelve Months Ended\nSeptember 28, 2024 September 28, 2024\nAs Reported\n(GAAP) Non-GAAP\nAdjustments (a) As Adjusted\n(Non-GAAP) As Reported\n(GAAP) Non-GAAP\nAdjustments (a) As Adjusted\n(Non-GAAP)\nIncome before provision for income taxes $ 29,610 $ \u2014 $ 29,610 $ 123,485 $ \u2014 $ 123,485\nProvision for income taxes 14,874 (10,246) (b) 4,628 29,749 (10,246) (b) 19,503\nNet income $ 14,736 $ 10,246 (b) $ 24,982 $ 93,736 $ 10,246 (b) $ 103,982",
+      "quote_offset": 5337,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-10T09:08:59.413757Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "unvalidated"
+      },
+      "quote_context": "or taxes related to net share settlement of equity awards (5,960) (5,441)\nPayments for dividends and dividend equivalents (15,421) (15,234)\nRepurchases of common stock (90,711) (94,949)\nProceeds from issuance of term debt, net 4,481 \u2014\nRepayments of term debt (10,932) (9,958)\nProceeds from/(Repayments of) commercial paper, net (2,032) 3,960\nOther (111) (361)\nCash used in financing activities (120,686) (121,983)\nIncrease/(Decrease) in cash, cash equivalents, and restricted cash and cash equivalents 5,991 (794)\nCash, cash equivalents, and restricted cash and cash equivalents, ending balances $ 35,934 $ 29,943\nSupplemental cash flow disclosure:\nCash paid for income taxes, net $ 43,369 $ 26,102\n\nApple Inc.\nRECONCILIATION OF 2024 NON-GAAP TO GAAP RESULTS OF OPERATIONS (Unaudited)\n(In millions, except number of shares, which are reflected in thousands, and per-share amounts)\nThree Months Ended Twelve Months Ended\nSeptember 28, 2024 September 28, 2024\nAs Reported\n(GAAP) Non-GAAP\nAdjustments (a) As Adjusted\n(Non-GAAP) As Reported\n(GAAP) Non-GAAP\nAdjustments (a) As Adjusted\n(Non-GAAP)\nIncome before provision for income taxes $ 29,610 $ \u2014 $ 29,610 $ 123,485 $ \u2014 $ 123,485\nProvision for income taxes 14,874 (10,246) (b) 4,628 29,749 (10,246) (b) 19,503\nNet income $ 14,736 $ 10,246 (b) $ 24,982 $ 93,736 $ 10,246 (b) $ 103,982\nDiluted earnings per share $ 0.97 $ 0.67 (c) $ 1.64 $ 6.08 $ 0.67 ("
+    },
+    {
+      "claim_id": "c_35TMH3NJH75E80Q96256E13K44",
+      "source_id": "s_01M9FKCNFNNVY5RGH8T65MMVT3",
+      "source_url": "https://www.apple.com/newsroom/pdfs/fy2024-q4/FY24_Q4_Consolidated_Financial_Statements.pdf",
+      "source_sha256": "bbfef87fcacca0d65e060ef956c28ec87a156fe8c47e5a4bae374410ecc63822",
+      "text": "For the three months ended September 28, 2024, Apple's total net sales were $94,930 million and net income was $14,736 million.",
+      "quote": "Apple Inc.\nCONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS (Unaudited)\n(In millions, except number of shares, which are reflected in thousands, and per-share amounts)\nThree Months Ended Twelve Months Ended\nSeptember 28,\n2024\nSeptember 30,\n2023\nSeptember 28,\n2024\nSeptember 30,\n2023\nNet sales:\nProducts $ 69,958 $ 67,184 $ 294,866\n$ 298,085\nServices 24,972 22,314 96,169 85,200\nTotal net sal es (1) 94,930 89,498 391,035 383,285\nCost of sales:\nProducts 44,566 42,586 185,233 189,282\nServices 6,485 6,485 25,119 24,855\nTotal cost of sal es 51,051 49,071 210,352 214,137\nGross margin 43,879 40,427 180,683 169,148\nOperating expenses:\nResearch and development 7,765 7,307 31,370 29,915\nSelling, general and administrative 6,523 6,151 26,097 24,932\nTotal operat i ng expenses 14,288 13,458 57,467 54,847\nOperating income 29,591 26,969 123,216 114,301\nOther income/(expense), net 19 29 269 (565)\nIncome before provision for income taxes 29,610 26,998 123,485 113,736\nProvision for income taxes 14,874 4,042 29,749 16,741\nNet income $ 14,736 $ 22,956 $ 93,736 $ 96,995",
+      "quote_offset": 0,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-10T09:09:57.778106Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "unvalidated"
+      },
+      "quote_context": "Apple Inc.\nCONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS (Unaudited)\n(In millions, except number of shares, which are reflected in thousands, and per-share amounts)\nThree Months Ended Twelve Months Ended\nSeptember 28,\n2024\nSeptember 30,\n2023\nSeptember 28,\n2024\nSeptember 30,\n2023\nNet sales:\nProducts $ 69,958 $ 67,184 $ 294,866\n$ 298,085\nServices 24,972 22,314 96,169 85,200\nTotal net sal es (1) 94,930 89,498 391,035 383,285\nCost of sales:\nProducts 44,566 42,586 185,233 189,282\nServices 6,485 6,485 25,119 24,855\nTotal cost of sal es 51,051 49,071 210,352 214,137\nGross margin 43,879 40,427 180,683 169,148\nOperating expenses:\nResearch and development 7,765 7,307 31,370 29,915\nSelling, general a"
+    },
+    {
+      "claim_id": "c_4APSAW1NYZ1F4FQZ61M8KF1D2K",
+      "source_id": "s_01M9FKCZXSHG9JYNJW61VJ1C73",
+      "source_url": "https://www.apple.com/newsroom/pdfs/fy2025-q2/FY25_Q2_Consolidated_Financial_Statements.pdf",
+      "source_sha256": "e37a9851545ab13bb3ebe10b1e5e2168ae408d098e3b54bc2fe619b1ed59df0b",
+      "text": "Apple's total net sales for the three months ended March 29, 2025 were $95,359 million.",
+      "quote": "Total net sales (1) 95,359 90,753 219,659 210,328",
+      "quote_offset": 358,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-10T09:10:46.785687Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "unvalidated"
+      },
+      "quote_context": "Apple Inc.\nCONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS (Unaudited)\n(In millions, except number of shares, which are reflected in thousands, and per-share amounts)\nThree Months Ended Six Months Ended\nMarch 29, 2025 March 30, 2024 March 29, 2025 March 30, 2024\nNet sales:\nProducts $ 68,714 $ 66,886\n$ 166,674 $ 163,344\nServices 26,645 23,867 52,985 46,984\nTotal net sales (1) 95,359 90,753 219,659 210,328\nCost of sales:\nProducts 44,030 42,424 103,477 100,864\nServices 6,462 6,058 13,040 12,338\nTotal cost of sales 50,492 48,482 116,517 113,202\nGross margin 44,867 42,271 103,142 97,126\nOperating expenses:\nResearch and development 8,550 7,903 16,818 15,599\nSelling, general and administrative 6,728 6,468 13,903 13,254\nTotal operating expenses 15,278 14,371 30,721 28,853\nOperating income 29,589 27,900 72,421 68,273\nOther income/(expense), net (279) 158 (527) 108\nIncome before provision for income taxes 29,310 28,058 71,894 68,381\nProvision for income taxes 4,530 4,422 10,784 10,829\nNet income $ 24,780 $ 23,636 $ 61,110 $ 57,552\nEarnings per share:\nB"
+    },
+    {
+      "claim_id": "c_660ATBT776V76SHX9BCQ138Y27",
+      "source_id": "s_01M9FKCZXSHG9JYNJW61VJ1C73",
+      "source_url": "https://www.apple.com/newsroom/pdfs/fy2025-q2/FY25_Q2_Consolidated_Financial_Statements.pdf",
+      "source_sha256": "e37a9851545ab13bb3ebe10b1e5e2168ae408d098e3b54bc2fe619b1ed59df0b",
+      "text": "Apple's total net sales for the three months ended March 30, 2024 were $90,753 million.",
+      "quote": "Total net sales (1) 95,359 90,753 219,659 210,328",
+      "quote_offset": 358,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-10T09:10:46.785687Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "unvalidated"
+      },
+      "quote_context": "Apple Inc.\nCONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS (Unaudited)\n(In millions, except number of shares, which are reflected in thousands, and per-share amounts)\nThree Months Ended Six Months Ended\nMarch 29, 2025 March 30, 2024 March 29, 2025 March 30, 2024\nNet sales:\nProducts $ 68,714 $ 66,886\n$ 166,674 $ 163,344\nServices 26,645 23,867 52,985 46,984\nTotal net sales (1) 95,359 90,753 219,659 210,328\nCost of sales:\nProducts 44,030 42,424 103,477 100,864\nServices 6,462 6,058 13,040 12,338\nTotal cost of sales 50,492 48,482 116,517 113,202\nGross margin 44,867 42,271 103,142 97,126\nOperating expenses:\nResearch and development 8,550 7,903 16,818 15,599\nSelling, general and administrative 6,728 6,468 13,903 13,254\nTotal operating expenses 15,278 14,371 30,721 28,853\nOperating income 29,589 27,900 72,421 68,273\nOther income/(expense), net (279) 158 (527) 108\nIncome before provision for income taxes 29,310 28,058 71,894 68,381\nProvision for income taxes 4,530 4,422 10,784 10,829\nNet income $ 24,780 $ 23,636 $ 61,110 $ 57,552\nEarnings per share:\nB"
+    },
+    {
+      "claim_id": "c_50TKKY4FC0XXS22GY2Q28D7S50",
+      "source_id": "s_01M9FKCZXSHG9JYNJW61VJ1C73",
+      "source_url": "https://www.apple.com/newsroom/pdfs/fy2025-q2/FY25_Q2_Consolidated_Financial_Statements.pdf",
+      "source_sha256": "e37a9851545ab13bb3ebe10b1e5e2168ae408d098e3b54bc2fe619b1ed59df0b",
+      "text": "Apple's net income for the three months ended March 29, 2025 was $24,780 million.",
+      "quote": "Net income $ 24,780 $ 23,636 $ 61,110 $ 57,552",
+      "quote_offset": 990,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-10T09:10:46.785687Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "unvalidated"
+      },
+      "quote_context": "4 $ 66,886\n$ 166,674 $ 163,344\nServices 26,645 23,867 52,985 46,984\nTotal net sales (1) 95,359 90,753 219,659 210,328\nCost of sales:\nProducts 44,030 42,424 103,477 100,864\nServices 6,462 6,058 13,040 12,338\nTotal cost of sales 50,492 48,482 116,517 113,202\nGross margin 44,867 42,271 103,142 97,126\nOperating expenses:\nResearch and development 8,550 7,903 16,818 15,599\nSelling, general and administrative 6,728 6,468 13,903 13,254\nTotal operating expenses 15,278 14,371 30,721 28,853\nOperating income 29,589 27,900 72,421 68,273\nOther income/(expense), net (279) 158 (527) 108\nIncome before provision for income taxes 29,310 28,058 71,894 68,381\nProvision for income taxes 4,530 4,422 10,784 10,829\nNet income $ 24,780 $ 23,636 $ 61,110 $ 57,552\nEarnings per share:\nBasic $ 1.65 $ 1.53 $ 4.06 $ 3.72\nDiluted $ 1.65 $ 1.53 $ 4.05 $ 3.71\nShares used in computing earnings per share:\nBasic 14,994,082 15,405,856 15,037,903 15,457,810\nDiluted 15,056,133 15,464,709 15,103,499 15,520,675\n(1) Net sales by reportable segment:\nAmericas $ 40,315 $ 37,273 $ 92,963 $ 87,703\nEurope 24,454 24,123 58,315 54,520\nGreater China 16,002 16,372 34,515 37,191\nJapan 7,298 6,262 16,285 14,029\nRest of Asia Pacific 7,290 6,723 17,581 16,885\nTotal net sales $ 95,359 $ 90,753 $ 219,659 $ 210,328\n(1) Net sales by category:\niPhone $ 46,841 $ 45,963 $ 115,979 $ 115,665\nMac 7,949 7,451 16,936 15,231\niPad 6,402 5,559 14,49"
+    },
+    {
+      "claim_id": "c_3TCPJ6XNJNVZ11KNT5DY8A0MTC",
+      "source_id": "s_01M9FKCZXSHG9JYNJW61VJ1C73",
+      "source_url": "https://www.apple.com/newsroom/pdfs/fy2025-q2/FY25_Q2_Consolidated_Financial_Statements.pdf",
+      "source_sha256": "e37a9851545ab13bb3ebe10b1e5e2168ae408d098e3b54bc2fe619b1ed59df0b",
+      "text": "Apple's net income for the three months ended March 30, 2024 was $23,636 million.",
+      "quote": "Net income $ 24,780 $ 23,636 $ 61,110 $ 57,552",
+      "quote_offset": 990,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-10T09:10:46.785687Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "unvalidated"
+      },
+      "quote_context": "4 $ 66,886\n$ 166,674 $ 163,344\nServices 26,645 23,867 52,985 46,984\nTotal net sales (1) 95,359 90,753 219,659 210,328\nCost of sales:\nProducts 44,030 42,424 103,477 100,864\nServices 6,462 6,058 13,040 12,338\nTotal cost of sales 50,492 48,482 116,517 113,202\nGross margin 44,867 42,271 103,142 97,126\nOperating expenses:\nResearch and development 8,550 7,903 16,818 15,599\nSelling, general and administrative 6,728 6,468 13,903 13,254\nTotal operating expenses 15,278 14,371 30,721 28,853\nOperating income 29,589 27,900 72,421 68,273\nOther income/(expense), net (279) 158 (527) 108\nIncome before provision for income taxes 29,310 28,058 71,894 68,381\nProvision for income taxes 4,530 4,422 10,784 10,829\nNet income $ 24,780 $ 23,636 $ 61,110 $ 57,552\nEarnings per share:\nBasic $ 1.65 $ 1.53 $ 4.06 $ 3.72\nDiluted $ 1.65 $ 1.53 $ 4.05 $ 3.71\nShares used in computing earnings per share:\nBasic 14,994,082 15,405,856 15,037,903 15,457,810\nDiluted 15,056,133 15,464,709 15,103,499 15,520,675\n(1) Net sales by reportable segment:\nAmericas $ 40,315 $ 37,273 $ 92,963 $ 87,703\nEurope 24,454 24,123 58,315 54,520\nGreater China 16,002 16,372 34,515 37,191\nJapan 7,298 6,262 16,285 14,029\nRest of Asia Pacific 7,290 6,723 17,581 16,885\nTotal net sales $ 95,359 $ 90,753 $ 219,659 $ 210,328\n(1) Net sales by category:\niPhone $ 46,841 $ 45,963 $ 115,979 $ 115,665\nMac 7,949 7,451 16,936 15,231\niPad 6,402 5,559 14,49"
+    }
+  ],
+  "answer": {
+    "text": "",
+    "word_count": 0,
+    "cited_claim_ids": [],
+    "stripped_citations": 0,
+    "sentences": [],
+    "appended": [],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": null,
+  "breadth": null,
+  "qualitative": null
+}

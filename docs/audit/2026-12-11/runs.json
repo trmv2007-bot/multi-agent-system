@@ -1,0 +1,410 @@
+{
+  "date": "2026-12-11",
+  "gateway": "http://127.0.0.1:8787/v1",
+  "model": "pooled-model",
+  "cache": "enabled (default 7-day window)",
+  "max_sources": 4,
+  "deadline_s": 600.0,
+  "command": "python -m mas.runtime.cli run \"<question>\" --max-sources {max_sources}",
+  "note": "Executed from the audit worktree at the branch head, against the live gateway, with MAS_TRACE_DIR/MAS_LEDGER_DIR/MAS_STATE_DIR defaulting to this worktree's .mas.",
+  "questions": [
+    {
+      "id": "q3_policy",
+      "kind": "policy or legal fact",
+      "question": "What is the maximum fine under the EU General Data Protection Regulation for the most serious infringements?",
+      "attempt": 1,
+      "run_id": "run_01M9FJBYC2N5JD9E6HNSHX9TXC",
+      "exit_code": 0,
+      "wall_s": 239.1,
+      "evidence": "q3.json",
+      "stdout": "raw\\q3.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 229.8,
+        "tokens": {
+          "prompt": 43413,
+          "completion": 9106,
+          "total": 52519
+        },
+        "sources": 5,
+        "sources_analysed": 4,
+        "sources_failed": 1,
+        "claims": 8,
+        "plan_path": "planned",
+        "queries": [
+          "GDPR maximum fine most serious infringements",
+          "GDPR Article 83(5) maximum fine",
+          "EU GDPR 20 million 4% turnover fine"
+        ],
+        "search_providers": [
+          "duckduckgo-html",
+          "duckduckgo-lite",
+          "mojeek"
+        ],
+        "rotations": 2,
+        "period_flags": 0
+      }
+    },
+    {
+      "id": "q1_dated_number",
+      "kind": "dated number",
+      "question": "What was the federal funds target range set by the Federal Open Market Committee at its December 2024 meeting?",
+      "attempt": 1,
+      "run_id": "run_01M9FJNHK5DAWRY3S315M6RW3D",
+      "exit_code": 0,
+      "wall_s": 376.2,
+      "evidence": "q1.json",
+      "stdout": "raw\\q1.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 368.1,
+        "tokens": {
+          "prompt": 47300,
+          "completion": 13221,
+          "total": 60521
+        },
+        "sources": 6,
+        "sources_analysed": 5,
+        "sources_failed": 1,
+        "claims": 10,
+        "plan_path": "shaped_for_budget",
+        "queries": [
+          "federal funds Open Market Committee December 2024",
+          "FOMC December 2024 federal funds target range",
+          "Federal Reserve December 2024 meeting interest rate decision"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 2
+      }
+    },
+    {
+      "id": "q2_comparison",
+      "kind": "comparison between two entities",
+      "question": "How did Japan's and Germany's nominal gross domestic product compare in 2024?",
+      "attempt": 1,
+      "run_id": "run_01M9FK1FT28FXEZK1TWJP5FMRZ",
+      "exit_code": 0,
+      "wall_s": 327.3,
+      "evidence": "q2.json",
+      "stdout": "raw\\q2.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 321.2,
+        "tokens": {
+          "prompt": 15724,
+          "completion": 4842,
+          "total": 20566
+        },
+        "sources": 4,
+        "sources_analysed": 2,
+        "sources_failed": 2,
+        "claims": 6,
+        "plan_path": "planned",
+        "queries": [
+          "Japan nominal GDP 2024",
+          "Germany nominal GDP 2024",
+          "Japan Germany GDP comparison 2024"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0
+      }
+    },
+    {
+      "id": "q4_company",
+      "kind": "company fact",
+      "question": "What were Apple's total net sales and net income in the fourth quarter of fiscal 2024?",
+      "attempt": 1,
+      "run_id": "run_01M9FKBET2HD8VMSX1JPMGMY7B",
+      "exit_code": 1,
+      "wall_s": 265.9,
+      "evidence": "q4.json",
+      "stdout": "raw\\q4.out",
+      "status": "failed",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 262.4,
+        "tokens": {
+          "prompt": 8432,
+          "completion": 19125,
+          "total": 27557
+        },
+        "sources": 4,
+        "sources_analysed": 3,
+        "sources_failed": 0,
+        "claims": 7,
+        "plan_path": "shaped_for_budget",
+        "queries": [
+          "Apple's total net sales income fiscal 2024",
+          "Apple Q4 fiscal 2024 net sales net income",
+          "Apple fourth quarter fiscal 2024 results"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0
+      }
+    },
+    {
+      "id": "q5_science",
+      "kind": "scientific claim",
+      "question": "What does the IPCC Sixth Assessment Report conclude about human influence on global surface temperature?",
+      "attempt": 1,
+      "run_id": "run_01M9FKKH948X4WHCPDQ6P5R1F2",
+      "exit_code": 1,
+      "wall_s": 17.5,
+      "evidence": "q5.json",
+      "stdout": "raw\\q5.out",
+      "status": "failed",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 16.1,
+        "tokens": {
+          "prompt": 0,
+          "completion": 0,
+          "total": 0
+        },
+        "sources": 4,
+        "sources_analysed": 0,
+        "sources_failed": 3,
+        "claims": 0,
+        "plan_path": "shaped_after_plan_failure",
+        "queries": [
+          "IPCC Sixth Assessment Report conclude human influence"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0
+      }
+    },
+    {
+      "id": "q6_contested",
+      "kind": "genuinely contested question",
+      "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?",
+      "attempt": 1,
+      "run_id": "run_01M9FKM4MM8BKVJ1M4MVKMA8D2",
+      "exit_code": 1,
+      "wall_s": 16.3,
+      "evidence": "q6.json",
+      "stdout": "raw\\q6.out",
+      "status": "failed",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 14.5,
+        "tokens": {
+          "prompt": 0,
+          "completion": 0,
+          "total": 0
+        },
+        "sources": 4,
+        "sources_analysed": 0,
+        "sources_failed": 1,
+        "claims": 0,
+        "plan_path": "shaped_after_plan_failure",
+        "queries": [
+          "moderate alcohol consumption reduce risk cardiovascular disease"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0
+      }
+    },
+    {
+      "id": "q7_unanswerable",
+      "kind": "question the open web cannot answer well",
+      "question": "What was the exact number of civilian deaths in the war in Tigray?",
+      "attempt": 1,
+      "run_id": "run_01M9FKMNMXAZP1HGBBT1GZNDX3",
+      "exit_code": 0,
+      "wall_s": 51.6,
+      "evidence": "q7.json",
+      "stdout": "raw\\q7.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 50.3,
+        "tokens": {
+          "prompt": 7524,
+          "completion": 4870,
+          "total": 12394
+        },
+        "sources": 4,
+        "sources_analysed": 1,
+        "sources_failed": 3,
+        "claims": 2,
+        "plan_path": "planned",
+        "queries": [
+          "Tigray war civilian deaths exact number",
+          "Tigray war civilian casualties estimate",
+          "Tigray conflict death toll civilians"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0
+      }
+    },
+    {
+      "id": "q8_recent",
+      "kind": "something that changed in the last month",
+      "question": "What interest rate decision did the Federal Reserve announce at its December 2026 meeting?",
+      "attempt": 1,
+      "run_id": "run_01M9FKP9HG59K4KHTHHDXPAN62",
+      "exit_code": 0,
+      "wall_s": 141.4,
+      "evidence": "q8.json",
+      "stdout": "raw\\q8.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 140.0,
+        "tokens": {
+          "prompt": 41140,
+          "completion": 15238,
+          "total": 56378
+        },
+        "sources": 4,
+        "sources_analysed": 4,
+        "sources_failed": 0,
+        "claims": 16,
+        "plan_path": "planned",
+        "queries": [
+          "Federal Reserve December 2026 interest rate decision",
+          "FOMC December 2026 rate announcement",
+          "Fed funds rate December 2026"
+        ],
+        "search_providers": [
+          "duckduckgo-html",
+          "duckduckgo-lite",
+          "mojeek"
+        ],
+        "rotations": 4,
+        "period_flags": 0
+      }
+    }
+  ],
+  "retries": [
+    {
+      "id": "q4_company",
+      "kind": "company fact",
+      "question": "What were Apple's total net sales and net income in the fourth quarter of fiscal 2024?",
+      "attempt": 2,
+      "run_id": "run_01M9FKWJQPJKQ6XK7XH3S09ZHF",
+      "exit_code": 1,
+      "wall_s": 110.5,
+      "evidence": "q4_retry1.json",
+      "stdout": "raw\\q4_retry1.out",
+      "status": "failed",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 104.5,
+        "tokens": {
+          "prompt": 3199,
+          "completion": 2867,
+          "total": 6066
+        },
+        "sources": 4,
+        "sources_analysed": 1,
+        "sources_failed": 0,
+        "claims": 2,
+        "plan_path": "shaped_for_budget",
+        "queries": [
+          "Apple's total net sales income fiscal 2024",
+          "Apple Q4 fiscal 2024 net sales net income",
+          "Apple fourth quarter 2024 earnings results"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0
+      }
+    },
+    {
+      "id": "q5_science",
+      "kind": "scientific claim",
+      "question": "What does the IPCC Sixth Assessment Report conclude about human influence on global surface temperature?",
+      "attempt": 2,
+      "run_id": "run_01M9FM4AJCMTHWX8FRN3HB305M",
+      "exit_code": 0,
+      "wall_s": 155.2,
+      "evidence": "q5_retry1.json",
+      "stdout": "raw\\q5_retry1.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 153.3,
+        "tokens": {
+          "prompt": 25739,
+          "completion": 5890,
+          "total": 31629
+        },
+        "sources": 6,
+        "sources_analysed": 2,
+        "sources_failed": 4,
+        "claims": 6,
+        "plan_path": "shaped_for_budget",
+        "queries": [
+          "IPCC Sixth Assessment Report conclude human influence",
+          "IPCC Sixth Assessment Report human influence global surface temperature",
+          "AR6 human-induced global warming conclusion"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0
+      }
+    },
+    {
+      "id": "q6_contested",
+      "kind": "genuinely contested question",
+      "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?",
+      "attempt": 2,
+      "run_id": "run_01M9FM92Z8ZSS6QJN5ZG93GHXN",
+      "exit_code": 0,
+      "wall_s": 280.5,
+      "evidence": "q6_retry1.json",
+      "stdout": "raw\\q6_retry1.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 278.9,
+        "tokens": {
+          "prompt": 13472,
+          "completion": 2882,
+          "total": 16354
+        },
+        "sources": 4,
+        "sources_analysed": 2,
+        "sources_failed": 2,
+        "claims": 4,
+        "plan_path": "planned",
+        "queries": [
+          "moderate alcohol consumption cardiovascular disease risk",
+          "alcohol and heart disease meta-analysis",
+          "moderate drinking CVD protective effect study"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0
+      }
+    }
+  ]
+}
