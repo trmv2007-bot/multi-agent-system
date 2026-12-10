@@ -32,6 +32,7 @@ from mas.contracts import age_words, format_ts, new_run_id, utc_now
 from mas.ledger.models import ConflictRecord
 from mas.runtime.completeness import CompletenessReport
 from mas.runtime.consistency import QualitativeReport
+from mas.tools.provider_health import ProviderDeferral
 from mas.tools.search import SearchAttempt, SearchOutcome, SearchState
 
 RunStatus = Literal["queued", "running", "interrupted", "succeeded", "failed", "cancelled"]
@@ -186,6 +187,29 @@ class BreadthTargetOutcome(BaseModel):
     """How many distinct captured sources support the figure after the pass."""
 
 
+class BreadthQueryRecord(BaseModel):
+    """One query the pass built, whether it was sent, and what shaping did.
+
+    ``asked`` is the claim-built text the query came from — the signature's
+    subject, metric and period, or the strong claim's own words — and ``query``
+    is what the shaper made of it. ``shaped`` says they differ, ``dropped``
+    says the query was not sent at all, and ``words``/``chars`` are the budget
+    accounting a reader can check without re-running the shaper.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    claim_id: str
+    query: str
+    kind: Literal["base", "adversarial"] = "base"
+    asked: str = ""
+    shaped: bool = False
+    dropped: bool = False
+    drop_reason: str = ""
+    words: int = Field(default=0, ge=0)
+    chars: int = Field(default=0, ge=0)
+
+
 class BreadthReport(BaseModel):
     """What the bounded second look did, including the honest non-outcomes.
 
@@ -233,6 +257,14 @@ class BreadthReport(BaseModel):
     """Claims left unvalidated because the pass ran out of its wall-clock ceiling."""
     target_outcomes: list[BreadthTargetOutcome] = Field(default_factory=list)
     """One record per targeted claim: what the pass found for that figure."""
+    query_records: list[BreadthQueryRecord] = Field(default_factory=list)
+    """Every query the plan built, with what shaping did to it (phase 20).
+
+    The base and the adversarial variant per target, the claim-built text each
+    came from, and a dropped variant with its reason: "which queries were
+    shaped, and which were dropped for budget" is answered here rather than by
+    re-running the shaper against a trace.
+    """
 
     def line(self) -> str:
         """The one line the CLI and the dashboard show, or ``""`` for no line."""
@@ -337,8 +369,13 @@ class SearchQueryRecord(BaseModel):
 
     It is a different query, so it gets its own record; the flag is what lets
     the run and the CLI say the blocked planned query was retried in a shape
-    the engines answer, instead of reporting a dead end.
+    the engines answer, instead of reporting a dead end. Phase 20 uses it for
+    breadth too: a claim-built query over the budget is replaced by its shaped
+    form before a request is spent, so the record that served is the fallback.
     """
+
+    deferred: list[ProviderDeferral] = Field(default_factory=list)
+    """Providers this pass tried last because they challenged inside a cooldown."""
 
 
 class SearchProviderCount(BaseModel):
@@ -353,6 +390,22 @@ class SearchProviderCount(BaseModel):
     failures: int = Field(default=0, ge=0)
 
 
+class SearchDeferral(BaseModel):
+    """One provider the chain tried last this run, and why (phase 20).
+
+    Aggregated over the run's chain passes so the search line can say the
+    ordering was not arbitrary, and so a person can see that a provider was
+    moved rather than skipped: ``passes`` counts the queries whose pass put it
+    at the back, and ``reason`` is the memory's own sentence about the cooldown.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    provider: str
+    passes: int = Field(default=0, ge=0)
+    reason: str = ""
+
+
 class SearchReport(BaseModel):
     """What the search chain did for this run, per query and per provider.
 
@@ -365,6 +418,8 @@ class SearchReport(BaseModel):
 
     queries: list[SearchQueryRecord] = Field(default_factory=list)
     providers: list[SearchProviderCount] = Field(default_factory=list)
+    deferred: list[SearchDeferral] = Field(default_factory=list)
+    """Providers tried last by the health memory, with the cooldown that moved them."""
     attempts: int = Field(default=0, ge=0)
     rotations: int = Field(default=0, ge=0)
     retries: int = Field(default=0, ge=0)
@@ -407,11 +462,21 @@ class SearchReport(BaseModel):
         record.rotated = record.rotated or outcome.rotated
         record.attempts.extend(outcome.attempts)
         record.shaped_retry = record.shaped_retry or shaped_retry
+        record.deferred = [*record.deferred, *outcome.deferred]
         if retry:
             record.retries += 1
             self.retries += 1
         if shaped_retry:
             self.shaped_retries += 1
+        for deferral in outcome.deferred:
+            aggregate = next(
+                (item for item in self.deferred if item.provider == deferral.provider), None
+            )
+            if aggregate is None:
+                aggregate = SearchDeferral(provider=deferral.provider)
+                self.deferred.append(aggregate)
+            aggregate.passes += 1
+            aggregate.reason = deferral.reason
         for attempt in outcome.attempts:
             count = self.count_for(attempt.provider)
             count.attempts += 1
@@ -451,6 +516,9 @@ class SearchReport(BaseModel):
             parts.append(f"{self.retries} chain retried")
         if self.shaped_retries:
             parts.append(f"{self.shaped_retries} shaped retry")
+        if self.deferred:
+            names = ", ".join(item.provider for item in self.deferred)
+            parts.append(f"deprioritised {names}")
         return ", ".join(parts)
 
     def blocked_line(self) -> str:

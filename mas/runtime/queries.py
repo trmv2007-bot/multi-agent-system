@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
 from typing import Final, Literal
 
 MAX_QUERIES: Final = 3
@@ -144,7 +145,12 @@ _DAY: Final = re.compile(r"^\d{1,2}(?:st|nd|rd|th)?$", re.IGNORECASE)
 _TRIM: Final = ".,;:!?()[]{}\"\u201c\u201d'\u2019\u00ab\u00bb\u2026"
 
 
-def shape_query(question: str, plan_hint: str | None = None) -> list[str]:
+def shape_query(
+    question: str,
+    plan_hint: str | None = None,
+    *,
+    keep: Iterable[str] = (),
+) -> list[str]:
     """The one to three queries a question may be searched with.
 
     Without a hint the question is filtered down to its own content words. With
@@ -152,20 +158,34 @@ def shape_query(question: str, plan_hint: str | None = None) -> list[str]:
     a hint over the budget returns the shaped fallback first and the hint after
     it, because the budget exists to make the first attempt succeed.
 
+    ``keep`` names words the filter must not drop while any other word can go:
+    the metric and the period of a claim's signature, which are what the query
+    is about. A budget cut takes them last, because a query that keeps a
+    descriptive word and loses the measure is a query for a different fact.
+
     The result is always a subsequence of the question's own words, and never
     more than :data:`MAX_QUERIES` entries.
     """
+    protected = _protected(keep)
     if plan_hint is not None:
         hint = " ".join(plan_hint.split())
         if hint and fits_budget(hint):
             return [hint]
-        shaped = _shape(question)
+        shaped = _shape(question, protected)
         if not hint:
             return shaped
         if not shaped:
             return [hint]
         return _dedupe([*shaped, hint])[:MAX_QUERIES]
-    return _shape(question)
+    return _shape(question, protected)
+
+
+def _protected(keep: Iterable[str]) -> frozenset[str]:
+    """The words a budget cut leaves for last, case-folded for comparison."""
+    words: set[str] = set()
+    for item in keep:
+        words.update(word.casefold() for word in str(item).split())
+    return frozenset(words)
 
 
 def fits_budget(query: str) -> bool:
@@ -206,7 +226,7 @@ def plan_queries(question: str, planned: Sequence[object]) -> tuple[list[str], P
 # ---------------------------------------------------------------------------
 
 
-def _shape(question: str) -> list[str]:
+def _shape(question: str, keep: frozenset[str] = frozenset()) -> list[str]:
     """Filter ``question`` into one or two queries, or ``[]`` for no question."""
     if not question.strip():
         return []
@@ -215,13 +235,13 @@ def _shape(question: str) -> list[str]:
     comparison = _split_comparison(tokens) if tokens else None
     if comparison is not None:
         left, right, shared = comparison
-        queries = _comparison_queries(left, right, shared, phrases)
+        queries = _comparison_queries(left, right, shared, phrases, keep)
         if len(queries) >= _MIN_COMPARISON_QUERIES:
             return queries[:MAX_QUERIES]
     words = [*_quoted_tokens(phrases), *_contents(tokens)]
     if not words:
-        return [_fallback(question)]
-    return [_fit(words)]
+        return [_fallback(question, keep)]
+    return [_fit(words, keep)]
 
 
 def _tokens(text: str) -> list[str]:
@@ -356,13 +376,18 @@ def _weight(token: str) -> int:
     return 1
 
 
-def _fit(words: Sequence[str]) -> str:
-    """Cap one query at the budget, dropping the least load-bearing word first."""
+def _fit(words: Sequence[str], keep: frozenset[str] = frozenset()) -> str:
+    """Cap one query at the budget, dropping the least load-bearing word first.
+
+    ``keep`` words are taken last: while any other word is left, a kept one is
+    not a candidate. When only kept words remain the budget still wins, because
+    an over-long query is challenged by every provider and is worth less than a
+    short one that keeps the measure.
+    """
     kept = list(words)
     while kept and (_word_count(kept) > MAX_QUERY_WORDS or len(" ".join(kept)) > MAX_QUERY_CHARS):
-        weights = [_weight(word) for word in kept]
-        lowest = min(weights)
-        index = len(kept) - 1 - weights[::-1].index(lowest)
+        optional = [index for index, word in enumerate(kept) if word.casefold() not in keep]
+        index = _cut_index(kept, optional or list(range(len(kept))))
         del kept[index]
     text = " ".join(kept)
     if len(text) > MAX_QUERY_CHARS:
@@ -371,12 +396,96 @@ def _fit(words: Sequence[str]) -> str:
     return text
 
 
-def _fallback(question: str) -> str:
+def _cut_index(words: Sequence[str], candidates: Sequence[int]) -> int:
+    """The last of the least load-bearing candidates: the shaper's one cut rule."""
+    weights = [_weight(words[index]) for index in candidates]
+    lowest = min(weights)
+    return candidates[len(candidates) - 1 - weights[::-1].index(lowest)]
+
+
+def _optional_cut(words: Sequence[str], keep: frozenset[str]) -> int | None:
+    """The least load-bearing word a cut may take, or ``None`` when all are kept."""
+    optional = [index for index, word in enumerate(words) if word.casefold() not in keep]
+    return None if not optional else _cut_index(words, optional)
+
+
+def head_words(text: str, count: int = 2) -> tuple[str, ...]:
+    """The first content words of a phrase: what the phrase is about.
+
+    A claim's subject phrase is a head noun phrase followed by the words that
+    qualify it ("Battery electric vehicle sales of the US light-duty vehicle
+    market"): the head is what a budget cut must keep, and the qualifiers are
+    what it may take. This is the shaper's own tokenizer, so "content" means
+    what it means everywhere else in this module.
+    """
+    return tuple(_contents(_strip_lead(_tokens(text)))[: max(0, count)])
+
+
+@dataclass(frozen=True)
+class QueryPair:
+    """A base query and the variant that asks for a disagreement.
+
+    Both fit the budget. ``shaped`` says the base is not the text it was built
+    from; ``suffix_dropped`` says the suffix could not be kept, which is the one
+    outcome a reader has to see, because the pass lost its ability to ask for
+    the other side of a figure.
+    """
+
+    base: str
+    adversarial: str = ""
+    suffix: str = ""
+    shaped: bool = False
+    suffix_dropped: bool = False
+
+    def queries(self) -> list[str]:
+        """The queries to send, the base first."""
+        return [query for query in (self.base, self.adversarial) if query]
+
+
+def shape_pair(
+    text: str, suffix: str, *, keep: Sequence[str] = ()
+) -> QueryPair:
+    """A base query and a suffixed variant that both fit the budget.
+
+    The base is ``text`` filtered to the budget with ``keep`` words taken last.
+    The adversarial variant is the same construction over ``text`` plus the
+    suffix, with the suffix kept as well: the budget cut then falls on the
+    descriptive words rather than on the measure or on the question the suffix
+    asks. Both are shaped by the same filter, so neither can be over budget.
+
+    A suffix that the filter would have to drop — no room for it once the
+    protected words are kept, a comparison split that puts it in neither query,
+    or a candidate identical to the base — is dropped, and ``suffix_dropped``
+    records it. Keeping the suffix is what the variant is for; a base word is
+    what pays for it, never the metric, the period or the subject's head.
+    """
+    text = " ".join(text.split())
+    suffix = " ".join(suffix.split())
+    base = shape_query(text, keep=keep)
+    query = base[0] if base else ""
+    shaped = bool(query) and query != text
+    if not query:
+        return QueryPair(base="", suffix=suffix, suffix_dropped=bool(suffix))
+    if not suffix:
+        return QueryPair(base=query, shaped=shaped)
+    protected = [*keep, *suffix.split()]
+    candidates = shape_query(f"{text} {suffix}", keep=protected)
+    candidate = candidates[0] if candidates else ""
+    if (
+        not candidate
+        or candidate.casefold() == query.casefold()
+        or suffix.casefold() not in candidate.casefold()
+    ):
+        return QueryPair(base=query, suffix=suffix, shaped=shaped, suffix_dropped=True)
+    return QueryPair(base=query, adversarial=candidate, suffix=suffix, shaped=shaped)
+
+
+def _fallback(question: str, keep: frozenset[str] = frozenset()) -> str:
     """The question itself, trimmed and capped: the only query a blank filter can make."""
     tokens = _tokens(question)
     if not tokens:
         return " ".join(question.split())
-    return _fit(tokens)
+    return _fit(tokens, keep)
 
 
 # ---------------------------------------------------------------------------
@@ -536,6 +645,7 @@ def _comparison_queries(
     right: Sequence[str],
     shared: Sequence[str],
     phrases: Sequence[str],
+    keep: frozenset[str] = frozenset(),
 ) -> list[str]:
     """One query per operand, each with the shared words and the quoted phrases."""
     quoted = _quoted_tokens(phrases)
@@ -544,7 +654,7 @@ def _comparison_queries(
         words = _dedupe([*quoted, *operand, *_contents(shared)])
         if not words:
             return []
-        queries.append(_fit(words))
+        queries.append(_fit(words, keep))
     if len({query.lower() for query in queries}) < _MIN_COMPARISON_QUERIES:
         return []
     return queries
@@ -558,8 +668,11 @@ __all__ = [
     "SHAPED_AFTER_PLAN_FAILURE",
     "SHAPED_FOR_BUDGET",
     "PlanPath",
+    "QueryPair",
     "Split",
     "fits_budget",
+    "head_words",
     "plan_queries",
+    "shape_pair",
     "shape_query",
 ]

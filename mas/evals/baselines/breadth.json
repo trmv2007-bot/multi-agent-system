@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite": "breadth",
-  "generated_at": "2026-12-08T08:02:55.813475Z",
+  "generated_at": "2026-12-10T08:10:22.080561Z",
   "cases": {
     "breadth.single_numeric_flips_to_conflicted": {
       "status": "pass",
@@ -152,6 +152,56 @@
         "searched": "pass",
         "line": "pass",
         "arithmetic": "pass"
+      }
+    },
+    "breadth.claim_sentence_is_shaped_to_the_budget": {
+      "status": "pass",
+      "checks": {
+        "claim_is_13_words": "pass",
+        "two_queries": "pass",
+        "both_shaped": "pass",
+        "nothing_dropped": "pass",
+        "all_in_budget": "pass",
+        "base_words": "pass",
+        "base_chars": "pass",
+        "adversarial_words": "pass",
+        "adversarial_chars": "pass",
+        "metric_kept": "pass",
+        "period_kept": "pass",
+        "suffix_kept": "pass",
+        "asked_is_the_claim": "pass",
+        "searched_is_shorter": "pass"
+      }
+    },
+    "breadth.suffix_dropped_for_budget_is_recorded": {
+      "status": "pass",
+      "checks": {
+        "kinds": "pass",
+        "dropped": "pass",
+        "reason": "pass",
+        "base_in_budget": "pass",
+        "one_query_sent": "pass",
+        "dropped_query_names_the_suffix": "pass"
+      }
+    },
+    "breadth.shaped_query_replaces_the_blocked_plan": {
+      "status": "pass",
+      "checks": {
+        "searched_in_budget": "pass",
+        "two_shaped_retries": "pass",
+        "asked_is_the_claim": "pass",
+        "sent_is_shorter": "pass",
+        "no_backoff": "pass",
+        "no_provider_asked": "pass",
+        "reason_is_the_budget": "pass",
+        "results_recorded": "pass",
+        "served_is_the_fallback": "pass",
+        "shaped_retries_counted": "pass",
+        "pair_in_the_trace": "pass",
+        "record_base_shaped": "pass",
+        "record_base_kind": "pass",
+        "record_adversarial_shaped": "pass",
+        "record_adversarial_kind": "pass"
       }
     }
   }

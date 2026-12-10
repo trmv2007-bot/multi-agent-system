@@ -660,7 +660,10 @@ signature's metric named in the question.
 
 **Two queries per claim, two fetches per run.** The first query is the claim's
 subject, metric and period; the second asks for a disagreement (`different
-figure` for a number, `disputed` for a strong statement). Results are deduped by
+figure` for a number, `disputed` for a strong statement). Since phase 20 both are
+built from the signature through the query shaper, so both are inside the
+measured budget, and a suffix that cannot fit is dropped and recorded (section
+13h). Results are deduped by
 a normalised URL — scheme, host, default port, trailing slash, fragment and
 tracking parameters removed — against every URL the run already captured, so a
 search that keeps returning the same page costs nothing and is not fetched
@@ -1071,6 +1074,80 @@ voice and desktop extras. Exit 0 when everything a research run needs works,
 The offline `queries` and `doctor` suites (`mas/evals/queries.py`,
 `mas/evals/doctor.py`) pin the ten real questions' expected queries, the
 budget fallback, the three-query cap, and the three doctor verdicts.
+
+## 13h. Breadth within the budget, and the chain's memory (phase 20, additive)
+
+Phase 19's live run lost both of its wider-search queries to challenges: breadth
+built them from the claim's sentence, so they were 12-13 words and 65-77
+characters, while every query inside the 7-word / 70-character budget was served
+seconds later. The next run also spent an attempt on a provider that had
+challenged the run before it. Phase 20 fixes both. Detection policy, writer
+policy and the verdict vocabulary are untouched.
+
+**Breadth's queries are built from the signature and shaped.** For a numeric
+claim the text is the signature's subject (the writer's words for it), its
+metric and its period; for a strong claim with no figure it is the claim's own
+words without the strong verb. `shape_query` filters that text to the measured
+budget, and the subject's head words, the metric and the period are protected:
+a budget cut takes them last, because a query that keeps a descriptive word and
+loses "share" or "2Q24" is a query for a different fact.
+
+**The adversarial variant fits or is recorded as dropped.** The variant that
+asks for a disagreement appends the tested suffix (`different figure` for a
+figure, `disputed` for a strong claim) and is shaped with the suffix protected
+too, so both queries are inside the budget by construction. When the wording
+cannot hold the suffix — one word longer than the character budget, nothing left
+to cut — the suffix is dropped and the record says so: `suffix_dropped` on the
+shaper's pair, `dropped` and `drop_reason: "budget"` on the breadth record. A
+dropped disagreement is a stated fact, never a silently missing query.
+
+**The record.** `RunState.breadth.query_records` is one `BreadthQueryRecord` per
+query the plan built: `claim_id`, `query` (what the chain receives), `asked`
+(the claim-built text), `kind` (`base` or `adversarial`), `shaped`, `dropped`,
+`drop_reason`, `words`, `chars`. `breadth.query` carries `asked` and `shaped`
+(additive), and the run's notes say how many queries were shaped and how many
+were dropped for the budget.
+
+**The trace is phase 19's.** Before a shaped query is sent, breadth emits
+`search.shaped_retry` with phase 19's fields — `query` is the claim-built text,
+`shaped_query` is what the chain receives, `backoff_s` is 0, `providers` is
+empty and `reasons` names the budget — and `search.shaped_retry.result` after
+it. The search record carries `shaped_retry`, so `SearchReport.shaped_retries`
+counts it and the search line ends with `N shaped retry`. No request is ever
+spent on the over-budget form: a query that would have been challenged is
+replaced, not retried.
+
+**Provider health memory.** `mas/tools/provider_health.py` keeps one small file,
+`<state_dir>/provider_health.json`, with a record per provider: `last_challenge_at`,
+`consecutive_challenges`, `last_success_at`, `last_state` (epoch seconds, so it
+survives a restart). A provider is **cooling** when it challenged more recently
+than it answered and that challenge is inside the cooldown; cooling providers go
+to the back of the chain, in their own order, behind every provider that is not
+cooling — **tried last, never skipped**. A success clears the cooldown at once,
+so a recovered provider is used in its own place on the next run without waiting
+for a human; the cooldown only has to cover the case where the cooling provider
+was never reached. HTTP errors, timeouts and empty pages do not demote a
+provider: they are this machine's network or that minute's load, not the
+engine's opinion of the query.
+
+**The file is a cache of facts about other people's servers.** It is written
+atomically (temp file in the same directory, fsync, `os.replace`), a missing or
+corrupt file loads as "no memory" and never raises, and a write that cannot land
+is dropped rather than failing the search. Two runs may write it at once: the
+last writer wins, which is bounded and harmless because both wrote real
+observations. It holds no query text, page content or credentials.
+
+**Settings.** `MAS_SEARCH__HEALTH_ENABLED` (default true) and
+`MAS_SEARCH__HEALTH_COOLDOWN_S` (default 600 s). Without a store — the stub
+provider, a script, a test that calls `default_registry()` — every chain pass is
+the phase-18 order and no file is read or written.
+
+**Run state and trace.** `SearchOutcome.deferred` carries one `ProviderDeferral`
+per moved provider (provider, reason, challenge age, streak);
+`SearchQueryRecord.deferred` keeps them per query; `SearchReport.deferred`
+aggregates them (`provider`, `passes`, `reason`) and `SearchReport.line()` ends
+with `deprioritised <providers>`. The trace gets `search.health` per pass with
+`deferred`, `reasons` and `tried`, so the chain ordering is never unexplained.
 
 ## 14. The explicit runtime: nodes, state, resume, cancel, replay
 

@@ -47,8 +47,13 @@ from mas.providers.stub import (
     stub_registry,
 )
 from mas.providers.types import Messages, ProviderError
-from mas.runtime.breadth import BreadthNode
+from mas.runtime.breadth import (
+    BreadthNode,
+    breadth_query_plan,
+    select_breadth_targets,
+)
 from mas.runtime.engine import RunContext, RunStore
+from mas.runtime.queries import MAX_QUERY_CHARS, MAX_QUERY_WORDS, fits_budget
 from mas.runtime.research import EXTERNAL_PERMISSIONS, research_graph
 from mas.runtime.state import RunState, SourceRef
 from mas.settings import Settings, load_settings
@@ -365,7 +370,15 @@ def _scene_caps(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
         _close(ran)
 
 
-def _seed_supported(workdir: Path) -> tuple[_Ran, Claim]:
+def _seed_supported(
+    workdir: Path,
+    *,
+    text: str = TRACKER_TEXT,
+    claim_text: str = (
+        "Battery electric vehicle sales accounted for 7.1% of the U.S. "
+        "light-duty vehicle market in 2Q24"
+    ),
+) -> tuple[_Ran, Claim]:
     """One supported numeric claim in a real ledger, for the node-level cases."""
     settings = _settings(workdir)
     trace = TraceStore(settings.trace_dir)
@@ -373,7 +386,6 @@ def _seed_supported(workdir: Path) -> tuple[_Ran, Claim]:
     run_id = trace.start_run("breadth", digest("seed"))
     snapshots = SnapshotStore(settings.ledger_dir, trace=trace, run_id=run_id)
     ledger = LedgerStore(settings.ledger_dir, run_id, trace=trace, snapshots=snapshots)
-    text = TRACKER_TEXT
     result = _page(TRACKER_URL, text)
     captured = snapshots.put(result, trace=trace, run_id=run_id)
     claim = Claim(
@@ -381,11 +393,8 @@ def _seed_supported(workdir: Path) -> tuple[_Ran, Claim]:
         run_id=run_id,
         source_id=captured.source_id,
         source_sha256=captured.sha256,
-        text=(
-            "Battery electric vehicle sales accounted for 7.1% of the U.S. "
-            "light-duty vehicle market in 2Q24."
-        ),
-        quote="Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24",
+        text=claim_text,
+        quote=claim_text,
         quote_offset=0,
         extracted_by="scripted",
     )
@@ -422,6 +431,147 @@ def _seed_supported(workdir: Path) -> tuple[_Ran, Claim]:
         recorder=_Recorder(),
     )
     return ran, claim
+
+
+
+THIRTEEN_WORD_CLAIM: Final = (
+    "Battery electric vehicle sales reached 7.1% of the US light-duty market in 2Q24"
+)
+LONG_TOKEN_CLAIM: Final = (
+    "The nationalelectricvehicleincentiveprogrammeindexrecordmarker was the "
+    "highest ever recorded in 2024."
+)
+
+
+def _scene_shaped_plan(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
+    """Case 13: a 13-word claim sentence becomes two in-budget queries."""
+    del spec
+    ran, claim = _seed_supported(
+        workdir, text=THIRTEEN_WORD_CLAIM, claim_text=THIRTEEN_WORD_CLAIM
+    )
+    try:
+        selected = select_breadth_targets(_supported_claims(ran))
+        records = breadth_query_plan(selected.targets)
+        return {
+            "claim_words": len(THIRTEEN_WORD_CLAIM.split()),
+            "claim_chars": len(THIRTEEN_WORD_CLAIM),
+            "selected": [target.claim.claim_id for target in selected.targets],
+            "claim_id": claim.claim_id,
+            "records": [record.model_dump(mode="json") for record in records],
+            "kinds": [record.kind for record in records],
+            "queries": [record.query for record in records if not record.dropped],
+            "asked": [record.asked for record in records],
+            "shaped": [record.shaped for record in records],
+            "dropped": [record.dropped for record in records],
+            "words": [record.words for record in records],
+            "chars": [record.chars for record in records],
+            "base_keeps_metric": "share" in (records[0].query if records else ""),
+            "base_keeps_period": "2Q24" in (records[0].query if records else ""),
+            "adversarial_keeps_suffix": bool(
+                len(records) > 1 and records[1].query.endswith("different figure")
+            ),
+            "all_in_budget": all(
+                fits_budget(record.query) for record in records if not record.dropped
+            ),
+            "budget": {"words": MAX_QUERY_WORDS, "chars": MAX_QUERY_CHARS},
+        }
+    finally:
+        _close(ran)
+
+
+def _scene_suffix_dropped(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
+    """Case 14: a suffix the budget cannot hold is dropped and recorded."""
+    del spec
+    ran, _ = _seed_supported(workdir, text=LONG_TOKEN_CLAIM, claim_text=LONG_TOKEN_CLAIM)
+    try:
+        selected = select_breadth_targets(_supported_claims(ran))
+        records = breadth_query_plan(selected.targets)
+        dropped = [record for record in records if record.dropped]
+        return {
+            "selected": [target.claim.claim_id for target in selected.targets],
+            "kinds": [record.kind for record in records],
+            "queries": [record.query for record in records if not record.dropped],
+            "dropped": [record.dropped for record in records],
+            "drop_reasons": [record.drop_reason for record in dropped],
+            "dropped_query": dropped[0].query if dropped else "",
+            "base_in_budget": bool(records and fits_budget(records[0].query)),
+        }
+    finally:
+        _close(ran)
+
+
+def _scene_shaped_retry(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
+    """Case 15: the claim-built query is over budget; its shaped form is searched.
+
+    The pass never spends a request on the text every provider would challenge:
+    the trace carries phase 19's shaped-retry pair before the search, and the
+    record that served is marked as the fallback.
+    """
+    del spec
+    ran, _ = _seed_supported(workdir)
+    try:
+        recorder = _Recorder()
+
+        def search(query: str) -> SearchOutcome:
+            return _outcome(query, [TRACKER_URL])
+
+        def fetch(url: str) -> FetchResult:
+            return _page(url, TRACKER_TEXT)
+
+        registry = _registry(recorder, search, fetch)
+        supervisor = Supervisor(
+            ran.settings,
+            providers={"stub": StubProvider()},
+            trace=ran.trace,
+            run_id=ran.run_id,
+        )
+        ctx = RunContext(
+            settings=ran.settings,
+            trace=ran.trace,
+            run_id=ran.run_id,
+            store=ran.store,
+            ledger=LedgerStore(ran.settings.ledger_dir, ran.run_id),
+            snapshots=SnapshotStore(ran.settings.ledger_dir),
+            registry=registry,
+            permissions=EXTERNAL_PERMISSIONS,
+            supervisor=supervisor,
+            budget=ran.settings.budgets.to_budget(),
+            max_sources=4,
+            breadth_enabled=True,
+            breadth_max_seconds=45.0,
+            breadth_min_remaining_s=10.0,
+        )
+        asyncio.run(BreadthNode().run(ran.state, ctx))
+        events = list(ran.trace.read(ran.run_id))
+        report = ran.state.breadth
+        return {
+            "searches": recorder.searches,
+            "search_queries": [record.query for record in ran.state.search.queries],
+            "search_shaped_retry": [
+                record.shaped_retry for record in ran.state.search.queries
+            ],
+            "shaped_retries": ran.state.search.shaped_retries,
+            "shaped_retry_events": [
+                event.payload.model_dump()
+                for event in events
+                if event.kind == "search.shaped_retry"
+            ],
+            "shaped_retry_results": [
+                event.payload.model_dump()
+                for event in events
+                if event.kind == "search.shaped_retry.result"
+            ],
+            "event_kinds": [event.kind for event in events],
+            "query_records": [
+                record.model_dump(mode="json") for record in report.query_records
+            ],
+            "all_searched_in_budget": all(
+                fits_budget(query)
+                for query in [record.query for record in ran.state.search.queries]
+            ),
+        }
+    finally:
+        _close(ran)
 
 
 def _scene_budget(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
@@ -683,6 +833,9 @@ _SCENARIOS: Final[dict[str, Callable[[Mapping[str, Any], Path], Mapping[str, Any
     "failures": _scene_failures,
     "presentation": _scene_presentation,
     "disabled": _scene_disabled,
+    "shaped_plan": _scene_shaped_plan,
+    "suffix_dropped": _scene_suffix_dropped,
+    "shaped_retry": _scene_shaped_retry,
 }
 
 

@@ -203,6 +203,21 @@ class CacheSettings(_Frozen):
     """Seven days. Zero means "reuse only a capture from this same second"."""
 
 
+class SearchSettings(_Frozen):
+    """The provider chain's memory across runs (phase 20).
+
+    ``health_enabled`` is the switch: with it off every chain pass is the
+    phase-18 order and no file is read or written, which is what a test or a
+    script wants. ``health_cooldown_s`` is how long a challenge keeps a provider
+    at the back of the chain: ten minutes by default, long enough to skip a
+    sticky challenge and short enough that a recovered address is used again
+    without a human. The file lives in ``state_dir`` and holds no query text.
+    """
+
+    health_enabled: bool = True
+    health_cooldown_s: float = Field(default=600.0, gt=0)
+
+
 class AnalysisSettings(_Frozen):
     """The per-source analysis reservation (phase 13).
 
@@ -431,6 +446,7 @@ class Settings(BaseSettings):
     analysis: AnalysisSettings = Field(default_factory=AnalysisSettings)
     breadth: BreadthSettings = Field(default_factory=BreadthSettings)
     cache: CacheSettings = Field(default_factory=CacheSettings)
+    search: SearchSettings = Field(default_factory=SearchSettings)
     breaker: BreakerSettings = Field(default_factory=BreakerSettings)
     concurrency: ConcurrencySettings = Field(default_factory=ConcurrencySettings)
     computer: ComputerSettings = Field(default_factory=ComputerSettings)

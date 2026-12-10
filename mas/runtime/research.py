@@ -85,6 +85,7 @@ from mas.runtime.state import RunState, SourceRef
 from mas.settings import Settings
 from mas.supervisor import RunBudget, Supervisor, SupervisorError
 from mas.tools import DefaultPermissions, Registry, ToolError, default_registry
+from mas.tools.provider_health import HEALTH_FILE, ProviderHealthStore
 from mas.tools.search import SearchAttempt, SearchOutcome
 from mas.trace import TraceStore
 
@@ -967,7 +968,9 @@ def research_context(  # noqa: PLR0913 - the wiring is deliberately explicit
 
             registry = stub_registry(permissions=EXTERNAL_PERMISSIONS)
         else:
-            registry = default_registry(permissions=EXTERNAL_PERMISSIONS)
+            registry = default_registry(
+                permissions=EXTERNAL_PERMISSIONS, health=_provider_health(settings)
+            )
     return RunContext(
         settings=settings,
         trace=trace,
@@ -986,6 +989,21 @@ def research_context(  # noqa: PLR0913 - the wiring is deliberately explicit
         breadth_max_seconds=settings.breadth.max_seconds,
         breadth_min_remaining_s=settings.breadth.min_remaining_s,
         cache=cache,
+    )
+
+
+def _provider_health(settings: Settings) -> ProviderHealthStore | None:
+    """This machine's provider memory, or ``None`` when the setting is off.
+
+    One file in the state directory, shared by every run on this machine: that
+    sharing is the point, because the thing being remembered is which addresses
+    refuse this machine, and that is a fact about the machine and not the run.
+    """
+    if not settings.search.health_enabled:
+        return None
+    return ProviderHealthStore(
+        settings.state_dir / HEALTH_FILE,
+        cooldown_s=settings.search.health_cooldown_s,
     )
 
 

@@ -57,6 +57,7 @@ EXPECTED_KINDS = [
     "search.fallback",
     "search.provider",
     "search.unavailable",
+    "search.health",
     "search.retry",
     "plan.queries",
     "search.shaped_retry",
@@ -239,6 +240,12 @@ SAMPLE_PAYLOADS = {
             "duckduckgo-lite: the page was a challenge page",
             "mojeek: the page was a challenge page",
         ],
+    },
+    "search.health": {
+        "query": "battery electric vehicle share 2Q24",
+        "deferred": ["mojeek"],
+        "reasons": ["challenged 3 minutes ago, 2 in a row; cooling for 10 min, so it was tried last"],
+        "tried": ["duckduckgo-html", "duckduckgo-lite", "mojeek"],
     },
     "search.retry": {
         "query": "battery electric vehicle share 2Q24",

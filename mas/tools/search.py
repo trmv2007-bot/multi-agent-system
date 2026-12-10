@@ -36,6 +36,7 @@ import httpx
 from lxml import html as lxml_html
 from pydantic import BaseModel, ConfigDict, Field
 
+from mas.tools.provider_health import ProviderDeferral, ProviderHealthStore
 from mas.tools.registry import Tool
 
 PROVIDER_DUCKDUCKGO_HTML: Final = "duckduckgo-html"
@@ -148,6 +149,14 @@ class SearchOutcome(BaseModel):
     state: SearchState = "ok"
     attempts: tuple[SearchAttempt, ...] = ()
     rotated: bool = False
+    deferred: tuple[ProviderDeferral, ...] = ()
+    """Providers tried last because they challenged inside their cooldown.
+
+    Recorded per outcome so the run state and the trace can say the chain's
+    order was not arbitrary: each entry names the provider and the cooldown it
+    is inside. Empty when the memory is off, has nothing to say, or every
+    provider is healthy.
+    """
 
 
 @dataclass(frozen=True)
@@ -181,16 +190,23 @@ def search(
     max_results: int = DEFAULT_MAX_RESULTS,
     timeout_s: float = DEFAULT_TIMEOUT_S,
     transport: httpx.BaseTransport | None = None,
+    health: ProviderHealthStore | None = None,
 ) -> SearchOutcome:
     """Run the provider chain once for ``query``.
 
     ``transport`` is a test seam: the real tool never passes one, and a
-    transport keeps every fixture-backed test offline. An empty query is the
-    only input error; an unavailable search is a returned outcome, not an
-    exception, because the run has to record the reasons the providers gave.
+    transport keeps every fixture-backed test offline. ``health`` is the chain's
+    memory across runs (phase 20); without it the order is the phase-18 order
+    and nothing is written. An empty query is the only input error; an
+    unavailable search is a returned outcome, not an exception, because the run
+    has to record the reasons the providers gave.
     """
     return run_search_chain(
-        query, max_results=max_results, timeout_s=timeout_s, transport=transport
+        query,
+        max_results=max_results,
+        timeout_s=timeout_s,
+        transport=transport,
+        health=health,
     )
 
 
@@ -200,23 +216,32 @@ def run_search_chain(
     max_results: int = DEFAULT_MAX_RESULTS,
     timeout_s: float = DEFAULT_TIMEOUT_S,
     transport: httpx.BaseTransport | None = None,
+    health: ProviderHealthStore | None = None,
 ) -> SearchOutcome:
-    """Try each provider once, in order, and stop at the first that answers."""
+    """Try each provider once, in order, and stop at the first that answers.
+
+    With ``health``, a provider that challenged inside its cooldown goes to the
+    back of the same chain — it is still tried, and still the provider a run
+    with one healthy address left needs — and the pass's attempts are folded
+    into the memory before the outcome is returned.
+    """
     query = query.strip()
     if not query:
         raise SearchError("an empty query cannot be searched")
+    chain, deferred = (PROVIDER_CHAIN, ()) if health is None else health.order(PROVIDER_CHAIN)
     started = time.perf_counter()
     attempts: list[SearchAttempt] = []
     last_status = 0
+    outcome: SearchOutcome | None = None
     with _client(timeout_s, transport) as client:
-        for provider in PROVIDER_CHAIN:
+        for provider in chain:
             attempt, hits = _attempt_provider(
                 provider, client, query, timeout_s=timeout_s, max_results=max_results
             )
             attempts.append(attempt)
             last_status = attempt.status or last_status
             if attempt.state == "ok":
-                return _outcome(
+                outcome = _outcome(
                     query,
                     provider=provider.name,
                     status=attempt.status,
@@ -224,9 +249,11 @@ def run_search_chain(
                     state="ok",
                     attempts=attempts,
                     started=started,
+                    deferred=deferred,
                 )
+                break
             if attempt.state == "no_results":
-                return _outcome(
+                outcome = _outcome(
                     query,
                     provider=provider.name,
                     status=attempt.status,
@@ -234,16 +261,23 @@ def run_search_chain(
                     state="no_results",
                     attempts=attempts,
                     started=started,
+                    deferred=deferred,
                 )
-    return _outcome(
-        query,
-        provider="",
-        status=last_status,
-        results=(),
-        state="search_unavailable",
-        attempts=attempts,
-        started=started,
-    )
+                break
+    if outcome is None:
+        outcome = _outcome(
+            query,
+            provider="",
+            status=last_status,
+            results=(),
+            state="search_unavailable",
+            attempts=attempts,
+            started=started,
+            deferred=deferred,
+        )
+    if health is not None:
+        health.record(outcome.attempts)
+    return outcome
 
 
 class ProviderProbe(BaseModel):
@@ -422,6 +456,7 @@ def _outcome(  # noqa: PLR0913 - the outcome's fields are explicit
     state: SearchState,
     attempts: list[SearchAttempt],
     started: float,
+    deferred: tuple[ProviderDeferral, ...] = (),
 ) -> SearchOutcome:
     return SearchOutcome(
         query=query,
@@ -432,6 +467,7 @@ def _outcome(  # noqa: PLR0913 - the outcome's fields are explicit
         state=state,
         attempts=tuple(attempts),
         rotated=len({attempt.provider for attempt in attempts}) > 1,
+        deferred=deferred,
     )
 
 
@@ -665,6 +701,37 @@ SEARCH_TOOL = Tool(
     effect="external",
     timeout_s=70.0,
 )
+
+
+def search_tool(health: ProviderHealthStore | None = None) -> Tool:
+    """The registry tool, wired to one run's provider memory when given one.
+
+    Without a store this is :data:`SEARCH_TOOL` itself, unchanged: a script, a
+    test and the stub registry keep the phase-18 chain with no file and no
+    ordering. With a store the tool has the same input model, effect and
+    timeout, and the only difference is which provider is tried first.
+    """
+    if health is None:
+        return SEARCH_TOOL
+
+    def run(
+        query: str,
+        *,
+        max_results: int = DEFAULT_MAX_RESULTS,
+        timeout_s: float = DEFAULT_TIMEOUT_S,
+    ) -> SearchOutcome:
+        return run_search_chain(
+            query, max_results=max_results, timeout_s=timeout_s, health=health
+        )
+
+    return Tool(
+        name=SEARCH_TOOL.name,
+        fn=run,
+        description=SEARCH_TOOL.description,
+        input_model=SearchInput,
+        effect=SEARCH_TOOL.effect,
+        timeout_s=SEARCH_TOOL.timeout_s,
+    )
 
 
 __all__ = [

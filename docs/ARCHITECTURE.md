@@ -40,13 +40,15 @@ an adapter at the edge.
 | `mas/ledger/extractions.py` | Reusable extraction records: a claim set addressed by (snapshot sha256, prompt hash, model), verified field by field on read. |
 | `mas/ledger/atomic.py` | The one atomic write: temp file, fsync, rename. Used by snapshots and extraction records. |
 | `mas/tools/registry.py` | The one seam through which a run touches the world: permissions, validation, timeout, and a `tool.call`/`tool.result` pair. |
-| `mas/tools/search.py` | Web search as a registry tool: one query through the DuckDuckGo HTML, DuckDuckGo lite and Mojeek providers (phase 18), with per-provider attempts. |
+| `mas/tools/search.py` | Web search as a registry tool: one query through the DuckDuckGo HTML, DuckDuckGo lite and Mojeek providers (phase 18), with per-provider attempts and, from phase 20, the health memory's ordering. |
+| `mas/tools/provider_health.py` | The chain's memory across runs: a provider that challenged inside its cooldown is tried last, never skipped; the file is atomic and a corrupt one is no memory (phase 20). |
 | `mas/tools/fetch.py` | Fetch and text extraction (HTML, PDF, JSON, text) with the SSRF guard on every hop. |
 | `mas/tools/computer.py` | Eight desktop tools over one guarded backend, with normalised coordinates and typed outcomes. |
 | `mas/runtime/state.py` | The typed `RunState` a run carries between nodes, and the counters it reports. |
 | `mas/runtime/engine.py` | The explicit runtime: ordered nodes over one persisted state, the SQLite resume index, replay, cancel. |
 | `mas/runtime/research.py` | The research graph: plan, gather, extract, validate, write, finish. |
-| `mas/runtime/queries.py` | The deterministic query shaper: a question in, one to three short queries out, and which plan path produced them (phase 19). |
+| `mas/runtime/queries.py` | The deterministic query shaper: a question in, one to three short queries out, which plan path produced them, and the base/adversarial pair with protected metric and period (phases 19-20). |
+| `mas/runtime/breadth.py` | The bounded wider search: deterministic selection, a shaped base query and a disagreement variant per claim, at most two fetches, honest non-outcomes. |
 | `mas/runtime/doctor.py` | The pre-flight report: gateway, search providers, directories, cache, roles, optional extras (phase 19). |
 | `mas/runtime/build.py` | The build graph: plan, draft sections, assemble, deterministic checks, review, fix, finish. |
 | `mas/runtime/computer.py` | The computer graph: observe, decide, act, repeat, with the budget and the typed refusals. |

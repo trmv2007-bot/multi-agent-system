@@ -42,6 +42,13 @@ is reused instead of fetched again, and the source says how old it is.
 `mas cache prune --older-than DAYS` (a dry run unless `--yes`) inspect and bound
 the store. `MAS_CACHE__MAX_AGE_S` and `MAS_CACHE__ENABLED` are the settings.
 
+The search chain remembers which of its keyless providers refused this machine: one
+that challenged inside ten minutes is tried last on the next run (never skipped) and
+forgotten as soon as it answers or the cooldown expires. `MAS_SEARCH__HEALTH_ENABLED`
+and `MAS_SEARCH__HEALTH_COOLDOWN_S` are the settings; the file is
+`state/provider_health.json`, holds no query text, and a corrupt one is simply no
+memory.
+
 An extraction of the same text, question and model is stored under the ledger
 too, so a second run reads the claims instead of asking the model again — and
 the claim, its evidence and the panel say when it was extracted and by what.
@@ -304,8 +311,11 @@ dashboard in Chromium. Nothing in CI touches the network or needs a key.
 - **The wider search is bounded, and still misses pages it cannot see.** Phase
   11 selects at most two uncorroborated claims per run (a numeric claim whose
   signature group has one member, then a strongly worded claim from one source),
-  builds two queries from each claim, dedupes results against every URL already
-  captured, and fetches at most two new pages. Inside a priority, the claim whose
+  builds two queries from each claim — since phase 20 from the claim's signature
+  and through the shaper, so both fit the measured 7-word / 70-character budget
+  the engines answer — dedupes results against every URL already captured, and
+  fetches at most two new pages. A disagreement suffix the budget cannot hold is
+  dropped and recorded rather than sent long. Inside a priority, the claim whose
   words, year and metric match the question sorts first. Those pages go through
   the same extraction, quote guard and validation as every other source, with a
   budget capped at the pass's wall-clock ceiling so one slow page cannot hold the
@@ -314,7 +324,8 @@ dashboard in Chromium. Nothing in CI touches the network or needs a key.
   `no_new_sources`; neither is a run failure. It cannot reach a paywalled page,
   a page behind a login, or a page the search engine never surfaces for any of
   its two queries — the negative result is reported with its cause rather than
-  papering over the gap.
+  papering over the gap. Phase 20 put the wider search's queries inside the
+  same budget as the plan's, after a live run lost both of them to challenges.
 - **The answer says what it does not know, but only about what it can check.**
   Phase 14 classifies every sentence of the answer (`cited`, `uncited`,
   `conflict`) and labels every supported figure `corroborated`, `single_source`
