@@ -176,7 +176,8 @@ def _health_file(workdir: Path) -> dict[str, Any]:
     path = _settings(workdir).state_dir / HEALTH_FILE
     if not path.is_file():
         return {}
-    return json.loads(path.read_text(encoding="utf-8"))
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    return payload if isinstance(payload, dict) else {}
 
 
 def _health_deferred_case(workdir: Path) -> Mapping[str, Any]:

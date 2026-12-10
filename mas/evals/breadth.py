@@ -562,9 +562,9 @@ def _scene_shaped_retry(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, 
                 if event.kind == "search.shaped_retry.result"
             ],
             "event_kinds": [event.kind for event in events],
-            "query_records": [
-                record.model_dump(mode="json") for record in report.query_records
-            ],
+            "query_records": []
+            if report is None
+            else [record.model_dump(mode="json") for record in report.query_records],
             "all_searched_in_budget": all(
                 fits_budget(query)
                 for query in [record.query for record in ran.state.search.queries]
