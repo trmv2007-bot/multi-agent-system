@@ -1,0 +1,35 @@
+run      run_01M9FJNHK5DAWRY3S315M6RW3D
+question What was the federal funds target range set by the Federal Open Market Committee at its December 2024 meeting?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD         VALUE
+phase         finish
+status        succeeded
+sources       5 captured, 5 analysed, 1 failed
+claims        10 extracted, 0 reused, 0 rejected
+verdicts      supported 9 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency   5 signature(s), 0 conflict(s), 4/4 pair(s) judged
+plan          shaped_for_budget · 3 queries: "federal funds Open Market Committee December 2024", "FOMC December 2024 federal funds target range", "Federal Reserve December 2024 meeting interest rate decision"
+search        5 queries, served by duckduckgo-html 5, 4 shaped retry, deprioritised duckduckgo-html, duckduckgo-lite, mojeek
+breadth       widened the search: 1 page, 1 new claim
+completeness  0 corroborated, 5 single-source figure(s), 2 period flag(s)
+answer        20 words, 2 cited claims, 1 cited / 0 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+cost       unpriced (47,300 prompt / 13,221 completion tokens)
+wall       368.1 s
+
+ANSWER
+The Federal Open Market Committee set the federal funds target range at 4.25% to 4.50% at its December 2024 meeting.[c_4889G7009TB31FCHC0FYRA2NZ7][c_67F7M95FAYQWDF3RZVXFBYNZ6A]
+
+Two figures in this answer come from a single source each.
+
+Two cited claims carry periods that their quotes do not contain.
+
+NOTES
+- plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: 'federal funds Open Market Committee December 2024', 'FOMC December 2024 federal funds target range', 'Federal Reserve December 2024 meeting interest rate decision'
+- breadth: 4 shaped from the claim's own words
+- breadth: https://www.forbes.com/advisor/investing/fed-funds-rate-history-1/ was not usable (http 403)
+- breadth: 1 claim(s) from https://www.federalreserve.gov/newsevents/pressreleases/monetary20240918a.htm left unvalidated (budget)
+- breadth: widened the search: 1 page, 1 new claim
+- breadth: stopped early (budget)
+- consistency: 4 qualitative pair(s) judged, 0 left over the cap

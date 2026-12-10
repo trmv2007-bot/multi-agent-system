@@ -1,0 +1,25 @@
+run      run_01M9FKM4MM8BKVJ1M4MVKMA8D2
+question Does moderate alcohol consumption reduce the risk of cardiovascular disease?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+FAILED   run run_01M9FKM4MM8BKVJ1M4MVKMA8D2 failed in node 'extract': every extraction failed (3/3 sources); the model was unreachable, not the sources empty
+
+FIELD        VALUE
+phase        extract
+status       failed (partial)
+sources      3 captured, 0 analysed, 3 unanalysed (rate_limit), 1 failed
+claims       0 extracted, 0 reused, 0 rejected
+verdicts     supported 0 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s)
+plan         shaped_after_plan_failure · 1 query: "moderate alcohol consumption reduce risk cardiovascular disease"
+search       1 query, served by duckduckgo-html 1
+answer       (none)
+cost       unpriced (0 prompt / 0 completion tokens)
+wall       14.5 s
+
+NOTES
+- plan: the planner model failed (rate_limit); searched the shaped query: 'moderate alcohol consumption reduce risk cardiovascular disease'
+- gather: https://www.ahajournals.org/doi/10.1161/CIR.0000000000001341 was not usable (http 403)
+- extract: source https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/ failed: role 'extract' exhausted after 0 attempt(s) on no link; last kind rate_limit: circuit open for gateway:pooled-deepseek
+- extract: source https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/ failed: role 'extract' exhausted after 0 attempt(s) on no link; last kind rate_limit: circuit open for gateway:pooled-deepseek
+- extract: source https://newsroom.heart.org/facts/alcohol-use-and-cardiovascular-disease failed: role 'extract' exhausted after 0 attempt(s) on no link; last kind rate_limit: circuit open for gateway:pooled-deepseek

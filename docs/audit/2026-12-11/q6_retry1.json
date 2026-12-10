@@ -1,0 +1,373 @@
+{
+  "run_id": "run_01M9FM92Z8ZSS6QJN5ZG93GHXN",
+  "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?",
+  "status": "succeeded",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "finish",
+  "started_at": "2026-12-10T09:24:17.532080Z",
+  "completed_at": "2026-12-10T09:28:56.359316Z",
+  "wall_ms": 278853,
+  "wall_s": 278.9,
+  "tokens": {
+    "prompt": 13472,
+    "completion": 2882,
+    "total": 16354
+  },
+  "counters": {
+    "model_calls": 8,
+    "retries": 2,
+    "sources_fetched": 2,
+    "sources_failed": 2,
+    "sources_reused": 2,
+    "claims_requested": 4,
+    "claims_extracted": 4,
+    "claims_reused": 0,
+    "claims_rejected": 0,
+    "extract_failures": 0,
+    "extractions_reused": 0,
+    "extractions_retried": 0,
+    "fetch_refusals": 0,
+    "sources_analysed": 2,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 4,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 0
+    },
+    "signatures": 0,
+    "unsigned_claims": 4,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 0,
+    "qualitative_judged": 0,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0
+  },
+  "plan_path": "planned",
+  "queries": [
+    "moderate alcohol consumption cardiovascular disease risk",
+    "alcohol and heart disease meta-analysis",
+    "moderate drinking CVD protective effect study"
+  ],
+  "search": {
+    "queries": [
+      {
+        "query": "moderate alcohol consumption cardiovascular disease risk",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2052
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": [
+          {
+            "provider": "duckduckgo-lite",
+            "reason": "challenged 8 minutes ago, 6 in a row; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 497,
+            "consecutive_challenges": 6
+          },
+          {
+            "provider": "mojeek",
+            "reason": "challenged 8 minutes ago, 6 in a row; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 497,
+            "consecutive_challenges": 6
+          }
+        ]
+      }
+    ],
+    "providers": [
+      {
+        "provider": "duckduckgo-html",
+        "attempts": 1,
+        "served": 1,
+        "empty": 0,
+        "failures": 0
+      }
+    ],
+    "deferred": [
+      {
+        "provider": "duckduckgo-lite",
+        "passes": 1,
+        "reason": "challenged 8 minutes ago, 6 in a row; cooling for 10 min, so it was tried last"
+      },
+      {
+        "provider": "mojeek",
+        "passes": 1,
+        "reason": "challenged 8 minutes ago, 6 in a row; cooling for 10 min, so it was tried last"
+      }
+    ],
+    "attempts": 1,
+    "rotations": 0,
+    "retries": 0,
+    "shaped_retries": 0,
+    "served": 1,
+    "no_results": 0,
+    "unavailable": 0
+  },
+  "notes": [
+    "plan: the planner returned 3 queries: 'moderate alcohol consumption cardiovascular disease risk', 'alcohol and heart disease meta-analysis', 'moderate drinking CVD protective effect study'",
+    "gather: reused the capture of https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/ from 11 minutes ago",
+    "gather: reused the capture of https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/ from 11 minutes ago",
+    "gather: https://www.ajconline.org/article/S0002-9149%2825%2900590-9/fulltext was not usable (http 403)",
+    "gather: https://www.ahajournals.org/doi/10.1161/CIR.0000000000001341 was not usable (http 403)",
+    "breadth: no uncorroborated claim worth a second look"
+  ],
+  "fresh": false,
+  "sources": {
+    "s_01M9FKMD8H1BSGWJGQRFKXX2M8": {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/",
+      "final_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/",
+      "status": 200,
+      "sha256": "88b8f147a9cc85846f8412310388bfeb0ea3aef4666f12b81f8088eb20a7a6da",
+      "chars": 132,
+      "analysis": "analysed",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": true,
+      "age_s": 684,
+      "error": null
+    },
+    "s_01M9FKMFCXHQD8J3070A5ESC99": {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/",
+      "final_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/",
+      "status": 200,
+      "sha256": "9121b2671c262ec0216ac62870922ea7296a3c7d359c268f3fd046a3f7295c14",
+      "chars": 90167,
+      "analysis": "analysed",
+      "analysis_claims": 4,
+      "analysis_reason": "",
+      "reused": true,
+      "age_s": 681,
+      "error": null
+    },
+    "s_01M9FM9C8BKK1EP9E79FKPDBR4": {
+      "url": "https://www.ajconline.org/article/S0002-9149%2825%2900590-9/fulltext",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9FM9DDSRCCBR6C4SMB4392J": {
+      "url": "https://www.ahajournals.org/doi/10.1161/CIR.0000000000001341",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    }
+  },
+  "claims": [
+    {
+      "claim_id": "c_7ER5ABJZGTFQJZFD8Q6EN5EJG1",
+      "source_id": "s_01M9FKMFCXHQD8J3070A5ESC99",
+      "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/",
+      "source_sha256": "9121b2671c262ec0216ac62870922ea7296a3c7d359c268f3fd046a3f7295c14",
+      "text": "New evidence associates low and moderate alcohol consumption with a decreased risk of cardiovascular disease.",
+      "quote": "Besides new evidence associating low and moderate alcohol consumption with decreased risk of cardiovascular disease",
+      "quote_offset": 2268,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-10T09:24:34.163726Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states that new evidence associates low and moderate alcohol consumption with decreased risk of cardiovascular disease, matching the claim's entity, exposure and outcome.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Besides new evidence associating low and moderate alcohol consumption with decreased risk of cardiovascular disease",
+        "evidence_offset": 2268
+      },
+      "quote_context": "increased or decreased cardiovascular risk depending on the amount consumed, drinking frequency, pattern of consumption, and the outcomes under study or even the type of alcoholic beverage consumed. However, the vast majority of studies elucidating the role of alcohol in cardiovascular and in the global burden of disease relies on epidemiological studies of associative nature which carry several limitations. This is why the cardiovascular benefits of low\u2013moderate alcohol consumption are being questioned and perhaps might have been overestimated. Thus, the aim of this review was to critically discuss the current knowledge on the relationship between alcohol intake and cardiovascular disease. Besides new evidence associating low and moderate alcohol consumption with decreased risk of cardiovascular disease, several questions remain unanswered related to the concrete amount of safe consumption, the type of alcoholic beverage, and the age-, sex-, and genetic/ethnical-specific differences in alcohol consumption.\n\nKeywords: alcohol, cardiovascular disease, polyphenols, wine, beer, spirits, myocardial infarction, stroke, hypertension, cholesterol\n\n1. Introduction\n\nCardiovascular disease (CVD) is the leading cause of mortality in Europe (47% of total mortality) and one of the main causes of death worldwide (31% of all worldwide deaths) [1]. The influence of modifiable risk factors, suc"
+    },
+    {
+      "claim_id": "c_1F3R08JVSQSS18Z2TK90VEGPJB",
+      "source_id": "s_01M9FKMFCXHQD8J3070A5ESC99",
+      "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/",
+      "source_sha256": "9121b2671c262ec0216ac62870922ea7296a3c7d359c268f3fd046a3f7295c14",
+      "text": "The majority of studies have found that low\u2013moderate alcohol consumption may be beneficial for the CV system by reducing the risk of major adverse CV events (MACE).",
+      "quote": "Whereas the majority of studies have found that low\u2013moderate alcohol consumption may be beneficial [4]\u2014or at least not harmful [5]\u2014for the CV system by reducing the risk of major adverse CV events (MACE)",
+      "quote_offset": 3547,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-10T09:24:34.163726Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states the claim, matching entity (low\u2013moderate alcohol consumption), outcome (reducing risk of major adverse CV events) and the hedge 'may be beneficial'; no negation, date, quantity or scope mismatch applies.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Whereas the majority of studies have found that low\u2013moderate alcohol consumption may be beneficial [4]\u2014or at least not harmful [5]\u2014for the CV system by reducing the risk of major adverse CV events (MACE)",
+        "evidence_offset": 3547
+      },
+      "quote_context": "ne of the main causes of death worldwide (31% of all worldwide deaths) [1]. The influence of modifiable risk factors, such as smoking, high blood pressure, dyslipidemia, or poor diet, has been the object of investigation since the 1950s, and studies, such as the Framingham Heart Study [2] or the INTERHEART study [3], have shown that 90% of acute myocardial infarctions (AMIs) are attributable to potentially reversible risk factors, making the reduction of CV risk factors a high priority at the national and global levels. For health systems, alcohol consumption has been a matter of strong debate, because findings from different studies on the effects of alcohol in CVD have been contradictory. Whereas the majority of studies have found that low\u2013moderate alcohol consumption may be beneficial [4]\u2014or at least not harmful [5]\u2014for the CV system by reducing the risk of major adverse CV events (MACE), excessive alcohol consumption increases the risk of CVD [6] and is associated with increased risk of more than 50 diseases [7]. As a matter of fact, alcohol use, besides the associated mental disorders caused by dependence [8], was the seventh leading risk factor for both deaths and disability-adjusted life years in 2016, accounting for 2.2% and 6.8% of total age-standardized deaths among females and males, respectively [9], and it has been identified as a major contributor to the burden of"
+    },
+    {
+      "claim_id": "c_62W68PHZQJ2GQQNTWYNJNBX8BW",
+      "source_id": "s_01M9FKMFCXHQD8J3070A5ESC99",
+      "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/",
+      "source_sha256": "9121b2671c262ec0216ac62870922ea7296a3c7d359c268f3fd046a3f7295c14",
+      "text": "Regular moderate alcohol intake is associated with a decreased risk of CVD in both men and women.",
+      "quote": "In both men and women, regular moderate alcohol intake is associated with decreased risk of CVD",
+      "quote_offset": 14061,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-10T09:24:34.163726Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "Check 1 (negation) and 4 (scope/population): the source directly asserts the same association for both men and women, matching the claim's direction and population.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "In both men and women, regular moderate alcohol intake is associated with decreased risk of CVD",
+        "evidence_offset": 14061
+      },
+      "quote_context": "ut also on the differences in the time alcohol is consumed, being higher the risk at one hour consumption, event in moderate amounts, and decreasing at 24 h or one week [14]. In the same meta-analysis, the authors observed a U-shaped association between the amount of alcohol consumed and the acute and chronic risk of AMI, with the highest protection with approximately 2 drinks in one day and the highest risk at 9 drinks in a day [14].\n\n4. Sex Differences\n\nAs depicted in Table 1, the beneficial amount of alcohol intake is approximately double in men than in women because of sex differences associated with alcohol metabolism and, thus, sex differences in health effects of alcohol consumption. In both men and women, regular moderate alcohol intake is associated with decreased risk of CVD; however, women absorb alcohol differently because of their lower body water content and generally smaller stature [37]. In addition, because of their lower gastric alcohol dehydrogenase activity [38,39] leading to lower alcohol metabolism and clearance [40], they present higher vulnerability to the organ injury effects of acute and chronic alcohol consumption such as alcoholic cardiomyopathy [41]. In fact, women are more sensitive to the adverse effects at a similar level of alcohol consumption [42]. Moreover, it is well documented that CVD differs significantly between men and women at fertile a"
+    },
+    {
+      "claim_id": "c_7ZX5E6HAAJ5FZHSVWGSZ2S6870",
+      "source_id": "s_01M9FKMFCXHQD8J3070A5ESC99",
+      "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/",
+      "source_sha256": "9121b2671c262ec0216ac62870922ea7296a3c7d359c268f3fd046a3f7295c14",
+      "text": "The cardiovascular benefits of low\u2013moderate alcohol consumption are being questioned and may have been overestimated.",
+      "quote": "This is why the cardiovascular benefits of low\u2013moderate alcohol consumption are being questioned and perhaps might have been overestimated.",
+      "quote_offset": 1980,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-10T09:24:34.163726Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source directly asserts the claim, stating that the cardiovascular benefits of low\u2013moderate alcohol consumption are being questioned and perhaps might have been overestimated; the hedge 'might have been overestimated' matches the claim's 'may have been overestimated'.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "This is why the cardiovascular benefits of low\u2013moderate alcohol consumption are being questioned and perhaps might have been overestimated.",
+        "evidence_offset": 1980
+      },
+      "quote_context": "s article distributed under the terms and conditions of the Creative Commons Attribution (CC BY) license (http://creativecommons.org/licenses/by/4.0/).\n\nPMC Copyright notice\n\nPMCID: PMC7020057 PMID: 31906033\n\nAbstract\n\nAlcohol has a hormetic physiological behavior that results in either increased or decreased cardiovascular risk depending on the amount consumed, drinking frequency, pattern of consumption, and the outcomes under study or even the type of alcoholic beverage consumed. However, the vast majority of studies elucidating the role of alcohol in cardiovascular and in the global burden of disease relies on epidemiological studies of associative nature which carry several limitations. This is why the cardiovascular benefits of low\u2013moderate alcohol consumption are being questioned and perhaps might have been overestimated. Thus, the aim of this review was to critically discuss the current knowledge on the relationship between alcohol intake and cardiovascular disease. Besides new evidence associating low and moderate alcohol consumption with decreased risk of cardiovascular disease, several questions remain unanswered related to the concrete amount of safe consumption, the type of alcoholic beverage, and the age-, sex-, and genetic/ethnical-specific differences in alcohol consumption.\n\nKeywords: alcohol, cardiovascular disease, polyphenols, wine, beer, spirits, myocardial "
+    }
+  ],
+  "answer": {
+    "text": "The evidence is mixed rather than settled. New evidence associates low and moderate alcohol consumption with a decreased risk of cardiovascular disease [c_7ER5ABJZGTFQJZFD8Q6EN5EJG1]. The majority of studies have found that low\u2013moderate alcohol consumption may be beneficial for the CV system by reducing the risk of major adverse CV events [c_1F3R08JVSQSS18Z2TK90VEGPJB]. Regular moderate alcohol intake is associated with a decreased risk of CVD in both men and women [c_62W68PHZQJ2GQQNTWYNJNBX8BW]. However, the cardiovascular benefits of low\u2013moderate alcohol consumption are being questioned and may have been overestimated [c_7ZX5E6HAAJ5FZHSVWGSZ2S6870]. So the claims support a possible association with reduced risk, while also indicating that this benefit is questioned and possibly overstated; they do not resolve the question definitively.",
+    "word_count": 113,
+    "cited_claim_ids": [
+      "c_7ER5ABJZGTFQJZFD8Q6EN5EJG1",
+      "c_1F3R08JVSQSS18Z2TK90VEGPJB",
+      "c_62W68PHZQJ2GQQNTWYNJNBX8BW",
+      "c_7ZX5E6HAAJ5FZHSVWGSZ2S6870"
+    ],
+    "stripped_citations": 0,
+    "sentences": [
+      {
+        "index": 1,
+        "text": "The evidence is mixed rather than settled.",
+        "markers": [],
+        "class": "uncited"
+      },
+      {
+        "index": 2,
+        "text": "New evidence associates low and moderate alcohol consumption with a decreased risk of cardiovascular disease [c_7ER5ABJZGTFQJZFD8Q6EN5EJG1].",
+        "markers": [
+          "c_7ER5ABJZGTFQJZFD8Q6EN5EJG1"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 3,
+        "text": "The majority of studies have found that low\u2013moderate alcohol consumption may be beneficial for the CV system by reducing the risk of major adverse CV events [c_1F3R08JVSQSS18Z2TK90VEGPJB].",
+        "markers": [
+          "c_1F3R08JVSQSS18Z2TK90VEGPJB"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 4,
+        "text": "Regular moderate alcohol intake is associated with a decreased risk of CVD in both men and women [c_62W68PHZQJ2GQQNTWYNJNBX8BW].",
+        "markers": [
+          "c_62W68PHZQJ2GQQNTWYNJNBX8BW"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 5,
+        "text": "However, the cardiovascular benefits of low\u2013moderate alcohol consumption are being questioned and may have been overestimated [c_7ZX5E6HAAJ5FZHSVWGSZ2S6870].",
+        "markers": [
+          "c_7ZX5E6HAAJ5FZHSVWGSZ2S6870"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 6,
+        "text": "So the claims support a possible association with reduced risk, while also indicating that this benefit is questioned and possibly overstated; they do not resolve the question definitively.",
+        "markers": [],
+        "class": "uncited"
+      }
+    ],
+    "appended": [],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": {
+    "conclusion": null,
+    "cited": 4,
+    "uncited": 2,
+    "conflict_sentences": 0,
+    "sentences": 6,
+    "corroboration": {},
+    "single_source": [],
+    "corroborated": [],
+    "conflicted": [],
+    "unresolved": [],
+    "period_flags": [],
+    "appended": []
+  },
+  "breadth": {
+    "status": "not_needed",
+    "queries": [],
+    "fetched": 0,
+    "new_claims": 0,
+    "skipped_reason": "",
+    "targets": [],
+    "overflow": 0,
+    "fetch_attempts": 0,
+    "fetch_overflow": 0,
+    "fetch_refused": 0,
+    "fetch_failures": 0,
+    "search_failures": 0,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 0,
+    "target_outcomes": [],
+    "query_records": []
+  },
+  "qualitative": {
+    "status": "no candidates",
+    "reason": "",
+    "candidates": 0,
+    "judged": 0,
+    "leftovers": 0,
+    "contradictions": 0,
+    "judgements": []
+  }
+}

@@ -1,0 +1,28 @@
+run      run_01M9FKBET2HD8VMSX1JPMGMY7B
+question What were Apple's total net sales and net income in the fourth quarter of fiscal 2024?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+FAILED   run run_01M9FKBET2HD8VMSX1JPMGMY7B failed in node 'validate': every validation failed (7/7 claims); the model was unreachable, not the claims unjudgeable
+
+FIELD        VALUE
+phase        validate
+status       failed (partial)
+sources      4 captured, 3 analysed, 1 unanalysed (rate_limit)
+claims       7 extracted, 0 reused, 0 rejected
+verdicts     supported 0 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s)
+plan         shaped_for_budget · 3 queries: "Apple's total net sales income fiscal 2024", "Apple Q4 fiscal 2024 net sales net income", "Apple fourth quarter fiscal 2024 results"
+search       1 query, served by duckduckgo-html 1
+answer       (none)
+cost       unpriced (8,432 prompt / 19,125 completion tokens)
+wall       262.4 s
+
+NOTES
+- plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: "Apple's total net sales income fiscal 2024", 'Apple Q4 fiscal 2024 net sales net income', 'Apple fourth quarter fiscal 2024 results'
+- extract: source https://www.sec.gov/Archives/edgar/data/320193/000032019325000008/aapl-20241228.htm failed: role 'extract' exhausted after 3 attempt(s) on gateway:pooled-deepseek; last kind rate_limit: gateway HTTP 429 (rate_limit): {"detail":"All provider keys are invalid or cooling down: CUSTOM_KEY_67555C1C: cooldown 56s (503 upstream unavailable; key paused 60s); CUSTOM_KEY_77CDA8B3: cooldown 28s (upstream timeout after 60s; k
+
+STDERR
+Ignoring wrong pointing object 7 0 (offset 0)
+Ignoring wrong pointing object 15 0 (offset 0)
+Ignoring wrong pointing object 30 0 (offset 0)
+Ignoring wrong pointing object 33 0 (offset 0)

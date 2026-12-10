@@ -1,0 +1,32 @@
+run      run_01M9FJBYC2N5JD9E6HNSHX9TXC
+question What is the maximum fine under the EU General Data Protection Regulation for the most serious infringements?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD         VALUE
+phase         finish
+status        succeeded
+sources       4 captured, 4 analysed, 1 failed
+claims        8 extracted, 0 reused, 2 rejected
+verdicts      supported 7 · contradicted 0 · insufficient_evidence 1 · ambiguous 0
+consistency   3 signature(s), 0 conflict(s), 2/2 pair(s) judged
+plan          planned · 3 queries: "GDPR maximum fine most serious infringements", "GDPR Article 83(5) maximum fine", "EU GDPR 20 million 4% turnover fine"
+search        5 queries, served by duckduckgo-html 3, 2 blocked, 2 rotation(s), 4 shaped retry, deprioritised duckduckgo-html, duckduckgo-lite, mojeek
+breadth       widened the search: 1 page, 1 new claim
+completeness  0 corroborated, 3 single-source figure(s)
+answer        22 words, 3 cited claims, 1 cited / 0 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+cost       unpriced (43,413 prompt / 9,106 completion tokens)
+wall       229.8 s
+
+ANSWER
+The maximum fine for the most serious GDPR infringements is €20 million or 4% of global annual turnover, whichever is higher. [c_4WG9P55KQZ9DN50Z117MYND19E][c_2RGVFCDA6SV6HA0JBT31MERF5J][c_0BA2VARN962C54E2KZTKFG8VCS]
+
+NOTES
+- plan: the planner returned 3 queries: 'GDPR maximum fine most serious infringements', 'GDPR Article 83(5) maximum fine', 'EU GDPR 20 million 4% turnover fine'
+- gather: https://www.gdpreu.org/gdpr-compliance/gdpr-fines-and-penalties/ was not usable (http 403)
+- breadth: 4 shaped from the claim's own words
+- breadth: every search provider was blocked for 'Meta Platforms Limited Instagram fined amount 2022' (duckduckgo-html: the page was a challenge page; duckduckgo-lite: the page was a challenge page; mojeek: the page was a challenge page); this is not a finding that nothing exists
+- breadth: every search provider was blocked for 'Meta Platforms Limited amount 2022 different figure' (duckduckgo-html: the page was a challenge page; duckduckgo-lite: the page was a challenge page; mojeek: the page was a challenge page); this is not a finding that nothing exists
+- breadth: widened the search: 1 page, 1 new claim
+- breadth: stopped early (ceiling)
+- consistency: 2 qualitative pair(s) judged, 0 left over the cap

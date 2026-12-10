@@ -1,0 +1,548 @@
+{
+  "run_id": "run_01M9FM4AJCMTHWX8FRN3HB305M",
+  "question": "What does the IPCC Sixth Assessment Report conclude about human influence on global surface temperature?",
+  "status": "succeeded",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "finish",
+  "started_at": "2026-12-10T09:21:41.466490Z",
+  "completed_at": "2026-12-10T09:24:14.744907Z",
+  "wall_ms": 153301,
+  "wall_s": 153.3,
+  "tokens": {
+    "prompt": 25739,
+    "completion": 5890,
+    "total": 31629
+  },
+  "counters": {
+    "model_calls": 11,
+    "retries": 0,
+    "sources_fetched": 2,
+    "sources_failed": 4,
+    "sources_reused": 1,
+    "claims_requested": 6,
+    "claims_extracted": 6,
+    "claims_reused": 0,
+    "claims_rejected": 0,
+    "extract_failures": 0,
+    "extractions_reused": 0,
+    "extractions_retried": 0,
+    "fetch_refusals": 0,
+    "sources_analysed": 2,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 6,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 0
+    },
+    "signatures": 0,
+    "unsigned_claims": 6,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 1,
+    "qualitative_judged": 1,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0
+  },
+  "plan_path": "shaped_for_budget",
+  "queries": [
+    "IPCC Sixth Assessment Report conclude human influence",
+    "IPCC Sixth Assessment Report human influence global surface temperature",
+    "AR6 human-induced global warming conclusion"
+  ],
+  "search": {
+    "queries": [
+      {
+        "query": "IPCC Sixth Assessment Report conclude human influence",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2426
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": [
+          {
+            "provider": "duckduckgo-lite",
+            "reason": "challenged 5 minutes ago, 6 in a row; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 340,
+            "consecutive_challenges": 6
+          },
+          {
+            "provider": "mojeek",
+            "reason": "challenged 5 minutes ago, 6 in a row; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 340,
+            "consecutive_challenges": 6
+          }
+        ]
+      },
+      {
+        "query": "likely range 1850-1900 2010-2019 0.8 1.3 1.07",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1775
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": [
+          {
+            "provider": "duckduckgo-lite",
+            "reason": "challenged 6 minutes ago, 6 in a row; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 372,
+            "consecutive_challenges": 6
+          },
+          {
+            "provider": "mojeek",
+            "reason": "challenged 6 minutes ago, 6 in a row; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 372,
+            "consecutive_challenges": 6
+          }
+        ]
+      },
+      {
+        "query": "likely range 1850-1900 2010-2019 0.8 1.3 disputed",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1943
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": [
+          {
+            "provider": "duckduckgo-lite",
+            "reason": "challenged 6 minutes ago, 6 in a row; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 374,
+            "consecutive_challenges": 6
+          },
+          {
+            "provider": "mojeek",
+            "reason": "challenged 6 minutes ago, 6 in a row; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 374,
+            "consecutive_challenges": 6
+          }
+        ]
+      }
+    ],
+    "providers": [
+      {
+        "provider": "duckduckgo-html",
+        "attempts": 3,
+        "served": 3,
+        "empty": 0,
+        "failures": 0
+      }
+    ],
+    "deferred": [
+      {
+        "provider": "duckduckgo-lite",
+        "passes": 3,
+        "reason": "challenged 6 minutes ago, 6 in a row; cooling for 10 min, so it was tried last"
+      },
+      {
+        "provider": "mojeek",
+        "passes": 3,
+        "reason": "challenged 6 minutes ago, 6 in a row; cooling for 10 min, so it was tried last"
+      }
+    ],
+    "attempts": 3,
+    "rotations": 0,
+    "retries": 0,
+    "shaped_retries": 2,
+    "served": 3,
+    "no_results": 0,
+    "unavailable": 0
+  },
+  "notes": [
+    "plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: 'IPCC Sixth Assessment Report conclude human influence', 'IPCC Sixth Assessment Report human influence global surface temperature', 'AR6 human-induced global warming conclusion'",
+    "gather: https://www.ipcc.ch/assessment-report/ar6/ was not usable (http 403)",
+    "gather: https://climatenetwork.org/ipcc_6ar/ was not usable (http 403)",
+    "gather: reused the capture of https://earth.org/ipcc-assessment-report/ from 9 minutes ago",
+    "gather: https://www.ipcc.ch/report/ar6/wg1/resources/spm-headline-statements/ was not usable (http 403)",
+    "breadth: 2 shaped from the claim's own words",
+    "breadth: https://www.ipcc.ch/report/ar6/wg1/chapter/summary-for-policymakers/ was not usable (http 403)",
+    "breadth: widened the search: 1 page, 4 new claims",
+    "consistency: 1 qualitative pair(s) judged, 0 left over the cap"
+  ],
+  "fresh": false,
+  "sources": {
+    "s_01M9FM4H31FXDMK4XM4QBDP04Y": {
+      "url": "https://www.ipcc.ch/assessment-report/ar6/",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9FM4JVH81PCQ8XW17GZ80JB": {
+      "url": "https://climatenetwork.org/ipcc_6ar/",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9FKM0XRSW3EMFYB8TERBZFM": {
+      "url": "https://earth.org/ipcc-assessment-report/",
+      "final_url": "https://earth.org/ipcc-assessment-report/",
+      "status": 200,
+      "sha256": "e688df15dc189928e180b09338c9a0e11768b75f90d86b992560f872d36a4cdb",
+      "chars": 20461,
+      "analysis": "analysed",
+      "analysis_claims": 2,
+      "analysis_reason": "",
+      "reused": true,
+      "age_s": 542,
+      "error": null
+    },
+    "s_01M9FM4KZYTTQGX33MS6XD9JMP": {
+      "url": "https://www.ipcc.ch/report/ar6/wg1/resources/spm-headline-statements/",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9FM5HRR6GHCP3BBEQDY4AHY": {
+      "url": "https://www.ipcc.ch/report/ar6/wg1/chapter/summary-for-policymakers/",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9FM5WH0JY3J8ESV10J1C29T": {
+      "url": "https://www.congress.gov/crs_external_products/R/PDF/R45086/R45086.10.pdf",
+      "final_url": "https://www.congress.gov/crs_external_products/R/PDF/R45086/R45086.10.pdf",
+      "status": 200,
+      "sha256": "7876169c99cb3514dd3a7d333edee9f00b5676a5763f44e02b7c02dd47e55b03",
+      "chars": 84871,
+      "analysis": "analysed",
+      "analysis_claims": 4,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    }
+  },
+  "claims": [
+    {
+      "claim_id": "c_2F811G8RS6QFARRA33GFFFWRCZ",
+      "source_id": "s_01M9FKM0XRSW3EMFYB8TERBZFM",
+      "source_url": "https://earth.org/ipcc-assessment-report/",
+      "source_sha256": "e688df15dc189928e180b09338c9a0e11768b75f90d86b992560f872d36a4cdb",
+      "text": "The likely range of total human-caused global surface temperature increase from 1850-1900 to 2010-2019 is 0.8\u00b0C to 1.3\u00b0C, with a best estimate of 1.07\u00b0C.",
+      "quote": "The likely range of total human-caused global surface temperature increase from 1850-1900 to 2010-2019 is 0.8C to 1.3C, with a best estimate of 1.07C.",
+      "quote_offset": 7194,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T09:21:51.124168Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "Entity, period, quantity and scope all match: the source states the same range (0.8C to 1.3C) and best estimate (1.07C) for total human-caused global surface temperature increase from 1850-1900 to 2010-2019; only the degree symbol differs from the claim.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The likely range of total human-caused global surface temperature increase from 1850-1900 to 2010-2019 is 0.8C to 1.3C, with a best estimate of 1.07C.",
+        "evidence_offset": 7194
+      },
+      "quote_context": "\nCarbon dioxide (CO\u2082) emissions from fossil fuels and industry. Land use change is not included. Image: Our World in Data.\n\nYou might also like: Can Traditional Farming Withstand Another Summer of Record-Breaking Heatwaves?\n\n2. Global temperatures are rising, glaciers are melting, and sea levels are rising\n\nThe average global temperature has increased by over 0.08C (0.014F) since the pre-industrial era and is projected to keep rising in the coming decades. As the climate heats up, rainfall patterns change, evaporation increases, glaciers melt, and sea levels rise. Global surface temperature has increased faster since 1970 than in any other 50-year period over at least the last 2,000 years.\n\nThe likely range of total human-caused global surface temperature increase from 1850-1900 to 2010-2019 is 0.8C to 1.3C, with a best estimate of 1.07C. Sea-level rise projections show that, even if the world follows a low greenhouse gas pathway, the level of sea rises globally will continue to rise up to about 0.7 meters by the end of this century. This risks the displacement of one in every 10 people on the planet and triggers massive economic, social, and cultural disruptions worldwide.\n\nThe rate at which glaciers are disappearing has risen 57% since the 1990s, and under current warming trends, two-thirds of Earth\u2019s glaciers may vanish by 2100. The global mass of glaciers decreased by an av"
+    },
+    {
+      "claim_id": "c_23A64DMKDJNSEZ4MKG5MAS5EWJ",
+      "source_id": "s_01M9FKM0XRSW3EMFYB8TERBZFM",
+      "source_url": "https://earth.org/ipcc-assessment-report/",
+      "source_sha256": "e688df15dc189928e180b09338c9a0e11768b75f90d86b992560f872d36a4cdb",
+      "text": "Humans are responsible for changes in global surface temperature.",
+      "quote": "Humans are responsible for changes in global surface temperature. Image: Figure 2.1 IPCC AR6 SYR.",
+      "quote_offset": 8198,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T09:21:51.124168Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly asserts the claim in a verbatim sentence, and the surrounding text on the human-caused global surface temperature increase corroborates it (entity/measure match).",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Humans are responsible for changes in global surface temperature. Image: Figure 2.1 IPCC AR6 SYR.",
+        "evidence_offset": 8198
+      },
+      "quote_context": " about 0.7 meters by the end of this century. This risks the displacement of one in every 10 people on the planet and triggers massive economic, social, and cultural disruptions worldwide.\n\nThe rate at which glaciers are disappearing has risen 57% since the 1990s, and under current warming trends, two-thirds of Earth\u2019s glaciers may vanish by 2100. The global mass of glaciers decreased by an average of 0.42 metres of water equivalent per year between 2000 and 2019. Additionally, the rate of melting has increased sharply, with an average loss of 0.75 meters of water equivalent per year in the same timeframe and potential catastrophic consequences for hundreds of millions of people worldwide.\n\nHumans are responsible for changes in global surface temperature. Image: Figure 2.1 IPCC AR6 SYR.\n\n3. The frequency and intensity of extreme weather events are increasing\n\nExtreme weather events include floods, heatwaves, droughts, and tropical cyclones.\n\nThese events are capable of causing huge loss of lives and properties. The scientific community unanimously agrees that global warming is exacerbating the intensity of these events as it increases the evaporation of surface waters into the atmosphere, affecting rain patterns worldwide. Several studies provide undeniable evidence that rising global temperatures have made events such as the Horn of Africa drought and last year\u2019s record-breaki"
+    },
+    {
+      "claim_id": "c_2ANK7G85TA4364RYQK05A6V0T9",
+      "source_id": "s_01M9FM5WH0JY3J8ESV10J1C29T",
+      "source_url": "https://www.congress.gov/crs_external_products/R/PDF/R45086/R45086.10.pdf",
+      "source_sha256": "7876169c99cb3514dd3a7d333edee9f00b5676a5763f44e02b7c02dd47e55b03",
+      "text": "The IPCC Sixth Assessment Report concludes it is unequivocal that human influence has warmed the atmosphere, ocean and land.",
+      "quote": "It is unequivocal that human influence has warmed the atmosphere, ocean and land.",
+      "quote_offset": 3843,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T09:22:32.626043Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly attributes the statement 'It is unequivocal that human influence has warmed the atmosphere, ocean and land' to the IPCC Sixth Assessment Report (AR6), matching the claim's entity, statement and scope.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "It is unequivocal that human influence has warmed the atmosphere, ocean and land.",
+        "evidence_offset": 3843
+      },
+      "quote_context": "ccountability for past and projected climate change. It may also support improving\ncapacities to anticipate, prepare for, and adapt to future conditions. Policymakers have called on\nresearchers and major scientific assessment processes to analyze and report on the attribution of\nobserved climate change to various possible causes.1 Over time, scientific assessments of both\nclimate change and the extent to which humans have influenced it have expressed increasing\nconfidence, while moving the broader scientific community toward greater consensus.\nThe Sixth Assessment Report (AR6) of the Intergovernmental Panel on Climate Change (IPCC)\nreleased its latest scientific conclusions in August 2021:2\nIt is unequivocal that human influence has warmed the atmosphere, ocean and land.\nWidespread and rapid changes in the atmosphere, ocean, cryosphere and biosphere have\noccurred\u2026. Observed increases in well-mixed greenhouse gas (GHG) concentrations since\naround 1750 are unequivocally caused by human activities. (p. SPM-5)\nThe likely range of total human -caused global surface temperature increase from 1850 \u2013\n1900 to 2010\u20132019 is 0.8\u00b0C [Celsius] to 1.3\u00b0C, with a best estimate of 1.07\u00b0C. It is likely\nthat well-mixed [greenhouse gases] GHGs contributed a warming of 1.0\u00b0C to 2.0\u00b0C, other\nhuman drivers (principally aerosols) contributed a cooling of 0.0\u00b0C to 0.8\u00b0C, natural\ndrivers changed global su"
+    },
+    {
+      "claim_id": "c_5YJPTM5Y2ED8RFBQ4ZVNSTA0MX",
+      "source_id": "s_01M9FM5WH0JY3J8ESV10J1C29T",
+      "source_url": "https://www.congress.gov/crs_external_products/R/PDF/R45086/R45086.10.pdf",
+      "source_sha256": "7876169c99cb3514dd3a7d333edee9f00b5676a5763f44e02b7c02dd47e55b03",
+      "text": "The IPCC AR6 states observed increases in well-mixed greenhouse gas concentrations since around 1750 are unequivocally caused by human activities.",
+      "quote": "Observed increases in well-mixed greenhouse gas (GHG) concentrations since\naround 1750 are unequivocally caused by human activities.",
+      "quote_offset": 4021,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T09:22:32.626043Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The excerpt attributes to the IPCC AR6 the exact statement that observed increases in well-mixed GHG concentrations since around 1750 are unequivocally caused by human activities, matching entity, period and wording.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Observed increases in well-mixed greenhouse gas (GHG) concentrations since\naround 1750 are unequivocally caused by human activities.",
+        "evidence_offset": 4021
+      },
+      "quote_context": " on\nresearchers and major scientific assessment processes to analyze and report on the attribution of\nobserved climate change to various possible causes.1 Over time, scientific assessments of both\nclimate change and the extent to which humans have influenced it have expressed increasing\nconfidence, while moving the broader scientific community toward greater consensus.\nThe Sixth Assessment Report (AR6) of the Intergovernmental Panel on Climate Change (IPCC)\nreleased its latest scientific conclusions in August 2021:2\nIt is unequivocal that human influence has warmed the atmosphere, ocean and land.\nWidespread and rapid changes in the atmosphere, ocean, cryosphere and biosphere have\noccurred\u2026. Observed increases in well-mixed greenhouse gas (GHG) concentrations since\naround 1750 are unequivocally caused by human activities. (p. SPM-5)\nThe likely range of total human -caused global surface temperature increase from 1850 \u2013\n1900 to 2010\u20132019 is 0.8\u00b0C [Celsius] to 1.3\u00b0C, with a best estimate of 1.07\u00b0C. It is likely\nthat well-mixed [greenhouse gases] GHGs contributed a warming of 1.0\u00b0C to 2.0\u00b0C, other\nhuman drivers (principally aerosols) contributed a cooling of 0.0\u00b0C to 0.8\u00b0C, natural\ndrivers changed global surface temperature by \u20130.1\u00b0C to 0.1\u00b0C, and internal variability\nchanged it by \u20132\u00b0C to 0.2\u00b0C. It is very likely that well-mixed GHGs3 were the main driver\nof tropospheric warming s"
+    },
+    {
+      "claim_id": "c_1HCN2JSNMXEZ3HWPSTYTA1YD14",
+      "source_id": "s_01M9FM5WH0JY3J8ESV10J1C29T",
+      "source_url": "https://www.congress.gov/crs_external_products/R/PDF/R45086/R45086.10.pdf",
+      "source_sha256": "7876169c99cb3514dd3a7d333edee9f00b5676a5763f44e02b7c02dd47e55b03",
+      "text": "The likely range of total human-caused global surface temperature increase from 1850\u20131900 to 2010\u20132019 is 0.8\u00b0C to 1.3\u00b0C, with a best estimate of 1.07\u00b0C.",
+      "quote": "The likely range of total human -caused global surface temperature increase from 1850 \u2013\n1900 to 2010\u20132019 is 0.8\u00b0C [Celsius] to 1.3\u00b0C, with a best estimate of 1.07\u00b0C.",
+      "quote_offset": 4165,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T09:22:32.626043Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "Check 3 (quantities) and 2 (dates) pass: the source states the same likely range 0.8\u00b0C to 1.3\u00b0C and best estimate 1.07\u00b0C for the same 1850\u20131900 to 2010\u20132019 period, attributing it to IPCC AR6.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "0.8\u00b0C [Celsius] to 1.3\u00b0C, with a best estimate of 1.07\u00b0C.",
+        "evidence_offset": 4274
+      },
+      "quote_context": "e causes.1 Over time, scientific assessments of both\nclimate change and the extent to which humans have influenced it have expressed increasing\nconfidence, while moving the broader scientific community toward greater consensus.\nThe Sixth Assessment Report (AR6) of the Intergovernmental Panel on Climate Change (IPCC)\nreleased its latest scientific conclusions in August 2021:2\nIt is unequivocal that human influence has warmed the atmosphere, ocean and land.\nWidespread and rapid changes in the atmosphere, ocean, cryosphere and biosphere have\noccurred\u2026. Observed increases in well-mixed greenhouse gas (GHG) concentrations since\naround 1750 are unequivocally caused by human activities. (p. SPM-5)\nThe likely range of total human -caused global surface temperature increase from 1850 \u2013\n1900 to 2010\u20132019 is 0.8\u00b0C [Celsius] to 1.3\u00b0C, with a best estimate of 1.07\u00b0C. It is likely\nthat well-mixed [greenhouse gases] GHGs contributed a warming of 1.0\u00b0C to 2.0\u00b0C, other\nhuman drivers (principally aerosols) contributed a cooling of 0.0\u00b0C to 0.8\u00b0C, natural\ndrivers changed global surface temperature by \u20130.1\u00b0C to 0.1\u00b0C, and internal variability\nchanged it by \u20132\u00b0C to 0.2\u00b0C. It is very likely that well-mixed GHGs3 were the main driver\nof tropospheric warming since 1979, and extremely likely that human-caused stratospheric\nozone depletion was the main driver of cooling of the lower stratosphere between"
+    },
+    {
+      "claim_id": "c_2QBGC8B87SFSQESECBDMWCDBE6",
+      "source_id": "s_01M9FM5WH0JY3J8ESV10J1C29T",
+      "source_url": "https://www.congress.gov/crs_external_products/R/PDF/R45086/R45086.10.pdf",
+      "source_sha256": "7876169c99cb3514dd3a7d333edee9f00b5676a5763f44e02b7c02dd47e55b03",
+      "text": "Well-mixed greenhouse gases likely contributed a warming of 1.0\u00b0C to 2.0\u00b0C, other human drivers (principally aerosols) contributed a cooling of 0.0\u00b0C to 0.8\u00b0C, natural drivers changed global surface temperature by \u20130.1\u00b0C to 0.1\u00b0C, and internal variability changed it by \u20132\u00b0C to 0.2\u00b0C.",
+      "quote": "It is likely\nthat well-mixed [greenhouse gases] GHGs contributed a warming of 1.0\u00b0C to 2.0\u00b0C, other\nhuman drivers (principally aerosols) contributed a cooling of 0.0\u00b0C to 0.8\u00b0C, natural\ndrivers changed global surface temperature by \u20130.1\u00b0C to 0.1\u00b0C, and internal variability\nchanged it by \u20132\u00b0C to 0.2\u00b0C.",
+      "quote_offset": 4332,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T09:22:32.626043Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source states the same quantities, ranges, and 'likely' attribution for well-mixed GHGs, other human drivers, natural drivers, and internal variability, matching the claim.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "It is likely\nthat well-mixed [greenhouse gases] GHGs contributed a warming of 1.0\u00b0C to 2.0\u00b0C, other\nhuman drivers (principally aerosols) contributed a cooling of 0.0\u00b0C to 0.8\u00b0C, natural\ndrivers changed global surface temperature by \u20130.1\u00b0C to 0.1\u00b0C, and internal variability\nchanged it by \u20132\u00b0C to 0.2\u00b0C.",
+        "evidence_offset": 4332
+      },
+      "quote_context": "g the broader scientific community toward greater consensus.\nThe Sixth Assessment Report (AR6) of the Intergovernmental Panel on Climate Change (IPCC)\nreleased its latest scientific conclusions in August 2021:2\nIt is unequivocal that human influence has warmed the atmosphere, ocean and land.\nWidespread and rapid changes in the atmosphere, ocean, cryosphere and biosphere have\noccurred\u2026. Observed increases in well-mixed greenhouse gas (GHG) concentrations since\naround 1750 are unequivocally caused by human activities. (p. SPM-5)\nThe likely range of total human -caused global surface temperature increase from 1850 \u2013\n1900 to 2010\u20132019 is 0.8\u00b0C [Celsius] to 1.3\u00b0C, with a best estimate of 1.07\u00b0C. It is likely\nthat well-mixed [greenhouse gases] GHGs contributed a warming of 1.0\u00b0C to 2.0\u00b0C, other\nhuman drivers (principally aerosols) contributed a cooling of 0.0\u00b0C to 0.8\u00b0C, natural\ndrivers changed global surface temperature by \u20130.1\u00b0C to 0.1\u00b0C, and internal variability\nchanged it by \u20132\u00b0C to 0.2\u00b0C. It is very likely that well-mixed GHGs3 were the main driver\nof tropospheric warming since 1979, and extremely likely that human-caused stratospheric\nozone depletion was the main driver of cooling of the lower stratosphere between 1979 and\nthe mid-1990s.\nThe general \u201cunequivocal\u201d statement of attribution, above, expresses an increase in scientific\nconfidence compared with the preceding major U."
+    }
+  ],
+  "answer": {
+    "text": "The IPCC Sixth Assessment Report concludes it is unequivocal that human influence has warmed the atmosphere, ocean and land [c_2ANK7G85TA4364RYQK05A6V0T9]. Humans are responsible for changes in global surface temperature [c_23A64DMKDJNSEZ4MKG5MAS5EWJ]. The likely range of total human-caused global surface temperature increase from 1850\u20131900 to 2010\u20132019 is 0.8\u00b0C to 1.3\u00b0C, with a best estimate of 1.07\u00b0C [c_2F811G8RS6QFARRA33GFFFWRCZ][c_1HCN2JSNMXEZ3HWPSTYTA1YD14]. Well-mixed greenhouse gases likely contributed a warming of 1.0\u00b0C to 2.0\u00b0C, other human drivers (principally aerosols) contributed a cooling of 0.0\u00b0C to 0.8\u00b0C, natural drivers changed global surface temperature by \u20130.1\u00b0C to 0.1\u00b0C, and internal variability changed it by \u20130.2\u00b0C to 0.2\u00b0C [c_2QBGC8B87SFSQESECBDMWCDBE6].",
+    "word_count": 98,
+    "cited_claim_ids": [
+      "c_2ANK7G85TA4364RYQK05A6V0T9",
+      "c_23A64DMKDJNSEZ4MKG5MAS5EWJ",
+      "c_2F811G8RS6QFARRA33GFFFWRCZ",
+      "c_1HCN2JSNMXEZ3HWPSTYTA1YD14",
+      "c_2QBGC8B87SFSQESECBDMWCDBE6"
+    ],
+    "stripped_citations": 0,
+    "sentences": [
+      {
+        "index": 1,
+        "text": "The IPCC Sixth Assessment Report concludes it is unequivocal that human influence has warmed the atmosphere, ocean and land [c_2ANK7G85TA4364RYQK05A6V0T9].",
+        "markers": [
+          "c_2ANK7G85TA4364RYQK05A6V0T9"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 2,
+        "text": "Humans are responsible for changes in global surface temperature [c_23A64DMKDJNSEZ4MKG5MAS5EWJ].",
+        "markers": [
+          "c_23A64DMKDJNSEZ4MKG5MAS5EWJ"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 3,
+        "text": "The likely range of total human-caused global surface temperature increase from 1850\u20131900 to 2010\u20132019 is 0.8\u00b0C to 1.3\u00b0C, with a best estimate of 1.07\u00b0C [c_2F811G8RS6QFARRA33GFFFWRCZ][c_1HCN2JSNMXEZ3HWPSTYTA1YD14].",
+        "markers": [
+          "c_2F811G8RS6QFARRA33GFFFWRCZ",
+          "c_1HCN2JSNMXEZ3HWPSTYTA1YD14"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 4,
+        "text": "Well-mixed greenhouse gases likely contributed a warming of 1.0\u00b0C to 2.0\u00b0C, other human drivers (principally aerosols) contributed a cooling of 0.0\u00b0C to 0.8\u00b0C, natural drivers changed global surface temperature by \u20130.1\u00b0C to 0.1\u00b0C, and internal variability changed it by \u20130.2\u00b0C to 0.2\u00b0C [c_2QBGC8B87SFSQESECBDMWCDBE6].",
+        "markers": [
+          "c_2QBGC8B87SFSQESECBDMWCDBE6"
+        ],
+        "class": "cited"
+      }
+    ],
+    "appended": [],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": {
+    "conclusion": null,
+    "cited": 4,
+    "uncited": 0,
+    "conflict_sentences": 0,
+    "sentences": 4,
+    "corroboration": {},
+    "single_source": [],
+    "corroborated": [],
+    "conflicted": [],
+    "unresolved": [],
+    "period_flags": [],
+    "appended": []
+  },
+  "breadth": {
+    "status": "widened",
+    "queries": [
+      "likely range 1850-1900 2010-2019 0.8 1.3 1.07",
+      "likely range 1850-1900 2010-2019 0.8 1.3 disputed"
+    ],
+    "fetched": 1,
+    "new_claims": 4,
+    "skipped_reason": "",
+    "targets": [
+      "c_2F811G8RS6QFARRA33GFFFWRCZ"
+    ],
+    "overflow": 0,
+    "fetch_attempts": 2,
+    "fetch_overflow": 5,
+    "fetch_refused": 0,
+    "fetch_failures": 1,
+    "search_failures": 0,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 0,
+    "target_outcomes": [
+      {
+        "claim_id": "c_2F811G8RS6QFARRA33GFFFWRCZ",
+        "reason": "strong_single_source",
+        "outcome": "corroborated",
+        "corroborating": [
+          "c_2ANK7G85TA4364RYQK05A6V0T9"
+        ],
+        "sources": 2
+      }
+    ],
+    "query_records": [
+      {
+        "claim_id": "c_2F811G8RS6QFARRA33GFFFWRCZ",
+        "query": "likely range 1850-1900 2010-2019 0.8 1.3 1.07",
+        "kind": "base",
+        "asked": "likely range of total human-caused global surface temperature increase from 1850-1900 to 2010-2019 0.8 C to 1.3 C, with estimate of 1.07 C",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 45
+      },
+      {
+        "claim_id": "c_2F811G8RS6QFARRA33GFFFWRCZ",
+        "query": "likely range 1850-1900 2010-2019 0.8 1.3 disputed",
+        "kind": "adversarial",
+        "asked": "likely range of total human-caused global surface temperature increase from 1850-1900 to 2010-2019 0.8 C to 1.3 C, with estimate of 1.07 C disputed",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 49
+      }
+    ]
+  },
+  "qualitative": {
+    "status": "judged",
+    "reason": "",
+    "candidates": 1,
+    "judged": 1,
+    "leftovers": 0,
+    "contradictions": 0,
+    "judgements": [
+      {
+        "pair_id": "p_ebbaacae38c6f49b",
+        "label": "consistent",
+        "reason": "Both statements concern human influence on global surface temperature, with B refining the attribution by specifying greenhouse gas warming, aerosol cooling, natural drivers, and internal variability.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      }
+    ]
+  }
+}

@@ -1,0 +1,772 @@
+{
+  "run_id": "run_01M9FJNHK5DAWRY3S315M6RW3D",
+  "question": "What was the federal funds target range set by the Federal Open Market Committee at its December 2024 meeting?",
+  "status": "succeeded",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "finish",
+  "started_at": "2026-12-10T08:56:08.566857Z",
+  "completed_at": "2026-12-10T09:02:16.620004Z",
+  "wall_ms": 368111,
+  "wall_s": 368.1,
+  "tokens": {
+    "prompt": 47300,
+    "completion": 13221,
+    "total": 60521
+  },
+  "counters": {
+    "model_calls": 20,
+    "retries": 0,
+    "sources_fetched": 5,
+    "sources_failed": 1,
+    "sources_reused": 0,
+    "claims_requested": 10,
+    "claims_extracted": 10,
+    "claims_reused": 0,
+    "claims_rejected": 0,
+    "extract_failures": 0,
+    "extractions_reused": 0,
+    "extractions_retried": 3,
+    "fetch_refusals": 0,
+    "sources_analysed": 5,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 9,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 0
+    },
+    "signatures": 5,
+    "unsigned_claims": 4,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 4,
+    "qualitative_judged": 4,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0
+  },
+  "plan_path": "shaped_for_budget",
+  "queries": [
+    "federal funds Open Market Committee December 2024",
+    "FOMC December 2024 federal funds target range",
+    "Federal Reserve December 2024 meeting interest rate decision"
+  ],
+  "search": {
+    "queries": [
+      {
+        "query": "federal funds Open Market Committee December 2024",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2007
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": [
+          {
+            "provider": "duckduckgo-html",
+            "reason": "challenged 2 minutes ago, 2 in a row; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 142,
+            "consecutive_challenges": 2
+          },
+          {
+            "provider": "duckduckgo-lite",
+            "reason": "challenged 2 minutes ago, 2 in a row; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 142,
+            "consecutive_challenges": 2
+          },
+          {
+            "provider": "mojeek",
+            "reason": "challenged 2 minutes ago, 2 in a row; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 142,
+            "consecutive_challenges": 2
+          }
+        ]
+      },
+      {
+        "query": "Fed cut rates percent 2024",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2507
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": [
+          {
+            "provider": "duckduckgo-lite",
+            "reason": "challenged 5 minutes ago, 2 in a row; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 352,
+            "consecutive_challenges": 2
+          },
+          {
+            "provider": "mojeek",
+            "reason": "challenged 5 minutes ago, 2 in a row; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 352,
+            "consecutive_challenges": 2
+          }
+        ]
+      },
+      {
+        "query": "Fed cut rates percent 2024 different figure",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1885
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": [
+          {
+            "provider": "duckduckgo-lite",
+            "reason": "challenged 5 minutes ago, 2 in a row; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 357,
+            "consecutive_challenges": 2
+          },
+          {
+            "provider": "mojeek",
+            "reason": "challenged 5 minutes ago, 2 in a row; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 357,
+            "consecutive_challenges": 2
+          }
+        ]
+      },
+      {
+        "query": "Federal Open Market rate 25 December 2024",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1868
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": [
+          {
+            "provider": "duckduckgo-lite",
+            "reason": "challenged 6 minutes ago, 2 in a row; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 360,
+            "consecutive_challenges": 2
+          },
+          {
+            "provider": "mojeek",
+            "reason": "challenged 6 minutes ago, 2 in a row; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 360,
+            "consecutive_challenges": 2
+          }
+        ]
+      },
+      {
+        "query": "Federal Open rate December 2024 different figure",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1895
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": [
+          {
+            "provider": "duckduckgo-lite",
+            "reason": "challenged 6 minutes ago, 2 in a row; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 364,
+            "consecutive_challenges": 2
+          },
+          {
+            "provider": "mojeek",
+            "reason": "challenged 6 minutes ago, 2 in a row; cooling for 10 min, so it was tried last",
+            "last_challenge_age_s": 364,
+            "consecutive_challenges": 2
+          }
+        ]
+      }
+    ],
+    "providers": [
+      {
+        "provider": "duckduckgo-html",
+        "attempts": 5,
+        "served": 5,
+        "empty": 0,
+        "failures": 0
+      }
+    ],
+    "deferred": [
+      {
+        "provider": "duckduckgo-html",
+        "passes": 1,
+        "reason": "challenged 2 minutes ago, 2 in a row; cooling for 10 min, so it was tried last"
+      },
+      {
+        "provider": "duckduckgo-lite",
+        "passes": 5,
+        "reason": "challenged 6 minutes ago, 2 in a row; cooling for 10 min, so it was tried last"
+      },
+      {
+        "provider": "mojeek",
+        "passes": 5,
+        "reason": "challenged 6 minutes ago, 2 in a row; cooling for 10 min, so it was tried last"
+      }
+    ],
+    "attempts": 5,
+    "rotations": 0,
+    "retries": 0,
+    "shaped_retries": 4,
+    "served": 5,
+    "no_results": 0,
+    "unavailable": 0
+  },
+  "notes": [
+    "plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: 'federal funds Open Market Committee December 2024', 'FOMC December 2024 federal funds target range', 'Federal Reserve December 2024 meeting interest rate decision'",
+    "breadth: 4 shaped from the claim's own words",
+    "breadth: https://www.forbes.com/advisor/investing/fed-funds-rate-history-1/ was not usable (http 403)",
+    "breadth: 1 claim(s) from https://www.federalreserve.gov/newsevents/pressreleases/monetary20240918a.htm left unvalidated (budget)",
+    "breadth: widened the search: 1 page, 1 new claim",
+    "breadth: stopped early (budget)",
+    "consistency: 4 qualitative pair(s) judged, 0 left over the cap"
+  ],
+  "fresh": false,
+  "sources": {
+    "s_01M9FJP014E27VBBT622FSNP3Q": {
+      "url": "https://www.federalreserve.gov/monetarypolicy/fomcminutes20241218.htm",
+      "final_url": "https://www.federalreserve.gov/monetarypolicy/fomcminutes20241218.htm",
+      "status": 200,
+      "sha256": "7036b76debc9e1b1c8a363ae482714bc52c3497816d40175b34ae07fc6a47e07",
+      "chars": 47530,
+      "analysis": "analysed",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9FJP59HACVQVQ4414JW9SDK": {
+      "url": "https://www.federalreserve.gov/monetarypolicy/files/fomcminutes20241218.pdf",
+      "final_url": "https://www.federalreserve.gov/monetarypolicy/files/fomcminutes20241218.pdf",
+      "status": 200,
+      "sha256": "e9d85abd0232ccec8aa251933f96c7d509af26d6b164d3e45fb7c87967380de2",
+      "chars": 46507,
+      "analysis": "analysed",
+      "analysis_claims": 4,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9FJPANW83DPBJ7V1VM0904D": {
+      "url": "https://www.goodwoodfunds.com/wp-content/uploads/2024/12/Federal-Open-Market-Committee-Summary-and-Commentary-Dec-2024_FINAL.pdf",
+      "final_url": "https://www.goodwoodfunds.com/wp-content/uploads/2024/12/Federal-Open-Market-Committee-Summary-and-Commentary-Dec-2024_FINAL.pdf",
+      "status": 200,
+      "sha256": "cfc50e43aa99f6637862fb73aff99e826c86548f6674771317c72f789f1b8820",
+      "chars": 7986,
+      "analysis": "analysed",
+      "analysis_claims": 1,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9FJPEA8ZMF6BGAV3MDNAX3K": {
+      "url": "https://www.agwestfc.com/docs/default-source/business-resources/fomc-reports/december-2024-fomc-meeting-report.pdf?sfvrsn=6124a1ce_1",
+      "final_url": "https://www.agwestfc.com/docs/default-source/business-resources/fomc-reports/december-2024-fomc-meeting-report.pdf?sfvrsn=6124a1ce_1",
+      "status": 200,
+      "sha256": "2e109e911f0b7c176afc80c3bedf87dda05d7250fbf5d8e6c1e307580d161293",
+      "chars": 6463,
+      "analysis": "analysed",
+      "analysis_claims": 4,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9FJWP92QCNX49TSC7REPZSQ": {
+      "url": "https://www.forbes.com/advisor/investing/fed-funds-rate-history-1/",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9FJWQX1X7SGYK52T3G3311Y": {
+      "url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240918a.htm",
+      "final_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240918a.htm",
+      "status": 200,
+      "sha256": "df987bb967fa1378afec5335f9900397a260c80a2259068bf43581478add2c0f",
+      "chars": 3748,
+      "analysis": "analysed",
+      "analysis_claims": 1,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    }
+  },
+  "claims": [
+    {
+      "claim_id": "c_428ST3ZVKM21KCN0X0GAEX0D68",
+      "source_id": "s_01M9FJP59HACVQVQ4414JW9SDK",
+      "source_url": "https://www.federalreserve.gov/monetarypolicy/files/fomcminutes20241218.pdf",
+      "source_sha256": "e9d85abd0232ccec8aa251933f96c7d509af26d6b164d3e45fb7c87967380de2",
+      "text": "A joint meeting of the Federal Open Market Committee and the Board of Governors of the Federal Reserve System was held on Tuesday, December 17, 2024, at 10:30 a.m. and continued on Wednesday, December 18, 2024, at 9:00 a.m.",
+      "quote": "A joint meeting of the Federal Open Market Committee and the Board of Governors of the Federal\nReserve System was held in the offices of the Board of Governors on Tuesday, December 17, 2024, at\n10:30 a.m. and continued on Wednesday, December 18, 2024, at 9:00 a.m.",
+      "quote_offset": 161,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T08:57:36.607131Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source states the identical meeting, entity, dates and times; the only difference is the claim's omission of the location, which does not conflict with the asserted facts (checks 2, 4, 5 pass).",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "A joint meeting of the Federal Open Market Committee and the Board of Governors of the Federal\nReserve System was held in the offices of the Board of Governors on Tuesday, December 17, 2024, at\n10:30 a.m. and continued on Wednesday, December 18, 2024, at 9:00 a.m.",
+        "evidence_offset": 161
+      },
+      "quote_context": "FOMC\nFEDERAL RESERVE SYSTEM\nMinutes of the\nFederal Open Market Committee\nDecember 17\u201318, 2024\n\nMinutes of the Federal Open Market\nCommittee\nDecember 17\u201318, 2024\nA joint meeting of the Federal Open Market Committee and the Board of Governors of the Federal\nReserve System was held in the offices of the Board of Governors on Tuesday, December 17, 2024, at\n10:30 a.m. and continued on Wednesday, December 18, 2024, at 9:00 a.m.1\nDevelopments in Financial Markets and Open Market Operations\nThe manager turned first to a review of developments in financial markets. Nominal Treasury yields\nfluctuated over the intermeeting period and were slightly higher, on net, than in early November.\nTreasury yields had risen notably since their trough in mid-September, with the rise in the 10-year\nnominal yield driven largely by increases in real yields. Liquidity in Treas"
+    },
+    {
+      "claim_id": "c_1FDZTTD250KZY72NTH886AYAGX",
+      "source_id": "s_01M9FJP59HACVQVQ4414JW9SDK",
+      "source_url": "https://www.federalreserve.gov/monetarypolicy/files/fomcminutes20241218.pdf",
+      "source_sha256": "e9d85abd0232ccec8aa251933f96c7d509af26d6b164d3e45fb7c87967380de2",
+      "text": "Markets had almost fully priced in a 25 basis point cut in the target range for the federal funds rate at the December 2024 meeting.",
+      "quote": "Markets had almost fully priced in a 25 basis point cut in the target\nrange for the federal funds rate at this meeting",
+      "quote_offset": 1510,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T08:57:36.607131Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The minutes state markets had almost fully priced in a 25 basis point cut at 'this meeting,' and the document header identifies that meeting as December 17\u201318, 2024, so the date, quantity and metric all align.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Markets had almost fully priced in a 25 basis point cut in the target",
+        "evidence_offset": 1510
+      },
+      "quote_context": "ely by increases in real yields. Liquidity in Treasury markets deteriorated\nsomewhat following the U.S. election but remained well within the ranges observed over the past three\nyears. With near-term measures of inflation compensation a little higher over the intermeeting period\nand longer-term measures little changed, the manager noted that there were few signs of concern\nabout persistent inflationary pressures in market prices. Equity prices largely sustained the gains that\nthey had experienced in anticipation of, and immediately following, the U.S. election.\nThe manager noted that market expectations for the path of the federal funds rate were little changed\nover the intermeeting period. Markets had almost fully priced in a 25 basis point cut in the target\nrange for the federal funds rate at this meeting, and all respondents from the Open Market Desk\u2019s\nSurvey of Primary Dealers and Survey of Market Participants expected the same. Survey respondents\nanticipated that the pace of rate cuts would slow considerably in 2025, with the median respondent\nexpecting 75 basis points of cuts for the full year; options and futures prices suggested a somewhat\nlower level of expected policy easing in 2025. However, in discussing both survey and market\nexpectations, the manager noted that there was considerable uncertainty among market participants\nabout the path of the federal funds rate in"
+    },
+    {
+      "claim_id": "c_5S12STFAPJ3DH2FTMBZ3BHGNET",
+      "source_id": "s_01M9FJP59HACVQVQ4414JW9SDK",
+      "source_url": "https://www.federalreserve.gov/monetarypolicy/files/fomcminutes20241218.pdf",
+      "source_sha256": "e9d85abd0232ccec8aa251933f96c7d509af26d6b164d3e45fb7c87967380de2",
+      "text": "Total consumer price inflation as measured by the 12-month change in the PCE price index was 2.3 percent in October.",
+      "quote": "Total consumer price inflation\u2014as measured by the 12-month change in the price index for personal\nconsumption expenditures (PCE)\u2014was 2.3 percent in October",
+      "quote_offset": 6894,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T08:57:36.607131Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states the same metric (12-month change in the PCE price index), value (2.3 percent) and period (October), matching the claim's quantity, measure and date.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Total consumer price inflation\u2014as measured by the 12-month change in the price index for personal\nconsumption expenditures (PCE)\u2014was 2.3 percent in October",
+        "evidence_offset": 6894
+      },
+      "quote_context": "effective policy implementation and market functioning during periods of\nexpected money market pressures.\nBy unanimous vote, the Committee ratified the Desk\u2019s domestic transactions over the intermeeting\nperiod. There were no intervention operations in foreign currencies for the System\u2019s account during\nthe intermeeting period.\nStaff Review of the Economic Situation\nThe information available at the time of the meeting indicated that real gross domestic product (GDP)\nhad continued to expand at a solid pace in 2024. Labor market conditions had eased since early\n2024, but the unemployment rate remained low. Consumer price inflation was below its year-earlier\nrate but was still somewhat elevated.\nTotal consumer price inflation\u2014as measured by the 12-month change in the price index for personal\nconsumption expenditures (PCE)\u2014was 2.3 percent in October, below the 3.0 percent rate seen a year\nearlier. Core PCE price inflation\u2014which excludes changes in consumer energy prices and many\nconsumer food prices\u2014was 2.8 percent in October, lower than its 3.4 percent rate a year earlier. In\nNovember, the 12-month change in the consumer price index (CPI) was 2.7 percent, and core CPI\ninflation was 3.3 percent; both were below their year-earlier rates. Given both the CPI and producer\nprice index data, the staff estimated that total PCE price inflation would be reported as 2.5 percent\nover the 12 mon"
+    },
+    {
+      "claim_id": "c_2XFYVG52M4GPNA3S7JXR5VNG29",
+      "source_id": "s_01M9FJP59HACVQVQ4414JW9SDK",
+      "source_url": "https://www.federalreserve.gov/monetarypolicy/files/fomcminutes20241218.pdf",
+      "source_sha256": "e9d85abd0232ccec8aa251933f96c7d509af26d6b164d3e45fb7c87967380de2",
+      "text": "The unemployment rate ticked up to 4.2 percent in November.",
+      "quote": "The unemployment rate ticked up to 4.2 percent in November",
+      "quote_offset": 8074,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T08:57:36.607131Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source states the claim directly: the labor market discussion reports the unemployment rate ticked up to 4.2 percent in November, matching the claim's metric, quantity, date and scope.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The unemployment rate ticked up to 4.2 percent in November, and both the labor force\nparticipation rate and the employment-to-population ratio moved down a bit further.",
+        "evidence_offset": 8074
+      },
+      "quote_context": "I\ninflation was 3.3 percent; both were below their year-earlier rates. Given both the CPI and producer\nprice index data, the staff estimated that total PCE price inflation would be reported as 2.5 percent\nover the 12 months ending in November and that core PCE price inflation would be 2.8 percent.\nRecent data suggested that labor market conditions had eased slightly further but remained solid.\nAverage monthly nonfarm payroll gains over October and November were a little below their pace in\nthe third quarter. The staff estimated that job gains were held down by the effects of labor strikes and\nhurricanes in October and were boosted by a similar amount in November after those effects\nunwound. The unemployment rate ticked up to 4.2 percent in November, and both the labor force\nparticipation rate and the employment-to-population ratio moved down a bit further. The\nunemployment rates for African Americans and for Hispanics also moved up, and both rates were\nabove those for Asians and for Whites. The ratio of job vacancies to unemployment held steady at 1.1\nin November, slightly lower than its level just before the pandemic. Average hourly earnings for all\nemployees rose 4 percent over the 12 months ending in November\u2014the same rate as in the previous\nmonth.\nReal GDP posted a solid gain in the third quarter that was similar to its second-quarter pace. Real\nprivate domestic final purch"
+    },
+    {
+      "claim_id": "c_4889G7009TB31FCHC0FYRA2NZ7",
+      "source_id": "s_01M9FJPANW83DPBJ7V1VM0904D",
+      "source_url": "https://www.goodwoodfunds.com/wp-content/uploads/2024/12/Federal-Open-Market-Committee-Summary-and-Commentary-Dec-2024_FINAL.pdf",
+      "source_sha256": "cfc50e43aa99f6637862fb73aff99e826c86548f6674771317c72f789f1b8820",
+      "text": "The Federal Open Market Committee cut the target range for the federal funds rate by 25 basis points to 4.25%-4.50% at its December 2024 meeting.",
+      "quote": "Today the US Federal Open Market Committee (the \u201cFOMC\u201d) cut by 25 basis\npoints the target range for the federal funds rate to 4.25%-4.50%.",
+      "quote_offset": 236,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T08:58:44.900981Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source asserts the same cut, quantity and target range for the same entity (FOMC) in a document dated December 18, 2024, matching the claim's December 2024 meeting; quantities and units align exactly (25 basis points, 4.25%-4.50%).",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "cut by 25 basis\npoints the target range for the federal funds rate to 4.25%-4.50%.",
+        "evidence_offset": 292
+      },
+      "quote_context": "Federal Open Market Committee Summary and Commentary\nFor more information: 416-203-2022 / www.goodwoodfunds.comContact: Curt Cumming, President\ncscumming@goodwoodfunds.com\nFederal Open Market Committee Statement Summary and Commentary: Today the US Federal Open Market Committee (the \u201cFOMC\u201d) cut by 25 basis\npoints the target range for the federal funds rate to 4.25%-4.50%. This cut was widely anticipated by the market.\nThe FOMC stated that \u201cRecent indicators suggest that economic activity has continued to expand at a solid pace. Since earlier in the year, labor market\nconditions have generally eased, and the unemployment rate has moved up but remains low. Inflation has made progress toward the Committee\u2019s 2 percent\nobjective but remains somewhat elevated.\u201d\nGoodwood Portfolio Reaction: The FOMC\u2019s 25 basis points interest rate cut announcement was well anticipated by the market. The FOMC\u2019s view (the same\nas their last meeting"
+    },
+    {
+      "claim_id": "c_67GE80734QSHQC2G6RCTB30Z13",
+      "source_id": "s_01M9FJPEA8ZMF6BGAV3MDNAX3K",
+      "source_url": "https://www.agwestfc.com/docs/default-source/business-resources/fomc-reports/december-2024-fomc-meeting-report.pdf?sfvrsn=6124a1ce_1",
+      "source_sha256": "2e109e911f0b7c176afc80c3bedf87dda05d7250fbf5d8e6c1e307580d161293",
+      "text": "The Federal Open Market Committee lowered the target range for the federal funds rate by 1/4 percentage point to 4 1/4% to 4 1/2% at its December 17-18, 2024 meeting.",
+      "quote": "In support of its goals, the Committee decided to lower the target range for\nthe federal funds rate by 1/4 percentage point to 4 -\u00bc% to 4 -\u00bd%.",
+      "quote_offset": 1566,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T08:59:02.749602Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The excerpt names the December 17-18, 2024 FOMC meeting and states the Committee decided to lower the target range by 1/4 percentage point to 4.25% to 4.50% (4 -\u00bc% to 4 -\u00bd%), matching the claim's entity, date, direction, and quantities.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "In support of its goals, the Committee decided to lower the target range for\nthe federal funds rate by 1/4 percentage point to 4 -\u00bc% to 4 -\u00bd%.",
+        "evidence_offset": 1566
+      },
+      "quote_context": "abor market conditions have generally eased, and\nthe unemployment rate has moved up, but remains low.\u201d\n\u2022 \u201cInflation has made progress toward the Committee's 2% objective but\nremains somewhat elevated. The Committee seeks to achieve maximum\nemployment and inflation at the rate of 2% over the longer run.\u201d\n\u2022 \u201cThe Committee judges that the risks to achieving its employment and\ninflation goals are roughly in balance.\u201d\n\u2022 \u201cThe economic outlook is uncertain, and the Committee is attentive to the\nrisks to both sides of its dual mandate.\u201d\nAnnouncements:\nFed funds rate was cut by 25 bps and is now at the 4.25% to 4.50% range.\nThe committee decided to continue the balance sheet reduction initiative.\n\u2022 \u201cIn support of its goals, the Committee decided to lower the target range for\nthe federal funds rate by 1/4 percentage point to 4 -\u00bc% to 4 -\u00bd%.\u201d\n\u2022 \u201cIn considering the extent and timing of additional adjustments to the target\nrange for the federal funds rate, the Committee will carefully assess\nincoming data, the evolving outlook, and the balance of risks.\u201d\n\u2022 \u201cThe Committee will continue reducing its holdings of Treasury securities and\nagency debt and agency mortgage -backed securities.\u201d\n\u2022 \u201cThe Committee is strongly committed to supporting maximum employment\nand returning inflation to its 2% objective.\u201d\n\u2022 \u201cIn assessing the appropriate stance of monetary policy, the Committee will\ncontinue to m"
+    },
+    {
+      "claim_id": "c_67F7M95FAYQWDF3RZVXFBYNZ6A",
+      "source_id": "s_01M9FJPEA8ZMF6BGAV3MDNAX3K",
+      "source_url": "https://www.agwestfc.com/docs/default-source/business-resources/fomc-reports/december-2024-fomc-meeting-report.pdf?sfvrsn=6124a1ce_1",
+      "source_sha256": "2e109e911f0b7c176afc80c3bedf87dda05d7250fbf5d8e6c1e307580d161293",
+      "text": "The federal funds rate target range was set to 4.25% to 4.50% following the December 2024 FOMC meeting.",
+      "quote": "Fed funds rate was cut by 25 bps and is now at the 4.25% to 4.50% range.",
+      "quote_offset": 1416,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T08:59:02.749602Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source states the December 17-18, 2024 FOMC meeting cut rates and set the current federal funds rate to the 4.25% to 4.50% range, matching the claim's entity, date, and quantity.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Fed funds rate was cut by 25 bps and is now at the 4.25% to 4.50% range.",
+        "evidence_offset": 1416
+      },
+      "quote_context": "low, unemployment rate.\n\u2022 \u201cRecent indicators suggest that economic activity has continued to expand\nat a solid pace.\u201d\n\n\u2022 \u201cSince earlier in the year, labor market conditions have generally eased, and\nthe unemployment rate has moved up, but remains low.\u201d\n\u2022 \u201cInflation has made progress toward the Committee's 2% objective but\nremains somewhat elevated. The Committee seeks to achieve maximum\nemployment and inflation at the rate of 2% over the longer run.\u201d\n\u2022 \u201cThe Committee judges that the risks to achieving its employment and\ninflation goals are roughly in balance.\u201d\n\u2022 \u201cThe economic outlook is uncertain, and the Committee is attentive to the\nrisks to both sides of its dual mandate.\u201d\nAnnouncements:\nFed funds rate was cut by 25 bps and is now at the 4.25% to 4.50% range.\nThe committee decided to continue the balance sheet reduction initiative.\n\u2022 \u201cIn support of its goals, the Committee decided to lower the target range for\nthe federal funds rate by 1/4 percentage point to 4 -\u00bc% to 4 -\u00bd%.\u201d\n\u2022 \u201cIn considering the extent and timing of additional adjustments to the target\nrange for the federal funds rate, the Committee will carefully assess\nincoming data, the evolving outlook, and the balance of risks.\u201d\n\u2022 \u201cThe Committee will continue reducing its holdings of Treasury securities and\nagency debt and agency mortgage -backed securities.\u201d\n\u2022 \u201cThe Committee is strongly committed to supporting maximu"
+    },
+    {
+      "claim_id": "c_4JAW2386W008X1PW2WFH89MVWP",
+      "source_id": "s_01M9FJPEA8ZMF6BGAV3MDNAX3K",
+      "source_url": "https://www.agwestfc.com/docs/default-source/business-resources/fomc-reports/december-2024-fomc-meeting-report.pdf?sfvrsn=6124a1ce_1",
+      "source_sha256": "2e109e911f0b7c176afc80c3bedf87dda05d7250fbf5d8e6c1e307580d161293",
+      "text": "The FOMC directed the Open Market Desk to maintain the federal funds rate in a target range of 4 1/4% to 4 1/2% effective December 19, 2024.",
+      "quote": "Effective\nDecember 19, 2024, the Federal Open Market Committee directs the Desk\n\nto: Undertake open market operations as necessary to maintain the federal\nfunds rate in a target range of 4 -\u00bc% to 4 -\u00bd%.",
+      "quote_offset": 3698,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T08:59:02.749602Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source's implementation note contains the domestic policy directive stating the FOMC directs the Desk, effective December 19, 2024, to maintain the federal funds rate in a target range of 4-1/4% to 4-1/2%, matching the claim's entity, action, date and quantities.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Effective\nDecember 19, 2024, the Federal Open Market Committee directs the Desk\n\nto: Undertake open market operations as necessary to maintain the federal\nfunds rate in a target range of 4 -\u00bc% to 4 -\u00bd%.",
+        "evidence_offset": 3698
+      },
+      "quote_context": "entation note:\nDecisions Regarding Monetary Policy Implementation\nThe Federal Reserve has made the following decisions to implement the\nmonetary policy stance announced by the Federal Open Market\nCommittee in its statement on December 18, 2024:\n\u2022 The Board of Governors of the Federal Reserve System voted unanimously\nto lower the interest rate paid on reserve balances to 4.4%, effective\nDecember 19, 2024.\n\u2022 As part of its policy decision, the Federal Open Market Committee voted to\ndirect the Open Market Desk at the Federal Reserve Bank of New York, until\ninstructed otherwise, to execute transactions in the System Open Market\nAccount in accordance with the following domestic policy directive: Effective\nDecember 19, 2024, the Federal Open Market Committee directs the Desk\n\nto: Undertake open market operations as necessary to maintain the federal\nfunds rate in a target range of 4 -\u00bc% to 4 -\u00bd%.\n\u2022 Conduct standing overnight repurchase agreement operations with a\nminimum bid rate of 4.5% and with an aggregate operation limit of $500\nbillion.\n\u2022 Conduct standing overnight reverse repurchase agreement operations at an\noffering rate of 4.25% and with a per -counterparty limit of $160 billion per\nday. Setting this rate at the bottom of the target range for the federal funds\nrate is intended to support effective monetary policy implementation and the\nsmooth functioning of short- term fundin"
+    },
+    {
+      "claim_id": "c_0777WTPRF0KSP35QC6VKVJZXG5",
+      "source_id": "s_01M9FJPEA8ZMF6BGAV3MDNAX3K",
+      "source_url": "https://www.agwestfc.com/docs/default-source/business-resources/fomc-reports/december-2024-fomc-meeting-report.pdf?sfvrsn=6124a1ce_1",
+      "source_sha256": "2e109e911f0b7c176afc80c3bedf87dda05d7250fbf5d8e6c1e307580d161293",
+      "text": "The Fed cut rates by 0.25% at the December 17-18, 2024 meeting, bringing the federal funds rate to 4.25% to 4.50%.",
+      "quote": "The Fed cut rates by 0.25%. The current Fed funds rate is now 4.25% to\n4.50%.",
+      "quote_offset": 116,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T08:59:02.749602Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states, for the December 17-18, 2024 FOMC meeting, that the Fed cut rates by 0.25% and that the federal funds rate is now 4.25% to 4.50%, matching the claim's quantity, date, entity and scope.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The Fed cut rates by 0.25%. The current Fed funds rate is now 4.25% to\n4.50%.",
+        "evidence_offset": 116
+      },
+      "quote_context": "Meeting Date: December 17- 18, 2024\nFederal Open Market\nCommittee (FOMC) Meeting\nResults\nFOMC meeting highlights:\n\u2022 The Fed cut rates by 0.25%. The current Fed funds rate is now 4.25% to\n4.50%. This meeting\u2019s vote was not unanimous \u2013 there was one dissenting\nvote!\n\u2022 The FOMC, which began to shrink its securities portfolio on June 1, 2022,\nannounced it will continue to reduce its holdings of Treasury securities and\nagency debt and agency mortgage -backed securities.\n\u2022 The Committee emphasized that it is strongly committed to returning\ninflation to its 2% objective.\nEconomic highlights:\nEconomic activity continues to grow at a solid pace, but the job market\nremains strong with an increased, albeit relatively low, unemployment rate.\n\u2022 \u201cRecent indicators suggest that economic activity has continued to expand\n"
+    },
+    {
+      "claim_id": "c_6NBXY4BR88JQAPY8WHN5JHH0D2",
+      "source_id": "s_01M9FJWQX1X7SGYK52T3G3311Y",
+      "source_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240918a.htm",
+      "source_sha256": "df987bb967fa1378afec5335f9900397a260c80a2259068bf43581478add2c0f",
+      "text": "The Federal Open Market Committee decided to lower the target range for the federal funds rate by 1/2 percentage point to 4-3/4 to 5 percent at its September 18, 2024 meeting.",
+      "quote": "the Committee decided to lower the target range for the federal funds rate by 1/2 percentage point to 4-3/4 to 5 percent",
+      "quote_offset": 2018,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T09:00:04.405914Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "unvalidated"
+      },
+      "quote_context": "expand at a solid pace. Job gains have slowed, and the unemployment rate has moved up but remains low. Inflation has made further progress toward the Committee's 2 percent objective but remains somewhat elevated.\n\nThe Committee seeks to achieve maximum employment and inflation at the rate of 2 percent over the longer run. The Committee has gained greater confidence that inflation is moving sustainably toward 2 percent, and judges that the risks to achieving its employment and inflation goals are roughly in balance. The economic outlook is uncertain, and the Committee is attentive to the risks to both sides of its dual mandate.\n\nIn light of the progress on inflation and the balance of risks, the Committee decided to lower the target range for the federal funds rate by 1/2 percentage point to 4-3/4 to 5 percent. In considering additional adjustments to the target range for the federal funds rate, the Committee will carefully assess incoming data, the evolving outlook, and the balance of risks. The Committee will continue reducing its holdings of Treasury securities and agency debt and agency mortgage\u2011backed securities. The Committee is strongly committed to supporting maximum employment and returning inflation to its 2 percent objective.\n\nIn assessing the appropriate stance of monetary policy, the Committee will continue to monitor the implications of incoming information for the"
+    }
+  ],
+  "answer": {
+    "text": "The Federal Open Market Committee set the federal funds target range at 4.25% to 4.50% at its December 2024 meeting.[c_4889G7009TB31FCHC0FYRA2NZ7][c_67F7M95FAYQWDF3RZVXFBYNZ6A]\n\nTwo figures in this answer come from a single source each.\n\nTwo cited claims carry periods that their quotes do not contain.",
+    "word_count": 20,
+    "cited_claim_ids": [
+      "c_4889G7009TB31FCHC0FYRA2NZ7",
+      "c_67F7M95FAYQWDF3RZVXFBYNZ6A"
+    ],
+    "stripped_citations": 0,
+    "sentences": [
+      {
+        "index": 1,
+        "text": "The Federal Open Market Committee set the federal funds target range at 4.25% to 4.50% at its December 2024 meeting.[c_4889G7009TB31FCHC0FYRA2NZ7][c_67F7M95FAYQWDF3RZVXFBYNZ6A]\n\nTwo figures in this answer come from a single source each.",
+        "markers": [
+          "c_4889G7009TB31FCHC0FYRA2NZ7",
+          "c_67F7M95FAYQWDF3RZVXFBYNZ6A"
+        ],
+        "class": "cited"
+      }
+    ],
+    "appended": [
+      "Two figures in this answer come from a single source each.",
+      "Two cited claims carry periods that their quotes do not contain."
+    ],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": {
+    "conclusion": null,
+    "cited": 1,
+    "uncited": 0,
+    "conflict_sentences": 0,
+    "sentences": 1,
+    "corroboration": {
+      "c_4889G7009TB31FCHC0FYRA2NZ7": "single_source",
+      "c_67GE80734QSHQC2G6RCTB30Z13": "single_source",
+      "c_67F7M95FAYQWDF3RZVXFBYNZ6A": "single_source",
+      "c_4JAW2386W008X1PW2WFH89MVWP": "single_source",
+      "c_0777WTPRF0KSP35QC6VKVJZXG5": "single_source"
+    },
+    "single_source": [
+      "c_4889G7009TB31FCHC0FYRA2NZ7",
+      "c_67F7M95FAYQWDF3RZVXFBYNZ6A"
+    ],
+    "corroborated": [],
+    "conflicted": [],
+    "unresolved": [],
+    "period_flags": [
+      {
+        "claim_id": "c_4889G7009TB31FCHC0FYRA2NZ7",
+        "sentence_index": 1,
+        "kind": "claim_period_unquoted",
+        "periods": [
+          "2024-12"
+        ],
+        "claim_text": "The Federal Open Market Committee cut the target range for the federal funds rate by 25 basis points to 4.25%-4.50% at its December 2024 meeting.",
+        "quote": "Today the US Federal Open Market Committee (the \u201cFOMC\u201d) cut by 25 basis\npoints the target range for the federal funds rate to 4.25%-4.50%."
+      },
+      {
+        "claim_id": "c_67F7M95FAYQWDF3RZVXFBYNZ6A",
+        "sentence_index": 1,
+        "kind": "claim_period_unquoted",
+        "periods": [
+          "2024-12"
+        ],
+        "claim_text": "The federal funds rate target range was set to 4.25% to 4.50% following the December 2024 FOMC meeting.",
+        "quote": "Fed funds rate was cut by 25 bps and is now at the 4.25% to 4.50% range."
+      }
+    ],
+    "appended": [
+      "Two figures in this answer come from a single source each.",
+      "Two cited claims carry periods that their quotes do not contain."
+    ]
+  },
+  "breadth": {
+    "status": "widened",
+    "queries": [
+      "Fed cut rates percent 2024",
+      "Fed cut rates percent 2024 different figure",
+      "Federal Open Market rate 25 December 2024",
+      "Federal Open rate December 2024 different figure"
+    ],
+    "fetched": 1,
+    "new_claims": 1,
+    "skipped_reason": "budget",
+    "targets": [
+      "c_0777WTPRF0KSP35QC6VKVJZXG5",
+      "c_4889G7009TB31FCHC0FYRA2NZ7"
+    ],
+    "overflow": 3,
+    "fetch_attempts": 2,
+    "fetch_overflow": 11,
+    "fetch_refused": 0,
+    "fetch_failures": 1,
+    "search_failures": 0,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 1,
+    "target_outcomes": [
+      {
+        "claim_id": "c_0777WTPRF0KSP35QC6VKVJZXG5",
+        "reason": "uncorroborated_numeric",
+        "outcome": "no_new_sources",
+        "corroborating": [],
+        "sources": 1
+      },
+      {
+        "claim_id": "c_4889G7009TB31FCHC0FYRA2NZ7",
+        "reason": "uncorroborated_numeric",
+        "outcome": "no_new_sources",
+        "corroborating": [],
+        "sources": 1
+      }
+    ],
+    "query_records": [
+      {
+        "claim_id": "c_0777WTPRF0KSP35QC6VKVJZXG5",
+        "query": "Fed cut rates percent 2024",
+        "kind": "base",
+        "asked": "The Fed cut rates percent 2024",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 5,
+        "chars": 26
+      },
+      {
+        "claim_id": "c_0777WTPRF0KSP35QC6VKVJZXG5",
+        "query": "Fed cut rates percent 2024 different figure",
+        "kind": "adversarial",
+        "asked": "The Fed cut rates percent 2024 different figure",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 43
+      },
+      {
+        "claim_id": "c_4889G7009TB31FCHC0FYRA2NZ7",
+        "query": "Federal Open Market rate 25 December 2024",
+        "kind": "base",
+        "asked": "The Federal Open Market Committee cut the target range for the federal funds rate by 25 basis points December 2024",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 41
+      },
+      {
+        "claim_id": "c_4889G7009TB31FCHC0FYRA2NZ7",
+        "query": "Federal Open rate December 2024 different figure",
+        "kind": "adversarial",
+        "asked": "The Federal Open Market Committee cut the target range for the federal funds rate by 25 basis points December 2024 different figure",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 48
+      }
+    ]
+  },
+  "qualitative": {
+    "status": "judged",
+    "reason": "",
+    "candidates": 4,
+    "judged": 4,
+    "leftovers": 0,
+    "contradictions": 0,
+    "judgements": [
+      {
+        "pair_id": "p_ec516849a92a5a15",
+        "label": "consistent",
+        "reason": "The first statement describes market expectations of a 25 basis point cut, while the second confirms that the FOMC actually made that cut.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      },
+      {
+        "pair_id": "p_bc16818d0aa8d609",
+        "label": "consistent",
+        "reason": "The first statement describes market expectations of a 25 basis point cut, while the second confirms the Fed cut rates by 0.25% to the same target range.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      },
+      {
+        "pair_id": "p_f6aea2a746050af7",
+        "label": "consistent",
+        "reason": "The first statement describes market expectations of a 25 basis point cut, while the second confirms the resulting target range was set to 4.25% to 4.50%.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      },
+      {
+        "pair_id": "p_c799b491e88304df",
+        "label": "consistent",
+        "reason": "The first statement describes market expectations of a 25 basis point cut, while the second confirms the FOMC lowered the target range by 1/4 percentage point to the same range.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      }
+    ]
+  }
+}

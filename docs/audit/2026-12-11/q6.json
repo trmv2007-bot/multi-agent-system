@@ -1,0 +1,165 @@
+{
+  "run_id": "run_01M9FKM4MM8BKVJ1M4MVKMA8D2",
+  "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?",
+  "status": "failed",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "extract",
+  "started_at": "2026-12-10T09:12:51.108502Z",
+  "completed_at": "2026-12-10T09:13:05.625493Z",
+  "wall_ms": 14534,
+  "wall_s": 14.5,
+  "tokens": {
+    "prompt": 0,
+    "completion": 0,
+    "total": 0
+  },
+  "counters": {
+    "model_calls": 4,
+    "retries": 4,
+    "sources_fetched": 3,
+    "sources_failed": 1,
+    "sources_reused": 0,
+    "claims_requested": 0,
+    "claims_extracted": 0,
+    "claims_reused": 0,
+    "claims_rejected": 0,
+    "extract_failures": 3,
+    "extractions_reused": 0,
+    "extractions_retried": 0,
+    "fetch_refusals": 0,
+    "sources_analysed": 0,
+    "sources_unanalysed": 3,
+    "validations_failed": 0,
+    "verdicts": {},
+    "signatures": 0,
+    "unsigned_claims": 0,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 0,
+    "qualitative_judged": 0,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0
+  },
+  "plan_path": "shaped_after_plan_failure",
+  "queries": [
+    "moderate alcohol consumption reduce risk cardiovascular disease"
+  ],
+  "search": {
+    "queries": [
+      {
+        "query": "moderate alcohol consumption reduce risk cardiovascular disease",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1968
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      }
+    ],
+    "providers": [
+      {
+        "provider": "duckduckgo-html",
+        "attempts": 1,
+        "served": 1,
+        "empty": 0,
+        "failures": 0
+      }
+    ],
+    "deferred": [],
+    "attempts": 1,
+    "rotations": 0,
+    "retries": 0,
+    "shaped_retries": 0,
+    "served": 1,
+    "no_results": 0,
+    "unavailable": 0
+  },
+  "notes": [
+    "plan: the planner model failed (rate_limit); searched the shaped query: 'moderate alcohol consumption reduce risk cardiovascular disease'",
+    "gather: https://www.ahajournals.org/doi/10.1161/CIR.0000000000001341 was not usable (http 403)",
+    "extract: source https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/ failed: role 'extract' exhausted after 0 attempt(s) on no link; last kind rate_limit: circuit open for gateway:pooled-deepseek",
+    "extract: source https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/ failed: role 'extract' exhausted after 0 attempt(s) on no link; last kind rate_limit: circuit open for gateway:pooled-deepseek",
+    "extract: source https://newsroom.heart.org/facts/alcohol-use-and-cardiovascular-disease failed: role 'extract' exhausted after 0 attempt(s) on no link; last kind rate_limit: circuit open for gateway:pooled-deepseek"
+  ],
+  "fresh": false,
+  "sources": {
+    "s_01M9FKMD8H1BSGWJGQRFKXX2M8": {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/",
+      "final_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/",
+      "status": 200,
+      "sha256": "88b8f147a9cc85846f8412310388bfeb0ea3aef4666f12b81f8088eb20a7a6da",
+      "chars": 132,
+      "analysis": "unanalysed",
+      "analysis_claims": 0,
+      "analysis_reason": "rate_limit",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9FKMFCXHQD8J3070A5ESC99": {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/",
+      "final_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/",
+      "status": 200,
+      "sha256": "9121b2671c262ec0216ac62870922ea7296a3c7d359c268f3fd046a3f7295c14",
+      "chars": 90167,
+      "analysis": "unanalysed",
+      "analysis_claims": 0,
+      "analysis_reason": "rate_limit",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9FKMGDKZDCRFMD7MFVT448W": {
+      "url": "https://www.ahajournals.org/doi/10.1161/CIR.0000000000001341",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9FKMJRS39GM3QFYAPZRPVAP": {
+      "url": "https://newsroom.heart.org/facts/alcohol-use-and-cardiovascular-disease",
+      "final_url": "https://newsroom.heart.org/facts/alcohol-use-and-cardiovascular-disease",
+      "status": 200,
+      "sha256": "aa39974b1dc655664bef5119594750286e078db08e7b8e268655270c3af35373",
+      "chars": 4743,
+      "analysis": "unanalysed",
+      "analysis_claims": 0,
+      "analysis_reason": "rate_limit",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    }
+  },
+  "claims": [],
+  "answer": {
+    "text": "",
+    "word_count": 0,
+    "cited_claim_ids": [],
+    "stripped_citations": 0,
+    "sentences": [],
+    "appended": [],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": null,
+  "breadth": null,
+  "qualitative": null
+}

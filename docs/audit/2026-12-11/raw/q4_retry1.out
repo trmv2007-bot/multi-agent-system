@@ -1,0 +1,28 @@
+run      run_01M9FKWJQPJKQ6XK7XH3S09ZHF
+question What were Apple's total net sales and net income in the fourth quarter of fiscal 2024?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+FAILED   run run_01M9FKWJQPJKQ6XK7XH3S09ZHF failed in node 'validate': every validation failed (2/2 claims); the model was unreachable, not the claims unjudgeable
+
+FIELD        VALUE
+phase        validate
+status       failed (partial)
+sources      4 captured, 1 analysed, 3 unanalysed (rate_limit)
+claims       2 extracted, 0 reused, 0 rejected
+verdicts     supported 0 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s)
+plan         shaped_for_budget · 3 queries: "Apple's total net sales income fiscal 2024", "Apple Q4 fiscal 2024 net sales net income", "Apple fourth quarter 2024 earnings results"
+search       1 query, served by duckduckgo-html 1, deprioritised duckduckgo-html, duckduckgo-lite, mojeek
+cache        3 of 4 captured page(s) reused, with their capture age
+answer       (none)
+cost       unpriced (3,199 prompt / 2,867 completion tokens)
+wall       104.5 s
+
+NOTES
+- plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: "Apple's total net sales income fiscal 2024", 'Apple Q4 fiscal 2024 net sales net income', 'Apple fourth quarter 2024 earnings results'
+- gather: reused the capture of https://www.apple.com/newsroom/pdfs/fy2024-q4/FY24_Q4_Consolidated_Financial_Statements.pdf from 8 minutes ago
+- gather: reused the capture of https://www.sec.gov/Archives/edgar/data/320193/000032019325000008/aapl-20241228.htm from 8 minutes ago
+- gather: reused the capture of https://www.apple.com/newsroom/pdfs/fy2025-q4/FY25_Q4_Consolidated_Financial_Statements.pdf from 9 minutes ago
+- extract: source https://www.sec.gov/Archives/edgar/data/320193/000032019325000008/aapl-20241228.htm failed: role 'extract' exhausted after 6 attempt(s) on gateway:pooled-model, gateway:pooled-deepseek; last kind rate_limit: gateway HTTP 429 (rate_limit): {"detail":"All provider keys are invalid or cooling down: CUSTOM_KEY_67555C1C: cooldown 58s (503 upstream unavailable; key paused 60s); CUSTOM_KEY_77CDA8B3: cooldown 27s (upstream timeout after 60s; k
+- extract: source https://corpdigest.com/blog/apple-revenue-breakdown failed: role 'extract' exhausted after 0 attempt(s) on no link; last kind rate_limit: circuit open for gateway:pooled-deepseek
+- extract: source https://www.apple.com/newsroom/pdfs/fy2025-q4/FY25_Q4_Consolidated_Financial_Statements.pdf failed: role 'extract' exhausted after 0 attempt(s) on no link; last kind rate_limit: circuit open for gateway:pooled-deepseek

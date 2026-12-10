@@ -1,0 +1,33 @@
+run      run_01M9FM4AJCMTHWX8FRN3HB305M
+question What does the IPCC Sixth Assessment Report conclude about human influence on global surface temperature?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD        VALUE
+phase        finish
+status       succeeded
+sources      2 captured, 2 analysed, 4 failed
+claims       6 extracted, 0 reused, 0 rejected
+verdicts     supported 6 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s), 1/1 pair(s) judged
+plan         shaped_for_budget · 3 queries: "IPCC Sixth Assessment Report conclude human influence", "IPCC Sixth Assessment Report human influence global surface temperature", "AR6 human-induced global warming conclusion"
+search       3 queries, served by duckduckgo-html 3, 2 shaped retry, deprioritised duckduckgo-lite, mojeek
+cache        1 of 2 captured page(s) reused, with their capture age
+breadth      widened the search: 1 page, 4 new claims
+answer       98 words, 5 cited claims, 4 cited / 0 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+cost       unpriced (25,739 prompt / 5,890 completion tokens)
+wall       153.3 s
+
+ANSWER
+The IPCC Sixth Assessment Report concludes it is unequivocal that human influence has warmed the atmosphere, ocean and land [c_2ANK7G85TA4364RYQK05A6V0T9]. Humans are responsible for changes in global surface temperature [c_23A64DMKDJNSEZ4MKG5MAS5EWJ]. The likely range of total human-caused global surface temperature increase from 1850–1900 to 2010–2019 is 0.8°C to 1.3°C, with a best estimate of 1.07°C [c_2F811G8RS6QFARRA33GFFFWRCZ][c_1HCN2JSNMXEZ3HWPSTYTA1YD14]. Well-mixed greenhouse gases likely contributed a warming of 1.0°C to 2.0°C, other human drivers (principally aerosols) contributed a cooling of 0.0°C to 0.8°C, natural drivers changed global surface temperature by –0.1°C to 0.1°C, and internal variability changed it by –0.2°C to 0.2°C [c_2QBGC8B87SFSQESECBDMWCDBE6].
+
+NOTES
+- plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: 'IPCC Sixth Assessment Report conclude human influence', 'IPCC Sixth Assessment Report human influence global surface temperature', 'AR6 human-induced global warming conclusion'
+- gather: https://www.ipcc.ch/assessment-report/ar6/ was not usable (http 403)
+- gather: https://climatenetwork.org/ipcc_6ar/ was not usable (http 403)
+- gather: reused the capture of https://earth.org/ipcc-assessment-report/ from 9 minutes ago
+- gather: https://www.ipcc.ch/report/ar6/wg1/resources/spm-headline-statements/ was not usable (http 403)
+- breadth: 2 shaped from the claim's own words
+- breadth: https://www.ipcc.ch/report/ar6/wg1/chapter/summary-for-policymakers/ was not usable (http 403)
+- breadth: widened the search: 1 page, 4 new claims
+- consistency: 1 qualitative pair(s) judged, 0 left over the cap

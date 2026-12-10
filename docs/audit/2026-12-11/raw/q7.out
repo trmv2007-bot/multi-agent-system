@@ -1,0 +1,27 @@
+run      run_01M9FKMNMXAZP1HGBBT1GZNDX3
+question What was the exact number of civilian deaths in the war in Tigray?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD        VALUE
+phase        finish
+status       succeeded (degraded)
+sources      1 captured, 1 analysed, 3 failed
+claims       2 extracted, 0 reused, 1 rejected
+verdicts     supported 2 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s)
+plan         planned · 3 queries: "Tigray war civilian deaths exact number", "Tigray war civilian casualties estimate", "Tigray conflict death toll civilians"
+search       1 query, served by duckduckgo-html 1
+answer       110 words, 2 cited claims, 3 cited / 2 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+cost       unpriced (7,524 prompt / 4,870 completion tokens)
+wall       50.3 s
+
+ANSWER
+The claims available do not provide an exact number of civilian deaths in the war in Tigray. What they establish is an estimate: Ethiopia's forgotten war is described as the deadliest of the 21st century, with around 600,000 civilian deaths [c_7KHQDVT409WJVGWK5V8MAZFQGA]. The civil war in Ethiopia is said to have resulted in the death of some 600,000 civilians [c_6SXHHAF9FJJYXYDYFFQAHB3FQS]. Both figures are approximate rather than exact, and both are given for the civil war in Ethiopia as a whole rather than specifically for Tigray or for civilians in Tigray alone [c_7KHQDVT409WJVGWK5V8MAZFQGA][c_6SXHHAF9FJJYXYDYFFQAHB3FQS]. So the exact number cannot be stated from these claims; the only figure supported is approximately 600,000 civilian deaths.
+
+NOTES
+- plan: the planner returned 3 queries: 'Tigray war civilian deaths exact number', 'Tigray war civilian casualties estimate', 'Tigray conflict death toll civilians'
+- gather: https://en.wikipedia.org/wiki/Casualties_of_the_Tigray_War was not usable (http 403)
+- gather: https://en.wikipedia.org/wiki/Tigray_Genocide was not usable (http 403)
+- gather: https://www.researchgate.net/publication/367272415_Documenting_the_civilian_victims_of_the_Tigray_war was not usable (http 403)
+- breadth: no uncorroborated claim worth a second look
