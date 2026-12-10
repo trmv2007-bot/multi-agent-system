@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "q1_fomc_dates_unquoted",
+  "premise": "Phase 17 audit run run_01M9F669FKTTDBQVP8G988K16A answered the December 2024 FOMC range correctly, but both cited claims stated a date their quotes do not contain: the December meeting and the December 19 effective date are in the document header and implementation note, not in the quoted sentence.",
+  "captured": "phase 17 audit, 2026-12-10",
+  "claims": [
+    {
+      "source": "a",
+      "url": "https://www.federalreserve.gov/monetarypolicy/files/monetary20241218a1.pdf",
+      "text": "The Federal Open Market Committee decided to lower the target range for the federal funds rate by 1/4 percentage point to 4-1/4 to 4-1/2 percent at its December 2024 meeting.",
+      "quote": "the Committee decided to lower the target range for the federal funds rate by 1/4 percentage point to 4-1/4 to 4-1/2 percent."
+    },
+    {
+      "source": "b",
+      "url": "https://www.federalreserve.gov/monetarypolicy/files/monetary20241218a1.pdf",
+      "text": "The Federal Open Market Committee directed the Open Market Desk to maintain the federal funds rate in a target range of 4-1/4 to 4-1/2 percent effective December 19, 2024.",
+      "quote": "Undertake open market operations as necessary to maintain the federal funds rate in a target range of 4-1/4 to 4-1/2 percent."
+    }
+  ]
+}

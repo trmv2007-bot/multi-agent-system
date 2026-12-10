@@ -662,6 +662,16 @@ def _unwrap_json_text(result: object, text: str) -> str:
     return text
 
 
+def sentence_spans(text: str) -> list[tuple[int, int]]:
+    """Public view of the writer's sentence splitter for downstream checks.
+
+    Phase 17's period check needs the text of each sentence the writer already
+    classified. Reusing the same splitter keeps the index the record carries and
+    the text the checker reads from drifting apart.
+    """
+    return _sentence_spans(text)
+
+
 def _sentence_spans(text: str) -> list[tuple[int, int]]:
     """Spans of sentences in ``text``, ending at punctuation or the end.
 
@@ -739,6 +749,7 @@ __all__ = [
     "conflict_claim_ids",
     "factual_sentence_count",
     "finalise_answer",
+    "sentence_spans",
     "write_answer",
     "writer_prompt",
 ]

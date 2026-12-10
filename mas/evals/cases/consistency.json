@@ -1982,6 +1982,217 @@
         }
       ],
       "timeout_s": 60
+    },
+    {
+      "id": "consistency.audit_q2_undated_597t",
+      "suite": "consistency",
+      "premise": "The phase-17 Q2 answer dated a 597 trillion yen figure that its quote never dated. The detector flags the clause, appends one line, and running the pass twice adds nothing.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "completeness",
+        "fixture": "audit_q2_597t_undated",
+        "question": "How did Japan's and Germany's nominal gross domestic product compare in 2024?",
+        "twice": true,
+        "scripts": {
+          "write": [
+            {
+              "payload": {
+                "text": "Japan's nominal GDP in 2024 was $4.03 trillion {{a}} and reached a record high of 597 trillion yen {{b}}."
+              }
+            }
+          ]
+        }
+      },
+      "checks": [
+        {
+          "id": "one_flag",
+          "predicate": "length",
+          "path": "report.period_flags",
+          "expected": 1
+        },
+        {
+          "id": "flag_kind",
+          "predicate": "equals",
+          "path": "report.period_flags.0.kind",
+          "expected": "sentence_period_unclaimed"
+        },
+        {
+          "id": "flag_period",
+          "predicate": "sequence_equals",
+          "path": "report.period_flags.0.periods",
+          "expected": [
+            "2024"
+          ]
+        },
+        {
+          "id": "line_appended",
+          "predicate": "contains",
+          "path": "period_line",
+          "expected": "carries a period"
+        },
+        {
+          "id": "text_has_line",
+          "predicate": "contains",
+          "path": "text",
+          "expected": "carries a period"
+        },
+        {
+          "id": "twice_appends_nothing",
+          "predicate": "length",
+          "path": "twice_new_appended",
+          "expected": 0
+        }
+      ],
+      "timeout_s": 60
+    },
+    {
+      "id": "consistency.audit_q1_unquoted_dates",
+      "suite": "consistency",
+      "premise": "The phase-17 Q1 answer was correct but both cited claims stated a meeting or effective date their quotes do not contain. The detector names both claims and leaves the correct answer intact.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "completeness",
+        "fixture": "audit_q1_fomc_dates_unquoted",
+        "question": "What was the federal funds target range set by the Federal Open Market Committee at its December 2024 meeting?",
+        "scripts": {
+          "write": [
+            {
+              "payload": {
+                "text": "The Federal Open Market Committee set the federal funds target range at 4-1/4 to 4-1/2 percent at its December 2024 meeting. {{a}}{{b}}"
+              }
+            }
+          ]
+        }
+      },
+      "checks": [
+        {
+          "id": "two_flags",
+          "predicate": "length",
+          "path": "report.period_flags",
+          "expected": 2
+        },
+        {
+          "id": "flag_kind",
+          "predicate": "equals",
+          "path": "report.period_flags.0.kind",
+          "expected": "claim_period_unquoted"
+        },
+        {
+          "id": "line_appended",
+          "predicate": "contains",
+          "path": "period_line",
+          "expected": "carry periods that their quotes do not contain"
+        },
+        {
+          "id": "answer_kept",
+          "predicate": "contains",
+          "path": "text",
+          "expected": "4-1/4 to 4-1/2 percent"
+        }
+      ],
+      "timeout_s": 60
+    },
+    {
+      "id": "consistency.audit_q4_table_periods",
+      "suite": "consistency",
+      "premise": "The phase-17 Q4 answer was correct, but its quotes are table rows and the fiscal period is in the column heading. The detector flags the two claims' dates as outside their quotes without changing the answer.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "completeness",
+        "fixture": "audit_q4_apple_dates_unquoted",
+        "question": "What were Apple's total net sales and net income in the fourth quarter of fiscal 2024?",
+        "scripts": {
+          "write": [
+            {
+              "payload": {
+                "text": "Apple's total net sales for the fourth quarter of fiscal 2024 were $94,930 million {{a}}. Apple's net income for the same period was $14,736 million {{b}}."
+              }
+            }
+          ]
+        }
+      },
+      "checks": [
+        {
+          "id": "two_flags",
+          "predicate": "length",
+          "path": "report.period_flags",
+          "expected": 2
+        },
+        {
+          "id": "flag_kind",
+          "predicate": "equals",
+          "path": "report.period_flags.0.kind",
+          "expected": "claim_period_unquoted"
+        },
+        {
+          "id": "line_appended",
+          "predicate": "contains",
+          "path": "period_line",
+          "expected": "carry periods that their quotes do not contain"
+        },
+        {
+          "id": "net_income_kept",
+          "predicate": "contains",
+          "path": "text",
+          "expected": "$14,736 million"
+        }
+      ],
+      "timeout_s": 60
+    },
+    {
+      "id": "consistency.audit_q8_fomc_date_unquoted",
+      "suite": "consistency",
+      "premise": "The phase-17 Q8 answer was correct, but its claim stated the December 9, 2026 meeting date while the quote did not. The detector flags the one claim and keeps the answer.",
+      "input": {
+        "runner": "mas.evals.consistency:run_consistency",
+        "scenario": "completeness",
+        "fixture": "audit_q8_fomc_date_unquoted",
+        "question": "What interest rate decision did the Federal Reserve announce at its December 2026 meeting?",
+        "scripts": {
+          "write": [
+            {
+              "payload": {
+                "text": "The Federal Reserve announced a 25-basis-point increase in the target range for the federal funds rate to 4 to 4-1/4 percent at its December 9, 2026 meeting. {{a}}"
+              }
+            }
+          ]
+        }
+      },
+      "checks": [
+        {
+          "id": "one_flag",
+          "predicate": "length",
+          "path": "report.period_flags",
+          "expected": 1
+        },
+        {
+          "id": "flag_kind",
+          "predicate": "equals",
+          "path": "report.period_flags.0.kind",
+          "expected": "claim_period_unquoted"
+        },
+        {
+          "id": "flag_period",
+          "predicate": "sequence_equals",
+          "path": "report.period_flags.0.periods",
+          "expected": [
+            "2026-12-09"
+          ]
+        },
+        {
+          "id": "line_appended",
+          "predicate": "contains",
+          "path": "period_line",
+          "expected": "carries a period"
+        },
+        {
+          "id": "answer_kept",
+          "predicate": "contains",
+          "path": "text",
+          "expected": "25-basis-point increase"
+        }
+      ],
+      "timeout_s": 60
     }
   ]
 }

@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "q2_597t_undated",
+  "premise": "Phase 17 audit run run_01M9F6DBT6M6W6AYB9ZVY2EENG answered a Japan/Germany comparison with Japan's 2024 GDP in dollars and a 597 trillion yen 'record high' whose quote carries no period. The writer's sentence applied the sentence's 2024 to both figures; the second claim was never dated.",
+  "captured": "phase 17 audit, 2026-12-10",
+  "claims": [
+    {
+      "source": "a",
+      "url": "https://econscope.com/economies/japan/gdp-nominal",
+      "text": "Japan's nominal GDP in 2024 was $4.03 trillion.",
+      "quote": "2024\n\n$4.03T\n\n-4.4%"
+    },
+    {
+      "source": "b",
+      "url": "https://www5.cao.go.jp/keizai3/2024/0802wp-keizai/setsumei-e2024.pdf",
+      "text": "Japan's nominal GDP increased to a record high level of 597 trillion yen.",
+      "quote": "Nominal GDP increased to a record high level of 597 trillion yen\n(P1, Fig 1)."
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "id": "audit_q8_fomc_date_unquoted",
+  "premise": "Phase 17 audit run run_01M9F6ZJYCDB1PWJMXSVXGQWN8 answered the December 2026 Fed decision correctly, but the claim states the meeting date while the quote does not; the PDF header carries it. The detector flags the claim and leaves the answer intact.",
+  "captured": "phase 17 audit, 2026-12-10",
+  "claims": [
+    {
+      "source": "a",
+      "url": "https://www.federalreserve.gov/monetarypolicy/files/monetary20261209a1.pdf",
+      "text": "The Federal Open Market Committee decided to raise the target range for the federal funds rate by 1/4 percentage point to 4 to 4-1/4 percent at its December 9, 2026 meeting.",
+      "quote": "The Committee decided to raise the target range for the federal funds rate by\n1/4 percentage point to 4 to 4-1/4 percent, in support of the Federal Reserve’s dual mandate."
+    }
+  ]
+}
