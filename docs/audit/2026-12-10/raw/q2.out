@@ -1,0 +1,28 @@
+run      run_01M9F6DBT6M6W6AYB9ZVY2EENG
+question How did Japan's and Germany's nominal gross domestic product compare in 2024?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD         VALUE
+phase         finish
+status        succeeded (degraded)
+sources       4 captured, 4 analysed, 2 failed
+claims        6 extracted, 0 reused, 0 rejected
+verdicts      supported 6 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency   1 signature(s), 0 conflict(s)
+breadth       widened the search: 2 pages, 1 new claim
+completeness  0 corroborated, 1 single-source figure(s)
+answer        37 words, 2 cited claims, 1 cited / 1 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+cost       unpriced (24,118 prompt / 5,163 completion tokens)
+wall       198.4 s
+
+ANSWER
+Japan's nominal GDP in 2024 was $4.03 trillion [c_513JQPHRQP73SYK5YJE27E31Q1] and reached a record high of 597 trillion yen [c_180WEJGX8NFJBKMKMVSP1SJ1GJ]. The claims contain no data for Germany's nominal GDP in 2024, so a direct comparison cannot be made.
+
+One figure in this answer comes from a single source.
+
+NOTES
+- gather: https://www.macrotrends.net/global-metrics/countries/jpn/japan/gdp-gross-domestic-product was not usable (http 403)
+- gather: https://data.worldbank.org/indicator/NY.GDP.MKTP.CD?locations=JP was not usable (http 403)
+- breadth: search failed for "Japan's nominal GDP in 2024 amount 2024 different figure": failed: search: SearchError: the search endpoint returned a page with no result links for "Japan's nominal GDP in 2024 amount 2024 different figure" (a challenge page, not an empty result set)
+- breadth: widened the search: 2 pages, 1 new claim
