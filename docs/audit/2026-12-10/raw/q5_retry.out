@@ -1,0 +1,24 @@
+run      run_01M9F8F0W573PZMAB2D6NGFXQ4
+question What does the IPCC Sixth Assessment Report conclude about human influence on global surface temperature?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD        VALUE
+phase        finish
+status       succeeded
+sources      2 captured, 2 analysed, 2 failed
+claims       7 extracted, 0 reused, 0 rejected
+verdicts     supported 7 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s)
+answer       128 words, 6 cited claims, 4 cited / 0 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+cost       unpriced (25,638 prompt / 4,810 completion tokens)
+wall       208.1 s
+
+ANSWER
+The IPCC Sixth Assessment Report concludes that human influence has warmed the climate at a rate unprecedented in at least the last 2,000 years. [c_3E5SBWZ8H2YFF9MTTYK4H5M1PD] It finds that greenhouse gas emissions from human activities are responsible for approximately 1.1°C of warming since 1850–1900, with a likely range of 0.8°C to 1.3°C and a best estimate of 1.07°C for the period 1850–1900 to 2010–2019. [c_5R9NKP6Z5RSCX46YB7SC8MXM6Q][c_1P4V3HYY4W57ES8FTJ3Y8TFHT8] The report states that the role of human influence on the climate system is undisputed and that global surface temperature has increased faster since 1970 than in any other 50-year period over at least the last 2,000 years. [c_5Y307T2RE2J0T5EKBZ6PXBREB8][c_79J9A3RF9GZJQ11R4EZ5HRD9MF] Human-caused climate change is attributed to more than a century of net greenhouse gas emissions from energy use, land-use change, consumption patterns, and production. [c_0P922B3H4KMZPFSER2N5W8ET6N]
+
+NOTES
+- gather: search failed for 'IPCC Sixth Assessment Report human influence global surface temperature': failed: search: SearchError: the search endpoint returned a page with no result links for 'IPCC Sixth Assessment Report human influence global surface temperature' (a challenge page, not an empty result set)
+- gather: https://www.ipcc.ch/assessment-report/ar6/ was not usable (http 403)
+- gather: https://www.ipcc.ch/report/ar6/wg1/resources/spm-headline-statements/ was not usable (http 403)
+- breadth: no uncorroborated claim worth a second look

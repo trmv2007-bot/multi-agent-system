@@ -1,0 +1,105 @@
+{
+  "date": "2026-12-10",
+  "gateway": "http://127.0.0.1:8787/v1",
+  "model": "pooled-model",
+  "cache": "enabled (default 7-day window)",
+  "max_sources": 4,
+  "deadline_s": 600,
+  "command": "python -m mas.runtime.cli run \"<question>\" --max-sources 4",
+  "note": "The eight runs were executed through the CLI from the live copy at 15f3c2e2 (origin/main), with MAS_TRACE_DIR/MAS_LEDGER_DIR/MAS_STATE_DIR pointed at this worktree's .mas. The audit evidence below is read back from those run records, not from the CLI's summary text.",
+  "questions": [
+    {
+      "id": "q1_dated_number",
+      "run_id": "run_01M9F669FKTTDBQVP8G988K16A",
+      "attempt": 1,
+      "status": "succeeded",
+      "evidence": "q1.json",
+      "stdout": "raw/q1.out"
+    },
+    {
+      "id": "q2_comparison",
+      "run_id": "run_01M9F6DBT6M6W6AYB9ZVY2EENG",
+      "attempt": 1,
+      "status": "succeeded (degraded)",
+      "evidence": "q2.json",
+      "stdout": "raw/q2.out"
+    },
+    {
+      "id": "q3_policy",
+      "run_id": "run_01M9F6M0PM1BXHWREZVCKB85GY",
+      "attempt": 1,
+      "status": "succeeded",
+      "evidence": "q3.json",
+      "stdout": "raw/q3.out"
+    },
+    {
+      "id": "q4_company",
+      "run_id": "run_01M9F6TC3HQKSDE6HD7TPHKP7W",
+      "attempt": 1,
+      "status": "succeeded",
+      "evidence": "q4.json",
+      "stdout": "raw/q4.out"
+    },
+    {
+      "id": "q5_science",
+      "run_id": "run_01M9F6YDK6YSTJKKTZ7MEMCPJW",
+      "attempt": 1,
+      "status": "succeeded (empty: search challenge)",
+      "evidence": "q5.json",
+      "stdout": "raw/q5.out"
+    },
+    {
+      "id": "q6_contested",
+      "run_id": "run_01M9F6YTCD0QZV7KPPDPZ8NF6P",
+      "attempt": 1,
+      "status": "succeeded (empty: search challenge)",
+      "evidence": "q6.json",
+      "stdout": "raw/q6.out"
+    },
+    {
+      "id": "q7_unanswerable",
+      "run_id": "run_01M9F6Z6GGK19MZB4CFC9A10HE",
+      "attempt": 1,
+      "status": "succeeded (empty: search challenge)",
+      "evidence": "q7.json",
+      "stdout": "raw/q7.out"
+    },
+    {
+      "id": "q8_recent",
+      "run_id": "run_01M9F6ZJYCDB1PWJMXSVXGQWN8",
+      "attempt": 1,
+      "status": "succeeded",
+      "evidence": "q8.json",
+      "stdout": "raw/q8.out"
+    }
+  ],
+  "retries": [
+    {
+      "question_id": "q5_science",
+      "first_attempt": "run_01M9F6YDK6YSTJKKTZ7MEMCPJW",
+      "reason": "DuckDuckGo challenge page on every query (provider failure)",
+      "retry_run_id": "run_01M9F8F0W573PZMAB2D6NGFXQ4",
+      "retry_status": "succeeded",
+      "retry_evidence": "q5_retry.json",
+      "retry_stdout": "raw/q5_retry.out"
+    },
+    {
+      "question_id": "q6_contested",
+      "first_attempt": "run_01M9F6YTCD0QZV7KPPDPZ8NF6P",
+      "reason": "DuckDuckGo challenge page on every query (provider failure)",
+      "retry_run_id": "run_01M9F8NXRZE5MZMS4Y0PVS1F6D",
+      "retry_status": "succeeded",
+      "retry_evidence": "q6_retry.json",
+      "retry_stdout": "raw/q6_retry.out"
+    },
+    {
+      "question_id": "q7_unanswerable",
+      "first_attempt": "run_01M9F6Z6GGK19MZB4CFC9A10HE",
+      "reason": "DuckDuckGo challenge page on every query (provider failure)",
+      "retry_run_id": "run_01M9F8W0WHE86NR8F5TDR93XTM",
+      "retry_status": "succeeded",
+      "retry_evidence": "q7_retry.json",
+      "retry_stdout": "raw/q7_retry.out"
+    }
+  ]
+}

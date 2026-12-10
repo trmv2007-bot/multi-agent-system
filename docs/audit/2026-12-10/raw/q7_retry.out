@@ -1,0 +1,23 @@
+run      run_01M9F8W0WHE86NR8F5TDR93XTM
+question What was the exact number of civilian deaths in the war in Tigray?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD        VALUE
+phase        finish
+status       succeeded (degraded)
+sources      2 captured, 2 analysed, 2 failed
+claims       4 extracted, 0 reused, 0 rejected
+verdicts     supported 4 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s)
+answer       37 words, 4 cited claims, 1 cited / 1 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+cost       unpriced (13,143 prompt / 4,311 completion tokens)
+wall       197.3 s
+
+ANSWER
+The claims report varying estimates: around 600,000 civilians [c_74NR8DF3RQGEBBG1VNN53RG9VS], over 500,000 deaths [c_4HN5JNA9N88PQHNRFSSMQ97K0E], between 600,000 and 800,000 people killed [c_4C8F7A9G28VF8EFNSDCZ4Q4PXD], and 600,000 victims from the Tigray conflict [c_19MF4RT9YCV9A1Y4HPBKJW6TNH]. No single exact figure is provided in these sources.
+
+NOTES
+- gather: https://en.wikipedia.org/wiki/Casualties_of_the_Tigray_War was not usable (http 403)
+- gather: https://en.wikipedia.org/wiki/Tigray_Genocide was not usable (http 403)
+- breadth: no uncorroborated claim worth a second look

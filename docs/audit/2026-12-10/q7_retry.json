@@ -1,0 +1,266 @@
+{
+  "run_id": "run_01M9F8W0WHE86NR8F5TDR93XTM",
+  "question": "What was the exact number of civilian deaths in the war in Tigray?",
+  "status": "succeeded",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "finish",
+  "started_at": "2026-12-10T06:04:55.072096Z",
+  "completed_at": "2026-12-10T06:08:12.369467Z",
+  "wall_ms": 197323,
+  "wall_s": 197.3,
+  "tokens": {
+    "prompt": 13143,
+    "completion": 4311,
+    "total": 17454
+  },
+  "counters": {
+    "model_calls": 8,
+    "retries": 1,
+    "sources_fetched": 2,
+    "sources_failed": 2,
+    "sources_reused": 0,
+    "claims_requested": 4,
+    "claims_extracted": 4,
+    "claims_reused": 0,
+    "claims_rejected": 0,
+    "extract_failures": 0,
+    "extractions_reused": 0,
+    "extractions_retried": 0,
+    "fetch_refusals": 0,
+    "sources_analysed": 2,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 4,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 0
+    },
+    "signatures": 0,
+    "unsigned_claims": 4,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 0,
+    "qualitative_judged": 0,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0
+  },
+  "sources": {
+    "s_01M9F8WADB6FHWZY0RD60NT158": {
+      "url": "https://en.wikipedia.org/wiki/Casualties_of_the_Tigray_War",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9F8WDDSVX4HADBTDKDXVQ79": {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12096794/",
+      "final_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12096794/",
+      "status": 200,
+      "sha256": "88b8f147a9cc85846f8412310388bfeb0ea3aef4666f12b81f8088eb20a7a6da",
+      "chars": 132,
+      "analysis": "analysed",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9F8WJZC7SS5MK5B51VNYPS3": {
+      "url": "https://english.elpais.com/international/2023-01-27/ethiopias-forgotten-war-is-the-deadliest-of-the-21st-century-with-around-600000-civilian-deaths.html",
+      "final_url": "https://english.elpais.com/international/2023-01-27/ethiopias-forgotten-war-is-the-deadliest-of-the-21st-century-with-around-600000-civilian-deaths.html",
+      "status": 200,
+      "sha256": "01e1a80a4bd394762f35ce41b149db77a2a3e98cfaa566c8a1c228cf98cf08c1",
+      "chars": 7097,
+      "analysis": "analysed",
+      "analysis_claims": 4,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9F8WMEJEMHS5BHV2C33ANF6": {
+      "url": "https://en.wikipedia.org/wiki/Tigray_Genocide",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    }
+  },
+  "claims": [
+    {
+      "claim_id": "c_74NR8DF3RQGEBBG1VNN53RG9VS",
+      "source_id": "s_01M9F8WJZC7SS5MK5B51VNYPS3",
+      "source_url": "https://english.elpais.com/international/2023-01-27/ethiopias-forgotten-war-is-the-deadliest-of-the-21st-century-with-around-600000-civilian-deaths.html",
+      "source_sha256": "01e1a80a4bd394762f35ce41b149db77a2a3e98cfaa566c8a1c228cf98cf08c1",
+      "text": "The civil war in Ethiopia has resulted in the death of some 600,000 civilians.",
+      "quote": "The civil war in Ethiopia has resulted in the death of some 600,000 civilians",
+      "quote_offset": 663,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T06:05:19.844530Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source directly states the claim that the civil war in Ethiopia resulted in some 600,000 civilian deaths, matching the entity, quantity and metric.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The civil war in Ethiopia has resulted in the death of some 600,000 civilians",
+        "evidence_offset": 663
+      },
+      "quote_context": "ETHIOPIA\n\nEthiopia\u2019s forgotten war is the deadliest of the 21st century, with around 600,000 civilian deaths\n\nEstimates by European institutions and academics say over half a million non-combatants have died during the Tigray conflict as a result of a government blockade that kept out humanitarian aid\n\nDisplaced people from the Tigray region of Ethiopia, on their way to the Um Rakuba refugee camp in Sudan.Byron Smith (Getty Images)\n\nJos\u00e9 Naranjo\n\nDakar - Jan 27, 2023 - 15:52CET\n\nShare on Whatsapp\n\nShare on Facebook\n\nShare on Twitter\n\nDesplegar Redes Sociales\n\nPrefer EL PA\u00cdS on Google\n\nCompartir:\n\nWhatsapp\n\nFacebook\n\nTwitter\n\nBluesky\n\nLinkedin\n\nCopy link\n\nThe civil war in Ethiopia has resulted in the death of some 600,000 civilians, a staggering estimate for a conflict that has lasted only two years and has been focused on a single region, Tigray, of around six million inhabitants. However, in the absence of official counts, the calculations of the European Union, international organizations and experts concur on a devastating mortality rate in a war the Ethiopian government has deliberately tried to shield from international public opinion. The first to put these figures on the table was Jan Nyssen, professor emeritus of geography at the University of Ghent in Belgium. \u201cHunger was used as a weapon of war,\u201d he says.\n\nThe conflict erupted in 2"
+    },
+    {
+      "claim_id": "c_4HN5JNA9N88PQHNRFSSMQ97K0E",
+      "source_id": "s_01M9F8WJZC7SS5MK5B51VNYPS3",
+      "source_url": "https://english.elpais.com/international/2023-01-27/ethiopias-forgotten-war-is-the-deadliest-of-the-21st-century-with-around-600000-civilian-deaths.html",
+      "source_sha256": "01e1a80a4bd394762f35ce41b149db77a2a3e98cfaa566c8a1c228cf98cf08c1",
+      "text": "United States Ambassador to the United Nations Linda-Thomas Greenfield said that over 500,000 people had died during the two-year conflict.",
+      "quote": "over 500,000 people",
+      "quote_offset": 2140,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T06:05:19.844530Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly attributes the statement to the same entity (US Ambassador to the UN Linda-Thomas Greenfield) and states the same figure and period, satisfying the entity-identity, quantity and date checks.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "On the same day, United States Ambassador to the United Nations Linda-Thomas Greenfield said that \u201cover 500,000 people\u201d had died during the two-year conflict.",
+        "evidence_offset": 2041
+      },
+      "quote_context": "beration Front, which had dared to challenge the government\u2019s authority from the northernmost region of the country. Violence quickly spread as Amhara militias and Eritrean troops joined the side of the Ethiopian government. Bloody battled ensued, as did bombardments and massacres documented by the United Nations, and a blockade of Tigray that prevented humanitarian aid from getting in and information and residents from getting out. Very few reporters were able to find a way around the Ethiopian government\u2019s blanket ban access to the region. In November 2022, both sides agreed to a ceasefire.\n\nOn the same day, United States Ambassador to the United Nations Linda-Thomas Greenfield said that \u201cover 500,000 people\u201d had died during the two-year conflict. A month later, at the Human Rights Forum of NGOs and the European Union, the EU High Representative for Foreign Affairs, Josep Borrell, stated that the figure was somewhere between 600,000 and 800,000 people \u201ckilled.\u201d Last week, the African Union High Representative for the Horn of Africa, former Nigerian president Olusegun Obasanjo, called in to broker the ceasefire agreement, placed the number of victims from the Tigray conflict at 600,000 in an interview with the Financial Times.\n\nPlacing a precise figure on the number of deaths caused by the war is difficult, as both sides tend to either exaggerate or play down fatalities. Howev"
+    },
+    {
+      "claim_id": "c_4C8F7A9G28VF8EFNSDCZ4Q4PXD",
+      "source_id": "s_01M9F8WJZC7SS5MK5B51VNYPS3",
+      "source_url": "https://english.elpais.com/international/2023-01-27/ethiopias-forgotten-war-is-the-deadliest-of-the-21st-century-with-around-600000-civilian-deaths.html",
+      "source_sha256": "01e1a80a4bd394762f35ce41b149db77a2a3e98cfaa566c8a1c228cf98cf08c1",
+      "text": "EU High Representative Josep Borrell stated that the figure was somewhere between 600,000 and 800,000 people killed.",
+      "quote": "between 600,000 and 800,000 people \u201ckilled.\u201d",
+      "quote_offset": 2373,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T06:05:19.844530Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly attributes to EU High Representative Josep Borrell the statement that the figure was between 600,000 and 800,000 killed, matching the claim's entity, quantity and speaker.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Josep Borrell, stated that the figure was somewhere between 600,000 and 800,000 people",
+        "evidence_offset": 2321
+      },
+      "quote_context": "attled ensued, as did bombardments and massacres documented by the United Nations, and a blockade of Tigray that prevented humanitarian aid from getting in and information and residents from getting out. Very few reporters were able to find a way around the Ethiopian government\u2019s blanket ban access to the region. In November 2022, both sides agreed to a ceasefire.\n\nOn the same day, United States Ambassador to the United Nations Linda-Thomas Greenfield said that \u201cover 500,000 people\u201d had died during the two-year conflict. A month later, at the Human Rights Forum of NGOs and the European Union, the EU High Representative for Foreign Affairs, Josep Borrell, stated that the figure was somewhere between 600,000 and 800,000 people \u201ckilled.\u201d Last week, the African Union High Representative for the Horn of Africa, former Nigerian president Olusegun Obasanjo, called in to broker the ceasefire agreement, placed the number of victims from the Tigray conflict at 600,000 in an interview with the Financial Times.\n\nPlacing a precise figure on the number of deaths caused by the war is difficult, as both sides tend to either exaggerate or play down fatalities. However, taking into account the estimated numbers, the war in Ethiopia is one of the deadliest of the 21st century. In Syria, for example, the UN Office for Human Rights claims the decade-long war (2011-2021) had caused 307,000 direct ca"
+    },
+    {
+      "claim_id": "c_19MF4RT9YCV9A1Y4HPBKJW6TNH",
+      "source_id": "s_01M9F8WJZC7SS5MK5B51VNYPS3",
+      "source_url": "https://english.elpais.com/international/2023-01-27/ethiopias-forgotten-war-is-the-deadliest-of-the-21st-century-with-around-600000-civilian-deaths.html",
+      "source_sha256": "01e1a80a4bd394762f35ce41b149db77a2a3e98cfaa566c8a1c228cf98cf08c1",
+      "text": "African Union High Representative Olusegun Obasanjo placed the number of victims from the Tigray conflict at 600,000.",
+      "quote": "placed the number of victims from the Tigray conflict at 600,000",
+      "quote_offset": 2581,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T06:05:19.844530Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "Entity identity and quantities check: the source names the African Union High Representative Olusegun Obasanjo and states he placed the Tigray conflict victim count at 600,000.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Last week, the African Union High Representative for the Horn of Africa, former Nigerian president Olusegun Obasanjo, called in to broker the ceasefire agreement, placed the number of victims from the Tigray conflict at 600,000 in an interview with the Financial Times.",
+        "evidence_offset": 2418
+      },
+      "quote_context": " few reporters were able to find a way around the Ethiopian government\u2019s blanket ban access to the region. In November 2022, both sides agreed to a ceasefire.\n\nOn the same day, United States Ambassador to the United Nations Linda-Thomas Greenfield said that \u201cover 500,000 people\u201d had died during the two-year conflict. A month later, at the Human Rights Forum of NGOs and the European Union, the EU High Representative for Foreign Affairs, Josep Borrell, stated that the figure was somewhere between 600,000 and 800,000 people \u201ckilled.\u201d Last week, the African Union High Representative for the Horn of Africa, former Nigerian president Olusegun Obasanjo, called in to broker the ceasefire agreement, placed the number of victims from the Tigray conflict at 600,000 in an interview with the Financial Times.\n\nPlacing a precise figure on the number of deaths caused by the war is difficult, as both sides tend to either exaggerate or play down fatalities. However, taking into account the estimated numbers, the war in Ethiopia is one of the deadliest of the 21st century. In Syria, for example, the UN Office for Human Rights claims the decade-long war (2011-2021) had caused 307,000 direct casualties. In Yemen, the UN puts the death toll at the end of 2021 at 377,000, after six years of fighting. The Ukraine war, which began on February 24, 2022, has caused around 7,000 civilian deaths, according"
+    }
+  ],
+  "answer": {
+    "text": "The claims report varying estimates: around 600,000 civilians [c_74NR8DF3RQGEBBG1VNN53RG9VS], over 500,000 deaths [c_4HN5JNA9N88PQHNRFSSMQ97K0E], between 600,000 and 800,000 people killed [c_4C8F7A9G28VF8EFNSDCZ4Q4PXD], and 600,000 victims from the Tigray conflict [c_19MF4RT9YCV9A1Y4HPBKJW6TNH]. No single exact figure is provided in these sources.",
+    "word_count": 37,
+    "cited_claim_ids": [
+      "c_74NR8DF3RQGEBBG1VNN53RG9VS",
+      "c_4HN5JNA9N88PQHNRFSSMQ97K0E",
+      "c_4C8F7A9G28VF8EFNSDCZ4Q4PXD",
+      "c_19MF4RT9YCV9A1Y4HPBKJW6TNH"
+    ],
+    "stripped_citations": 0,
+    "sentences": [
+      {
+        "index": 1,
+        "text": "The claims report varying estimates: around 600,000 civilians [c_74NR8DF3RQGEBBG1VNN53RG9VS], over 500,000 deaths [c_4HN5JNA9N88PQHNRFSSMQ97K0E], between 600,000 and 800,000 people killed [c_4C8F7A9G28VF8EFNSDCZ4Q4PXD], and 600,000 victims from the Tigray conflict [c_19MF4RT9YCV9A1Y4HPBKJW6TNH].",
+        "markers": [
+          "c_74NR8DF3RQGEBBG1VNN53RG9VS",
+          "c_4HN5JNA9N88PQHNRFSSMQ97K0E",
+          "c_4C8F7A9G28VF8EFNSDCZ4Q4PXD",
+          "c_19MF4RT9YCV9A1Y4HPBKJW6TNH"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 2,
+        "text": "No single exact figure is provided in these sources.",
+        "markers": [],
+        "class": "uncited"
+      }
+    ],
+    "appended": [],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": {
+    "conclusion": null,
+    "cited": 1,
+    "uncited": 1,
+    "conflict_sentences": 0,
+    "sentences": 2,
+    "corroboration": {},
+    "single_source": [],
+    "corroborated": [],
+    "conflicted": [],
+    "unresolved": [],
+    "period_flags": [],
+    "appended": []
+  },
+  "breadth": {
+    "status": "not_needed",
+    "queries": [],
+    "fetched": 0,
+    "new_claims": 0,
+    "skipped_reason": "",
+    "targets": [],
+    "overflow": 0,
+    "fetch_attempts": 0,
+    "fetch_overflow": 0,
+    "fetch_refused": 0,
+    "fetch_failures": 0,
+    "search_failures": 0,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 0,
+    "target_outcomes": []
+  },
+  "qualitative": {
+    "status": "no candidates",
+    "reason": "",
+    "candidates": 0,
+    "judged": 0,
+    "leftovers": 0,
+    "contradictions": 0,
+    "judgements": []
+  }
+}
