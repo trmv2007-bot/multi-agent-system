@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "q4_apple_dates_unquoted",
+  "premise": "Phase 17 audit run run_01M9F6TC3HQKSDE6HD7TPHKP7W answered Apple's fiscal Q4 net sales and net income correctly, but both quotes are the financial-statement table rows; the period comes from the column heading, not the quoted row. The detector must flag the provenance gap without changing the answer.",
+  "captured": "phase 17 audit, 2026-12-10",
+  "claims": [
+    {
+      "source": "a",
+      "url": "https://www.apple.com/newsroom/pdfs/fy2024-q4/FY24_Q4_Consolidated_Financial_Statements.pdf",
+      "text": "Apple's total net sales for the three months ended September 28, 2024 were $94,930 million.",
+      "quote": "Total net sal es (1) 94,930 89,498 391,035 383,285"
+    },
+    {
+      "source": "b",
+      "url": "https://www.apple.com/newsroom/pdfs/fy2024-q4/FY24_Q4_Consolidated_Financial_Statements.pdf",
+      "text": "Apple's net income for the three months ended September 28, 2024 was $14,736 million.",
+      "quote": "Net income $ 14,736 $ 22,956 $ 93,736 $ 96,995"
+    }
+  ]
+}

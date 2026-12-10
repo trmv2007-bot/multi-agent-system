@@ -1,0 +1,350 @@
+{
+  "run_id": "run_01M9F6DBT6M6W6AYB9ZVY2EENG",
+  "question": "How did Japan's and Germany's nominal gross domestic product compare in 2024?",
+  "status": "succeeded",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "finish",
+  "started_at": "2026-12-10T05:21:57.611761Z",
+  "completed_at": "2026-12-10T05:25:15.967257Z",
+  "wall_ms": 198390,
+  "wall_s": 198.4,
+  "tokens": {
+    "prompt": 24118,
+    "completion": 5163,
+    "total": 29281
+  },
+  "counters": {
+    "model_calls": 13,
+    "retries": 0,
+    "sources_fetched": 4,
+    "sources_failed": 2,
+    "sources_reused": 0,
+    "claims_requested": 6,
+    "claims_extracted": 6,
+    "claims_reused": 0,
+    "claims_rejected": 0,
+    "extract_failures": 0,
+    "extractions_reused": 0,
+    "extractions_retried": 1,
+    "fetch_refusals": 0,
+    "sources_analysed": 4,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 6,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 0
+    },
+    "signatures": 1,
+    "unsigned_claims": 5,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 0,
+    "qualitative_judged": 0,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0
+  },
+  "sources": {
+    "s_01M9F6DRM07FVV6ZBYW3011HK5": {
+      "url": "https://fred.stlouisfed.org/series/NGDPSAXDCJPQ",
+      "final_url": "https://fred.stlouisfed.org/series/NGDPSAXDCJPQ",
+      "status": 200,
+      "sha256": "c37c1990878f224ef417f5919eaa1f582bb5cab56a30e139068b3d26a22f8d66",
+      "chars": 3530,
+      "analysis": "analysed",
+      "analysis_claims": 4,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9F6DSNEP990A9TM2EPCQWPN": {
+      "url": "https://www.macrotrends.net/global-metrics/countries/jpn/japan/gdp-gross-domestic-product",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9F6DVEPYAHEHT1TCH4HFFS4": {
+      "url": "https://econscope.com/economies/japan/gdp-nominal",
+      "final_url": "https://econscope.com/economies/japan/gdp-nominal",
+      "status": 200,
+      "sha256": "8ece910f33f18919148aaf137facf8ac2313f59874ca12da63613484cdffd75d",
+      "chars": 2034,
+      "analysis": "analysed",
+      "analysis_claims": 1,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9F6DWJNHN2JZZ8RRC4E3DHQ": {
+      "url": "https://data.worldbank.org/indicator/NY.GDP.MKTP.CD?locations=JP",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9F6HC16CS2EEY1RXFEE1J2D": {
+      "url": "https://www.esri.cao.go.jp/en/sna/data/sokuhou/files/2024/toukei_2024.html",
+      "final_url": "https://www.esri.cao.go.jp/en/sna/data/sokuhou/files/2024/toukei_2024.html",
+      "status": 200,
+      "sha256": "d4161a81a6f40bb9f43f809f5454f525e791ea18bb2ebe7cd1de5a0ad0f12a6d",
+      "chars": 2345,
+      "analysis": "analysed",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9F6J83MSTKRFW3KMJ190HNJ": {
+      "url": "https://www5.cao.go.jp/keizai3/2024/0802wp-keizai/setsumei-e2024.pdf",
+      "final_url": "https://www5.cao.go.jp/keizai3/2024/0802wp-keizai/setsumei-e2024.pdf",
+      "status": 200,
+      "sha256": "2712e77d5bcfc1b75cca36206ce72f5e789468f17b162cbf8420ae9beb6f2cb8",
+      "chars": 63328,
+      "analysis": "analysed",
+      "analysis_claims": 1,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    }
+  },
+  "claims": [
+    {
+      "claim_id": "c_4YMMGMXBC1WX6SZPDCZSGRXDAH",
+      "source_id": "s_01M9F6DRM07FVV6ZBYW3011HK5",
+      "source_url": "https://fred.stlouisfed.org/series/NGDPSAXDCJPQ",
+      "source_sha256": "c37c1990878f224ef417f5919eaa1f582bb5cab56a30e139068b3d26a22f8d66",
+      "text": "The series is called Nominal Gross Domestic Product (GDP) for Japan with identifier NGDPSAXDCJPQ.",
+      "quote": "Nominal Gross Domestic Product (GDP) for Japan (NGDPSAXDCJPQ)",
+      "quote_offset": 224,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T05:22:14.837450Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "Entity identity and title check: the source explicitly names the series as 'Nominal Gross Domestic Product (GDP) for Japan (NGDPSAXDCJPQ)', matching both the title and the identifier in the claim.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Nominal Gross Domestic Product (GDP) for Japan (NGDPSAXDCJPQ)",
+        "evidence_offset": 224
+      },
+      "quote_context": "Google Tag Manager (noscript) End Google Tag Manager (noscript) pingdom_uptime_check=uXCPjTUzTxL7ULra googleoff: snippet Skip to main content googleon: snippet Move content shift styles internal to boost performance scores\n\nNominal Gross Domestic Product (GDP) for Japan (NGDPSAXDCJPQ)\n\nObservations\n\nQ2 2026: 171,929,550 | Millions of Domestic Currency, Seasonally Adjusted | Quarterly\n\nUpdated: Sep 7, 2026 7:28 AM CDT\n\nNext Release Date: Dec 14, 2026\n\nObservations\n\nQ2 2026: 171,929,550\n\nUpdated: Sep 7, 2026 7:28 AM CDT\n\nNext Release Date: Dec 14, 2026\n\nQ2 2026:\n\n171,929,550\n\nQ1 2026:\n\n169,942,675\n\nQ4 2025:\n\n168,741,800\n\nQ3 2025:\n\n167,204,750\n\nQ2 2025:\n\n166,744,550\n\nView All\n\nUnits:\n\nMillions of Domestic Currency,\n\nSeasonally Adjusted\n\nFrequency:\n\nQuarterly\n\nFullscreen\n\nData in this graph are copyrighted. Please review the copyright information in the series notes before sharing.\n\nShare Graph\n\nCustom Graph Link\n\n"
+    },
+    {
+      "claim_id": "c_1BP1TBKBJBGAQ49C52K1C99MYE",
+      "source_id": "s_01M9F6DRM07FVV6ZBYW3011HK5",
+      "source_url": "https://fred.stlouisfed.org/series/NGDPSAXDCJPQ",
+      "source_sha256": "c37c1990878f224ef417f5919eaa1f582bb5cab56a30e139068b3d26a22f8d66",
+      "text": "The data units are millions of domestic currency, seasonally adjusted.",
+      "quote": "Units: Millions of Domestic Currency, Seasonally Adjusted",
+      "quote_offset": 1333,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T05:22:14.837450Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly lists the units in the series notes as 'Millions of Domestic Currency, Seasonally Adjusted', matching the claim's quantity/unit and adjustment scope.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Units: Millions of Domestic Currency, Seasonally Adjusted",
+        "evidence_offset": 1333
+      },
+      "quote_context": "5:\n\n167,204,750\n\nQ2 2025:\n\n166,744,550\n\nView All\n\nUnits:\n\nMillions of Domestic Currency,\n\nSeasonally Adjusted\n\nFrequency:\n\nQuarterly\n\nFullscreen\n\nData in this graph are copyrighted. Please review the copyright information in the series notes before sharing.\n\nShare Graph\n\nCustom Graph Link\n\nEmbed in Website\n\nGraph Image Link\n\n/share-dropdown\n\nReact component; initialized with JS\n\nAccount Tools\n\nReact component; initialized with JS\n\nReact component; initialized with JS\n\nAdd to Data List\n\nGet Email Notification\n\nReact component; initialized with JS\n\n/share-col-1\n\n&nbsp\n\n/share-col-2\n\n/row\n\n/save-share-tab\n\nNotes\n\nSource: International Monetary Fund\n\nRelease: International Financial Statistics\n\nUnits: Millions of Domestic Currency, Seasonally Adjusted\n\nFrequency: Quarterly\n\nSuggested Citation:\n\nInternational Monetary Fund, Nominal Gross Domestic Product (GDP) for Japan [NGDPSAXDCJPQ], retrieved from FRED, Federal Reserve Bank of St. Louis; https://fred.stlouisfed.org/series/NGDPSAXDCJPQ, .\n\npanel\n\nRelease Tables\n\n/panel-body\n\n/panel\n\n/relatedcontent\n\nRelated Data and Content\n\nData Suggestions Based On Your Search\n\nGross Domestic Product for Japan\n\nReal Gross Domestic Product (GDP) for Japan\n\nNominal Gross Domestic Product (GDP) for Germany\n\nGross Domestic Product Deflator for Japan\n\nNominal Gross Domestic Product (GDP) for China, People's Republic of\n\nReal GDP at Constant National "
+    },
+    {
+      "claim_id": "c_2WMPP7ZMKRCZG87361P9DDADE5",
+      "source_id": "s_01M9F6DRM07FVV6ZBYW3011HK5",
+      "source_url": "https://fred.stlouisfed.org/series/NGDPSAXDCJPQ",
+      "source_sha256": "c37c1990878f224ef417f5919eaa1f582bb5cab56a30e139068b3d26a22f8d66",
+      "text": "The data frequency is quarterly.",
+      "quote": "Frequency: Quarterly",
+      "quote_offset": 1392,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T05:22:14.837450Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly lists the frequency of the series as quarterly under both the Units section and the Notes, matching the claim's measure and entity.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Frequency:\n\nQuarterly",
+        "evidence_offset": 744
+      },
+      "quote_context": "illions of Domestic Currency,\n\nSeasonally Adjusted\n\nFrequency:\n\nQuarterly\n\nFullscreen\n\nData in this graph are copyrighted. Please review the copyright information in the series notes before sharing.\n\nShare Graph\n\nCustom Graph Link\n\nEmbed in Website\n\nGraph Image Link\n\n/share-dropdown\n\nReact component; initialized with JS\n\nAccount Tools\n\nReact component; initialized with JS\n\nReact component; initialized with JS\n\nAdd to Data List\n\nGet Email Notification\n\nReact component; initialized with JS\n\n/share-col-1\n\n&nbsp\n\n/share-col-2\n\n/row\n\n/save-share-tab\n\nNotes\n\nSource: International Monetary Fund\n\nRelease: International Financial Statistics\n\nUnits: Millions of Domestic Currency, Seasonally Adjusted\n\nFrequency: Quarterly\n\nSuggested Citation:\n\nInternational Monetary Fund, Nominal Gross Domestic Product (GDP) for Japan [NGDPSAXDCJPQ], retrieved from FRED, Federal Reserve Bank of St. Louis; https://fred.stlouisfed.org/series/NGDPSAXDCJPQ, .\n\npanel\n\nRelease Tables\n\n/panel-body\n\n/panel\n\n/relatedcontent\n\nRelated Data and Content\n\nData Suggestions Based On Your Search\n\nGross Domestic Product for Japan\n\nReal Gross Domestic Product (GDP) for Japan\n\nNominal Gross Domestic Product (GDP) for Germany\n\nGross Domestic Product Deflator for Japan\n\nNominal Gross Domestic Product (GDP) for China, People's Republic of\n\nReal GDP at Constant National Prices for Japan\n\nGross Domestic Product Per Capita for Jap"
+    },
+    {
+      "claim_id": "c_1GP8NVSPD3D3JTJGX31NHDPKXX",
+      "source_id": "s_01M9F6DRM07FVV6ZBYW3011HK5",
+      "source_url": "https://fred.stlouisfed.org/series/NGDPSAXDCJPQ",
+      "source_sha256": "c37c1990878f224ef417f5919eaa1f582bb5cab56a30e139068b3d26a22f8d66",
+      "text": "The source is the International Monetary Fund's International Financial Statistics.",
+      "quote": "Source: International Monetary Fund\n\nRelease: International Financial Statistics",
+      "quote_offset": 1251,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T05:22:14.837450Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "Entity identity check: the excerpt's Notes state 'Source: International Monetary Fund' and 'Release: International Financial Statistics', matching the claim that the source is the IMF's International Financial Statistics.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Release: International Financial Statistics",
+        "evidence_offset": 1288
+      },
+      "quote_context": " 2026\n\nQ2 2026:\n\n171,929,550\n\nQ1 2026:\n\n169,942,675\n\nQ4 2025:\n\n168,741,800\n\nQ3 2025:\n\n167,204,750\n\nQ2 2025:\n\n166,744,550\n\nView All\n\nUnits:\n\nMillions of Domestic Currency,\n\nSeasonally Adjusted\n\nFrequency:\n\nQuarterly\n\nFullscreen\n\nData in this graph are copyrighted. Please review the copyright information in the series notes before sharing.\n\nShare Graph\n\nCustom Graph Link\n\nEmbed in Website\n\nGraph Image Link\n\n/share-dropdown\n\nReact component; initialized with JS\n\nAccount Tools\n\nReact component; initialized with JS\n\nReact component; initialized with JS\n\nAdd to Data List\n\nGet Email Notification\n\nReact component; initialized with JS\n\n/share-col-1\n\n&nbsp\n\n/share-col-2\n\n/row\n\n/save-share-tab\n\nNotes\n\nSource: International Monetary Fund\n\nRelease: International Financial Statistics\n\nUnits: Millions of Domestic Currency, Seasonally Adjusted\n\nFrequency: Quarterly\n\nSuggested Citation:\n\nInternational Monetary Fund, Nominal Gross Domestic Product (GDP) for Japan [NGDPSAXDCJPQ], retrieved from FRED, Federal Reserve Bank of St. Louis; https://fred.stlouisfed.org/series/NGDPSAXDCJPQ, .\n\npanel\n\nRelease Tables\n\n/panel-body\n\n/panel\n\n/relatedcontent\n\nRelated Data and Content\n\nData Suggestions Based On Your Search\n\nGross Domestic Product for Japan\n\nReal Gross Domestic Product (GDP) for Japan\n\nNominal Gross Domestic Product (GDP) for Germany\n\nGross Domestic Product Deflator for Japan\n\nNominal Gross Dome"
+    },
+    {
+      "claim_id": "c_513JQPHRQP73SYK5YJE27E31Q1",
+      "source_id": "s_01M9F6DVEPYAHEHT1TCH4HFFS4",
+      "source_url": "https://econscope.com/economies/japan/gdp-nominal",
+      "source_sha256": "8ece910f33f18919148aaf137facf8ac2313f59874ca12da63613484cdffd75d",
+      "text": "Japan's nominal GDP in 2024 was $4.03 trillion.",
+      "quote": "2024\n\n$4.03T\n\n-4.4%",
+      "quote_offset": 575,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T05:23:33.051509Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source's Historical Japan Nominal GDP table lists 2024 with $4.03T, matching the claim's entity, metric, date and value.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "2024\n\n$4.03T\n\n-4.4%",
+        "evidence_offset": 575
+      },
+      "quote_context": "Nominal GDP\n\nJapan - Nominal GDP\n\n$4.03T\n\n?\n\n( 2024 )\n\nYear-over-Year Growth\n\n?\n\n-4.4 % ( $-186,956,416,759 )\n\n5-Year Cumul. Growth\n\n?\n\n-21.3 % ( $-1,091,783,031,870 )\n\n10-Year Cumul. Growth\n\n?\n\n-17.8 % ( $-870,783,584,206 )\n\nHistorical Nominal GDP\n\nLoading Chart...\n\nSource: The World Bank: GDP (current US$)(View Source)\n\nKey Industries\n\nIndustry insights generated with AI assistance. Accuracy cannot be guaranteed; please verify critical information.\n\nLoading industries...\n\nHistorical Japan Nominal GDP\n\nHistorical Japan Nominal GDP Data\n\nYear\n\nNominal GDP\n\nYoY Growth\n\n2024\n\n$4.03T\n\n-4.4%\n\n2023\n\n$4.21T\n\n-1.2%\n\n2022\n\n$4.26T\n\n-15.4%\n\n2021\n\n$5.04T\n\n-0.3%\n\n2020\n\n$5.05T\n\n-1.3%\n\n2019\n\n$5.12T\n\n+1.5%\n\n2018\n\n$5.04T\n\n+2.2%\n\n2017\n\n$4.93T\n\n-1.5%\n\n2016\n\n$5.00T\n\n+12.6%\n\n2015\n\n$4.44T\n\n-9.2%\n\n2014\n\n$4.90T\n\n-6.0%\n\n2013\n\n$5.21T\n\n-16.9%\n\n2012\n\n$6.27T\n\n+0.6%\n\n2011\n\n$6.23T\n\n+8.2%\n\n2010\n\n$5.76T\n\n+8.9%\n\n2009\n\n$5.29T\n\n+3.6%\n\n2008\n\n$5.11T\n\n+11.5%\n\n2007\n\n$4.58T\n\n-0.5%\n\n2006\n\n$4.60T\n\n-4.8%\n\n2005\n\n$4.83T\n\n-1.3%\n\n2004\n\n$4.89T\n\n+8.3%\n\n2003\n\n$4.52T\n\n+8.1%\n\n2002\n\n$4.18T\n\n-4.4%\n\n2001\n\n$4.37T\n\n-11.9%\n\n2000\n\n$4.97T\n\n+7.2%\n\n1999\n\n$4.64T\n\n+13.1%\n\n1998\n\n$4.10T\n\n-8.8%\n\n1997\n\n$4.49T\n\n-8.8%\n\n1996\n\n$4.92T\n\n-11.2%\n\n1995\n\n$5.55T\n\n+10.9%\n\n1994\n\n$5.00T\n\n+10.2%\n\n1993\n\n$4.54T\n\n+14.0%\n\n1992\n\n$3.98T\n\n+9.1"
+    },
+    {
+      "claim_id": "c_180WEJGX8NFJBKMKMVSP1SJ1GJ",
+      "source_id": "s_01M9F6J83MSTKRFW3KMJ190HNJ",
+      "source_url": "https://www5.cao.go.jp/keizai3/2024/0802wp-keizai/setsumei-e2024.pdf",
+      "source_sha256": "2712e77d5bcfc1b75cca36206ce72f5e789468f17b162cbf8420ae9beb6f2cb8",
+      "text": "Japan's nominal GDP increased to a record high level of 597 trillion yen.",
+      "quote": "Nominal GDP increased to a record high level of 597 trillion yen\n(P1, Fig 1).",
+      "quote_offset": 1092,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T05:24:37.714410Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states the claim's metric, direction and quantity: nominal GDP rose to a record high of 597 trillion yen, in a Japanese government white paper on the Japanese economy, so entity and scope align.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Nominal GDP increased to a record high level of 597 trillion yen",
+        "evidence_offset": 1092
+      },
+      "quote_context": "he\nAnnual Report on the Japanese Economy and Public Finance.\n\uf06c Chapter 1. Macroeconomic Trends and Challenges\n\u2022 Section 1. Trends in the Macroeconomy\n\u2022 Section 2. Establishing an Economic Structure That Will Not Go Back to Deflation\n\uf06c Chapter 2. Overcoming Growth Constraints Due to Labor Shortages\n\u2022 Section 1. Status of Labor Shortages and Measures Taken\n\u2022 Section 2. Issues Concerning Labor Mobility\n\u2022 Section 3. Issues Concerning Foreign Workers in Japan\n\uf06c Chapter 3. Utilizing Assets Toward an Enriched Socio-Economy\n\u2022 Section 1. Household Financial Assets and Investments\n\u2022 Section 2. Prospects for and Issues Concerning Housing Stock\n\u2022 Section 3. Utilizing Human Capital of Elderly Workers\n\n\uf06c Nominal GDP increased to a record high level of 597 trillion yen\n(P1, Fig 1).\n\uf06c Corporate profits hit a record high, and appetite for business\ninvestment remained strong (P5, Figs 1 & 3). In contrast, private\nconsumption lacks strength (P2, Fig 1)\n\uf06c Cash and deposit holdings of the corporate sector stand out\ninternationally. Underinvestment so far has contributed to the\nlow potential growth rate (P6. Figs 1 & 2).\n\uf06c CPI has risen in the range of 2% (YoY) since last fall (P9, Fig 1).\n\uf06c As for the wage growth deflated by price level (i.e. real wage),\nhourly wages of part-time workers have increased since mid-\n2023, and the rate of decrease in monthly wages of full-time\nworkers has been consiste"
+    }
+  ],
+  "answer": {
+    "text": "Japan's nominal GDP in 2024 was $4.03\u202ftrillion [c_513JQPHRQP73SYK5YJE27E31Q1] and reached a record high of 597\u202ftrillion yen [c_180WEJGX8NFJBKMKMVSP1SJ1GJ]. The claims contain no data for Germany's nominal GDP in 2024, so a direct comparison cannot be made.\n\nOne figure in this answer comes from a single source.",
+    "word_count": 37,
+    "cited_claim_ids": [
+      "c_513JQPHRQP73SYK5YJE27E31Q1",
+      "c_180WEJGX8NFJBKMKMVSP1SJ1GJ"
+    ],
+    "stripped_citations": 0,
+    "sentences": [
+      {
+        "index": 1,
+        "text": "Japan's nominal GDP in 2024 was $4.03\u202ftrillion [c_513JQPHRQP73SYK5YJE27E31Q1] and reached a record high of 597\u202ftrillion yen [c_180WEJGX8NFJBKMKMVSP1SJ1GJ].",
+        "markers": [
+          "c_513JQPHRQP73SYK5YJE27E31Q1",
+          "c_180WEJGX8NFJBKMKMVSP1SJ1GJ"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 2,
+        "text": "The claims contain no data for Germany's nominal GDP in 2024, so a direct comparison cannot be made.",
+        "markers": [],
+        "class": "uncited"
+      }
+    ],
+    "appended": [
+      "One figure in this answer comes from a single source."
+    ],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": {
+    "conclusion": null,
+    "cited": 1,
+    "uncited": 1,
+    "conflict_sentences": 0,
+    "sentences": 2,
+    "corroboration": {
+      "c_513JQPHRQP73SYK5YJE27E31Q1": "single_source"
+    },
+    "single_source": [
+      "c_513JQPHRQP73SYK5YJE27E31Q1"
+    ],
+    "corroborated": [],
+    "conflicted": [],
+    "unresolved": [],
+    "appended": [
+      "One figure in this answer comes from a single source."
+    ]
+  },
+  "breadth": {
+    "status": "widened",
+    "queries": [
+      "Japan's nominal GDP in 2024 amount 2024",
+      "Japan's nominal GDP in 2024 amount 2024 different figure"
+    ],
+    "fetched": 2,
+    "new_claims": 1,
+    "skipped_reason": "",
+    "targets": [
+      "c_513JQPHRQP73SYK5YJE27E31Q1"
+    ],
+    "overflow": 0,
+    "fetch_attempts": 2,
+    "fetch_overflow": 0,
+    "fetch_refused": 0,
+    "fetch_failures": 0,
+    "search_failures": 1,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 0,
+    "target_outcomes": [
+      {
+        "claim_id": "c_513JQPHRQP73SYK5YJE27E31Q1",
+        "reason": "uncorroborated_numeric",
+        "outcome": "no_new_sources",
+        "corroborating": [],
+        "sources": 1
+      }
+    ]
+  },
+  "qualitative": {
+    "status": "no candidates",
+    "reason": "",
+    "candidates": 0,
+    "judged": 0,
+    "leftovers": 0,
+    "contradictions": 0,
+    "judgements": []
+  }
+}

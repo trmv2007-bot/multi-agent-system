@@ -1,0 +1,26 @@
+run      run_01M9F8NXRZE5MZMS4Y0PVS1F6D
+question Does moderate alcohol consumption reduce the risk of cardiovascular disease?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD        VALUE
+phase        finish
+status       succeeded
+sources      3 captured, 3 analysed, 1 failed
+claims       2 extracted, 0 reused, 0 rejected
+verdicts     supported 2 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s)
+breadth      widened the search: nothing new
+answer       50 words, 2 cited claims, 2 cited / 0 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+cost       unpriced (9,960 prompt / 3,304 completion tokens)
+wall       191.9 s
+
+ANSWER
+Low-to-moderate daily alcohol consumption (less than 15 to 20 g/day, or 1 to 2 standard drinks) is associated with a reduced risk of cardiovascular disease and mortality. [c_529E7GBV5R4A2TN7QZG8EYR4BK] It may also mitigate mechanisms such as risk and hemostatic factors affecting atherosclerosis and inflammation, which are central to cardiovascular disease. [c_50FFNM0AD1CAM6AMK00AAX9ZDA]
+
+NOTES
+- gather: https://jamanetwork.com/journals/jamanetworkopen/fullarticle/2790520 was not usable (http 403)
+- breadth: search failed for 'Low-to-moderate alcohol use may mitigate certain mechanisms such as risk and hemostatic factors affecting atherosclerosis and inflammation, pathophysiologic processes integral to CV disease': failed: search: SearchError: the search endpoint returned a page with no result links for 'Low-to-moderate alcohol use may mitigate certain mechanisms such as risk and hemostatic factors affecting atherosclerosis and inflammation, pathophysiologic processes integral to CV disease' (a challenge page, not an empty result set)
+- breadth: search failed for 'Low-to-moderate alcohol use may mitigate certain mechanisms such as risk and hemostatic factors affecting atherosclerosis and inflammation, pathophysiologic processes integral to CV disease disputed': failed: search: SearchError: the search endpoint returned a page with no result links for 'Low-to-moderate alcohol use may mitigate certain mechanisms such as risk and hemostatic factors affecting atherosclerosis and inflammation, pathophysiologic processes integral to CV disease disputed' (a challenge page, not an empty result set)
+- breadth: no_new_sources
+- breadth: 1 claim(s) targeted and not corroborated (c_50FFNM0AD1CAM6AMK00AAX9ZDA); breadth: no_new_sources for these claims

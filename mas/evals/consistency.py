@@ -49,7 +49,7 @@ from mas.ledger.models import (
 from mas.ledger.snapshots import SnapshotStore
 from mas.ledger.store import LedgerStore
 from mas.runtime.breadth import select_breadth_targets, target_outcomes
-from mas.runtime.completeness import complete_answer
+from mas.runtime.completeness import complete_answer, period_line
 from mas.runtime.consistency import (
     MAX_PAIRS,
     Pair,
@@ -449,6 +449,11 @@ def _scene_completeness(fixture: _Fixture, spec: Mapping[str, Any]) -> Mapping[s
         "single_source": report.single_source,
         "corroborated": report.corroborated,
         "unresolved": [group.model_dump(mode="json") for group in report.unresolved],
+        "period_flags": [flag.model_dump(mode="json") for flag in report.period_flags],
+        "period_flag_count": len(report.period_flags),
+        "period_line": (
+            period_line(len(report.period_flags)) if report.period_flags else ""
+        ),
         "appended": report.appended,
         "text": completed.text,
         "text_words": len(completed.text.split()),
@@ -462,6 +467,11 @@ def _scene_completeness(fixture: _Fixture, spec: Mapping[str, Any]) -> Mapping[s
         },
         "twice_text": None if twice is None else twice.text,
         "twice_appended": [] if twice is None else twice.appended,
+        "twice_new_appended": (
+            []
+            if twice is None
+            else [line for line in twice.appended if line not in completed.appended]
+        ),
         "prompts": fixture.supervisor.prompts_for("write"),
     }
 

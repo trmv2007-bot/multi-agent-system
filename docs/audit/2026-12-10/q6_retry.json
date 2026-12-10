@@ -1,0 +1,234 @@
+{
+  "run_id": "run_01M9F8NXRZE5MZMS4Y0PVS1F6D",
+  "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?",
+  "status": "succeeded",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "finish",
+  "started_at": "2026-12-10T06:01:35.287947Z",
+  "completed_at": "2026-12-10T06:04:47.184143Z",
+  "wall_ms": 191928,
+  "wall_s": 191.9,
+  "tokens": {
+    "prompt": 9960,
+    "completion": 3304,
+    "total": 13264
+  },
+  "counters": {
+    "model_calls": 7,
+    "retries": 1,
+    "sources_fetched": 3,
+    "sources_failed": 1,
+    "sources_reused": 0,
+    "claims_requested": 2,
+    "claims_extracted": 2,
+    "claims_reused": 0,
+    "claims_rejected": 0,
+    "extract_failures": 0,
+    "extractions_reused": 0,
+    "extractions_retried": 0,
+    "fetch_refusals": 0,
+    "sources_analysed": 3,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 2,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 0
+    },
+    "signatures": 0,
+    "unsigned_claims": 2,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 0,
+    "qualitative_judged": 0,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0
+  },
+  "sources": {
+    "s_01M9F8PAFFVWBMWC8YM3KA0A0Q": {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/",
+      "final_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/",
+      "status": 200,
+      "sha256": "88b8f147a9cc85846f8412310388bfeb0ea3aef4666f12b81f8088eb20a7a6da",
+      "chars": 132,
+      "analysis": "analysed",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9F8PC4ADJQ0VHFC5XV4GK8R": {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/",
+      "final_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/",
+      "status": 200,
+      "sha256": "88b8f147a9cc85846f8412310388bfeb0ea3aef4666f12b81f8088eb20a7a6da",
+      "chars": 132,
+      "analysis": "analysed",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9F8PEQWBRKZKNZ7DK02THY6": {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5513687/",
+      "final_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5513687/",
+      "status": 200,
+      "sha256": "d770ce98b82b569d909277cf841b16e56a5c641b1dc9a24b2279ea99674c36fe",
+      "chars": 128704,
+      "analysis": "analysed",
+      "analysis_claims": 2,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9F8PG1V5J7D0TC9P195K54A": {
+      "url": "https://jamanetwork.com/journals/jamanetworkopen/fullarticle/2790520",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    }
+  },
+  "claims": [
+    {
+      "claim_id": "c_529E7GBV5R4A2TN7QZG8EYR4BK",
+      "source_id": "s_01M9F8PEQWBRKZKNZ7DK02THY6",
+      "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5513687/",
+      "source_sha256": "d770ce98b82b569d909277cf841b16e56a5c641b1dc9a24b2279ea99674c36fe",
+      "text": "Low-to-moderate daily alcohol consumption (i.e., <15 to 20 g/day, 1 to 2 standard drinks) is associated with a reduced risk of CV disease and mortality.",
+      "quote": "Low-to-moderate daily alcohol consumption (i.e., <15 to 20 g/day, 1 to 2 standard drinks) is associated with a reduced risk of CV disease and mortality",
+      "quote_offset": 3047,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T06:02:04.002321Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source states the claim verbatim, including the same quantity (<15 to 20 g/day, 1 to 2 standard drinks), entity (low-to-moderate daily alcohol consumption) and outcome (reduced risk of CV disease and mortality); no negation, date, unit or scope mismatch applies.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Low-to-moderate daily alcohol consumption (i.e., <15 to 20 g/day, 1 to 2 standard drinks) is associated with a reduced risk of CV disease and mortality",
+        "evidence_offset": 3047
+      },
+      "quote_context": "f alcohol use in young adults and in older adults.\n\nKeywords: Alcohol consumption, alcohol use patterns, alcohol effects and consequences, cardiovascular system, heart, hypertension, coronary heart disease, stroke, peripheral arterial disease, cardiomyopathy, atherosclerosis, inflammation, alcohol-related research\n\nData from numerous epidemiologic studies over the last two decades have revealed complex associations between alcohol use and cardiovascular (CV) conditions such as hypertension (HTN), coronary heart disease (CHD), stroke, peripheral arterial disease (PAD), and cardiomyopathy. In particular, these associations are strongly modulated by the dose and pattern of alcohol consumption. Low-to-moderate daily alcohol consumption (i.e., <15 to 20 g/day, 1 to 2 standard drinks) is associated with a reduced risk of CV disease and mortality, whereas greater amounts of alcohol consumption and a binge pattern of drinking (see definition in \u201cAlcohol Consumption: Categories, Measurement, and Patterns\u201d) have been linked to an increased risk. Consequently, the effects of alcohol consumption can be a double-edged sword. This article reviews these effects of alcohol consumption on CV conditions, such as HTN, CHD, stroke, PAD, and alcoholic cardiomyopathy, as well as mechanisms that may mediate the positive and the adverse effects of alcohol.\n\nAlcohol Consumption: Categories, Measurement"
+    },
+    {
+      "claim_id": "c_50FFNM0AD1CAM6AMK00AAX9ZDA",
+      "source_id": "s_01M9F8PEQWBRKZKNZ7DK02THY6",
+      "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5513687/",
+      "source_sha256": "d770ce98b82b569d909277cf841b16e56a5c641b1dc9a24b2279ea99674c36fe",
+      "text": "Low-to-moderate alcohol use may mitigate certain mechanisms such as risk and hemostatic factors affecting atherosclerosis and inflammation, pathophysiologic processes integral to most CV disease.",
+      "quote": "Low-to-moderate alcohol use may mitigate certain mechanisms such as risk and hemostatic factors affecting atherosclerosis and inflammation, pathophysiologic processes integral to most CV disease.",
+      "quote_offset": 1299,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T06:02:04.002321Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The excerpt's abstract contains the claim sentence verbatim, asserting that low-to-moderate alcohol use may mitigate mechanisms affecting atherosclerosis and inflammation; hedging matches the source's 'may'.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Low-to-moderate alcohol use may mitigate certain mechanisms such as risk and hemostatic factors affecting atherosclerosis and inflammation, pathophysiologic processes integral to most CV disease.",
+        "evidence_offset": 1299
+      },
+      "quote_context": " noted in the text, all material appearing in this journal is in the public domain and may be reproduced without permission. Citation of the source is appreciated.\n\nPMC Copyright notice\n\nPMCID: PMC5513687 PMID: 28988575\n\nAbstract\n\nAlcohol use has complex effects on cardiovascular (CV) health. The associations between drinking and CV diseases such as hypertension, coronary heart disease, stroke, peripheral arterial disease, and cardiomyopathy have been studied extensively and are outlined in this review. Although many behavioral, genetic, and biologic variants influence the interconnection between alcohol use and CV disease, dose and pattern of alcohol consumption seem to modulate this most. Low-to-moderate alcohol use may mitigate certain mechanisms such as risk and hemostatic factors affecting atherosclerosis and inflammation, pathophysiologic processes integral to most CV disease. But any positive aspects of drinking must be weighed against serious physiological effects, including mitochondrial dysfunction and changes in circulation, inflammatory response, oxidative stress, and programmed cell death, as well as anatomical damage to the CV system, especially the heart itself. Both the negative and positive effects of alcohol use on particular CV conditions are presented here. The review concludes by suggesting several promising avenues for future research related to alcohol us"
+    }
+  ],
+  "answer": {
+    "text": "Low-to-moderate daily alcohol consumption (less than 15 to 20 g/day, or 1 to 2 standard drinks) is associated with a reduced risk of cardiovascular disease and mortality. [c_529E7GBV5R4A2TN7QZG8EYR4BK] It may also mitigate mechanisms such as risk and hemostatic factors affecting atherosclerosis and inflammation, which are central to cardiovascular disease. [c_50FFNM0AD1CAM6AMK00AAX9ZDA]",
+    "word_count": 50,
+    "cited_claim_ids": [
+      "c_529E7GBV5R4A2TN7QZG8EYR4BK",
+      "c_50FFNM0AD1CAM6AMK00AAX9ZDA"
+    ],
+    "stripped_citations": 0,
+    "sentences": [
+      {
+        "index": 1,
+        "text": "Low-to-moderate daily alcohol consumption (less than 15 to 20 g/day, or 1 to 2 standard drinks) is associated with a reduced risk of cardiovascular disease and mortality. [c_529E7GBV5R4A2TN7QZG8EYR4BK]",
+        "markers": [
+          "c_529E7GBV5R4A2TN7QZG8EYR4BK"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 2,
+        "text": "It may also mitigate mechanisms such as risk and hemostatic factors affecting atherosclerosis and inflammation, which are central to cardiovascular disease. [c_50FFNM0AD1CAM6AMK00AAX9ZDA]",
+        "markers": [
+          "c_50FFNM0AD1CAM6AMK00AAX9ZDA"
+        ],
+        "class": "cited"
+      }
+    ],
+    "appended": [],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": {
+    "conclusion": null,
+    "cited": 2,
+    "uncited": 0,
+    "conflict_sentences": 0,
+    "sentences": 2,
+    "corroboration": {},
+    "single_source": [],
+    "corroborated": [],
+    "conflicted": [],
+    "unresolved": [],
+    "period_flags": [],
+    "appended": []
+  },
+  "breadth": {
+    "status": "no_new_sources",
+    "queries": [
+      "Low-to-moderate alcohol use may mitigate certain mechanisms such as risk and hemostatic factors affecting atherosclerosis and inflammation, pathophysiologic processes integral to CV disease",
+      "Low-to-moderate alcohol use may mitigate certain mechanisms such as risk and hemostatic factors affecting atherosclerosis and inflammation, pathophysiologic processes integral to CV disease disputed"
+    ],
+    "fetched": 0,
+    "new_claims": 0,
+    "skipped_reason": "",
+    "targets": [
+      "c_50FFNM0AD1CAM6AMK00AAX9ZDA"
+    ],
+    "overflow": 0,
+    "fetch_attempts": 0,
+    "fetch_overflow": 0,
+    "fetch_refused": 0,
+    "fetch_failures": 0,
+    "search_failures": 2,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 0,
+    "target_outcomes": [
+      {
+        "claim_id": "c_50FFNM0AD1CAM6AMK00AAX9ZDA",
+        "reason": "strong_single_source",
+        "outcome": "no_new_sources",
+        "corroborating": [],
+        "sources": 1
+      }
+    ]
+  },
+  "qualitative": {
+    "status": "no candidates",
+    "reason": "",
+    "candidates": 0,
+    "judged": 0,
+    "leftovers": 0,
+    "contradictions": 0,
+    "judgements": []
+  }
+}

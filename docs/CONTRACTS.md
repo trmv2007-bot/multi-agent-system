@@ -779,6 +779,29 @@ in phase 3; with no single-source figure and no conflict the answer text is
 byte-identical to the phase-3 one, which the `runtime.answer_baseline_unchanged`
 eval pins.
 
+**Periods the quote does not contain (phase 17, additive).** The phase-17 audit
+found the same shape in four real runs: a claim or a sentence carried a date
+that the quote behind the claim did not contain. The date was often correct —
+the document's header or a table heading said it — but a reader checking the
+quote alone could not see it. `CompletenessReport.period_flags` records it on
+`RunState.completeness`, on the API's completeness block and in the CLI's
+`completeness` row. There are two kinds:
+
+| kind | meaning |
+| --- | --- |
+| `claim_period_unquoted` | the claim's own text states a period its quote does not |
+| `sentence_period_unclaimed` | the answer sentence dates a claim whose text and quote carry no period at all |
+
+The sentence kind is clause-scoped: a clause with its own period, or one that
+cites a claim whose text states a period, is left alone. When either kind fires,
+code appends one line after the existing lines: `One cited claim carries a
+period that its quote does not contain.` (or the plural with a count). The
+pass never rewrites the sentence, strips a citation or changes a verdict: the
+date may be in the document, and deleting a correct period would invent a
+different fact. The flag says what the quoted evidence establishes, and the
+evidence panel shows the full snapshot. `tests_v2/test_completeness.py` and
+three `consistency` eval cases pin the real Q1/Q2/Q4 claims and quotes.
+
 ## 13d. The source cache (phase 15, additive)
 
 A run costs minutes and tens of thousands of tokens, and the ledger already holds

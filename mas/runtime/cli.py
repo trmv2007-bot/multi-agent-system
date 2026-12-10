@@ -697,7 +697,7 @@ def _completeness_row(state: RunState) -> str:
     report = state.completeness
     if report is None:
         return ""
-    if report.conclusion is None and not report.corroboration:
+    if report.conclusion is None and not report.corroboration and not report.period_flags:
         return ""
     parts = []
     if report.corroboration:
@@ -710,6 +710,8 @@ def _completeness_row(state: RunState) -> str:
             parts.append(
                 f"{len(report.unresolved)} disagreement(s) named in the final line"
             )
+    if report.period_flags:
+        parts.append(f"{len(report.period_flags)} period flag(s)")
     return ", ".join(parts)
 
 

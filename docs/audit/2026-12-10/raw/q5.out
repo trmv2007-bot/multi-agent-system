@@ -1,0 +1,27 @@
+run      run_01M9F6YDK6YSTJKKTZ7MEMCPJW
+question What does the IPCC Sixth Assessment Report conclude about human influence on global surface temperature?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD        VALUE
+phase        finish
+status       succeeded
+sources      0 captured, 0 analysed
+claims       0 extracted, 0 reused, 0 rejected
+verdicts     supported 0 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s)
+answer       empty
+cost       unpriced (197 prompt / 44 completion tokens)
+wall       12.1 s
+
+ANSWER   (empty) no source was captured, so there was no evidence to support an answer; the run did not guess
+
+NOTES
+- gather: search failed for 'IPCC Sixth Assessment Report human influence global surface temperature': failed: search: SearchError: the search endpoint returned a page with no result links for 'IPCC Sixth Assessment Report human influence global surface temperature' (a challenge page, not an empty result set)
+- gather: search failed for 'IPCC AR6 human-induced global warming conclusion': failed: search: SearchError: the search endpoint returned a page with no result links for 'IPCC AR6 human-induced global warming conclusion' (a challenge page, not an empty result set)
+- gather: search failed for 'IPCC AR6 WGI Summary for Policymakers human influence climate': failed: search: SearchError: the search endpoint returned a page with no result links for 'IPCC AR6 WGI Summary for Policymakers human influence climate' (a challenge page, not an empty result set)
+- gather: the search returned no usable URLs
+- extract: there was no captured source to extract from
+- validate: there was no claim to validate
+- breadth: no uncorroborated claim worth a second look
+- answer: no source was captured, so there was no evidence to support an answer; the run did not guess

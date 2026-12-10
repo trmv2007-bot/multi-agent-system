@@ -1033,6 +1033,17 @@ function renderAnswerMeta(run) {
       ),
     );
   }
+  const periodFlags = completeness?.period_flags?.length ?? 0;
+  if (periodFlags > 0) {
+    el.answerMeta.append(
+      document.createTextNode(" · "),
+      node(
+        "span",
+        "flag",
+        `${periodFlags} claim${periodFlags === 1 ? "" : "s"} dated outside the quote`,
+      ),
+    );
+  }
   if (uncited > 0) {
     el.answerMeta.append(
       document.createTextNode(" · "),

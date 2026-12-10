@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from mas.runtime import cli
+from mas.runtime.completeness import CompletenessReport, PeriodFlag
 from mas.runtime.engine import RunStore
 from mas.runtime.state import RunState
 
@@ -84,6 +85,24 @@ def test_the_run_report_separates_extracted_and_reused_claims() -> None:
     state.counters.claims_rejected = 1
     rows = dict(cli._report_rows(state, {"supported": 3}))
     assert rows["claims"] == "4 extracted, 7 reused, 1 rejected"
+
+
+def test_the_completeness_row_names_period_flags() -> None:
+    state = RunState.new("q", mode="research", run_id=RUN)
+    state.completeness = CompletenessReport(
+        period_flags=[
+            PeriodFlag(
+                claim_id="c_01M90RM4WMNRYCF223PDCRZDGZ",
+                sentence_index=1,
+                kind="claim_period_unquoted",
+                periods=["2024-12"],
+                claim_text="Acme grew in December 2024.",
+                quote="Acme grew.",
+            )
+        ]
+    )
+    rows = dict(cli._report_rows(state, {}))
+    assert rows["completeness"] == "1 period flag(s)"
 
 
 def test_an_unknown_mode_is_rejected() -> None:

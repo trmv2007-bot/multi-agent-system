@@ -14,10 +14,13 @@ from mas.runtime.completeness import (
     assess_corroboration,
     complete_answer,
     conclusion_of,
+    find_period_flags,
+    period_line,
     single_source_line,
     unresolved_groups,
     unresolved_line,
 )
+from mas.runtime.periods import clause_spans, period_tokens
 
 SOURCE_A = "s_01M90RM4WMNRYCF223PDCRZDGA"
 SOURCE_B = "s_01M90RM4WMNRYCF223PDCRZDGB"
@@ -106,9 +109,7 @@ def test_the_hash_ignores_the_marker_so_the_same_words_keep_their_identity() -> 
 def test_a_sentence_citing_a_conflict_claim_is_classified_conflict() -> None:
     first = _claim("Acme grew 12% in 2021.")
     second = _claim("Acme grew 9% in 2021.", SOURCE_B)
-    draft = (
-        f"Acme grew 12% in 2021. [{first.claim_id}] Acme grew 9% in 2021. [{second.claim_id}]"
-    )
+    draft = f"Acme grew 12% in 2021. [{first.claim_id}] Acme grew 9% in 2021. [{second.claim_id}]"
     answer = finalise_answer(
         draft,
         [first, second],
@@ -335,3 +336,141 @@ def test_breadth_reports_not_reached_when_the_pass_never_searched() -> None:
     claim = _claim(SHARE_A)
     target = BreadthTarget(claim=claim, signature=None, reason="strong_single_source")
     assert target_outcomes([target], [claim], searched=False)[0].outcome == "not_reached"
+
+
+def _claim_with_quote(text: str, quote: str, source_id: str = SOURCE_A) -> Claim:
+    return Claim(
+        claim_id=derived_claim_id(source_id, text),
+        run_id="run_01M90RM4WMNRYCF223PDCRZDKG",
+        source_id=source_id,
+        source_sha256="a" * 64,
+        text=text,
+        quote=quote,
+        quote_offset=0,
+        extracted_by="test",
+    )
+
+
+def test_period_tokens_normalise_the_forms_the_sources_use() -> None:
+    assert period_tokens("December 2024") == {"2024-12"}
+    assert period_tokens("December 9, 2026") == {"2026-12-09"}
+    assert period_tokens("9 December 2026") == {"2026-12-09"}
+    assert period_tokens("2026-12-09") == {"2026-12-09"}
+    assert period_tokens("Q1 2024") == {"2024-Q1"}
+    assert period_tokens("1Q24") == {"2024-Q1"}
+    assert period_tokens("the second quarter of 2024") == {"2024-Q2"}
+    assert period_tokens("the fourth quarter of fiscal 2024") == {"2024-Q4"}
+    assert period_tokens("4 to 4-1/4 percent") == set()
+
+
+def test_a_clause_split_keeps_a_marker_with_the_clause_it_supports() -> None:
+    text = (
+        "Japan's nominal GDP in 2024 was $4.03 trillion [c_a] and reached a "
+        "record high of 597 trillion yen [c_b]."
+    )
+    clauses = [text[start:end] for start, end in clause_spans(text)]
+    assert len(clauses) == 2
+    assert "[c_a]" in clauses[0]
+    assert "[c_b]" in clauses[1]
+
+
+def test_a_dated_sentence_does_not_date_an_undated_claim() -> None:
+    first = _claim_with_quote(
+        "Japan's nominal GDP in 2024 was $4.03 trillion.",
+        "2024\n\n$4.03T\n\n-4.4%",
+    )
+    second = _claim_with_quote(
+        "Japan's nominal GDP increased to a record high level of 597 trillion yen.",
+        """Nominal GDP increased to a record high level of 597 trillion yen
+(P1, Fig 1).""",
+        SOURCE_B,
+    )
+    answer = finalise_answer(
+        f"Japan's nominal GDP in 2024 was $4.03 trillion [{first.claim_id}] and "
+        f"reached a record high of 597 trillion yen [{second.claim_id}].",
+        [first, second],
+    )
+    flags = find_period_flags(answer, [first, second])
+    assert len(flags) == 1
+    assert flags[0].claim_id == second.claim_id
+    assert flags[0].kind == "sentence_period_unclaimed"
+    assert flags[0].periods == ["2024"]
+
+    completed, report = complete_answer(answer, [first, second])
+    assert report.period_flags == flags
+    assert report.appended == [
+        "One figure in this answer comes from a single source.",
+        "One cited claim carries a period that its quote does not contain.",
+    ]
+    assert completed.text.endswith(report.appended[-1])
+    twice, second_report = complete_answer(completed, [first, second])
+    assert second_report.appended == []
+    assert twice.text == completed.text
+
+
+def test_a_claim_period_absent_from_its_quote_is_flagged() -> None:
+    first = _claim_with_quote(
+        "The Federal Open Market Committee decided to lower the target range for the "
+        "federal funds rate by 1/4 percentage point to 4-1/4 to 4-1/2 percent at its "
+        "December 2024 meeting.",
+        "the Committee decided to lower the target range for the federal funds rate by "
+        "1/4 percentage point to 4-1/4 to 4-1/2 percent.",
+    )
+    second = _claim_with_quote(
+        "The Federal Open Market Committee directed the Open Market Desk to maintain "
+        "the federal funds rate in a target range of 4-1/4 to 4-1/2 percent effective "
+        "December 19, 2024.",
+        "Undertake open market operations as necessary to maintain the federal funds "
+        "rate in a target range of 4-1/4 to 4-1/2 percent.",
+        SOURCE_B,
+    )
+    answer = finalise_answer(
+        "The Federal Open Market Committee set the federal funds target range at "
+        "4-1/4 to 4-1/2 percent at its December 2024 meeting. "
+        f"[{first.claim_id}][{second.claim_id}]",
+        [first, second],
+    )
+    flags = find_period_flags(answer, [first, second])
+    assert {flag.claim_id for flag in flags} == {first.claim_id, second.claim_id}
+    assert {flag.kind for flag in flags} == {"claim_period_unquoted"}
+    assert {tuple(flag.periods) for flag in flags} == {
+        ("2024-12",),
+        ("2024-12-19",),
+    }
+
+
+def test_a_year_claim_is_covered_by_a_month_or_day_in_the_quote() -> None:
+    year = _claim_with_quote(
+        "Acme grew in 2024.",
+        "December 2024: Acme grew.",
+    )
+    month = _claim_with_quote(
+        "Acme grew in December 2024.",
+        "2024-12-09: Acme grew.",
+        SOURCE_B,
+    )
+    answer = finalise_answer(
+        f"Acme grew in 2024 [{year.claim_id}] and in December 2024 [{month.claim_id}].",
+        [year, month],
+    )
+    assert find_period_flags(answer, [year, month]) == []
+
+
+def test_a_claim_whose_quote_states_the_date_is_not_flagged() -> None:
+    first = _claim_with_quote(
+        "Apple's total net sales for the three months ended September 28, 2024 were "
+        "$94,930 million.",
+        """Three Months Ended September 28, 2024
+Total net sales (1) 94,930 89,498""",
+    )
+    answer = finalise_answer(
+        "Apple's total net sales for the three months ended September 28, 2024 were "
+        f"$94,930 million [{first.claim_id}].",
+        [first],
+    )
+    assert find_period_flags(answer, [first]) == []
+
+
+def test_the_period_line_reads_correctly_for_one_and_many() -> None:
+    assert period_line(1) == ("One cited claim carries a period that its quote does not contain.")
+    assert period_line(3) == ("Three cited claims carry periods that their quotes do not contain.")

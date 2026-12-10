@@ -36,9 +36,10 @@ from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from mas.agents.writer import Answer, ConflictOutcome, SentenceClass
+from mas.agents.writer import Answer, ConflictOutcome, SentenceClass, sentence_spans
 from mas.ledger.models import Claim, ConflictRecord
 from mas.runtime.consistency import parse_signature
+from mas.runtime.periods import clause_spans, period_tokens
 
 Corroboration = Literal["corroborated", "single_source", "conflict"]
 """How many independent sources stand behind one figure.
@@ -57,6 +58,9 @@ claims cited: the answer showed both sides. ``unresolved`` means at least one
 group was omitted, one-sided, or lost its citations to the strip rule. Neither
 value says which side is right; there is no such value.
 """
+
+_YEAR_TOKEN_LEN: Final = 4
+_MONTH_TOKEN_LEN: Final = 7
 
 _NUMBER_WORDS: Final[dict[int, str]] = {
     0: "No",
@@ -89,6 +93,26 @@ class UnresolvedGroup(BaseModel):
     """What the writer's outcome recorded: ``presented``, ``omitted`` or ``violated``."""
 
 
+class PeriodFlag(BaseModel):
+    """One period attributed to a claim that its quote does not contain.
+
+    ``claim_period_unquoted`` means the claim's own text states a date the quote
+    behind it does not. ``sentence_period_unclaimed`` means the answer sentence
+    dates a claim whose text and quote carry no period at all. Neither kind says
+    the date is wrong: the date is often in the document header, which the quote
+    is not. It says the quoted evidence alone does not establish it.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    claim_id: str
+    sentence_index: int = Field(ge=0)
+    kind: Literal["claim_period_unquoted", "sentence_period_unclaimed"]
+    periods: list[str] = Field(default_factory=list)
+    claim_text: str = ""
+    quote: str = ""
+
+
 class CompletenessReport(BaseModel):
     """The answer's completeness record: sentence classes, corroboration, outcome.
 
@@ -115,6 +139,8 @@ class CompletenessReport(BaseModel):
     conflicted: list[str] = Field(default_factory=list)
     """Cited claims that belong to a disagreement group, in citation order."""
     unresolved: list[UnresolvedGroup] = Field(default_factory=list)
+    period_flags: list[PeriodFlag] = Field(default_factory=list)
+    """Periods the answer attributes to a claim that its quote does not state."""
     appended: list[str] = Field(default_factory=list)
     """The lines code added at the end of the answer, in the order added."""
 
@@ -246,6 +272,127 @@ def unresolved_line(groups: Sequence[UnresolvedGroup]) -> str:
     )
 
 
+def find_period_flags(
+    answer: Answer, claims: Sequence[Claim]
+) -> list[PeriodFlag]:
+    """Every cited claim whose period the quoted evidence does not contain.
+
+    Two checks, because the audit found the defect in two shapes: a claim's own
+    text states a date its quote lacks, or the answer sentence dates a claim
+    whose text and quote carry no period at all. The sentence check is
+    clause-scoped; a clause that carries its own period, or cites any claim whose
+    text states one, is left alone.
+    """
+    by_id = {claim.claim_id: claim for claim in claims}
+    cited = [claim_id for claim_id in answer.cited_claim_ids if claim_id in by_id]
+    sentence_of: dict[str, int] = {}
+    for sentence in answer.sentences:
+        for marker in sentence.markers:
+            sentence_of.setdefault(marker, sentence.index)
+
+    flags, flagged = _claim_period_flags(cited, by_id, sentence_of)
+    flags.extend(_sentence_period_flags(answer, by_id, flagged))
+    return flags
+
+
+def _period_covered(token: str, quoted: set[str]) -> bool:
+    """True when the quote's periods establish this one, at equal or finer grain.
+
+    A claim that says ``2024`` is supported by a quote that says
+    ``December 2024``; a claim that says ``December 2024`` is supported by a
+    quote that says ``2024-12-09``. The reverse is not true: a year does not
+    establish a month, and a month does not establish a day.
+    """
+    if token in quoted:
+        return True
+    if len(token) == _YEAR_TOKEN_LEN:
+        return any(item.startswith(f"{token}-") for item in quoted)
+    if len(token) == _MONTH_TOKEN_LEN and not token.endswith(("Q1", "Q2", "Q3", "Q4")):
+        return any(item.startswith(f"{token}-") for item in quoted)
+    return False
+
+
+def _claim_period_flags(
+    cited: Sequence[str],
+    by_id: dict[str, Claim],
+    sentence_of: dict[str, int],
+) -> tuple[list[PeriodFlag], set[str]]:
+    """The cited claims whose own text states a period their quote does not."""
+    flags: list[PeriodFlag] = []
+    flagged: set[str] = set()
+    for claim_id in cited:
+        claim = by_id[claim_id]
+        quoted = period_tokens(claim.quote)
+        missing = sorted(
+            token
+            for token in period_tokens(claim.text)
+            if not _period_covered(token, quoted)
+        )
+        if not missing:
+            continue
+        flags.append(
+            PeriodFlag(
+                claim_id=claim_id,
+                sentence_index=sentence_of.get(claim_id, 0),
+                kind="claim_period_unquoted",
+                periods=missing,
+                claim_text=claim.text,
+                quote=claim.quote,
+            )
+        )
+        flagged.add(claim_id)
+    return flags, flagged
+
+
+def _sentence_period_flags(
+    answer: Answer,
+    by_id: dict[str, Claim],
+    flagged: set[str],
+) -> list[PeriodFlag]:
+    """The cited claims an answer clause dates although their quote has none."""
+    flags: list[PeriodFlag] = []
+    spans = sentence_spans(answer.text)[: len(answer.sentences)]
+    for record, (start, end) in zip(answer.sentences, spans):
+        sentence_text = answer.text[start:end]
+        sentence_periods = period_tokens(sentence_text)
+        if not sentence_periods:
+            continue
+        for clause_start, clause_end in clause_spans(sentence_text):
+            clause = sentence_text[clause_start:clause_end]
+            markers = [
+                marker
+                for marker in record.markers
+                if f"[{marker}]" in clause and marker in by_id
+            ]
+            if not markers or period_tokens(clause):
+                continue
+            if any(period_tokens(by_id[marker].text) for marker in markers):
+                continue
+            for marker in markers:
+                if marker in flagged:
+                    continue
+                claim = by_id[marker]
+                flags.append(
+                    PeriodFlag(
+                        claim_id=marker,
+                        sentence_index=record.index,
+                        kind="sentence_period_unclaimed",
+                        periods=sorted(sentence_periods),
+                        claim_text=claim.text,
+                        quote=claim.quote,
+                    )
+                )
+                flagged.add(marker)
+    return flags
+
+
+def period_line(count: int) -> str:
+    """The one sentence that says how many periods the quotes do not state."""
+    if count == 1:
+        return "One cited claim carries a period that its quote does not contain."
+    return f"{_number(count)} cited claims carry periods that their quotes do not contain."
+
+
 def complete_answer(
     answer: Answer,
     claims: Sequence[Claim],
@@ -268,6 +415,7 @@ def complete_answer(
     conflicted = [claim_id for claim_id in cited if corroboration.get(claim_id) == "conflict"]
     unresolved = unresolved_groups(conflicts, cited, answer.conflicts)
     conclusion = conclusion_of(unresolved, conflicts)
+    periods = find_period_flags(answer, claims)
 
     appended: list[str] = []
     text = answer.text
@@ -277,8 +425,10 @@ def complete_answer(
             lines.append(single_source_line(len(single)))
         if unresolved:
             lines.append(unresolved_line(unresolved))
+        if periods:
+            lines.append(period_line(len(periods)))
         for line in lines:
-            if text.rstrip().endswith(line):
+            if line in answer.appended or text.rstrip().endswith(line):
                 continue
             text = f"{text.rstrip()}\n\n{line}" if text.strip() else line
             appended.append(line)
@@ -295,6 +445,7 @@ def complete_answer(
         corroborated=corroborated,
         conflicted=conflicted,
         unresolved=unresolved,
+        period_flags=periods,
         appended=appended,
     )
     if appended:
@@ -339,11 +490,14 @@ __all__ = [
     "CompletenessReport",
     "Conclusion",
     "Corroboration",
+    "PeriodFlag",
     "UnresolvedGroup",
     "assess_corroboration",
     "complete_answer",
     "conclusion_of",
     "corroborating_claim_ids",
+    "find_period_flags",
+    "period_line",
     "sentence_counts",
     "single_source_line",
     "unresolved_groups",

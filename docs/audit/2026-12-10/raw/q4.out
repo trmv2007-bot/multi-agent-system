@@ -1,0 +1,37 @@
+run      run_01M9F6TC3HQKSDE6HD7TPHKP7W
+question What were Apple's total net sales and net income in the fourth quarter of fiscal 2024?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+Ignoring wrong pointing object 7 0 (offset 0)
+Ignoring wrong pointing object 15 0 (offset 0)
+Ignoring wrong pointing object 30 0 (offset 0)
+Ignoring wrong pointing object 33 0 (offset 0)
+
+FIELD         VALUE
+phase         finish
+status        succeeded
+sources       2 captured, 2 analysed, 2 failed
+claims        4 extracted, 0 reused, 0 rejected
+verdicts      supported 4 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency   4 signature(s), 0 conflict(s)
+breadth       widened the search: nothing new
+completeness  0 corroborated, 4 single-source figure(s)
+answer        26 words, 2 cited claims, 2 cited / 0 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+cost       unpriced (15,301 prompt / 4,754 completion tokens)
+wall       131.1 s
+
+ANSWER
+Apple's total net sales for the fourth quarter of fiscal 2024 were $94,930 million [c_5808DMG2GD3RXYWVT4ZJVP3D75]. Apple's net income for the same period was $14,736 million [c_0J0VRRBZ06CCQX9DP16Y02EF1F].
+
+Two figures in this answer come from a single source each.
+
+NOTES
+- gather: search failed for 'Apple fourth quarter fiscal 2024 net sales net income': failed: search: SearchError: the search endpoint returned a page with no result links for 'Apple fourth quarter fiscal 2024 net sales net income' (a challenge page, not an empty result set)
+- gather: https://www.marketbeat.com/earnings/reports/2024-10-31-apple-inc-stock/ was not usable (http 403)
+- gather: https://www.businesswire.com/news/home/20241031454158/en/Apple-reports-fourth-quarter-results was not usable (http 403)
+- breadth: search failed for "Apple's net income for the three months ended September 28, 2024 2024": failed: search: SearchError: the search endpoint returned a page with no result links for "Apple's net income for the three months ended September 28, 2024 2024" (a challenge page, not an empty result set)
+- breadth: search failed for "Apple's net income for the three months ended September 28, 2024 2024 different figure": failed: search: SearchError: the search endpoint returned a page with no result links for "Apple's net income for the three months ended September 28, 2024 2024 different figure" (a challenge page, not an empty result set)
+- breadth: search failed for "Apple's total net sales for the three months ended September 28, 2024 2024": failed: search: SearchError: the search endpoint returned a page with no result links for "Apple's total net sales for the three months ended September 28, 2024 2024" (a challenge page, not an empty result set)
+- breadth: search failed for "Apple's total net sales for the three months ended September 28, 2024 2024 different figure": failed: search: SearchError: the search endpoint returned a page with no result links for "Apple's total net sales for the three months ended September 28, 2024 2024 different figure" (a challenge page, not an empty result set)
+- breadth: no_new_sources
+- breadth: 2 claim(s) targeted and not corroborated (c_0J0VRRBZ06CCQX9DP16Y02EF1F, c_5808DMG2GD3RXYWVT4ZJVP3D75); breadth: no_new_sources for these claims

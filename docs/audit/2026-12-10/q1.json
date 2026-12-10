@@ -1,0 +1,310 @@
+{
+  "run_id": "run_01M9F669FKTTDBQVP8G988K16A",
+  "question": "What was the federal funds target range set by the Federal Open Market Committee at its December 2024 meeting?",
+  "status": "succeeded",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "finish",
+  "started_at": "2026-12-10T05:18:05.837330Z",
+  "completed_at": "2026-12-10T05:20:52.192390Z",
+  "wall_ms": 166402,
+  "wall_s": 166.4,
+  "tokens": {
+    "prompt": 16973,
+    "completion": 6330,
+    "total": 23303
+  },
+  "counters": {
+    "model_calls": 12,
+    "retries": 0,
+    "sources_fetched": 3,
+    "sources_failed": 1,
+    "sources_reused": 0,
+    "claims_requested": 5,
+    "claims_extracted": 5,
+    "claims_reused": 0,
+    "claims_rejected": 0,
+    "extract_failures": 0,
+    "extractions_reused": 0,
+    "extractions_retried": 2,
+    "fetch_refusals": 0,
+    "sources_analysed": 3,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 5,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 0
+    },
+    "signatures": 3,
+    "unsigned_claims": 2,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 0,
+    "qualitative_judged": 0,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0
+  },
+  "sources": {
+    "s_01M9F66W4160BKKTFZCMMPTK82": {
+      "url": "https://www.federalreserve.gov/aboutthefed/fedexplained/accessible-version.htm",
+      "final_url": "https://www.federalreserve.gov/aboutthefed/fedexplained/accessible-version.htm",
+      "status": 200,
+      "sha256": "284e10699b5ef55bc1e18362d2f62a1960149bd027c4f2b03c2c5a7db75e7323",
+      "chars": 2185,
+      "analysis": "analysed",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9F66XNMXVPJFNSV9J2J0JT5": {
+      "url": "https://fred.stlouisfed.org/series/DFEDTARU",
+      "final_url": "https://fred.stlouisfed.org/series/DFEDTARU",
+      "status": 200,
+      "sha256": "48b4d365f1bcbe90b7a4106b94c4e1f2984a160596c81a6204a90f60ffe6a494",
+      "chars": 3820,
+      "analysis": "analysed",
+      "analysis_claims": 3,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9F670ADRHX0732JMWFHWXYQ": {
+      "url": "https://www.federalreserve.gov/monetarypolicy/files/monetary20241218a1.pdf",
+      "final_url": "https://www.federalreserve.gov/monetarypolicy/files/monetary20241218a1.pdf",
+      "status": 200,
+      "sha256": "1f8e95fc793bcaeb4d059469cbdb98e8eb6666ce9f5ddd8c6aa6257fde1f0f0d",
+      "chars": 5566,
+      "analysis": "analysed",
+      "analysis_claims": 2,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9F671Z6962M8E5KH2XEF2N9": {
+      "url": "https://www.reuters.com/graphics/INTERESTRATES-AUTOMATED/US-25-YEARS-202412/znpnlqyqdpl/",
+      "final_url": "",
+      "status": 200,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "the page had no text"
+    }
+  },
+  "claims": [
+    {
+      "claim_id": "c_3TZ82H8NEY3H2HGAAV8B04RM2J",
+      "source_id": "s_01M9F66XNMXVPJFNSV9J2J0JT5",
+      "source_url": "https://fred.stlouisfed.org/series/DFEDTARU",
+      "source_sha256": "48b4d365f1bcbe90b7a4106b94c4e1f2984a160596c81a6204a90f60ffe6a494",
+      "text": "The series represents the upper limit of the federal funds target range established by the Federal Open Market Committee.",
+      "quote": "This series represents upper limit of the federal funds target range established by the Federal Open Market Committee.",
+      "quote_offset": 1351,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T05:19:03.093742Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "Entity and scope check: the source's series notes state that this series represents the upper limit of the federal funds target range set by the Federal Open Market Committee, matching the claim (the article 'the' is absent in the source but the fact asserted is the same).",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "This series represents upper limit of the federal funds target range established by the Federal Open Market Committee.",
+        "evidence_offset": 1351
+      },
+      "quote_context": "t Seasonally Adjusted\n\nFrequency:\n\nDaily,\n\n7-Day\n\nFullscreen\n\nData in this graph are copyrighted. Please review the copyright information in the series notes before sharing.\n\nShare Graph\n\nCustom Graph Link\n\nEmbed in Website\n\nGraph Image Link\n\n/share-dropdown\n\nReact component; initialized with JS\n\nAccount Tools\n\nReact component; initialized with JS\n\nReact component; initialized with JS\n\nAdd to Data List\n\nGet Email Notification\n\nReact component; initialized with JS\n\n/share-col-1\n\n&nbsp\n\n/share-col-2\n\n/row\n\n/save-share-tab\n\nNotes\n\nSource: Board of Governors of the Federal Reserve System (US)\n\nRelease: FOMC Press Release\n\nUnits: Percent, Not Seasonally Adjusted\n\nFrequency: Daily, 7-Day\n\nNotes:\n\nThis series represents upper limit of the federal funds target range established by the Federal Open Market Committee. The data updated each day is the data effective as of that day.\n\nSuggested Citation:\n\nBoard of Governors of the Federal Reserve System (US), Federal Funds Target Range - Upper Limit [DFEDTARU], retrieved from FRED, Federal Reserve Bank of St. Louis; https://fred.stlouisfed.org/series/DFEDTARU, .\n\npanel\n\nRelease Tables\n\n/panel-body\n\n/panel\n\n/relatedcontent\n\nRelated Data and Content\n\nData Suggestions Based On Your Search\n\nFederal Funds Target Range - Lower Limit\n\nFederal Funds Target Rate (DISCONTINUED)\n\nEffective Federal Funds Rate\n\nFederal Funds Effective Rate\n\nFOMC Summary "
+    },
+    {
+      "claim_id": "c_76N06Q8MV6XSXS3BKEWQBVZT2E",
+      "source_id": "s_01M9F66XNMXVPJFNSV9J2J0JT5",
+      "source_url": "https://fred.stlouisfed.org/series/DFEDTARU",
+      "source_sha256": "48b4d365f1bcbe90b7a4106b94c4e1f2984a160596c81a6204a90f60ffe6a494",
+      "text": "The data updated each day is the data effective as of that day.",
+      "quote": "The data updated each day is the data effective as of that day.",
+      "quote_offset": 1470,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T05:19:03.093742Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source's Notes section states verbatim that the data updated each day is the data effective as of that day, matching the claim exactly (entity/measure and date scope align).",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The data updated each day is the data effective as of that day.",
+        "evidence_offset": 1470
+      },
+      "quote_context": "yright information in the series notes before sharing.\n\nShare Graph\n\nCustom Graph Link\n\nEmbed in Website\n\nGraph Image Link\n\n/share-dropdown\n\nReact component; initialized with JS\n\nAccount Tools\n\nReact component; initialized with JS\n\nReact component; initialized with JS\n\nAdd to Data List\n\nGet Email Notification\n\nReact component; initialized with JS\n\n/share-col-1\n\n&nbsp\n\n/share-col-2\n\n/row\n\n/save-share-tab\n\nNotes\n\nSource: Board of Governors of the Federal Reserve System (US)\n\nRelease: FOMC Press Release\n\nUnits: Percent, Not Seasonally Adjusted\n\nFrequency: Daily, 7-Day\n\nNotes:\n\nThis series represents upper limit of the federal funds target range established by the Federal Open Market Committee. The data updated each day is the data effective as of that day.\n\nSuggested Citation:\n\nBoard of Governors of the Federal Reserve System (US), Federal Funds Target Range - Upper Limit [DFEDTARU], retrieved from FRED, Federal Reserve Bank of St. Louis; https://fred.stlouisfed.org/series/DFEDTARU, .\n\npanel\n\nRelease Tables\n\n/panel-body\n\n/panel\n\n/relatedcontent\n\nRelated Data and Content\n\nData Suggestions Based On Your Search\n\nFederal Funds Target Range - Lower Limit\n\nFederal Funds Target Rate (DISCONTINUED)\n\nEffective Federal Funds Rate\n\nFederal Funds Effective Rate\n\nFOMC Summary of Economic Projections for the Fed Funds Rate, Median\n\nInterest Rate on Reserve Balances (IORB Rate)\n\nSecured Overnigh"
+    },
+    {
+      "claim_id": "c_4HXYP78X50VV0J70HRA6MPW55M",
+      "source_id": "s_01M9F66XNMXVPJFNSV9J2J0JT5",
+      "source_url": "https://fred.stlouisfed.org/series/DFEDTARU",
+      "source_sha256": "48b4d365f1bcbe90b7a4106b94c4e1f2984a160596c81a6204a90f60ffe6a494",
+      "text": "On December 9, 2026, the Federal Funds Target Range - Upper Limit was 4.00%.",
+      "quote": "2026-12-09: 4.00",
+      "quote_offset": 291,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T05:19:03.093742Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "Entity, date and value all match: the source labels the series DFEDTARU (Federal Funds Target Range - Upper Limit) and records 2026-12-09 at 4.00 percent.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "2026-12-09: 4.00 | Percent, Not Seasonally Adjusted | Daily,",
+        "evidence_offset": 291
+      },
+      "quote_context": "Google Tag Manager (noscript) End Google Tag Manager (noscript) pingdom_uptime_check=uXCPjTUzTxL7ULra googleoff: snippet Skip to main content googleon: snippet Move content shift styles internal to boost performance scores\n\nFederal Funds Target Range - Upper Limit (DFEDTARU)\n\nObservations\n\n2026-12-09: 4.00 | Percent, Not Seasonally Adjusted | Daily,\n\n7-Day\n\nUpdated: Dec 9, 2026 7:01 AM CST\n\nNext Release Date: Dec 10, 2026\n\nObservations\n\n2026-12-09: 4.00\n\nUpdated: Dec 9, 2026 7:01 AM CST\n\nNext Release Date: Dec 10, 2026\n\n2026-12-09:\n\n4.00\n\n2026-12-08:\n\n4.00\n\n2026-12-07:\n\n4.00\n\n2026-12-06:\n\n4.00\n\n2026-12-05:\n\n4.00\n\nView All\n\nUnits:\n\nPercent,\n\nNot Seasonally Adjusted\n\nFrequency:\n\nDaily,\n\n7-Day\n\nFullscreen\n\nData in this graph are copyrighted. Please review the copyright information in the series notes before sharing.\n\nShare Graph\n\nCustom Graph Link\n\nEmbed in Website\n\nGraph Image Link\n\n/share-dropdown\n\nReact component; initialized with JS\n\nAccount Tools\n\nReact component; initialize"
+    },
+    {
+      "claim_id": "c_3M8K181J5M77SC1ZTWTCPVAM1Z",
+      "source_id": "s_01M9F670ADRHX0732JMWFHWXYQ",
+      "source_url": "https://www.federalreserve.gov/monetarypolicy/files/monetary20241218a1.pdf",
+      "source_sha256": "1f8e95fc793bcaeb4d059469cbdb98e8eb6666ce9f5ddd8c6aa6257fde1f0f0d",
+      "text": "The Federal Open Market Committee decided to lower the target range for the federal funds rate by 1/4 percentage point to 4-1/4 to 4-1/2 percent at its December 2024 meeting.",
+      "quote": "the Committee decided to lower the target range for the federal\nfunds rate by 1/4 percentage point to 4-1/4 to 4-1/2 percent.",
+      "quote_offset": 725,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T05:19:57.758651Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "Entity (FOMC/Committee), action (lower the target range by 1/4 percentage point to 4-1/4 to 4-1/2 percent) and date (December 18, 2024 release) all match the claim; no negation, date, quantity or scope mismatch.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "funds rate by 1/4 percentage point to 4-1/4 to 4-1/2 percent.",
+        "evidence_offset": 789
+      },
+      "quote_context": "EST December 18, 2024\nRecent indicators suggest that economic activity has continued to expand at a solid pace.\nSince earlier in the year, labor market conditions have generally eased, and the unemployment\nrate has moved up but remains low. Inflation has made progress toward the Committee\u2019s\n2 percent objective but remains somewhat elevated.\nThe Committee seeks to achieve maximum employment and inflation at the rate of\n2 percent over the longer run. The Committee judges that the risks to achieving its employment\nand inflation goals are roughly in balance. The economic outlook is uncertain, and the\nCommittee is attentive to the risks to both sides of its dual mandate.\nIn support of its goals, the Committee decided to lower the target range for the federal\nfunds rate by 1/4 percentage point to 4-1/4 to 4-1/2 percent. In considering the extent and timing\nof additional adjustments to the target range for the federal funds rate, the Committee will\ncarefully assess incoming data, the evolving outlook, and the balance of risks. The Committee\nwill continue reducing its holdings of Treasury securities and agency debt and agency\nmortgage\u2011backed securities. The Committee is strongly committed to supporting maximum\nemployment and returning inflation to its 2 percent objective.\nIn assessing the appropriate stance of monetary policy, the Committee will continue to\nmonitor the implications of "
+    },
+    {
+      "claim_id": "c_15ND7TWSS2C6S2DN4NYY8R1EV1",
+      "source_id": "s_01M9F670ADRHX0732JMWFHWXYQ",
+      "source_url": "https://www.federalreserve.gov/monetarypolicy/files/monetary20241218a1.pdf",
+      "source_sha256": "1f8e95fc793bcaeb4d059469cbdb98e8eb6666ce9f5ddd8c6aa6257fde1f0f0d",
+      "text": "The Federal Open Market Committee directed the Open Market Desk to maintain the federal funds rate in a target range of 4-1/4 to 4-1/2 percent effective December 19, 2024.",
+      "quote": "Undertake open market operations as necessary to maintain the federal funds rate\nin a target range of 4-1/4 to 4-1/2 percent.",
+      "quote_offset": 3190,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-10T05:19:57.758651Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states that, effective December 19, 2024, the FOMC directs the Desk to undertake open market operations to maintain the federal funds rate in a target range of 4-1/4 to 4-1/2 percent, matching the claim's entity, action, range, and effective date.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Effective December 19, 2024, the Federal Open Market Committee directs the Desk to:\no Undertake open market operations as necessary to maintain the federal funds rate\nin a target range of 4-1/4 to 4-1/2 percent.",
+        "evidence_offset": 3104
+      },
+      "quote_context": " the following decisions to implement the monetary policy stance\nannounced by the Federal Open Market Committee in its statement on December 18, 2024:\n\u2022 The Board of Governors of the Federal Reserve System voted unanimously to lower the\ninterest rate paid on reserve balances to 4.4 percent, effective December 19, 2024.\n\u2022 As part of its policy decision, the Federal Open Market Committee voted to direct the Open\nMarket Desk at the Federal Reserve Bank of New York, until instructed otherwise, to\nexecute transactions in the System Open Market Account in accordance with the following\ndomestic policy directive:\n\"Effective December 19, 2024, the Federal Open Market Committee directs the Desk to:\no Undertake open market operations as necessary to maintain the federal funds rate\nin a target range of 4-1/4 to 4-1/2 percent.\no Conduct standing overnight repurchase agreement operations with a minimum bid\nrate of 4.5 percent and with an aggregate operation limit of $500 billion.\no Conduct standing overnight reverse repurchase agreement operations at an\noffering rate of 4.25 percent and with a per-counterparty limit of $160 billion per\nday. Setting this rate at the bottom of the target range for the federal funds rate is\nintended to support effective monetary policy implementation and the smooth\nfunctioning of short-term funding markets.\no Roll over at auction the amount of principal payment"
+    }
+  ],
+  "answer": {
+    "text": "The Federal Open Market Committee set the federal funds target range at 4\u20111/4 to 4\u20111/2 percent at its December 2024 meeting. [c_3M8K181J5M77SC1ZTWTCPVAM1Z][c_15ND7TWSS2C6S2DN4NYY8R1EV1]\n\nTwo figures in this answer come from a single source each.",
+    "word_count": 22,
+    "cited_claim_ids": [
+      "c_3M8K181J5M77SC1ZTWTCPVAM1Z",
+      "c_15ND7TWSS2C6S2DN4NYY8R1EV1"
+    ],
+    "stripped_citations": 0,
+    "sentences": [
+      {
+        "index": 1,
+        "text": "The Federal Open Market Committee set the federal funds target range at 4\u20111/4 to 4\u20111/2 percent at its December 2024 meeting. [c_3M8K181J5M77SC1ZTWTCPVAM1Z][c_15ND7TWSS2C6S2DN4NYY8R1EV1]",
+        "markers": [
+          "c_3M8K181J5M77SC1ZTWTCPVAM1Z",
+          "c_15ND7TWSS2C6S2DN4NYY8R1EV1"
+        ],
+        "class": "cited"
+      }
+    ],
+    "appended": [
+      "Two figures in this answer come from a single source each."
+    ],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": {
+    "conclusion": null,
+    "cited": 1,
+    "uncited": 0,
+    "conflict_sentences": 0,
+    "sentences": 1,
+    "corroboration": {
+      "c_4HXYP78X50VV0J70HRA6MPW55M": "single_source",
+      "c_3M8K181J5M77SC1ZTWTCPVAM1Z": "single_source",
+      "c_15ND7TWSS2C6S2DN4NYY8R1EV1": "single_source"
+    },
+    "single_source": [
+      "c_3M8K181J5M77SC1ZTWTCPVAM1Z",
+      "c_15ND7TWSS2C6S2DN4NYY8R1EV1"
+    ],
+    "corroborated": [],
+    "conflicted": [],
+    "unresolved": [],
+    "appended": [
+      "Two figures in this answer come from a single source each."
+    ]
+  },
+  "breadth": {
+    "status": "no_new_sources",
+    "queries": [
+      "The Federal Open Market Committee directed the Open Market Desk to maintain the federal funds rate in a target range of 4-1/4 to 4-1/ 2024",
+      "The Federal Open Market Committee directed the Open Market Desk to maintain the federal funds rate in a target range of 4-1/4 to 4-1/ 2024 different figure",
+      "The Federal Open Market Committee decided to lower the target range for the federal funds rate by 1/ December 2024",
+      "The Federal Open Market Committee decided to lower the target range for the federal funds rate by 1/ December 2024 different figure"
+    ],
+    "fetched": 0,
+    "new_claims": 0,
+    "skipped_reason": "",
+    "targets": [
+      "c_15ND7TWSS2C6S2DN4NYY8R1EV1",
+      "c_3M8K181J5M77SC1ZTWTCPVAM1Z"
+    ],
+    "overflow": 1,
+    "fetch_attempts": 0,
+    "fetch_overflow": 0,
+    "fetch_refused": 0,
+    "fetch_failures": 0,
+    "search_failures": 4,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 0,
+    "target_outcomes": [
+      {
+        "claim_id": "c_15ND7TWSS2C6S2DN4NYY8R1EV1",
+        "reason": "uncorroborated_numeric",
+        "outcome": "no_new_sources",
+        "corroborating": [],
+        "sources": 1
+      },
+      {
+        "claim_id": "c_3M8K181J5M77SC1ZTWTCPVAM1Z",
+        "reason": "uncorroborated_numeric",
+        "outcome": "no_new_sources",
+        "corroborating": [],
+        "sources": 1
+      }
+    ]
+  },
+  "qualitative": {
+    "status": "no candidates",
+    "reason": "",
+    "candidates": 0,
+    "judged": 0,
+    "leftovers": 0,
+    "contradictions": 0,
+    "judgements": []
+  }
+}

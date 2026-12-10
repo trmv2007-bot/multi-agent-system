@@ -332,6 +332,14 @@ dashboard in Chromium. Nothing in CI touches the network or needs a key.
   sentence, which invents an uncited fragment; and a figure inside a sentence
   with no marker is counted as uncited only as part of that sentence, not as a
   figure.
+- **A quote can be a fragment that omits the period the claim attaches to
+  it.** Phase 17's audit found claims and sentences dated by a document's
+  header or a table heading while the quoted words carried no date, and a
+  sentence that applied its own date to an undated figure. The answer now
+  carries a deterministic caveat naming how many cited claims' periods their
+  quotes do not contain; it does not rewrite the sentence, because the date is
+  often correct and deleting it would invent a different fact. See
+  `docs/CONTRACTS.md` §13c.
 - **The gateway is the only model route.** The default role chains contain only
   the gateway (`pooled-model` first, `pooled-deepseek` second). The Ollama
   adapter exists but is disabled unless `MAS_OLLAMA_ENABLED=true` and a role
