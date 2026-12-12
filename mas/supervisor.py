@@ -136,7 +136,7 @@ class CallRecord(BaseModel):
         tail = {
             "failed": " — no link answered",
             "repaired": " — repaired",
-            "ok": " — answered",
+            "ok": "",
         }[self.outcome]
         return f"{self.role}: {detail}{tail}"
 
