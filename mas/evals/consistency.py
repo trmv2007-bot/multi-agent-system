@@ -175,30 +175,38 @@ def _substituted_scripts(
 ) -> dict[str, list[Mapping[str, Any]]]:
     """Fill ``{{a}}``, ``{{b}}``... with the claim markers the fixture created.
 
-    The substitution walks the whole payload, because a repair reply carries its
-    sentence inside ``sentences[].text`` rather than at the top level.
+    Only the two positions a case scripts are substituted: a writer reply's
+    ``text`` and a numeric repair reply's ``sentences[].text``. The keys and
+    indexes of a payload are left alone, so a placeholder can never rename a
+    control field.
     """
     markers = {
         chr(ord("a") + index): f"[{claim.claim_id}]" for index, claim in enumerate(claims)
     }
 
-    def fill(value: Any) -> Any:
-        if isinstance(value, str):
-            for key, marker in markers.items():
-                value = value.replace(f"{{{{{key}}}}}", marker)
-            return value
-        if isinstance(value, list):
-            return [fill(item) for item in value]
-        if isinstance(value, dict):
-            return {key: fill(item) for key, item in value.items()}
+    def fill_text(value: str) -> str:
+        for key, marker in markers.items():
+            value = value.replace(f"{{{{{key}}}}}", marker)
         return value
 
-    substituted: dict[str, list[Mapping[str, Any]]] = {}
-    for role, steps in scripts.items():
-        substituted[role] = [
-            {**step, "payload": fill(dict(step.get("payload", {})))} for step in steps
-        ]
-    return substituted
+    def substituted_step(step: Mapping[str, Any]) -> Mapping[str, Any]:
+        payload = dict(step.get("payload", {}))
+        if isinstance(payload.get("text"), str):
+            payload["text"] = fill_text(payload["text"])
+        sentences = payload.get("sentences")
+        if isinstance(sentences, list):
+            payload["sentences"] = [
+                {**item, "text": fill_text(item["text"])}
+                if isinstance(item, dict) and isinstance(item.get("text"), str)
+                else item
+                for item in sentences
+            ]
+        return {**step, "payload": payload}
+
+    return {
+        call_type: [substituted_step(step) for step in steps]
+        for call_type, steps in scripts.items()
+    }
 
 
 def _build_claims(fixture: _Fixture, specs: Sequence[Mapping[str, Any]]) -> None:
