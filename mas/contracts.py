@@ -198,6 +198,33 @@ class _Payload(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class LinkReportPayload(_Payload):
+    """One link of one model call, as the run state records it.
+
+    Additive in phase 23: the terminal trace event carries the same account the
+    run state and the CLI show, so none of the three can disagree.
+    """
+
+    provider: str
+    model: str
+    kind: str = ""
+    attempts: int = Field(default=0, ge=0)
+    retried: bool = False
+    skipped: bool = False
+    served: bool = False
+    reason: str = ""
+
+
+class ModelCallPayload(_Payload):
+    """One model call that did not go cleanly, for a terminal trace event."""
+
+    role: str
+    outcome: str
+    attempts: int = Field(default=0, ge=0)
+    last_kind: str = ""
+    links: list[LinkReportPayload] = Field(default_factory=list)
+
+
 class RunStartedPayload(_Payload):
     mode: str
     input_digest: str
@@ -214,11 +241,18 @@ class RunFinishedPayload(_Payload):
     # Phase 22 (additive): the stable codes behind ``status == "degraded"``,
     # so the terminal trace names the cause instead of only the badge.
     degraded_causes: list[str] = Field(default_factory=list)
+    # Phase 23 (additive): every role call that retried, skipped a link or
+    # fell back. Empty on a run whose first link always answered.
+    model_calls: list[ModelCallPayload] = Field(default_factory=list)
 
 
 class RunFailedPayload(_Payload):
     kind: str
     message: str
+    # Phase 23 (additive): the same account ``run.failed`` carries in its
+    # message, structured, so a reader can tell which link failed and why
+    # without parsing prose.
+    model_calls: list[ModelCallPayload] = Field(default_factory=list)
 
 
 class RunCancelledPayload(_Payload):
@@ -277,6 +311,22 @@ class ModelFailurePayload(_Payload):
     model: str
     kind: str
     attempts: int = Field(ge=1)
+    fell_back_to: str | None = None
+
+
+class ModelSkipPayload(_Payload):
+    """A link the breaker removed from this call's chain, before it was tried.
+
+    Additive in phase 23. ``kind`` is the last failure the breaker saw on that
+    link; ``attempts`` are always zero, which is why this is its own event
+    rather than a ``model.failure`` with a relaxed count.
+    """
+
+    role: str
+    provider: str
+    model: str
+    kind: str
+    reason: str = ""
     fell_back_to: str | None = None
 
 
@@ -578,6 +628,7 @@ class SearchShapedRetryResultPayload(_Payload):
 
 class AnswerDeltaPayload(_Payload):
     text: str
+
 
 class AnswerFinalPayload(_Payload):
     text: str
@@ -922,6 +973,11 @@ class ModelFailureEvent(RunEvent):
     payload: ModelFailurePayload
 
 
+class ModelSkipEvent(RunEvent):
+    kind: Literal["model.skip"] = "model.skip"
+    payload: ModelSkipPayload
+
+
 class ToolCallEvent(RunEvent):
     kind: Literal["tool.call"] = "tool.call"
     payload: ToolCallPayload
@@ -1133,6 +1189,7 @@ KnownEvent = Annotated[
     | ModelResponseEvent
     | ModelRetryEvent
     | ModelFailureEvent
+    | ModelSkipEvent
     | ToolCallEvent
     | ToolResultEvent
     | SourceCapturedEvent

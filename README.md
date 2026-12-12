@@ -174,6 +174,20 @@ Every model call goes through one supervisor, and the run shares one budget.
   exhausted, the call raises `SupervisorError` with a failure kind and the run
   ends with `run.failed` and that kind. The system never invents prose to cover
   a model that did not answer.
+- **An empty run says which link failed.** Every role that produces something
+  has two links. A capacity fault (429, 503, timeout, connection reset, or a
+  200 whose content is empty while the reasoning hit the output cap) moves to
+  the role's second link; a link whose breaker is open is recorded as skipped
+  rather than silently dropped. `RunState.model_calls`, the CLI's `MODEL
+  CHAINS` section, a failure note and the terminal event all carry the same
+  account: role, link, error class, attempts and whether it was retried. A
+  fallback makes the run named, not degraded: a complete answer from link 2 is
+  still `ok`.
+- **`mas doctor` answers "would a run come back empty right now?"** It prints
+  every role's links, the model each resolves to and the last error class each
+  probe saw, using at most one tiny completion per distinct link. A role with
+  fewer than two links, two identical links, or every link failing is a failed
+  check. See `docs/CONTRACTS.md` §13j.
 - **What is tested offline.** The `providers` suite scripts every fault class
   through the real supervisor and asserts the trace: retries, `Retry-After`,
   breakers, the repair call, the typed failure and the absence of a fabricated

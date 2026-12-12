@@ -37,7 +37,9 @@ def _settings(tmp_path: Path, *, key: str = SECRET, provider: str = "gateway") -
     )
 
 
-def _transport(*, blocked: bool = False, statuses: Mapping[str, int] | None = None) -> httpx.MockTransport:
+def _transport(
+    *, blocked: bool = False, statuses: Mapping[str, int] | None = None
+) -> httpx.MockTransport:
     statuses = statuses or {}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -119,7 +121,9 @@ def test_a_blocked_search_exits_one_and_names_every_provider(tmp_path: Path) -> 
     assert "research runs will fail: search" in report.render()
 
 
-def test_one_blocked_provider_and_one_serving_stays_green_and_names_the_block(tmp_path: Path) -> None:
+def test_one_blocked_provider_and_one_serving_stays_green_and_names_the_block(
+    tmp_path: Path,
+) -> None:
     report = run_doctor(
         _settings(tmp_path),
         gateway_caller=_answered,
@@ -197,7 +201,9 @@ def test_a_damaged_cache_index_exits_one(tmp_path: Path) -> None:
     settings = _settings(tmp_path)
     ledger = tmp_path / "ledger"
     ledger.mkdir(parents=True)
-    (ledger / "cache.jsonl").write_text('{"url": "https://example.test/a"}\nnot json\n', encoding="utf-8")
+    (ledger / "cache.jsonl").write_text(
+        '{"url": "https://example.test/a"}\nnot json\n', encoding="utf-8"
+    )
     report = run_doctor(
         settings,
         gateway_caller=_answered,
@@ -259,3 +265,104 @@ def test_the_cli_returns_the_reports_exit_code(
     out = capsys.readouterr().out
     assert "mas doctor" in out
     assert "everything a research run needs works" in out
+
+
+def _model_probe(settings: Settings, link: Any, timeout_s: float) -> tuple[str, str, str]:
+    """The gateway answers on one model and throttles the other."""
+    del settings, timeout_s
+    if link.model == "pooled-model":
+        return "fail", "rate_limit", "gateway HTTP 429 (rate_limit): all keys cooling"
+    return "ok", "", "answered as pooled-deepseek"
+
+
+def test_every_role_chain_is_printed_with_its_links_and_last_error(tmp_path: Path) -> None:
+    report = run_doctor(
+        _settings(tmp_path),
+        gateway_caller=_answered,
+        link_prober=_model_probe,
+        search_transport=_transport(),
+        importer=_absent,
+    )
+    assert {check.name: check.status for check in report.checks}["chains"] == "ok"
+    assert len(report.chains) == 8
+    assert all(len(chain.links) == 2 for chain in report.chains)
+    rendered = report.render()
+    assert "CHAINS" in rendered
+    assert "gateway:pooled-model rate_limit" in rendered
+    assert "gateway:pooled-deepseek ok" in rendered
+    chains = next(check for check in report.checks if check.name == "chains")
+    assert "a link failed but a later one answered" in chains.detail
+    assert "would come back empty" not in chains.detail
+
+
+def test_a_role_with_one_link_is_a_failed_chain_and_says_would_come_back_empty(
+    tmp_path: Path,
+) -> None:
+    base = load_settings(environ={}, env_file=None)
+    roles: dict[str, list[dict[str, Any]]] = {
+        role: [link.model_dump() for link in links] for role, links in base.roles.items()
+    }
+    roles["write"] = [{"provider": "gateway", "model": "pooled-model"}]
+    settings = load_settings(
+        environ={
+            "MAS_PROVIDER": "gateway",
+            "MAS_GATEWAY__BASE_URL": "http://fixture.test/v1",
+            "MAS_GATEWAY__API_KEY": SECRET,
+            "MAS_TRACE_DIR": str(tmp_path / "traces"),
+            "MAS_LEDGER_DIR": str(tmp_path / "ledger"),
+            "MAS_STATE_DIR": str(tmp_path / "state"),
+        },
+        env_file=None,
+        roles=roles,
+    )
+    report = run_doctor(
+        settings,
+        gateway_caller=_answered,
+        link_prober=_model_probe,
+        search_transport=_transport(),
+        importer=_absent,
+    )
+    assert report.exit_code == 1
+    assert [check.name for check in report.failures] == ["chains"]
+    chains = next(check for check in report.checks if check.name == "chains")
+    assert "write: one link only" in chains.detail
+    assert "would come back empty" in chains.detail
+
+
+def test_a_role_whose_every_link_failed_is_the_empty_run_the_doctor_exists_to_catch(
+    tmp_path: Path,
+) -> None:
+    report = run_doctor(
+        _settings(tmp_path),
+        gateway_caller=_answered,
+        link_prober=lambda settings, link, timeout_s: (
+            "fail",
+            "rate_limit",
+            "gateway HTTP 429",
+        ),
+        search_transport=_transport(),
+        importer=_absent,
+    )
+    assert report.exit_code == 1
+    assert [check.name for check in report.failures] == ["chains"]
+    chains = next(check for check in report.checks if check.name == "chains")
+    assert "every link failed" in chains.detail
+
+
+def test_the_chains_check_does_not_run_without_a_key_and_keeps_one_failure(
+    tmp_path: Path,
+) -> None:
+    def explode(*args: Any) -> tuple[str, str, str]:
+        raise AssertionError("a link must not be probed when the gateway check failed")
+
+    report = run_doctor(
+        _settings(tmp_path, key=""),
+        gateway_caller=_answered,
+        link_prober=explode,
+        search_transport=_transport(),
+        importer=_absent,
+    )
+    assert [check.name for check in report.failures] == ["gateway"]
+    chains = next(check for check in report.checks if check.name == "chains")
+    assert chains.status == "skip"
+    assert "not probed" in chains.detail

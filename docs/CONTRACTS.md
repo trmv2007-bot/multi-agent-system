@@ -52,8 +52,8 @@ for a run no live writer holds and no terminal event closed. Section 15.
 | kind | payload fields | meaning |
 | --- | --- | --- |
 | `run.started` | `mode`, `input_digest`, `allow_computer?` | A run was created. `input_digest` is the SHA-256 of the input. `allow_computer` (additive, default false) is the permission the run was created with. |
-| `run.finished` | `status`, `duration_ms`, `cost_usd?` | The run completed. `status` is the run's own word for it (`ok`, `degraded`, ...). |
-| `run.failed` | `kind`, `message` | The run ended in a typed failure. `kind` is the failure taxonomy value. |
+| `run.finished` | `status`, `duration_ms`, `cost_usd?`, `degraded_causes?`, `model_calls?` | The run completed. `status` is the run's own word for it (`ok`, `degraded`, ...); `degraded_causes` (additive, phase 22) names each cause code; `model_calls` (additive, phase 23) is the same per-role chain account the CLI prints, empty when every first link answered. |
+| `run.failed` | `kind`, `message`, `model_calls?` | The run ended in a typed failure. `kind` is the failure taxonomy value; `model_calls` (additive, phase 23) says which role, which links, which error class and whether a link was retried, so an empty run is never silent. |
 | `run.cancelled` | `by` | A person or the supervisor cancelled the run. |
 | `phase.started` | `phase` | A named phase began. |
 | `phase.finished` | `phase`, `ok`, `duration_ms` | That phase ended. |
@@ -61,6 +61,7 @@ for a run no live writer holds and no terminal event closed. Section 15.
 | `model.response` | `role`, `provider`, `model`, `attempt`, `latency_ms`, `prompt_tokens`, `completion_tokens`, `cost_usd?`, `outcome`, `text_sha256?`, `prompt_sha256?` | A usable answer arrived. `outcome` is `ok` or `repaired` (a JSON repair attempt produced it). `text_sha256` addresses the reply text under `<trace_dir>/objects/<sha256>.txt`; `prompt_sha256` addresses the messages that produced it. Both are additive: a reader that ignores them loses replay, not comprehension. |
 | `model.retry` | `role`, `provider`, `model`, `attempt`, `kind`, `delay_ms` | Attempt `attempt` failed with `kind`; the supervisor will wait `delay_ms` and try again. |
 | `model.failure` | `role`, `provider`, `model`, `kind`, `attempts`, `fell_back_to?` | This provider/model link is exhausted. `attempts` counts attempts made on the link; `fell_back_to` names the next link (`provider`, or `provider:model` when the next link is the same provider with a different model), or is null. |
+| `model.skip` | `role`, `provider`, `model`, `kind`, `reason`, `fell_back_to?` | Additive in phase 23. The breaker removed this link from the call before any attempt was made; `kind` is the last failure the breaker saw and `reason` is `circuit open for provider:model`. This is the event Q4 could not show: a two-link chain had been reduced to one. |
 | `tool.call` | `tool`, `effect`, `args_digest` | A tool is about to run. `effect` is its side-effect class; `args_digest` is the SHA-256 of the arguments. |
 | `tool.result` | `tool`, `ok`, `duration_ms`, `bytes` | The tool returned. `bytes` is the size of its serialised result. |
 | `source.captured` | `source_id`, `url`, `status`, `sha256`, `bytes` | A fetch was persisted as an immutable snapshot. `sha256` addresses the stored text. |
@@ -292,10 +293,13 @@ there is no third outcome and no partial answer.
   failures open a `(provider, model)` link for the cooldown; the next call is a
   single half-open probe and a success closes it. A quality fault is proof the
   provider is up and resets the count.
-* **Skipped links emit no `model.*` event.** An open breaker or an exhausted
-  deadline means no attempt was made, and `model.request` is written only
-  before a real attempt. `Supervisor.health().skipped_open` counts the skips.
-  Adding a `model.skipped` kind would be a deliberate contract change.
+* **Skipped links are recorded as `model.skip` (phase 23).** An open breaker or
+  an exhausted deadline means no attempt was made, and `model.request` is
+  written only before a real attempt. Until phase 23 the skip existed only in
+  `Supervisor.health().skipped_open`, which is why Q4's trace could not show that
+  validate's first link was gone. The event names the role, the link, the
+  breaker's last kind and where the chain went next; the same skip is a
+  `LinkRecord` on the run's `model_calls` account.
 * **The default route is the gateway.** `pooled-model` is the first link of the
   heavy roles and `pooled-deepseek` the second and the first link for `repair`
   and `classify`. No local model is in a default chain and the Ollama adapter is
@@ -1221,6 +1225,56 @@ a zero-violation run makes none. The comparator is only as good as the claim
 text and quote: a claim that already miscopied its quote supports the miscopy.
 Dates are deliberately out of scope here; the period check owns them.
 
+## 13j. Role chains and the empty-run account (phase 23, additive)
+
+Round 2 of the audit measured three empty first attempts out of eight and one
+question that never answered at all. Its Q4 trace shows why: the validate role
+configured `pooled-deepseek -> pooled-model`, but `pooled-deepseek`'s breaker had
+opened on the extract role seconds earlier. The supervisor skipped it without an
+event, tried `pooled-model` three times, and the run failed saying "3 attempt(s)
+on gateway:pooled-model". The chain *was* consulted; the account could not say
+so, and a skipped link looked identical to a chain that never had one.
+
+**Two links, per role, checked per role.** Every role that can be asked to
+produce something (`research`, `analyze`, `extract`, `write`, `validate`,
+`repair`, `classify`, `computer`) resolves to two distinct links by default.
+A capacity fault on link 1 — `rate_limit`, `server_error`, a timeout, a
+connection reset, or a 200 whose `content` is empty while `reasoning_content`
+holds the text and `finish_reason` is `length` — moves the same role to link 2.
+The reasoning-only 200 is classified `output_limit` and is a **capacity** fault:
+it does not spend the repair call, because re-asking the model that just spent
+its whole output budget on reasoning is the next link's job. The tests are
+per role (`tests_v2/test_role_chains.py`), not one supervisor test standing in
+for all of them.
+
+**The account has one shape everywhere.** `Supervisor` records every call that
+retried, skipped a link, fell back or gave up as a `CallRecord` with a
+`LinkRecord` per link: provider, model, last kind, attempts, `retried`,
+`skipped`, `served`, reason. A call whose first link answered first time leaves
+no record. `RunContext.sync_counters` copies the records onto
+`RunState.model_calls`; the engine writes them into `run.finished` /
+`run.failed`; the CLI prints a `MODEL CHAINS` section and a `models` row; a
+failed run also gets one `models: ...` note per distinct call. A failed node
+that needed the model and lost every link raises
+`run.failed.kind = "model_unavailable"` (extract/validate) or the supervisor's
+last kind (write and any other `SupervisorError`) — never a bare exception class.
+
+**A fallback is not degraded.** A model that answered through link 2 is a step
+that failed and was worked around, which is the phase-22 definition of
+`degraded`. Phase 23 deliberately does **not** add it as a degraded cause: the
+degraded word means "the answer is thinner than it should be", and every run
+during a gateway outage would otherwise be branded degraded even when the answer
+is complete. The fallback is on `model_calls` instead, named and countable, and
+the answer's own status stays `ok`.
+
+**`mas doctor` answers the empty-run question before a run spends time.**
+`DoctorReport.chains` has one `ChainHealth` per configured role: the links, the
+model each resolves to, and the state the last probe saw (`ok` or the error
+kind). Two distinct links are probed once each (one token, at most
+`GATEWAY_CALL_TIMEOUT_S`); no run is spent. A role with fewer than two links,
+two identical links, or every link failing is a failed `chains` check, and the
+summary says a research run will fail.
+
 ## 14. The explicit runtime: nodes, state, resume, cancel, replay
 
 Phase 3 replaced the graph framework with a list of nodes and one persisted
@@ -1236,7 +1290,7 @@ and never write SQLite; the engine owns persistence.
 **The state is typed and round-trips through JSON.** `RunState` carries
 `run_id, mode, question, phase, status, sources, claims, answer, error,
 counters, started_at, updated_at, completed_nodes, cancel_requested` and a few
-additive fields (`degraded`, `notes`, `queries`). `status` is
+additive fields (`degraded`, `notes`, `queries`, `model_calls`). `status` is
 `running | succeeded | failed | cancelled`, plus the API's two additive values
 `queued | interrupted` (section 15). Unknown fields are preserved and every
 field but `run_id` has a default, so a state written by a later build loads here
@@ -1293,10 +1347,11 @@ and the state says `cancelled` only after the node it was in has returned.
 
 **Failure.** A node exception persists `status=failed`, `error="<node>: ..."`
 and a failed node row, emits `phase.finished{ok:false}` and `run.failed{kind,
-message}`, and raises `RunFailed(run_id, node, message, kind, cause, state)`.
-`run.failed` is the last event of that trace. `kind` is the supervisor's failure
-kind for a `SupervisorError`, `replay_exhausted` for replay, and the exception
-type name otherwise.
+message, model_calls}`, and raises `RunFailed(run_id, node, message, kind, cause,
+state)`. `run.failed` is the last event of that trace. `kind` is the supervisor's
+failure kind for a `SupervisorError`, `model_unavailable` when every item a
+phase needed the model for lost every link, `replay_exhausted` for replay, and
+the exception type name otherwise.
 
 **Replay is against what happened.** The supervisor stores every response text
 once under `<trace_dir>/objects/<sha256>.txt` and puts `text_sha256` and
@@ -1722,3 +1777,9 @@ served. Phase 22 inverts both.
 The CLI status row names every cause and never prints a bare `degraded`,
 `FinishNode` writes a note naming them, and `run.finished` carries the codes in
 its `degraded_causes` payload.
+
+A model call that answered through a later link is **not** a degraded cause
+(phase 23). It is a worked-around step, but branding a complete answer degraded
+because the gateway throttled link 1 would take the word back to meaning "the
+gateway was busy". The fallback lives on `RunState.model_calls`, the CLI's
+`MODEL CHAINS` section and the terminal event's `model_calls` payload.

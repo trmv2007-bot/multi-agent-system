@@ -100,8 +100,10 @@ sequenceDiagram
    supervisor with a role name; the supervisor picks the role's link chain,
    retries only transient faults, repairs a quality fault once, counts the call
    against the run budget, and writes `model.request` / `model.response` /
-   `model.retry` / `model.failure`. A skipped link (open breaker, exhausted
-   deadline) writes nothing, because no attempt was made.
+   `model.retry` / `model.failure`. A link the breaker removes before any
+   attempt (open breaker, exhausted deadline) writes `model.skip` and a
+   `LinkRecord` on the run's `model_calls` account, so a two-link chain reduced
+   to one never looks like a chain that was configured with one.
 4. **World effects.** A node touches the web or the desktop only through the
    registry. The registry checks permissions before validation, writes
    `tool.call` immediately before the callable runs and exactly one
@@ -110,8 +112,9 @@ sequenceDiagram
    verdicts in the ledger before the answer is written. The answer event names
    the claims and sources it used.
 6. **End.** Exactly one terminal event closes the run: `run.finished` (with its
-   own status word, `ok` or `degraded`, and the cause codes behind `degraded`
-   in `degraded_causes`), `run.failed` (with the failure kind) or
+   own status word, `ok` or `degraded`, the cause codes behind `degraded` in
+   `degraded_causes`, and the per-role chain account in `model_calls`),
+   `run.failed` (with the failure kind and the same account) or
    `run.cancelled`. No event may follow it. A trace with no terminal event is an
    open or crashed run, and a reader must present it as running or interrupted.
 

@@ -48,6 +48,7 @@ from mas.runtime.engine import (
 from mas.runtime.research import DEFAULT_MAX_SOURCES, research_graph
 from mas.runtime.state import RunState
 from mas.settings import Settings, load_settings
+from mas.supervisor import model_account_lines
 from mas.tools.search import DEFAULT_PROBE_QUERY
 from mas.trace import RunNotFoundError as TraceRunNotFoundError
 from mas.trace import TraceStore
@@ -199,9 +200,7 @@ def _parser() -> argparse.ArgumentParser:
     runs_parser = subparsers.add_parser("runs", help="list runs")
     runs_parser.add_argument("--limit", type=int, default=20)
 
-    cache_parser = subparsers.add_parser(
-        "cache", help="inspect and prune the source cache"
-    )
+    cache_parser = subparsers.add_parser("cache", help="inspect and prune the source cache")
     cache_commands = cache_parser.add_subparsers(dest="cache_command", required=True)
     stats_parser = cache_commands.add_parser(
         "stats", help="object count and bytes, the capture range, missing objects"
@@ -672,6 +671,7 @@ def _print_report(settings: Settings, run_id: str, trace: TraceStore, store: Run
     verdicts = ledger_summary.by_verdict
     print("")
     print(_table(("FIELD", "VALUE"), _report_rows(state, verdicts)))
+    _print_model_chains(state)
     tokens = f"{summary.prompt_tokens:,} prompt / {summary.completion_tokens:,} completion"
     cost = (
         f"${summary.cost_usd:.4f} ({tokens} tokens)"
@@ -753,9 +753,7 @@ def _completeness_row(state: RunState) -> str:
     if report.conclusion is not None:
         parts.append(f"conclusion {report.conclusion}")
         if report.unresolved:
-            parts.append(
-                f"{len(report.unresolved)} disagreement(s) named in the final line"
-            )
+            parts.append(f"{len(report.unresolved)} disagreement(s) named in the final line")
     if report.period_flags:
         parts.append(f"{len(report.period_flags)} period flag(s)")
     if report.quantity_flags:
@@ -792,6 +790,10 @@ def status_line(state: RunState) -> str:
     qualifiers: list[str] = []
     if state.partial:
         qualifiers.append("partial")
+    if state.status == "failed":
+        roles = sorted({record.role for record in state.model_calls if record.outcome == "failed"})
+        if roles:
+            qualifiers.append(f"no link left for {', '.join(roles)}")
     if state.degraded:
         labels = "; ".join(cause.label for cause in state.degraded_causes)
         qualifiers.append(f"degraded: {labels}" if labels else "degraded")
@@ -857,8 +859,40 @@ def _report_rows(
     completeness = _completeness_row(state)
     if completeness:
         rows.append(("completeness", completeness))
+    models = _model_row(state)
+    if models:
+        rows.append(("models", models))
     rows.append(("answer", answer_text))
     return rows
+
+
+def _print_model_chains(state: RunState) -> None:
+    """The per-role account: which link answered, which failed, which was skipped."""
+    lines = model_account_lines(state.model_calls)
+    if not lines:
+        return
+    print("")
+    print("MODEL CHAINS")
+    for line in lines:
+        print(f"- {line}")
+
+
+def _model_row(state: RunState) -> str:
+    """How the role chains behaved, or ``""`` when every first link answered."""
+    if not state.model_calls:
+        return ""
+    failed = sum(1 for record in state.model_calls if record.outcome == "failed")
+    fell_back = sum(
+        1
+        for record in state.model_calls
+        if record.outcome != "failed" and any(link.kind or link.skipped for link in record.links)
+    )
+    parts: list[str] = []
+    if fell_back:
+        parts.append(f"{fell_back} call(s) needed more than one attempt")
+    if failed:
+        parts.append(f"{failed} call(s) with no link left")
+    return ", ".join(parts)
 
 
 def _print_build_report(
@@ -1025,8 +1059,7 @@ def _cache_prune(settings: Settings, cache: SourceCache, args: argparse.Namespac
     )
     objects = f"{report.candidate_objects} object(s)"
     entries = (
-        f"{report.candidate_entries} index "
-        f"entr{'y' if report.candidate_entries == 1 else 'ies'}"
+        f"{report.candidate_entries} index entr{'y' if report.candidate_entries == 1 else 'ies'}"
     )
     if dry_run:
         print(

@@ -32,6 +32,7 @@ from mas.contracts import age_words, format_ts, new_run_id, utc_now
 from mas.ledger.models import ConflictRecord
 from mas.runtime.completeness import CompletenessReport, FidelityReport
 from mas.runtime.consistency import QualitativeReport
+from mas.supervisor import CallRecord
 from mas.tools.provider_health import ProviderDeferral
 from mas.tools.search import SearchAttempt, SearchOutcome, SearchState
 
@@ -281,6 +282,7 @@ class BreadthReport(BaseModel):
 
 class Counters(BaseModel):
     """Everything the CLI and the report need without re-reading the trace."""
+
     model_config = ConfigDict(extra="allow")
 
     model_calls: int = Field(default=0, ge=0)
@@ -492,9 +494,7 @@ class SearchReport(BaseModel):
         self.rotations = sum(1 for item in self.queries if item.rotated)
         self.served = sum(1 for item in self.queries if item.state == "ok")
         self.no_results = sum(1 for item in self.queries if item.state == "no_results")
-        self.unavailable = sum(
-            1 for item in self.queries if item.state == "search_unavailable"
-        )
+        self.unavailable = sum(1 for item in self.queries if item.state == "search_unavailable")
         return record
 
     def line(self) -> str:
@@ -503,9 +503,7 @@ class SearchReport(BaseModel):
             return ""
         count = len(self.queries)
         parts = [f"{count} quer{'y' if count == 1 else 'ies'}"]
-        served_by = [
-            f"{item.provider} {item.served}" for item in self.providers if item.served
-        ]
+        served_by = [f"{item.provider} {item.served}" for item in self.providers if item.served]
         if served_by:
             parts.append("served by " + ", ".join(served_by))
         if self.no_results:
@@ -608,6 +606,13 @@ class RunState(BaseModel):
     """
     fidelity: FidelityReport | None = None
     """What the numeric check found and what the one repair call did (phase 22)."""
+    model_calls: list[CallRecord] = Field(default_factory=list)
+    """Every model call that retried, skipped a link, fell back or gave up.
+
+    Empty when every role's first link answered first time. Phase 23: a run
+    that ends with no answer must say which role, which links, which error
+    class and whether the link was retried, without a reader opening the trace.
+    """
     partial: bool = False
     """True when a captured source was not analysed.
 

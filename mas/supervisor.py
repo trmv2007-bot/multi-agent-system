@@ -78,6 +78,89 @@ _EXCERPT_CHARS: Final = 1200
 _TRUNCATED_FINISH_REASONS: Final[frozenset[str]] = frozenset({"length", "max_tokens"})
 
 
+class LinkRecord(BaseModel):
+    """One link of one role's chain, as this run experienced it.
+
+    A link that answered on its first attempt is recorded with an empty
+    ``kind``. A link that failed and fell back keeps the kind it failed with.
+    A link whose circuit was open before the call was made is ``skipped`` with
+    zero attempts and the kind the breaker last saw; that distinction is the
+    one the Q4 audit needed and could not see: a chain reduced to one link
+    looked exactly like a chain that was never configured with two.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider: str
+    model: str
+    kind: str = ""
+    attempts: int = Field(default=0, ge=0)
+    retried: bool = False
+    skipped: bool = False
+    served: bool = False
+    reason: str = ""
+
+    @property
+    def label(self) -> str:
+        return f"{self.provider}:{self.model}"
+
+    def line(self) -> str:
+        """One line a person can read without the trace."""
+        if self.skipped:
+            return f"{self.label} skipped (circuit open; last {self.kind or 'unknown'})"
+        if self.served:
+            if self.kind:
+                return f"{self.label} answered on attempt {self.attempts} after {self.kind}"
+            return f"{self.label} answered"
+        if self.attempts == 0:
+            return f"{self.label} not attempted ({self.kind or 'unknown'})"
+        retried = ", retried" if self.retried else ""
+        return f"{self.label} failed {self.attempts} attempt(s) ({self.kind or 'unknown'}){retried}"
+
+
+class CallRecord(BaseModel):
+    """One model call that did not go cleanly, with every link it touched."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: str
+    outcome: Literal["ok", "repaired", "failed"]
+    attempts: int = Field(default=0, ge=0)
+    last_kind: str = ""
+    links: list[LinkRecord] = Field(default_factory=list)
+
+    def line(self) -> str:
+        detail = (
+            "; ".join(link.line() for link in self.links) if self.links else "no link was tried"
+        )
+        tail = {
+            "failed": " — no link answered",
+            "repaired": " — repaired",
+            "ok": " — answered",
+        }[self.outcome]
+        return f"{self.role}: {detail}{tail}"
+
+
+def model_account_lines(records: Sequence[CallRecord]) -> list[str]:
+    """The account as one line per distinct call, identical calls counted once.
+
+    Seven concurrent validations that all failed on the same two links are one
+    fact about the run, not seven: print it once with the count.
+    """
+    groups: dict[str, tuple[CallRecord, int]] = {}
+    for record in records:
+        key = record.model_dump_json()
+        existing = groups.get(key)
+        groups[key] = (record, (existing[1] + 1) if existing else 1)
+    lines: list[str] = []
+    for record, count in groups.values():
+        line = record.line()
+        if count > 1:
+            line += f" (x{count})"
+        lines.append(line)
+    return lines
+
+
 class BudgetExhausted(Exception):
     """The shared attempt budget is gone."""
 
@@ -89,20 +172,29 @@ class SupervisorError(Exception):
     partial answer: if a supervisor call raises, no answer exists.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - one constructor for every part of the account
         self,
         role: str,
         *,
         attempts: int,
         last_kind: str,
         links_tried: Sequence[str],
+        links: Sequence[LinkRecord] | None = None,
         reason: str = "",
     ) -> None:
-        detail = f": {reason}" if reason else ""
-        super().__init__(
-            f"role {role!r} exhausted after {attempts} attempt(s) on "
-            f"{', '.join(links_tried) or 'no link'}; last kind {last_kind}{detail}"
-        )
+        self.links = list(links or [])
+        account = "; ".join(link.line() for link in self.links)
+        if account:
+            head = f"role {role!r} exhausted after {attempts} attempt(s): {account}"
+        else:
+            head = (
+                f"role {role!r} exhausted after {attempts} attempt(s) on "
+                f"{', '.join(links_tried) or 'no link'}"
+            )
+        detail = f"; last kind {last_kind}" if last_kind else ""
+        if reason:
+            detail += f": {reason}"
+        super().__init__(f"{head}{detail}")
         self.role = role
         self.attempts = attempts
         self.last_kind = last_kind
@@ -174,9 +266,7 @@ class RunBudget:
     def take_attempt(self) -> None:
         with self._lock:
             if self.attempts_used >= self.max_attempts_per_run:
-                raise BudgetExhausted(
-                    f"run attempt budget of {self.max_attempts_per_run} is spent"
-                )
+                raise BudgetExhausted(f"run attempt budget of {self.max_attempts_per_run} is spent")
             self.attempts_used += 1
 
     # -- waiting -----------------------------------------------------------
@@ -219,6 +309,7 @@ class _Progress:
     attempts: int = 0
     repairs: int = 0
     links_tried: list[str] = field(default_factory=list)
+    links: list[LinkRecord] = field(default_factory=list)
     last_kind: str = "timeout"
     last_reason: str = "no attempt was made"
 
@@ -244,6 +335,13 @@ class _Classification:
     parsed: Any = None
     data: Any = None
     repairs: tuple[str, ...] = ()
+    capacity: bool = False
+    """A 200 that spent the output budget on reasoning instead of an answer.
+
+    It is a capacity failure, not a repairable prose fault: asking another
+    model to re-emit the same request is the next link's job, and a repair call
+    on a model that just exhausted its output budget only spends the deadline.
+    """
 
 
 class SupervisorResult(BaseModel):
@@ -466,6 +564,8 @@ class Supervisor:
         self._semaphores: dict[str, threading.BoundedSemaphore] = {}
         self._semaphores_lock = threading.Lock()
         self._metrics = _Metrics()
+        self._calls: list[CallRecord] = []
+        self._calls_lock = threading.Lock()
 
     # -- public API --------------------------------------------------------
 
@@ -495,8 +595,19 @@ class Supervisor:
             allow_repair=True,
             started=self._clock(),
         )
+        progress = _Progress()
         try:
-            answer = self._run_chain(call)
+            answer = self._run_chain(call, progress=progress)
+        except SupervisorError as exc:
+            self._record_call(role, "failed", progress, last_kind=exc.last_kind)
+            raise
+        else:
+            self._record_call(
+                role,
+                answer.outcome,
+                progress,
+                last_kind=progress.last_kind if any(link.kind for link in progress.links) else "",
+            )
         finally:
             self._metrics.bump("calls")
         return SupervisorResult(
@@ -536,6 +647,40 @@ class Supervisor:
             )
         return HealthReport(links=links, **self._metrics.snapshot())
 
+    def call_records(self) -> list[CallRecord]:
+        """Every call that did not go cleanly, in the order it happened.
+
+        A call whose first link answered first time is not a fact the run needs
+        to carry; a retry, a skip, a fallback and an exhaustion are. The runtime
+        copies this onto the run state so the summary, the finish note and the
+        terminal trace event all say the same thing.
+        """
+        with self._calls_lock:
+            return [record.model_copy(deep=True) for record in self._calls]
+
+    def _record_call(
+        self,
+        role: str,
+        outcome: Literal["ok", "repaired", "failed"],
+        progress: _Progress,
+        *,
+        last_kind: str = "",
+    ) -> None:
+        interesting = outcome == "failed" or any(
+            link.kind or link.skipped or not link.served for link in progress.links
+        )
+        if not interesting:
+            return
+        record = CallRecord(
+            role=role,
+            outcome=outcome,
+            attempts=progress.attempts,
+            last_kind=last_kind,
+            links=[link.model_copy() for link in progress.links],
+        )
+        with self._calls_lock:
+            self._calls.append(record)
+
     def close(self) -> None:
         """Close the providers this supervisor built for itself."""
         with self._providers_lock:
@@ -572,24 +717,24 @@ class Supervisor:
                     attempts=state.attempts,
                     last_kind=exc.kind or state.last_kind,
                     links_tried=state.links_tried,
+                    links=state.links,
                     reason=exc.reason,
                 ) from None
             if answer is not None:
                 answer.latency_ms = _elapsed_ms(call.started, self._clock)
                 answer.attempts = state.attempts
-                answer.links_tried = list(
-                    dict.fromkeys([*state.links_tried, *answer.links_tried])
-                )
+                answer.links_tried = list(dict.fromkeys([*state.links_tried, *answer.links_tried]))
                 return answer
         raise SupervisorError(
             call.role,
             attempts=state.attempts,
             last_kind=state.last_kind,
             links_tried=state.links_tried,
+            links=state.links,
             reason=state.last_reason,
         )
 
-    def _run_link(
+    def _run_link(  # noqa: PLR0915 - one branch per outcome the chain can produce
         self,
         call: _Call,
         link: RoleLink,
@@ -599,17 +744,38 @@ class Supervisor:
     ) -> _Answer | None:
         model = self._settings.model_for(link)
         breaker = self._breaker_for(link.provider, model)
+        record = LinkRecord(provider=link.provider, model=model)
+        progress.links.append(record)
         if not breaker.allow():
             self._metrics.bump("skipped_open")
+            record.skipped = True
+            record.kind = breaker.last_kind
+            record.reason = f"circuit open for {record.label}"
+            self._emit_skip(
+                call,
+                link,
+                model,
+                kind=record.kind,
+                reason=record.reason,
+                next_provider=next_label,
+            )
             progress.last_kind = breaker.last_kind
-            progress.last_reason = f"circuit open for {link.provider}:{model}"
+            progress.last_reason = record.reason
             return None
-        progress.links_tried.append(f"{link.provider}:{model}")
+        progress.links_tried.append(record.label)
         for attempt in range(1, call.budget.max_attempts_per_link + 1):
             call_started = self._clock()
             try:
                 completion = self._attempt(call, link, model, attempt=attempt, progress=progress)
+            except _ChainExhausted as exc:
+                record.kind = exc.kind or "timeout"
+                record.reason = exc.reason
+                raise
             except ProviderError as exc:
+                record.kind = exc.kind
+                record.attempts = attempt
+                record.retried = attempt > 1
+                record.reason = exc.message
                 retry_in = self._after_failure(
                     call,
                     link,
@@ -625,21 +791,35 @@ class Supervisor:
                 call.budget.sleep(retry_in)
                 continue
             latency_ms = _elapsed_ms(call_started, self._clock)
+            record.attempts = attempt
+            record.retried = attempt > 1
             breaker.record_success()
             classification = self._classify(completion, call.schema)
             if classification.kind is None:
+                record.served = True
                 return self._accept(
-                    call, link, model, attempt=attempt, completion=completion,
-                    classification=classification, latency_ms=latency_ms,
+                    call,
+                    link,
+                    model,
+                    attempt=attempt,
+                    completion=completion,
+                    classification=classification,
+                    latency_ms=latency_ms,
                 )
+            record.kind = classification.kind
+            record.reason = classification.message
             repaired = None
-            if call.allow_repair and progress.repairs == 0:
+            if not classification.capacity and call.allow_repair and progress.repairs == 0:
                 repaired = self._repair(
                     call, classification=classification, completion=completion, progress=progress
                 )
             if repaired is not None:
                 self._emit_repaired_response(
-                    call, link, model, attempt=attempt, completion=completion,
+                    call,
+                    link,
+                    model,
+                    attempt=attempt,
+                    completion=completion,
                     latency_ms=latency_ms,
                 )
                 repaired.repair_attempts = 1
@@ -704,9 +884,7 @@ class Supervisor:
                     "prompt_tokens_est": _estimate_tokens(call.messages),
                 },
             )
-            timeout_s = max(
-                _MIN_ATTEMPT_S, min(call.budget.next_timeout_s(), remaining)
-            )
+            timeout_s = max(_MIN_ATTEMPT_S, min(call.budget.next_timeout_s(), remaining))
             return self._provider(link.provider).complete(
                 call.messages,
                 model=model,
@@ -765,13 +943,13 @@ class Supervisor:
                 progress.last_reason = error.message
                 return delay
         self._emit_failure(
-                call,
-                link,
-                model,
-                kind=error.kind,
-                attempts=attempt,
-                next_provider=next_provider,
-            )
+            call,
+            link,
+            model,
+            kind=error.kind,
+            attempts=attempt,
+            next_provider=next_provider,
+        )
         progress.last_kind = error.kind
         progress.last_reason = error.message
         return None
@@ -838,10 +1016,12 @@ class Supervisor:
         inner = _Progress()
         try:
             answer = self._run_chain(repair_call, progress=inner)
-        except SupervisorError:
+        except SupervisorError as exc:
             progress.attempts += inner.attempts
+            self._record_call(REPAIR_ROLE, "failed", inner, last_kind=exc.last_kind)
             return None
         progress.attempts += inner.attempts
+        self._record_call(REPAIR_ROLE, answer.outcome, inner)
         self._metrics.bump("repairs")
         return answer
 
@@ -849,6 +1029,12 @@ class Supervisor:
         self, completion: Completion, schema: ResponseSchema | None
     ) -> _Classification:
         if completion.finish_reason in _TRUNCATED_FINISH_REASONS:
+            if completion.text is None and completion.reasoning:
+                return _Classification(
+                    "output_limit",
+                    "the reply hit the output limit and returned reasoning only",
+                    capacity=True,
+                )
             return _Classification(
                 "truncated", "the reply was cut off at the provider's output limit"
             )
@@ -1045,6 +1231,34 @@ class Supervisor:
             },
         )
 
+    def _emit_skip(  # noqa: PLR0913 - the event carries one field per fact
+        self,
+        call: _Call,
+        link: RoleLink,
+        model: str,
+        *,
+        kind: str,
+        reason: str,
+        next_provider: str | None,
+    ) -> None:
+        """Record a link the breaker removed from this call's chain.
+
+        Without this event a two-link chain reduced to one by an open breaker
+        left no trace at all: the Q4 failure said "3 attempts on
+        gateway:pooled-model" and nothing said its first link had been skipped.
+        """
+        self._emit(
+            "model.skip",
+            {
+                "role": call.role,
+                "provider": link.provider,
+                "model": model,
+                "kind": kind,
+                "reason": reason,
+                "fell_back_to": next_provider,
+            },
+        )
+
     def _emit_failure(  # noqa: PLR0913 - the call surface is deliberately explicit
         self,
         call: _Call,
@@ -1147,13 +1361,16 @@ __all__ = [
     "REPAIR_ROLE",
     "ROLES",
     "BudgetExhausted",
+    "CallRecord",
     "HealthReport",
     "LinkHealth",
+    "LinkRecord",
     "Role",
     "RunBudget",
     "Supervisor",
     "SupervisorError",
     "SupervisorResult",
+    "model_account_lines",
     "new_run_budget",
     "supervisor_for",
 ]
