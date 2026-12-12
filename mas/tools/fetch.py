@@ -15,6 +15,10 @@ What the caller can rely on:
 * **The body is bounded while it is read.** ``max_bytes`` is applied chunk by
   chunk, so a five-gigabyte response costs five megabytes of memory, not five
   gigabytes.
+* **A challenge page is not a source.** A 200 whose body is a tiny browser
+  interstitial ("Checking your browser - reCAPTCHA") comes back with
+  ``challenge`` set, ``extractor_ok`` false and no text, so no caller can
+  snapshot, cache or count it as evidence.
 * **The guard runs before the request.** Loopback, RFC1918, link-local, CGNAT
   and cloud-metadata addresses are refused both as literals and as DNS answers,
   and every redirect hop is checked again. This application runs on a person's
@@ -148,6 +152,15 @@ class FetchResult(BaseModel):
     extractor_version: str
     extractor_ok: bool
     warnings: tuple[str, ...] = ()
+    challenge: bool = False
+    """True when the body is a browser challenge interstitial, not the document.
+
+    A challenge page answers 200 with a tiny body, so status and extraction
+    alone cannot refuse it. When this is set ``extractor_ok`` is false and
+    ``text`` is empty: there is no document to grade, and a caller must not
+    snapshot, cache or count it as a source. ``body_sha256`` is still the real
+    hash, so two URLs that served the same interstitial still compare equal.
+    """
     title: str = ""
     """The document's own declared title, when the format carries one.
 
@@ -459,6 +472,41 @@ _BLOCK_TAGS: Final[frozenset[str]] = frozenset(
 _WHITESPACE: Final = re.compile(r"\s+")
 _SNIFF_BYTES: Final = 2048
 
+CHALLENGE_MAX_CHARS: Final = 512
+"""A challenge interstitial is tiny; a real page this short is possible but rare."""
+
+_CHALLENGE_MARKERS: Final[tuple[str, ...]] = (
+    "checking your browser",
+    "recaptcha",
+    "just a moment",
+    "enable javascript and cookies to continue",
+    "attention required",
+    "verify you are human",
+    "are you a robot",
+    "cf-browser-verification",
+    "ddos protection by",
+    "access to this page has been denied",
+    "unusual traffic from your computer network",
+)
+"""Phrases a challenge interstitial uses. Matched against title plus body."""
+
+
+def is_challenge_text(text: str, title: str = "") -> bool:
+    """True for a browser challenge interstitial, never for a small real page.
+
+    The rule is deliberately conjunctive: a tiny body **and** a phrase a
+    challenge page uses. Size alone would refuse a genuine short page (a
+    status line, a one-paragraph abstract), and a phrase alone would refuse an
+    article *about* CAPTCHAs. The reCAPTCHA interstitial round 3 captured was
+    both: 132 bytes, titled "Checking your browser - reCAPTCHA". The fetch
+    layer uses this to refuse the capture, and the cache uses it to refuse to
+    reuse one taken by an older build.
+    """
+    if len(text) > CHALLENGE_MAX_CHARS:
+        return False
+    haystack = f"{title}\n{text}".casefold()
+    return any(marker in haystack for marker in _CHALLENGE_MARKERS)
+
 
 @dataclass(frozen=True)
 class _Extraction:
@@ -532,7 +580,26 @@ def _drop(element: Element) -> None:
         element.getparent().remove(element)
 
 
-def _flatten(root: Element) -> str:
+def _row_text(row: Element) -> str:
+    """One table row as one line: its cells joined, never split into paragraphs.
+
+    A cell is a block element, so the generic walk puts the value and the year
+    on separate lines and a validator reading a window cannot see them
+    together. The row is the unit a table actually asserts, so it is rendered
+    as one.
+    """
+    cells: list[str] = []
+    for cell in row:
+        tag = cell.tag if isinstance(cell.tag, str) else ""
+        if tag not in {"td", "th"}:
+            continue
+        text = _collapse(" ".join(cell.itertext()))
+        if text:
+            cells.append(text)
+    return " | ".join(cells)
+
+
+def _flatten(root: Element) -> str:  # noqa: C901 - the table-row branch is the 11th
     """Turn a subtree into paragraphs: one block element, one paragraph."""
     paragraphs: list[str] = []
     buffer: list[str] = []
@@ -545,6 +612,14 @@ def _flatten(root: Element) -> str:
 
     def walk(element: Element) -> None:
         tag = element.tag if isinstance(element.tag, str) else ""
+        if tag == "tr":
+            flush()
+            row = _row_text(element)
+            if row:
+                paragraphs.append(row)
+            if element.tail:
+                buffer.append(element.tail)
+            return
         block = tag in _BLOCK_TAGS
         if block:
             flush()
@@ -692,6 +767,15 @@ def fetch(
         target, max_bytes=max_bytes, timeout_s=timeout_s, allow_private=allow_private
     )
     extraction = _extract(body, content_type)
+    all_warnings = tuple(warnings) + extraction.warnings
+    challenge = is_challenge_text(extraction.text, extraction.title)
+    if challenge:
+        all_warnings += (
+            "browser challenge page ("
+            f"{extraction.title or 'no title'}): the body is an interstitial, not the "
+            "document; the capture was refused",
+        )
+        extraction = _Extraction("", extraction.extractor_version, False, (), extraction.title)
     return FetchResult(
         url=url,
         final_url=final_url,
@@ -703,7 +787,8 @@ def fetch(
         text_chars=len(extraction.text),
         extractor_version=extraction.extractor_version,
         extractor_ok=extraction.extractor_ok,
-        warnings=tuple(warnings) + extraction.warnings,
+        warnings=all_warnings,
+        challenge=challenge,
         title=extraction.title,
     )
 

@@ -49,7 +49,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from typing import Final, Literal
+from typing import Final, Literal, cast
 
 from mas.agents.context import AgentContext
 from mas.agents.extractor import extract_claims
@@ -85,7 +85,7 @@ from mas.runtime.state import (
 )
 from mas.supervisor import SupervisorError
 from mas.tools import ToolError
-from mas.tools.fetch import FetchResult
+from mas.tools.fetch import FetchError, FetchResult, is_challenge_text
 from mas.tools.search import SearchAttempt, SearchOutcome
 
 MAX_TARGETS: Final = 2
@@ -96,8 +96,11 @@ QUERIES_PER_TARGET: Final = 2
 MAX_RESULTS: Final = 4
 HTTP_ERROR_THRESHOLD: Final = 400
 MIN_ATTEMPT_S: Final = 5.0
-_ANNOUNCED_MISSES: Final = frozenset({"stale", "corrupt", "missing"})
+_ANNOUNCED_MISSES: Final = frozenset({"stale", "corrupt", "missing", "challenge"})
 """Why a miss is worth a trace event. An unseen URL is the ordinary first fetch."""
+
+FETCH_RETRY_MIN_REMAINING_S: Final = 30.0
+"""A second fetch is worth one tool timeout only when the run has this much left."""
 
 _DEFAULT_PORTS: Final[dict[str, int]] = {"http": 80, "https": 443}
 
@@ -591,13 +594,7 @@ def capture_page(
     if hit is not None:
         return hit, None
     try:
-        result = ctx.registry.call(
-            "fetch",
-            {"url": url},
-            trace=ctx.trace,
-            run_id=ctx.run_id,
-            permissions=ctx.permissions,
-        )
+        result = _fetch_with_retry(state, ctx, url, prefix=prefix)
     except ToolError as exc:
         source = SourceRef(source_id=new_source_id(), url=url, error=f"{exc.kind}: {exc}")
         state.add_source(source)
@@ -609,6 +606,12 @@ def capture_page(
         )
         state.add_source(source)
         return source, "the fetch tool returned a bad value"
+    if result.challenge or is_challenge_text(result.text, result.title):
+        reason = "a browser challenge page, not the document"
+        source = SourceRef(source_id=new_source_id(), url=url, status=result.status, error=reason)
+        state.add_source(source)
+        state.note(f"{prefix}: {url} was not usable ({reason})")
+        return source, reason
     if (
         result.status >= HTTP_ERROR_THRESHOLD
         or not result.text.strip()
@@ -642,6 +645,61 @@ def capture_page(
     )
     state.add_source(source)
     return source, None
+
+
+def _is_timeout(exc: ToolError) -> bool:
+    """True when the clock stopped the fetch, at the tool or the transport layer.
+
+    The registry reports its own deadline as ``kind="timeout"``; an httpx read
+    timeout inside the tool is wrapped as ``failed`` with the ``FetchError``
+    chained, so both are checked. Nothing else is retried: DNS, TLS and
+    connection failures are about the address, and repeating them spends the
+    run for the same answer.
+    """
+    if exc.kind == "timeout":
+        return True
+    cause = exc.__cause__
+    return isinstance(cause, FetchError) and cause.kind == "timeout"
+
+
+def _fetch_with_retry(state: RunState, ctx: RunContext, url: str, *, prefix: str) -> FetchResult:
+    """One fetch, and one bounded second attempt when it timed out.
+
+    A timeout says nothing about the page: the same URL a moment later is a
+    different request. So it gets exactly one more try, and only when the run
+    can still pay for another tool timeout; a second timeout is recorded as
+    the failure it is. Both the trace event and the state note name the retry,
+    so a run that took one never looks like a run that did not.
+    """
+    payload = {"url": url}
+    try:
+        return cast(
+            FetchResult,
+            ctx.registry.call(
+                "fetch",
+                payload,
+                trace=ctx.trace,
+                run_id=ctx.run_id,
+                permissions=ctx.permissions,
+            ),
+        )
+    except ToolError as exc:
+        if not _is_timeout(exc) or ctx.budget.remaining_s() < FETCH_RETRY_MIN_REMAINING_S:
+            raise
+        ctx.emit("source.fetch_retry", {"url": url, "reason": exc.kind})
+        state.note(f"{prefix}: {url} timed out; retrying once")
+        result = cast(
+            FetchResult,
+            ctx.registry.call(
+                "fetch",
+                payload,
+                trace=ctx.trace,
+                run_id=ctx.run_id,
+                permissions=ctx.permissions,
+            ),
+        )
+        state.note(f"{prefix}: the retry of {url} succeeded after a timeout")
+        return result
 
 
 def _reuse(state: RunState, ctx: RunContext, url: str, *, prefix: str) -> SourceRef | None:

@@ -1100,3 +1100,38 @@ python -m mas.evals.runner --suite all --baseline
 The controlled exhaustion probe is the same `mas.runtime.cli run` command with
 `MAS_ROLES` set so the `write` role resolves to two unknown gateway model ids;
 its output is `docs/audit/2026-12-12/probe_chain.out`.
+
+### 12.10 Phase 25: the retrieval defects, closed
+
+Round 3's four material retrieval defects (six ids) are fixed in one branch,
+`p25/retrieval`, each with a test that fails at `910e556e` and an offline eval
+case. The before column is round 3's own evidence; the after column is a run on
+the branch head against the same gateway, with the round-3 ledger copied in as
+the cache, so the Q6 run re-reads exactly the two challenge captures the retry
+reused.
+
+| # | Change | Before | After |
+| --- | --- | --- | --- |
+| R3-5a | `GatherNode._search` searches every planned query and spends the source budget round-robin (`_spread`): every query gets one result before any query takes a second, and the total stays inside `max_sources`. | Q2 `run_01M9MFN1EVW31RF24GNZ66H70J`: three queries planned, one searched; the answer has no Germany and no 2024 Japan. | Q2 `run_01M9MM5Q155VB48NT03HX5DKB4`: the Germany query was searched and its results captured (FRED DE, a comparison page); the answer gives both 2024 figures. |
+| R3-5b | `mas/tools/fetch.py::_flatten` renders a table row as one line, cells joined by ` \| `, so a value and its year in adjacent cells stay in one paragraph. The validator is unchanged: it was right about the text it was shown. | Q2 `run_01M9MFN1EVW31RF24GNZ66H70J`: `c_6A0SMPEVKSFECK4QF1DFJPH9K0` (`$4.03T` and `( 2024 )` in separate cells) was judged `insufficient_evidence` and dropped. | Q2 `run_01M9MM5Q155VB48NT03HX5DKB4`: the 2024 Germany and Japan figures are quoted from table rows (`🇩🇪 Germany \| $4,685,592,577,805 \| 2024 \| 3 / 201`) and judged `supported`; the answer is the comparison. |
+| R3-6 / R3-12 | `capture_page` gives a timed-out fetch exactly one more attempt when the run can still pay for it, emits `source.fetch_retry` and writes the note; a second timeout is the failure. | Q4 `run_01M9MFYDQF3TEZ54Q922H20D22`: the Q4 PDF timed out with 0 chars; the answer covered FY2024. | Q4 `run_01M9MMBDFFZE84EXPQNT3CYTGV`: the Q4 PDF was captured (7,909 chars, 2 claims) and the answer gives the quarter: net sales $94,930 million, net income $14,736 million. The fetch succeeded first try in this run, so this run did not need the retry; `tests_v2/test_research.py::test_a_timed_out_capture_is_retried_once` and `runtime.fetch_timeout_retried` are the retry's proof. |
+| R3-8 / R3-10 | `fetch` marks a tiny body whose title/text carries a challenge phrase as `challenge` (no text, `extractor_ok=false`); `capture_page` records it as a failed capture; the cache refuses to index one and refuses to reuse one an older build stored (`challenge` miss). | Q6 `run_01M9MGM5EX9DQWJ4KCVSKDD1Q3` / `run_01M9MH5PAWAQAB6WP03CKPWNST`: two 132-byte reCAPTCHA pages captured and reused; empty answer twice. | Q6 `run_01M9MMJ7KQCCR2M351A3PHDWRR`: both cached challenge captures were refused (`not usable (challenge); fetched again`), the re-fetches that were still interstitials were recorded as failed captures, and one re-fetched page (PMC7020057) came back as a real 90,202-char source; the run answered from it. |
+
+**What is still open.** The challenge rule is conjunctive phrase plus size, not
+a classifier: a challenge page with a phrase not in the list, or a large one,
+still passes, and a genuine page under 512 characters that says "just a
+moment" is refused. The budget split guarantees a first slot per query only
+when that query returns results and `max_sources` covers the queries; a query
+whose results all 403 or challenge still cannot supply a source. The retry is
+one attempt, gated on `FETCH_RETRY_MIN_REMAINING_S`; a page that times out
+twice still fails. The table rule joins `td`/`th` cells; a value in a caption,
+a CSS grid, or a nested table is still split. Q2's and Q4's answers still carry
+the cosmetic period flags (R3-1/3/4), untouched here, and Q4's after run is
+`degraded` because the Q3 PDF could not be analysed inside the deadline — the
+analysis-reservation rule, not this phase.
+
+**Gates.** `tests_v2` 983 → 994 (3 fetch, 2 cache, 5 research tests, plus
+one parametrized event-kind case for `source.fetch_retry`).
+`eval-all` 14 suites / 186 cases → 190 cases (tools 15 → 17, runtime 19 → 21);
+the two baselines gained only the four new cases. `ruff check`, `mypy`,
+`tests_v2`, `e2e_v2` and `eval-all --baseline` are green on the branch head.

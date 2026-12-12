@@ -419,6 +419,32 @@ def _plan_note(path: str, queries: list[str], *, failure: str) -> str:
     return f"plan: the planner returned {count} quer{'y' if count == 1 else 'ies'}: {listed}"
 
 
+def _spread(per_query: list[list[str]], budget: int) -> list[str]:
+    """Round-robin over the planned queries, at most ``budget`` URLs.
+
+    The first pass gives every query one result before any query takes a
+    second. A comparison plan must not lose one side because the other query
+    happened to fill the budget first; that is exactly how Q2 searched Japan
+    and never searched Germany. The order inside a pass is the plan's query
+    order, so a single-query plan keeps its ranking unchanged.
+    """
+    urls: list[str] = []
+    depth = 0
+    while len(urls) < budget:
+        added = False
+        for hits in per_query:
+            if depth >= len(hits):
+                continue
+            urls.append(hits[depth])
+            added = True
+            if len(urls) >= budget:
+                break
+        if not added:
+            break
+        depth += 1
+    return urls
+
+
 class GatherNode:
     """Search, fetch, snapshot. Every capture is evidence; every failure is a note."""
 
@@ -466,14 +492,14 @@ class GatherNode:
         return NodeResult(state, label=label)
 
     def _search(self, state: RunState, ctx: RunContext, queries: list[str]) -> list[str]:
-        urls: list[str] = []
+        per_query: list[list[str]] = []
         seen: set[str] = set()
         attempted = 0
         blocked = 0
         shaped_used = state.search.shaped_retries > 0
         for query in queries:
-            if len(urls) >= ctx.max_sources:
-                break
+            hits: list[str] = []
+            per_query.append(hits)
             outcome = self._call_search(state, ctx, query)
             if outcome is None:
                 continue
@@ -501,14 +527,14 @@ class GatherNode:
                 if not hit.url.startswith(("http://", "https://")) or hit.url in seen:
                     continue
                 seen.add(hit.url)
-                urls.append(hit.url)
-        if attempted and blocked == attempted and not urls:
+                hits.append(hit.url)
+        if attempted and blocked == attempted and not any(per_query):
             raise SearchUnavailableError(
                 "every search was unavailable for every query "
                 f"({state.search.blocked_line()}); the run did not get to search the "
                 "web, which is not the same as finding nothing"
             )
-        return urls
+        return _spread(per_query, ctx.max_sources)
 
     def _retry_blocked(
         self,

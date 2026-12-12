@@ -398,15 +398,28 @@ class SourceCacheMissedPayload(_Payload):
     """A URL the cache had a record for and could not use (phase 15).
 
     Only the interesting misses are events: ``stale`` (outside the window),
-    ``corrupt`` (the object no longer hashes to its address) and ``missing`` (the
-    object is gone). A URL the cache has never seen is the ordinary first fetch
-    and is not announced, so this event always means "there was something, and
-    it was not usable".
+    ``corrupt`` (the object no longer hashes to its address), ``missing`` (the
+    object is gone) and ``challenge`` (the object is a browser interstitial an
+    older build stored). A URL the cache has never seen is the ordinary first
+    fetch and is not announced, so this event always means "there was
+    something, and it was not usable".
     """
 
     url: str
     reason: str
     age_s: int | None = None
+
+
+class SourceFetchRetryPayload(_Payload):
+    """A capture that timed out and got one bounded second attempt (phase 25).
+
+    ``reason`` is the tool error kind that triggered it: ``timeout`` for the
+    registry's own deadline, ``failed`` for an httpx timeout inside the tool
+    (the cause carries the real kind). Nothing else is retried.
+    """
+
+    url: str
+    reason: str
 
 
 class CacheBypassedPayload(_Payload):
@@ -1013,6 +1026,11 @@ class SourceCacheMissedEvent(RunEvent):
     payload: SourceCacheMissedPayload
 
 
+class SourceFetchRetryEvent(RunEvent):
+    kind: Literal["source.fetch_retry"] = "source.fetch_retry"
+    payload: SourceFetchRetryPayload
+
+
 class CacheBypassedEvent(RunEvent):
     kind: Literal["cache.bypassed"] = "cache.bypassed"
     payload: CacheBypassedPayload
@@ -1197,6 +1215,7 @@ KnownEvent = Annotated[
     | SourceUnanalysedEvent
     | SourceReusedEvent
     | SourceCacheMissedEvent
+    | SourceFetchRetryEvent
     | CacheBypassedEvent
     | ClaimExtractedEvent
     | ClaimsReusedEvent
