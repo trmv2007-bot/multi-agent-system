@@ -649,3 +649,58 @@ python -m pytest tests_v2 -q
 python -m pytest e2e_v2 -q
 python -m mas.evals.runner --suite all --baseline
 ```
+
+## 11. Round 2 follow-up (2026-12-12, phase 23): was Q4's chain used?
+
+Q4 is the one question round 2 never answered. Its trace still exists in the
+audit worktree, so this is read from the events, not inferred from the CLI
+summary.
+
+**The chain was configured and consulted; one link was removed before it could
+be tried.** In `run_01M9FKBET2HD8VMSX1JPMGMY7B`:
+
+* 09:08:59–09:09:01 — extract tried `gateway:pooled-model` three times on the
+  SEC filing; all three answered HTTP 429. That is the breaker's threshold
+  (three consecutive transient failures), so `gateway:pooled-model` opened.
+  Extract fell to `gateway:pooled-deepseek` and answered.
+* 09:12:25–09:12:27 — on the next source, extract tried `gateway:pooled-deepseek`
+  three times: one timeout, then two HTTP 429s. That link opened too, and the
+  source was recorded unanalysed.
+* 09:12:27 — validate started with the configured chain
+  `gateway:pooled-deepseek -> gateway:pooled-model`. `pooled-deepseek`'s
+  breaker was 0 s into its 60 s cooldown, so the supervisor **skipped it before
+  any attempt**; `pooled-model` was tried three times and got HTTP 429 each
+  time. Its breaker opened, the other six concurrent claims found both links
+  gone and spent zero attempts, and the run failed "every validation failed
+  (7/7 claims)".
+
+So the answer to "was the chain used": yes, for every role that had a link left.
+The answer to "why did it come back empty": the gateway's whole key pool was
+cooling down ("All provider keys are invalid or cooling down" in the 429 body),
+so both models were unavailable at once; and the one link the chain still had,
+`pooled-model`, was the link the breaker had opened two minutes earlier. The
+chain reduced itself to one link at exactly the moment it needed two.
+
+**What was wrong was the account, not only the outage.** The trace's
+`model.failure` for validate said `attempts: 3, fell_back_to: null` on
+`pooled-model`, and the run's message said "3 attempt(s) on
+gateway:pooled-model". Nothing said the configured first link had been skipped,
+because a skipped link emitted no event and left no record. A reader could not
+tell a two-link chain whose first link was removed from a one-link chain that
+was configured that way, and the run failed with `kind: RuntimeError`.
+
+**What phase 23 changes here.** A skipped link now writes `model.skip` and a
+`LinkRecord` with `skipped: true`, `attempts: 0` and the breaker's last kind.
+The same records land on `RunState.model_calls`, the CLI's `MODEL CHAINS`
+section, the failure note and the terminal event. The all-items-failed nodes
+raise `run.failed.kind = "model_unavailable"`. Replaying this run's shape is now
+a test: `tests_v2/test_role_chains.py` runs the whole research graph with
+`pooled-model` throttled on every call and `pooled-deepseek` healthy, and the
+answer arrives with the fallback recorded. The live counterpart is in the phase
+23 report: a run whose writer's first link was a deliberately bad model id
+answered through `pooled-deepseek`, and the CLI named the failed link.
+
+**What this does not fix.** A gateway whose entire key pool is cooling down
+still cannot answer: no chain of two links on one gateway can. The difference is
+that the run now says so, and `mas doctor` prints each role's links and the last
+error class per link before a run starts.

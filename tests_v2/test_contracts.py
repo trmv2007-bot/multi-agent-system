@@ -39,6 +39,7 @@ EXPECTED_KINDS = [
     "model.response",
     "model.retry",
     "model.failure",
+    "model.skip",
     "tool.call",
     "tool.result",
     "source.captured",
@@ -122,10 +123,23 @@ SAMPLE_PAYLOADS = {
         "attempts": 2,
         "fell_back_to": "ollama",
     },
+    "model.skip": {
+        "role": "validate",
+        "provider": "gateway",
+        "model": "pooled-deepseek",
+        "kind": "rate_limit",
+        "reason": "circuit open for gateway:pooled-deepseek",
+        "fell_back_to": "gateway:pooled-model",
+    },
     "tool.call": {"tool": "search", "effect": "read", "args_digest": "abc123"},
     "tool.result": {"tool": "search", "ok": True, "duration_ms": 22, "bytes": 4096},
     "source.analysed": {"source_id": "s_1", "url": "https://x", "claims": 2, "seconds": 3.5},
-    "source.unanalysed": {"source_id": "s_1", "url": "https://x", "reason": "deadline", "detail": "out of time"},
+    "source.unanalysed": {
+        "source_id": "s_1",
+        "url": "https://x",
+        "reason": "deadline",
+        "detail": "out of time",
+    },
     "source.captured": {
         "source_id": "s_01M90RM4WMNRYCF223PDCRZDKG",
         "url": "https://example.com/a",
@@ -244,7 +258,9 @@ SAMPLE_PAYLOADS = {
     "search.health": {
         "query": "battery electric vehicle share 2Q24",
         "deferred": ["mojeek"],
-        "reasons": ["challenged 3 minutes ago, 2 in a row; cooling for 10 min, so it was tried last"],
+        "reasons": [
+            "challenged 3 minutes ago, 2 in a row; cooling for 10 min, so it was tried last"
+        ],
         "tried": ["duckduckgo-html", "duckduckgo-lite", "mojeek"],
     },
     "search.retry": {

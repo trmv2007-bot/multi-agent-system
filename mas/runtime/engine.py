@@ -39,7 +39,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict
 
@@ -61,7 +61,7 @@ from mas.providers.recorded import (
 )
 from mas.runtime.state import TERMINAL_STATUSES, RunState, now_ts
 from mas.settings import Settings
-from mas.supervisor import RunBudget, Supervisor, SupervisorError
+from mas.supervisor import RunBudget, Supervisor, SupervisorError, model_account_lines
 from mas.tools.registry import Permissions, Registry
 from mas.trace import TraceError, TraceStore
 
@@ -495,6 +495,10 @@ class RunContext:
         health = self.supervisor.health()
         state.counters.model_calls = health.calls
         state.counters.retries = health.retries
+        # A scripted supervisor (a test seam, an eval stub) has no chain
+        # records; the absence is "no troubled call", not a missing contract.
+        records = getattr(self.supervisor, "call_records", None)
+        state.model_calls = records() if callable(records) else []
 
     def emit(self, kind: str, payload: dict[str, object]) -> None:
         """Append one event for this run; no trace means no event."""
@@ -636,6 +640,12 @@ class Graph:
                 state.status = "failed"
                 state.phase = node.name
                 state.error = f"{node.name}: {exc}"
+                state.model_calls = ctx.supervisor.call_records()
+                failed_calls = [
+                    record for record in state.model_calls if record.outcome == "failed"
+                ]
+                for line in model_account_lines(failed_calls):
+                    state.note(f"models: {line}")
                 state.touch()
                 seq += 1
                 ctx.store.save_node(
@@ -729,6 +739,7 @@ class Graph:
                 {
                     "kind": error.kind if error is not None else "error",
                     "message": state.error or (error.message if error is not None else "failed"),
+                    "model_calls": _model_calls_payload(state),
                 },
             )
             return
@@ -740,6 +751,7 @@ class Graph:
                 "duration_ms": _ms_since(state.started_at, now_ts()),
                 "cost_usd": summary.cost_usd if summary.responses else None,
                 "degraded_causes": [cause.code for cause in state.degraded_causes],
+                "model_calls": _model_calls_payload(state),
             },
         )
 
@@ -860,6 +872,7 @@ class Graph:
                 {
                     "kind": failure.kind if failure is not None else "error",
                     "message": state.error or "replay failed",
+                    "model_calls": _model_calls_payload(state),
                 },
             )
             return
@@ -874,6 +887,7 @@ class Graph:
                 "duration_ms": _ms_since(state.started_at, now_ts()),
                 "cost_usd": summary.cost_usd if summary.responses else None,
                 "degraded_causes": [cause.code for cause in state.degraded_causes],
+                "model_calls": _model_calls_payload(state),
             },
         )
 
@@ -1014,6 +1028,11 @@ def _failure_kind(exc: BaseException) -> str:
 
 def _elapsed_ms(started: float, clock: Callable[[], float]) -> int:
     return max(0, int((clock() - started) * 1000))
+
+
+def _model_calls_payload(state: RunState) -> list[dict[str, Any]]:
+    """The state's model account, in the terminal event's wire shape."""
+    return [record.model_dump(mode="json") for record in state.model_calls]
 
 
 def request_cancel(store: RunStore, run_id: str, *, by: str = "cli") -> bool:

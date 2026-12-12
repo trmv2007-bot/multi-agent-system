@@ -31,13 +31,15 @@ from pydantic import BaseModel, ConfigDict, Field
 from mas.ledger.cache import SourceCache
 from mas.providers.openai_compat import build_gateway
 from mas.providers.types import ProviderError
-from mas.settings import Settings, mask_secret
+from mas.settings import RoleLink, Settings, mask_secret
 from mas.tools.search import DEFAULT_PROBE_QUERY, ProviderProbe, probe_chain
 from mas.voice import stt_available, tts_available
 
 CheckStatus = Literal["ok", "fail", "skip"]
 GatewayCaller = Callable[[Settings, float], "tuple[bool, str]"]
 """``(answered, detail)`` for the gateway check; ``detail`` must be printable."""
+LinkProber = Callable[[Settings, "RoleLink", float], "tuple[CheckStatus, str, str]"]
+"""``(state, kind, detail)`` for one role link: one tiny call, or a skip."""
 
 REQUIRED_ROLES: Final = ("classify", "extract", "validate", "write")
 """The roles the research graph calls. A typo in ``MAS_ROLES`` must be caught here."""
@@ -48,6 +50,8 @@ PROBE_FILE: Final = ".mas-doctor-probe"
 DETAIL_LIMIT: Final = 400
 DETAIL_WIDTH: Final = 104
 FIX_WIDTH: Final = 62
+MIN_CHAIN_LINKS: Final = 2
+"""Fewer links than this is a role a single capacity fault can silence."""
 
 
 class DoctorCheck(BaseModel):
@@ -62,6 +66,65 @@ class DoctorCheck(BaseModel):
     required: bool = True
 
 
+class ChainLinkHealth(BaseModel):
+    """One link of one role's chain, and what the doctor just saw it do."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider: str
+    model: str
+    state: CheckStatus = "skip"
+    kind: str = ""
+    detail: str = ""
+
+    @property
+    def label(self) -> str:
+        return f"{self.provider}:{self.model}"
+
+    def word(self) -> str:
+        return "ok" if self.state == "ok" else (self.kind or self.state)
+
+
+class ChainHealth(BaseModel):
+    """One role's whole chain: how many links, which model, what each just said."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: str
+    links: list[ChainLinkHealth] = Field(default_factory=list)
+
+    @property
+    def would_empty(self) -> bool:
+        """No link answered and none is unknown: a run of this role has no way out."""
+        probed = [link for link in self.links if link.state != "skip"]
+        return bool(probed) and all(link.state == "fail" for link in probed)
+
+    @property
+    def distinct(self) -> int:
+        return len({link.label for link in self.links})
+
+    def problem(self) -> str:
+        if not self.links:
+            return "no link"
+        if len(self.links) < MIN_CHAIN_LINKS:
+            return f"one link only ({self.links[0].label})"
+        if self.distinct < len(self.links):
+            return f"links are not distinct ({self.links[0].label})"
+        failed = [link for link in self.links if link.state == "fail"]
+        if self.would_empty:
+            return (
+                "every link failed ("
+                + ", ".join(f"{link.label} {link.word()}" for link in failed)
+                + ")"
+            )
+        return ""
+
+    def line(self) -> str:
+        parts = " -> ".join(f"{link.label} {link.word()}" for link in self.links)
+        count = len(self.links)
+        return f"{self.role.ljust(9)} {count} link(s)  {parts}"
+
+
 class DoctorReport(BaseModel):
     """Every check's verdict, and the one line a person reads first."""
 
@@ -72,6 +135,7 @@ class DoctorReport(BaseModel):
     gateway: str = ""
     key_configured: bool = False
     roles: list[str] = Field(default_factory=list)
+    chains: list[ChainHealth] = Field(default_factory=list)
 
     @property
     def failures(self) -> list[DoctorCheck]:
@@ -125,6 +189,10 @@ class DoctorReport(BaseModel):
             lines.append("")
             lines.append("ROLES")
             lines.extend(f"  {role}" for role in self.roles)
+        if self.chains:
+            lines.append("")
+            lines.append("CHAINS")
+            lines.extend(f"  {chain.line()}" for chain in self.chains)
         lines.append("")
         lines.append(f"SUMMARY  {self.summary()}")
         return "\n".join(lines)
@@ -138,6 +206,7 @@ def run_doctor(  # noqa: PLR0913 - every seam is a keyword the eval cases name
     settings: Settings,
     *,
     gateway_caller: GatewayCaller | None = None,
+    link_prober: LinkProber | None = None,
     search_transport: Any = None,
     probe_query: str = DEFAULT_PROBE_QUERY,
     timeout_s: float = DOCTOR_TIMEOUT_S,
@@ -145,9 +214,10 @@ def run_doctor(  # noqa: PLR0913 - every seam is a keyword the eval cases name
 ) -> DoctorReport:
     """Run every check and return the report. Nothing here raises.
 
-    ``gateway_caller``, ``search_transport`` and ``importer`` are the test seams:
-    the eval cases run the real check code against a scripted gateway, a scripted
-    search and an optional-dependency importer that can be absent on purpose.
+    ``gateway_caller``, ``link_prober``, ``search_transport`` and ``importer``
+    are the test seams: the eval cases run the real check code against a
+    scripted gateway, a scripted search and an optional-dependency importer that
+    can be absent on purpose.
     """
     key = settings.gateway.api_key.get_secret_value()
     report = DoctorReport(
@@ -155,11 +225,10 @@ def run_doctor(  # noqa: PLR0913 - every seam is a keyword the eval cases name
         gateway=settings.gateway.base_url if settings.provider == "gateway" else "",
         key_configured=bool(key),
     )
-    report.checks.append(
-        _gateway_check(
-            settings, caller=gateway_caller or _probe_gateway, timeout_s=timeout_s, key=key
-        )
+    gateway = _gateway_check(
+        settings, caller=gateway_caller or _probe_gateway, timeout_s=timeout_s, key=key
     )
+    report.checks.append(gateway)
     report.checks.append(
         _search_check(probe_query, timeout_s=timeout_s, transport=search_transport, key=key)
     )
@@ -171,9 +240,34 @@ def run_doctor(  # noqa: PLR0913 - every seam is a keyword the eval cases name
     report.checks.append(roles_check)
     if roles_check.status == "ok":
         report.roles = _role_lines(settings)
+    prober = link_prober or _gateway_prober(gateway_caller) or _probe_link
+    chains_check, chains = _chains_check(
+        settings, prober=prober, timeout_s=timeout_s, key=key, gateway=gateway
+    )
+    report.checks.append(chains_check)
+    report.chains = chains
     report.checks.append(_voice_check(importer))
     report.checks.append(_desktop_check())
     return report
+
+
+def _gateway_prober(gateway_caller: GatewayCaller | None) -> LinkProber | None:
+    """A scripted gateway caller stands in for every link probe, as it did before.
+
+    The doctor's test and eval seams script one gateway call; that script says
+    "the gateway answers", so every link is reported as answering. A real run
+    uses :func:`_probe_link`, which knows which model each link resolves to and
+    keeps that model's error class.
+    """
+    if gateway_caller is None:
+        return None
+
+    def probe(settings: Settings, link: RoleLink, timeout_s: float) -> tuple[CheckStatus, str, str]:
+        del link
+        answered, detail = gateway_caller(settings, timeout_s)
+        return ("ok" if answered else "fail"), ("" if answered else "gateway"), detail
+
+    return probe
 
 
 # ---------------------------------------------------------------------------
@@ -260,9 +354,171 @@ def _first_link(settings: Settings, role: str) -> Any:
     return chain[0] if chain else None
 
 
-def _search_check(
-    query: str, *, timeout_s: float, transport: Any, key: str
-) -> DoctorCheck:
+def _chains_check(
+    settings: Settings,
+    *,
+    prober: LinkProber,
+    timeout_s: float,
+    key: str,
+    gateway: DoctorCheck,
+) -> tuple[DoctorCheck, list[ChainHealth]]:
+    """Would a run come back empty right now? Per role, link by link.
+
+    The one question the Q4 failure needed answered: a role had two configured
+    links, but the first was skipped by its breaker and the second was
+    throttled, so the run ended with nothing. Two probe calls (one per distinct
+    model) tell the person what the chain would do before a run spends ten
+    minutes discovering it.
+    """
+    if settings.provider != "gateway":
+        return (
+            DoctorCheck(
+                name="chains",
+                status="skip",
+                detail="the stub provider is scripted; each role has one scripted link",
+            ),
+            [],
+        )
+    if gateway.status != "ok":
+        return (
+            DoctorCheck(
+                name="chains",
+                status="skip",
+                detail=f"not probed while the gateway check is {gateway.status}",
+                fix="fix the gateway check first; a chain cannot outrun a missing key",
+            ),
+            [],
+        )
+    probes: dict[str, tuple[CheckStatus, str, str]] = {}
+    chains = [
+        _chain_health(settings, role, prober=prober, timeout_s=timeout_s, key=key, probes=probes)
+        for role in sorted(settings.roles)
+    ]
+    problems = [f"{chain.role}: {chain.problem()}" for chain in chains if chain.problem()]
+    failed = [
+        f"{chain.role} {link.label} {link.word()}"
+        for chain in chains
+        for link in chain.links
+        if link.state == "fail"
+    ]
+    skipped = [link.label for chain in chains for link in chain.links if link.state == "skip"]
+    detail = (
+        f"{len(chains)} role(s), {sum(len(chain.links) for chain in chains)} link(s), "
+        f"{len(probes)} distinct link(s)"
+    )
+    if problems:
+        detail += "; would come back empty: " + "; ".join(problems)
+    elif failed:
+        detail += "; a link failed but a later one answered: " + ", ".join(failed)
+    elif skipped:
+        detail += "; not probed: " + ", ".join(sorted(set(skipped)))
+    else:
+        detail += "; every role has a second distinct link and every link answered"
+    if problems:
+        return (
+            DoctorCheck(
+                name="chains",
+                status="fail",
+                detail=_trim(detail),
+                fix="keep two distinct links per role; check the failing model on the gateway",
+            ),
+            chains,
+        )
+    return DoctorCheck(name="chains", status="ok", detail=_trim(detail)), chains
+
+
+def _chain_health(  # noqa: PLR0913 - every argument is one wiring seam
+    settings: Settings,
+    role: str,
+    *,
+    prober: LinkProber,
+    timeout_s: float,
+    key: str,
+    probes: dict[str, tuple[CheckStatus, str, str]],
+) -> ChainHealth:
+    """One role's chain, probing each distinct link at most once."""
+    try:
+        links = settings.role_chain(role)
+    except ValueError as exc:
+        return ChainHealth(
+            role=role,
+            links=[
+                ChainLinkHealth(
+                    provider="?", model="", state="fail", kind="unknown_role", detail=str(exc)
+                )
+            ],
+        )
+    return ChainHealth(
+        role=role,
+        links=[
+            _link_health(settings, link, prober=prober, timeout_s=timeout_s, key=key, probes=probes)
+            for link in links
+        ],
+    )
+
+
+def _link_health(  # noqa: PLR0913 - every argument is one wiring seam
+    settings: Settings,
+    link: RoleLink,
+    *,
+    prober: LinkProber,
+    timeout_s: float,
+    key: str,
+    probes: dict[str, tuple[CheckStatus, str, str]],
+) -> ChainLinkHealth:
+    try:
+        model = settings.model_for(link)
+    except ValueError as exc:
+        return ChainLinkHealth(
+            provider=link.provider, model="", state="fail", kind="no_model", detail=str(exc)
+        )
+    label = f"{link.provider}:{model}"
+    if label not in probes:
+        try:
+            state, kind, detail = prober(settings, link, timeout_s)
+        except Exception as exc:  # a probe that crashes is a failed link
+            state, kind, detail = "fail", type(exc).__name__, str(exc)
+        probes[label] = (state, kind, _trim(_scrub(detail, key)))
+    state, kind, detail = probes[label]
+    return ChainLinkHealth(
+        provider=link.provider, model=model, state=state, kind=kind, detail=detail
+    )
+
+
+def _probe_link(
+    settings: Settings, link: RoleLink, timeout_s: float
+) -> tuple[CheckStatus, str, str]:
+    """One real completion of at most one token, on the model this link names."""
+    if link.provider != "gateway":
+        return "skip", link.provider, f"{link.provider} is not probed by the doctor"
+    try:
+        model = settings.model_for(link)
+    except ValueError as exc:
+        return "fail", "no_model", str(exc)
+    timeout = min(settings.gateway.timeout_s, max(1.0, timeout_s), GATEWAY_CALL_TIMEOUT_S)
+    provider = build_gateway(
+        settings.gateway.base_url,
+        settings.gateway.api_key,
+        model=model,
+        timeout_s=timeout,
+    )
+    try:
+        completion = provider.complete(
+            [{"role": "user", "content": "Reply with the single word ok."}],
+            model=model,
+            max_tokens=1,
+            temperature=0.0,
+        )
+    except ProviderError as exc:
+        return "fail", exc.kind, f"{exc.kind}: {exc}"
+    except Exception as exc:
+        return "fail", type(exc).__name__, f"{type(exc).__name__}: {exc}"
+    finally:
+        provider.close()
+    return "ok", "", f"answered as {completion.model}"
+
+
+def _search_check(query: str, *, timeout_s: float, transport: Any, key: str) -> DoctorCheck:
     try:
         probes = probe_chain(query, timeout_s=max(1.0, timeout_s), transport=transport)
     except Exception as exc:
@@ -384,11 +640,7 @@ def _voice_check(importer: Callable[[str], Any] | None) -> DoctorCheck:
         return DoctorCheck(
             name="voice", status="ok", detail="speech-to-text and speech are installed"
         )
-    absent = [
-        name
-        for name, present in (("speech-to-text", stt), ("speech", tts))
-        if not present
-    ]
+    absent = [name for name, present in (("speech-to-text", stt), ("speech", tts)) if not present]
     return DoctorCheck(
         name="voice",
         status="skip",

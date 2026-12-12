@@ -116,6 +116,19 @@ well-supported claims are already more than a paragraph can cite.
 EXTERNAL_PERMISSIONS: Final = DefaultPermissions(allowed_effects=frozenset({"read", "external"}))
 """The research graph reads the web; the default policy would refuse it."""
 
+
+class ModelUnavailable(RuntimeError):
+    """Every item a phase needed the model for failed on capacity, not content.
+
+    ``error_kind`` is what the engine writes as ``run.failed.kind``: the run
+    failed because no link answered, not because the evidence was empty. Phase
+    23 added the name; before it the engine wrote ``RuntimeError``, which told
+    a reader nothing about whether to retry the question or the provider.
+    """
+
+    error_kind = "model_unavailable"
+
+
 _PLAN_SYSTEM: Final = """\
 You turn a research question into web search queries.
 
@@ -293,9 +306,7 @@ def make_qualitative_judge(ctx: AgentContext, urls: dict[str, str]) -> JudgeFn:
         payload = result.parsed if isinstance(result.parsed, JudgementPayload) else None
         if payload is None:
             raise ValueError("the pair judgment returned no usable JSON")
-        return [
-            item.model_copy(update={"model": result.model}) for item in payload.verdicts
-        ]
+        return [item.model_copy(update={"model": result.model}) for item in payload.verdicts]
 
     return judge
 
@@ -454,9 +465,7 @@ class GatherNode:
             label += " (reservation)"
         return NodeResult(state, label=label)
 
-    def _search(
-        self, state: RunState, ctx: RunContext, queries: list[str]
-    ) -> list[str]:
+    def _search(self, state: RunState, ctx: RunContext, queries: list[str]) -> list[str]:
         urls: list[str] = []
         seen: set[str] = set()
         attempted = 0
@@ -551,9 +560,7 @@ class GatherNode:
                 return candidate
         return None
 
-    def _call_search(
-        self, state: RunState, ctx: RunContext, query: str
-    ) -> SearchOutcome | None:
+    def _call_search(self, state: RunState, ctx: RunContext, query: str) -> SearchOutcome | None:
         """One chain pass through the registry, or ``None`` when the call failed.
 
         A tool-level failure (timeout, denial, invalid input) has no provider
@@ -594,8 +601,7 @@ class GatherNode:
     def _may_retry(state: RunState, ctx: RunContext) -> bool:
         """One whole-chain retry per run, and only with time to spend on it."""
         return (
-            state.search.retries == 0
-            and ctx.budget.remaining_s() >= SEARCH_RETRY_MIN_REMAINING_S
+            state.search.retries == 0 and ctx.budget.remaining_s() >= SEARCH_RETRY_MIN_REMAINING_S
         )
 
     def _capture(self, state: RunState, ctx: RunContext, url: str) -> SourceRef | None:
@@ -688,7 +694,7 @@ class ExtractNode:
         state.refresh_analysis()
         ctx.sync_counters(state)
         if attempted and failed == attempted:
-            raise RuntimeError(
+            raise ModelUnavailable(
                 f"every extraction failed ({failed}/{attempted} sources); the model was "
                 "unreachable, not the sources empty"
             )
@@ -723,7 +729,7 @@ class ValidateNode:
         state.counters.verdicts = dict(summary.by_verdict)
         ctx.sync_counters(state)
         if failed == len(claims):
-            raise RuntimeError(
+            raise ModelUnavailable(
                 f"every validation failed ({failed}/{len(claims)} claims); the model was "
                 "unreachable, not the claims unjudgeable"
             )
@@ -767,9 +773,7 @@ class ConsistencyNode:
             for source in state.sources
             if source.ok
         }
-        records = detect_conflicts(
-            supported, label=make_ambiguity_labeler(ctx.agent(), urls)
-        )
+        records = detect_conflicts(supported, label=make_ambiguity_labeler(ctx.agent(), urls))
         state.counters.ambiguity_failures = sum(
             1
             for record in records
@@ -844,9 +848,7 @@ class WriteNode:
             repair=make_numeric_repairer(ctx.agent(), supported, question=state.question),
         )
         state.fidelity = fidelity
-        answer, report = complete_answer(
-            repaired, supported, state.conflicts, fidelity=fidelity
-        )
+        answer, report = complete_answer(repaired, supported, state.conflicts, fidelity=fidelity)
         state.answer = answer
         state.completeness = report
         state.conclusion = report.conclusion or ""
@@ -1100,8 +1102,6 @@ def _snapshot_texts(ctx: RunContext, claims: Sequence[Claim]) -> dict[str, str]:
         except (OSError, SnapshotError):
             continue
     return texts
-
-
 
 
 __all__ = [
