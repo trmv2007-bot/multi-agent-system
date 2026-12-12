@@ -47,6 +47,7 @@ EXPECTED_KINDS = [
     "source.unanalysed",
     "source.reused",
     "source.cache_missed",
+    "source.fetch_retry",
     "cache.bypassed",
     "claim.extracted",
     "claims.reused",
@@ -307,6 +308,10 @@ SAMPLE_PAYLOADS = {
         "url": "https://example.test/a",
         "reason": "corrupt",
         "age_s": 90,
+    },
+    "source.fetch_retry": {
+        "url": "https://example.test/a",
+        "reason": "timeout",
     },
     "cache.bypassed": {"reason": "fresh", "max_age_s": 604_800.0},
     "claims.reused": {

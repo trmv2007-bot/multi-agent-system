@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pytest
 
-from mas.contracts import digest, utc_now
+from mas.contracts import digest, format_ts, utc_now
 from mas.evals.runtime import (
     SNAPSHOT_TEXT,
     URL_A,
@@ -36,6 +36,7 @@ from mas.evals.runtime import (
 )
 from mas.jsonl import append_json_line
 from mas.ledger.cache import (
+    CacheEntry,
     SourceCache,
     ledger_references,
     normalise_url,
@@ -57,13 +58,14 @@ WEEK_S = 7 * 24 * 60 * 60
 # ---------------------------------------------------------------------------
 
 
-def _result(
+def _result(  # noqa: PLR0913 - the record's fields are the fixture's knobs
     url: str = URL_A,
     text: str = SNAPSHOT_TEXT,
     *,
     status: int = 200,
     fetched_at: datetime | None = None,
     extractor_ok: bool = True,
+    challenge: bool = False,
 ) -> FetchResult:
     body = text.encode("utf-8")
     return FetchResult(
@@ -78,6 +80,7 @@ def _result(
         extractor_version="text-v1",
         extractor_ok=extractor_ok,
         warnings=() if extractor_ok else ("no text",),
+        challenge=challenge,
     )
 
 
@@ -173,6 +176,38 @@ def test_an_unusable_response_never_enters_the_index(
     store = SnapshotStore(tmp_path)
     store.put(result)
     assert store.cache.entries() == []
+
+
+def test_a_challenge_result_is_never_indexed(tmp_path: Path) -> None:
+    """A challenge body must not become reusable, even from a caller that puts one."""
+    store = SnapshotStore(tmp_path)
+    store.put(_result(text="Checking your browser - reCAPTCHA", challenge=True))
+    assert store.cache.entries() == []
+    assert store.cache.lookup(URL_A, max_age_s=WEEK_S) is None
+
+
+def test_a_challenge_capture_from_an_older_build_is_never_reused(tmp_path: Path) -> None:
+    """A ledger an older build wrote holds one; a lookup must refuse it by content."""
+    store = SnapshotStore(tmp_path)
+    text = "Checking your browser - reCAPTCHA"
+    snapshot = store.put(_result(text=text))
+    entry = CacheEntry(
+        url=normalise_url(URL_A),
+        requested_url=URL_A,
+        final_url=URL_A,
+        source_id=snapshot.source_id,
+        sha256=snapshot.sha256,
+        fetched_at=format_ts(utc_now()),
+        status=200,
+        content_type="text/plain",
+        extractor_version="text-v1",
+        title=text,
+        chars=len(text),
+    )
+    append_json_line(store.cache.index_path, entry.model_dump_json())
+    hit, reason = store.cache.lookup_detail(URL_A, max_age_s=WEEK_S)
+    assert hit is None
+    assert reason == "challenge"
 
 
 # ---------------------------------------------------------------------------

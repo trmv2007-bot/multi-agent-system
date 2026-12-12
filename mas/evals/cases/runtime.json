@@ -735,6 +735,108 @@
     }
   ],
   "timeout_s": 60
-}
+},
+    {
+      "id": "runtime.gather_budget_split",
+      "suite": "runtime",
+      "premise": "A two-query comparison plan searches both queries and spends the four-source budget round-robin: the first query cannot take all four results before the second is searched.",
+      "input": {
+        "runner": "mas.evals.runtime:run_runtime",
+        "scenario": "gather_budget_split"
+      },
+      "checks": [
+        {
+          "id": "searches",
+          "predicate": "length",
+          "path": "searches",
+          "expected": 2
+        },
+        {
+          "id": "first_query",
+          "predicate": "equals",
+          "path": "searches.0",
+          "expected": "germany nominal gdp 2024"
+        },
+        {
+          "id": "second_query",
+          "predicate": "equals",
+          "path": "searches.1",
+          "expected": "japan nominal gdp 2024"
+        },
+        {
+          "id": "captured",
+          "predicate": "equals",
+          "path": "captured",
+          "expected": 4
+        },
+        {
+          "id": "both_sides",
+          "predicate": "equals",
+          "path": "both_sides",
+          "expected": true
+        },
+        {
+          "id": "germany_count",
+          "predicate": "equals",
+          "path": "germany_count",
+          "expected": 3
+        },
+        {
+          "id": "japan_count",
+          "predicate": "equals",
+          "path": "japan_count",
+          "expected": 1
+        }
+      ],
+      "timeout_s": 60
+    },
+    {
+      "id": "runtime.fetch_timeout_retried",
+      "suite": "runtime",
+      "premise": "A capture that times out gets one bounded second attempt; the retry succeeds, the source is captured, and the run records that it retried.",
+      "input": {
+        "runner": "mas.evals.runtime:run_runtime",
+        "scenario": "fetch_timeout_retried"
+      },
+      "checks": [
+        {
+          "id": "attempts",
+          "predicate": "equals",
+          "path": "attempts",
+          "expected": 2
+        },
+        {
+          "id": "first",
+          "predicate": "equals",
+          "path": "fetches.0",
+          "expected": "https://fixture.test/fy24-q4.pdf"
+        },
+        {
+          "id": "second",
+          "predicate": "equals",
+          "path": "fetches.1",
+          "expected": "https://fixture.test/fy24-q4.pdf"
+        },
+        {
+          "id": "captured",
+          "predicate": "equals",
+          "path": "captured",
+          "expected": 1
+        },
+        {
+          "id": "retried",
+          "predicate": "contains",
+          "path": "notes_text",
+          "expected": "timed out; retrying once"
+        },
+        {
+          "id": "succeeded",
+          "predicate": "contains",
+          "path": "notes_text",
+          "expected": "succeeded after a timeout"
+        }
+      ],
+      "timeout_s": 60
+    }
   ]
 }

@@ -127,6 +127,28 @@ def fetch_case(spec: Mapping[str, Any], _workdir: Path) -> Mapping[str, Any]:
         return document
 
 
+def challenge_case(_spec: Mapping[str, Any], _workdir: Path) -> Mapping[str, Any]:
+    """A challenge page is refused; a tiny genuine page is still captured.
+
+    Both routes answer 200 with a body under the size threshold. Only the one
+    whose title/body carries a challenge phrase is refused, which is the whole
+    rule: small alone is not enough.
+    """
+    with FixtureServer() as server:
+        blocked = fetch(server.url("/challenge"), allow_private=True)
+        tiny = fetch(server.url("/tiny"), allow_private=True)
+    return {
+        "blocked_status": blocked.status,
+        "blocked_challenge": blocked.challenge,
+        "blocked_extractor_ok": blocked.extractor_ok,
+        "blocked_chars": blocked.text_chars,
+        "blocked_warning": any("challenge" in warning for warning in blocked.warnings),
+        "tiny_challenge": tiny.challenge,
+        "tiny_extractor_ok": tiny.extractor_ok,
+        "tiny_text": tiny.text,
+    }
+
+
 def ssrf_case(spec: Mapping[str, Any], _workdir: Path) -> Mapping[str, Any]:
     """Prove the guard refuses the local network, and that a caller can opt in."""
     with FixtureServer() as server:

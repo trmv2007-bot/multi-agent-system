@@ -249,3 +249,30 @@ def test_the_input_model_defaults_to_the_documented_limits() -> None:
     assert payload.max_bytes == 5_000_000
     assert payload.timeout_s == 20.0
     assert payload.allow_private is False
+
+
+def test_a_browser_challenge_page_is_a_failed_capture(fixture_server: FixtureServer) -> None:
+    """A 200 with a tiny reCAPTCHA body is not a source, however good its status."""
+    result = fetch(fixture_server.url("/challenge"), allow_private=True)
+    assert result.status == 200
+    assert getattr(result, "challenge", False) is True
+    assert result.extractor_ok is False
+    assert result.text == ""
+    assert result.text_chars == 0
+    assert any("challenge" in warning for warning in result.warnings)
+
+
+def test_a_tiny_genuine_page_is_not_a_challenge(fixture_server: FixtureServer) -> None:
+    """Small is not the rule: a short real page with no challenge phrase is kept."""
+    result = fetch(fixture_server.url("/tiny"), allow_private=True)
+    assert result.status == 200
+    assert getattr(result, "challenge", False) is False
+    assert result.extractor_ok is True
+    assert result.text == "Acme reported 42 million in 2024."
+
+
+def test_a_table_row_keeps_its_cells_together(fixture_server: FixtureServer) -> None:
+    """The value and its year in adjacent cells must land in one paragraph."""
+    result = fetch(fixture_server.url("/table"), allow_private=True)
+    assert "Japan | Nominal GDP | $4.03T | ( 2024 )" in result.text
+    assert "Japan\n\nNominal GDP" not in result.text

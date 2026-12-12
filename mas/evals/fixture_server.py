@@ -61,6 +61,22 @@ ENTITIES_PAGE: Final = b"""<html><body>
 
 JSON_BODY: Final = b'{"name": "alpha", "count": 3, "nested": {"ok": true}, "items": [1, 2]}'
 
+CHALLENGE_PAGE: Final = b"""<html>
+  <head><title>Checking your browser - reCAPTCHA</title></head>
+  <body><p>This process is automatic. Your browser will redirect shortly.</p></body>
+</html>
+"""
+
+TINY_PAGE: Final = b"<html><body><p>Acme reported 42 million in 2024.</p></body></html>"
+
+TABLE_PAGE: Final = b"""<html><body>
+<table>
+  <tr><th>Country</th><th>Metric</th><th>Value</th><th>Year</th></tr>
+  <tr><td>Japan</td><td>Nominal GDP</td><td>$4.03T</td><td>( 2024 )</td></tr>
+</table>
+</body></html>
+"""
+
 NOT_FOUND_PAGE: Final = (
     b"<!doctype html><html><body><h1>Not Found</h1><p>gone fishing</p></body></html>"
 )
@@ -264,6 +280,9 @@ class FixtureServer:
             "/html": Route(200, "text/html; charset=utf-8", HTML_PAGE),
             "/html-octet": Route(200, "application/octet-stream", HTML_PAGE),
             "/entities": Route(200, "text/html; charset=utf-8", ENTITIES_PAGE),
+            "/challenge": Route(200, "text/html; charset=utf-8", CHALLENGE_PAGE),
+            "/tiny": Route(200, "text/html; charset=utf-8", TINY_PAGE),
+            "/table": Route(200, "text/html; charset=utf-8", TABLE_PAGE),
             "/json": Route(200, "application/json", JSON_BODY),
             "/ok": Route(200, "text/plain; charset=utf-8", b"ok"),
             "/slow": Route(200, "text/plain; charset=utf-8", b"slow but fine", SLOW_DELAY_S),

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite": "tools",
-  "generated_at": "2026-12-05T11:57:39.603042Z",
+  "generated_at": "2026-12-12T07:59:12.984547Z",
   "cases": {
     "tools.html_extract": {
       "status": "pass",
@@ -171,6 +171,27 @@
         "extractor_ok": "pass",
         "no_text": "pass",
         "names_the_type": "pass"
+      }
+    },
+    "tools.challenge_page_rejected": {
+      "status": "pass",
+      "checks": {
+        "blocked_status": "pass",
+        "blocked_challenge": "pass",
+        "blocked_extractor": "pass",
+        "blocked_chars": "pass",
+        "blocked_warning": "pass",
+        "tiny_challenge": "pass",
+        "tiny_ok": "pass",
+        "tiny_text": "pass"
+      }
+    },
+    "tools.table_row_together": {
+      "status": "pass",
+      "checks": {
+        "ok": "pass",
+        "row": "pass",
+        "not_split": "pass"
       }
     }
   }

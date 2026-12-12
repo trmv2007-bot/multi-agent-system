@@ -274,6 +274,95 @@
         {"id": "no_text", "predicate": "equals", "path": "text_chars", "expected": 0},
         {"id": "names_the_type", "predicate": "contains", "path": "warnings.0", "expected": "image/png"}
       ]
+    },
+    {
+      "id": "tools.challenge_page_rejected",
+      "suite": "tools",
+      "premise": "A 200 response whose body is a reCAPTCHA interstitial is a failed capture, not a source; a tiny genuine page with no challenge phrase is still captured.",
+      "input": {
+        "runner": "mas.evals.tools:challenge_case"
+      },
+      "timeout_s": 30,
+      "checks": [
+        {
+          "id": "blocked_status",
+          "predicate": "equals",
+          "path": "blocked_status",
+          "expected": 200
+        },
+        {
+          "id": "blocked_challenge",
+          "predicate": "equals",
+          "path": "blocked_challenge",
+          "expected": true
+        },
+        {
+          "id": "blocked_extractor",
+          "predicate": "equals",
+          "path": "blocked_extractor_ok",
+          "expected": false
+        },
+        {
+          "id": "blocked_chars",
+          "predicate": "equals",
+          "path": "blocked_chars",
+          "expected": 0
+        },
+        {
+          "id": "blocked_warning",
+          "predicate": "equals",
+          "path": "blocked_warning",
+          "expected": true
+        },
+        {
+          "id": "tiny_challenge",
+          "predicate": "equals",
+          "path": "tiny_challenge",
+          "expected": false
+        },
+        {
+          "id": "tiny_ok",
+          "predicate": "equals",
+          "path": "tiny_extractor_ok",
+          "expected": true
+        },
+        {
+          "id": "tiny_text",
+          "predicate": "equals",
+          "path": "tiny_text",
+          "expected": "Acme reported 42 million in 2024."
+        }
+      ]
+    },
+    {
+      "id": "tools.table_row_together",
+      "suite": "tools",
+      "premise": "A table row's cells are rendered as one line, so a value and its year in adjacent cells stay in the same paragraph and a validator can see them together.",
+      "input": {
+        "runner": "mas.evals.tools:fetch_case",
+        "path": "/table"
+      },
+      "timeout_s": 30,
+      "checks": [
+        {
+          "id": "ok",
+          "predicate": "equals",
+          "path": "ok",
+          "expected": true
+        },
+        {
+          "id": "row",
+          "predicate": "contains",
+          "path": "text",
+          "expected": "Japan | Nominal GDP | $4.03T | ( 2024 )"
+        },
+        {
+          "id": "not_split",
+          "predicate": "not_contains",
+          "path": "text",
+          "expected": "Japan\n\nNominal GDP"
+        }
+      ]
     }
   ]
 }

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite": "runtime",
-  "generated_at": "2026-12-12T05:16:32.486448Z",
+  "generated_at": "2026-12-12T07:59:25.051725Z",
   "cases": {
     "runtime.kill_between_nodes": {
       "status": "pass",
@@ -256,6 +256,29 @@
         "cause": "pass",
         "summary_names_cause": "pass",
         "trace_names_cause": "pass"
+      }
+    },
+    "runtime.gather_budget_split": {
+      "status": "pass",
+      "checks": {
+        "searches": "pass",
+        "first_query": "pass",
+        "second_query": "pass",
+        "captured": "pass",
+        "both_sides": "pass",
+        "germany_count": "pass",
+        "japan_count": "pass"
+      }
+    },
+    "runtime.fetch_timeout_retried": {
+      "status": "pass",
+      "checks": {
+        "attempts": "pass",
+        "first": "pass",
+        "second": "pass",
+        "captured": "pass",
+        "retried": "pass",
+        "succeeded": "pass"
       }
     }
   }

@@ -20,10 +20,12 @@ What it is:
   capture of that URL when it is inside the window *and its object still
   verifies*. A missing object or a hash that does not match its address is a
   miss — never a hit — so a damaged disk cannot become a quotation.
-* **A failure is never cached.** A non-2xx response, an empty body or a failed
-  extraction has no capture at all (the capture path refuses it before ``put``),
-  and :meth:`SourceCache.record` refuses one too, belt and braces. A 403 stays a
-  403 and is retried on the next run.
+* **A failure is never cached.** A non-2xx response, an empty body, a failed
+  extraction or a browser challenge interstitial has no capture at all (the
+  capture path refuses it before ``put``), and :meth:`SourceCache.record`
+  refuses one too, belt and braces. A 403 stays a 403 and is retried on the
+  next run; a challenge page an older build stored is a ``challenge`` miss and
+  is fetched again.
 
 The index is append-only like the rest of the ledger. ``prune`` is the one
 exception: it rewrites the file without the lines whose objects it deleted, in
@@ -54,7 +56,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from mas.contracts import format_ts, utc_now
 from mas.jsonl import append_json_line, iter_json_lines
-from mas.tools.fetch import FetchResult
+from mas.tools.fetch import FetchResult, is_challenge_text
 
 CACHE_FILENAME: Final = "cache.jsonl"
 OBJECTS_DIRNAME: Final = "objects"
@@ -86,7 +88,8 @@ _TRACKING_PARAMS: Final = frozenset(
 """Parameters that identify a campaign, not a page. ``utm_*`` is matched by prefix."""
 
 MissReason = str
-"""``"stale"``, ``"corrupt"``, ``"missing"``, ``"not_indexed"`` or ``""`` for a hit."""
+"""``"stale"``, ``"corrupt"``, ``"missing"``, ``"challenge"``, ``"not_indexed"``
+or ``""`` for a hit."""
 
 
 # ---------------------------------------------------------------------------
@@ -242,12 +245,18 @@ class PruneReport(BaseModel):
 def is_cacheable(result: FetchResult) -> bool:
     """True for a response a run may reuse: HTTP ok, real text, extraction stood.
 
-    The capture path already refuses the other three cases before it calls
+    The capture path already refuses the other cases before it calls
     ``put``; this is the same rule, in one place, so the cache cannot index a
-    page the run itself considered unusable.
+    page the run itself considered unusable. A browser challenge interstitial
+    is refused here even when a caller put one directly: it is not the page
+    and reusing it would make a retry inherit the failure.
     """
     return (
-        result.status < CACHEABLE_MAX_STATUS and bool(result.text.strip()) and result.extractor_ok
+        result.status < CACHEABLE_MAX_STATUS
+        and bool(result.text.strip())
+        and result.extractor_ok
+        and not result.challenge
+        and not is_challenge_text(result.text, result.title)
     )
 
 
@@ -405,8 +414,10 @@ class SourceCache:
 
         The reasons are the words the trace records: ``not_indexed`` (nothing
         for that URL), ``stale`` (older than the window), ``missing`` (the object
-        is gone) and ``corrupt`` (the object does not hash to its address). A
-        reason is always one of those four, never ``""`` alongside ``None``.
+        is gone), ``corrupt`` (the object does not hash to its address) and
+        ``challenge`` (the object is a browser interstitial an older build
+        stored). A reason is always one of those five, never ``""`` alongside
+        ``None``.
         """
         if max_age_s < 0:
             raise ValueError(f"max_age_s must not be negative, got {max_age_s}")
@@ -421,6 +432,12 @@ class SourceCache:
         problem = self.verify_object(newest.sha256)
         if problem is not None:
             return None, "missing" if problem == "missing" else "corrupt"
+        try:
+            stored = self.object_path(newest.sha256).read_text(encoding="utf-8")
+        except OSError:
+            return None, "missing"
+        if is_challenge_text(stored, newest.title):
+            return None, "challenge"
         return (
             CacheHit(
                 requested_url=newest.requested_url or url,

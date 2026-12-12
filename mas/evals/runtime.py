@@ -75,7 +75,7 @@ from mas.runtime.state import (
 from mas.settings import Settings, load_settings
 from mas.supervisor import Supervisor
 from mas.tools.fetch import FetchInput, FetchResult
-from mas.tools.registry import Registry, Tool
+from mas.tools.registry import Registry, Tool, ToolTimeoutError
 from mas.tools.search import SearchAttempt, SearchHit, SearchOutcome
 from mas.trace import TraceStore
 
@@ -209,7 +209,7 @@ def open_stores(settings: Settings) -> Iterator[tuple[TraceStore, RunStore]]:
         trace.close()
 
 
-def fetch_result(url: str, text: str, *, status: int = 200) -> FetchResult:
+def fetch_result(url: str, text: str, *, status: int = 200, challenge: bool = False) -> FetchResult:
     body = text.encode("utf-8")
     return FetchResult(
         url=url,
@@ -218,11 +218,12 @@ def fetch_result(url: str, text: str, *, status: int = 200) -> FetchResult:
         content_type="text/plain",
         fetched_at=datetime.now(timezone.utc),
         body_sha256=digest(body),
-        text=text,
-        text_chars=len(text),
+        text="" if challenge else text,
+        text_chars=0 if challenge else len(text),
         extractor_version="text-v1",
-        extractor_ok=status < HTTP_ERROR_THRESHOLD,
-        warnings=(),
+        extractor_ok=status < HTTP_ERROR_THRESHOLD and not challenge,
+        warnings=("browser challenge page, not the document",) if challenge else (),
+        challenge=challenge,
     )
 
 
@@ -233,21 +234,31 @@ class _SearchToolInput(BaseModel):
     max_results: int = MAX_RESULTS_DEFAULT
 
 
-def scripted_registry(
+def scripted_registry(  # noqa: PLR0913 - each knob is a case's fixture
     *,
     pages: Mapping[str, str],
     results: Mapping[str, Sequence[str]],
     fail_urls: Sequence[str] = (),
     fetch_log: list[str] | None = None,
+    search_log: list[str] | None = None,
+    timeout_once_urls: Sequence[str] = (),
+    challenge_urls: Sequence[str] = (),
 ) -> Registry:
     """A real registry whose search and fetch tools answer from the case's web.
 
     ``fetch_log`` records every URL the fetch tool was asked for, so a case can
     prove a refusal happened *before* the request rather than after it.
+    ``search_log`` records every query the search tool was asked for.
+    ``timeout_once_urls`` fail their first fetch with a typed timeout and
+    succeed afterwards; ``challenge_urls`` answer with a challenge interstitial.
     """
     registry = Registry()
+    timeouts = list(timeout_once_urls)
+    challenges = set(challenge_urls)
 
     def do_search(query: str, max_results: int = MAX_RESULTS_DEFAULT) -> SearchOutcome:
+        if search_log is not None:
+            search_log.append(query)
         hits = tuple(
             SearchHit(title=f"result {index}", url=url)
             for index, url in enumerate(results.get(query, ())[:max_results])
@@ -262,6 +273,11 @@ def scripted_registry(
     ) -> FetchResult:
         if fetch_log is not None:
             fetch_log.append(url)
+        if url in timeouts:
+            timeouts.remove(url)
+            raise ToolTimeoutError("fetch", 5.0)
+        if url in challenges:
+            return fetch_result(url, "", challenge=True)
         if url in fail_urls:
             raise ProviderError("network", f"scripted connection failure for {url}")
         text = pages.get(url)
@@ -1316,6 +1332,108 @@ def _reservation_stops_fetch(spec: Mapping[str, Any], workdir: Path) -> Mapping[
         }
     )
     return document
+
+
+def _gather_run(
+    settings: Settings,
+    *,
+    question: str,
+    queries: Sequence[str],
+    registry: Registry,
+    max_sources: int = 4,
+) -> tuple[RunState, str]:
+    """One gather-only graph over a scripted web, for the retrieval cases.
+
+    The retrieval defects live in search allocation and capture, so these cases
+    stop at gather: no model call, no extraction, nothing that could mask a
+    retrieval failure behind a scripted answer.
+    """
+    with open_stores(settings) as (trace, store):
+        run_id = trace.start_run("research", digest(question))
+        ctx = research_context(
+            settings,
+            trace=trace,
+            store=store,
+            run_id=run_id,
+            registry=registry,
+            max_sources=max_sources,
+        )
+        state = RunState.new(question, mode="research", run_id=run_id)
+        state.queries = list(queries)
+        final = asyncio.run(Graph([GatherNode()], ctx).run(state))
+    return final, run_id
+
+
+@scenario("gather_budget_split")
+def _gather_budget_split(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
+    """Case: a two-query plan searches both and spends the budget across them.
+
+    The first query has more results than the budget; before the fix it filled
+    all four and the second query was never sent. After it, the first pass gives
+    each query one result, then the first query takes the rest.
+    """
+    del spec
+    settings = fixture_settings(workdir, deadline_s=600.0)
+    germany = "germany nominal gdp 2024"
+    japan = "japan nominal gdp 2024"
+    german_urls = [f"https://fixture.test/de/{index}" for index in range(4)]
+    japan_urls = ["https://fixture.test/jp/0"]
+    searches: list[str] = []
+    pages = {
+        url: f"Germany nominal GDP result {index} for 2024."
+        for index, url in enumerate(german_urls)
+    }
+    pages[japan_urls[0]] = "Japan nominal GDP was 4.03 trillion dollars in 2024."
+    registry = scripted_registry(
+        pages=pages,
+        results={germany: german_urls, japan: japan_urls},
+        search_log=searches,
+    )
+    final, _ = _gather_run(
+        settings,
+        question="How do Germany's and Japan's nominal GDP compare in 2024?",
+        queries=[germany, japan],
+        registry=registry,
+    )
+    captured = [source.url for source in final.sources if source.ok]
+    return {
+        "searches": searches,
+        "captured": len(captured),
+        "urls": captured,
+        "germany_count": sum(1 for url in captured if url in german_urls),
+        "japan_count": sum(1 for url in captured if url in japan_urls),
+        "both_sides": any(url in german_urls for url in captured)
+        and any(url in japan_urls for url in captured),
+        "notes_text": "\n".join(final.notes),
+    }
+
+
+@scenario("fetch_timeout_retried")
+def _fetch_timeout_retried(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
+    """Case: a capture that times out gets one bounded second attempt."""
+    del spec
+    settings = fixture_settings(workdir)
+    url = "https://fixture.test/fy24-q4.pdf"
+    fetches: list[str] = []
+    registry = scripted_registry(
+        pages={url: "Fourth quarter net sales were 94.9 billion dollars."},
+        results={"apple fourth quarter fiscal 2024": [url]},
+        timeout_once_urls=[url],
+        fetch_log=fetches,
+    )
+    final, _ = _gather_run(
+        settings,
+        question="What were Apple's fourth-quarter fiscal 2024 results?",
+        queries=["apple fourth quarter fiscal 2024"],
+        registry=registry,
+        max_sources=1,
+    )
+    return {
+        "fetches": fetches,
+        "attempts": len(fetches),
+        "captured": sum(1 for source in final.sources if source.ok),
+        "notes_text": "\n".join(final.notes),
+    }
 
 
 def _expiring_script(holder: dict[str, Any]) -> list[ScriptedStep]:
