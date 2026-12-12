@@ -49,7 +49,13 @@ from mas.ledger.models import (
 from mas.ledger.snapshots import SnapshotStore
 from mas.ledger.store import LedgerStore
 from mas.runtime.breadth import select_breadth_targets, target_outcomes
-from mas.runtime.completeness import complete_answer, period_line, quantity_line
+from mas.runtime.cli import status_line
+from mas.runtime.completeness import (
+    complete_answer,
+    find_quantity_flags,
+    period_line,
+    quantity_line,
+)
 from mas.runtime.consistency import (
     MAX_PAIRS,
     Pair,
@@ -61,6 +67,7 @@ from mas.runtime.consistency import (
     signatures_of,
 )
 from mas.runtime.engine import RunContext, RunStore
+from mas.runtime.fidelity import enforce_numeric_fidelity, make_numeric_repairer
 from mas.runtime.research import ConsistencyNode, FinishNode
 from mas.runtime.state import RunState
 from mas.settings import load_settings
@@ -166,22 +173,31 @@ def _fixture(spec: Mapping[str, Any], workdir: Path) -> _Fixture:
 def _substituted_scripts(
     scripts: Mapping[str, Any], claims: Sequence[Claim]
 ) -> dict[str, list[Mapping[str, Any]]]:
-    """Fill ``{{a}}``, ``{{b}}``... with the claim markers the fixture created."""
+    """Fill ``{{a}}``, ``{{b}}``... with the claim markers the fixture created.
+
+    The substitution walks the whole payload, because a repair reply carries its
+    sentence inside ``sentences[].text`` rather than at the top level.
+    """
     markers = {
         chr(ord("a") + index): f"[{claim.claim_id}]" for index, claim in enumerate(claims)
     }
+
+    def fill(value: Any) -> Any:
+        if isinstance(value, str):
+            for key, marker in markers.items():
+                value = value.replace(f"{{{{{key}}}}}", marker)
+            return value
+        if isinstance(value, list):
+            return [fill(item) for item in value]
+        if isinstance(value, dict):
+            return {key: fill(item) for key, item in value.items()}
+        return value
+
     substituted: dict[str, list[Mapping[str, Any]]] = {}
     for role, steps in scripts.items():
-        replaced: list[Mapping[str, Any]] = []
-        for step in steps:
-            payload = dict(step.get("payload", {}))
-            if isinstance(payload.get("text"), str):
-                text = payload["text"]
-                for key, marker in markers.items():
-                    text = text.replace(f"{{{{{key}}}}}", marker)
-                payload["text"] = text
-            replaced.append({**step, "payload": payload})
-        substituted[role] = replaced
+        substituted[role] = [
+            {**step, "payload": fill(dict(step.get("payload", {})))} for step in steps
+        ]
     return substituted
 
 
@@ -519,6 +535,9 @@ def _scene_finish(fixture: _Fixture, spec: Mapping[str, Any]) -> Mapping[str, An
         "label": result.label,
         "outcome": state.outcome,
         "status": state.status,
+        "degraded": state.degraded,
+        "degraded_causes": [cause.code for cause in state.degraded_causes],
+        "status_line": status_line(state),
     }
 
 
@@ -675,6 +694,47 @@ def _scene_qualitative_writer(
     }
 
 
+def _scene_numeric(
+    fixture: _Fixture, spec: Mapping[str, Any]
+) -> Mapping[str, Any]:
+    """The writer, then phase 22's enforcement and completeness pass.
+
+    The writer and the one repair call both use the ``write`` role, so a case
+    scripts them in order: the draft first, the repair (if any) second. The
+    returned record carries the first draft's flags, the final answer, the
+    sentence reasons and every prompt the supervisor saw.
+    """
+    sources = [_writer_source(snapshot, key) for key, snapshot in fixture.sources.items()]
+    question = str(spec.get("question", "What does the evidence say?"))
+    answer = write_answer(fixture.ctx, question, fixture.claims, sources)
+    initial = find_quantity_flags(answer, fixture.claims)
+    repair = make_numeric_repairer(fixture.ctx, fixture.claims, question=question)
+    final, fidelity = enforce_numeric_fidelity(answer, fixture.claims, repair=repair)
+    completed, report = complete_answer(final, fixture.claims, (), fidelity=fidelity)
+    return {
+        "draft_text": answer.text,
+        "initial_flags": [flag.model_dump(mode="json") for flag in initial],
+        "fidelity": fidelity.model_dump(mode="json"),
+        "report": report.model_dump(mode="json"),
+        "text": completed.text,
+        "appended": report.appended,
+        "numeric_lines": [
+            line
+            for line in report.appended
+            if "does not appear" in line or "citation was removed" in line
+        ],
+        "sentence_reasons": [record.reason for record in completed.sentences],
+        "sentence_classes": [record.sentence_class for record in completed.sentences],
+        "markers": [
+            marker
+            for record in completed.sentences
+            for marker in record.markers
+        ],
+        "write_calls": len(fixture.supervisor.prompts_for("write")),
+        "prompts": fixture.supervisor.prompts_for("write"),
+    }
+
+
 _SCENARIOS: Final[dict[str, Callable[[_Fixture, Mapping[str, Any]], Mapping[str, Any]]]] = {
     "signatures": _scene_signatures,
     "detect": _scene_detect,
@@ -682,6 +742,7 @@ _SCENARIOS: Final[dict[str, Callable[[_Fixture, Mapping[str, Any]], Mapping[str,
     "node": _scene_node,
     "writer": _scene_writer,
     "completeness": _scene_completeness,
+    "numeric": _scene_numeric,
     "baseline": _scene_baseline,
     "finish": _scene_finish,
     "candidates": _scene_candidates,

@@ -522,13 +522,29 @@ def test_a_figure_one_cited_claim_states_is_supported() -> None:
     assert find_quantity_flags(answer, [first, second]) == []
 
 
-def test_a_bare_count_or_year_is_not_a_figure_flag() -> None:
+def test_a_bare_count_is_checked_even_though_a_year_is_not() -> None:
+    """Phase 22 reads a bare count; the year stays with the period check."""
     claim = _claim_with_quote(
         "Around 600,000 civilians died in 2023.",
         "Around 600,000 civilians died in 2023.",
     )
     answer = finalise_answer(
         "Around 550,000 civilians died in 2024. [" + claim.claim_id + "]",
+        [claim],
+    )
+    flags = find_quantity_flags(answer, [claim])
+    assert [flag.value for flag in flags] == ["550,000"]
+    assert flags[0].normalised == 550_000
+    assert flags[0].evidence_values == ["600,000", "2023"]
+
+
+def test_the_matching_count_in_the_quote_is_not_flagged() -> None:
+    claim = _claim_with_quote(
+        "Around 600,000 civilians died in 2023.",
+        "Around 600,000 civilians died in 2023.",
+    )
+    answer = finalise_answer(
+        "Around 600,000 civilians died in 2023. [" + claim.claim_id + "]",
         [claim],
     )
     assert find_quantity_flags(answer, [claim]) == []

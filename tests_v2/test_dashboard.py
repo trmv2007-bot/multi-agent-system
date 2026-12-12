@@ -264,7 +264,8 @@ def test_a_stub_run_produces_the_shape_the_page_renders(tmp_path: Path) -> None:
             "unvalidated": 0,
         }
         state = detail["state"]
-        assert state["degraded"] is True
+        assert state["degraded"] is False
+        assert state["degraded_causes"] == []
         answer = state["answer"]
         assert answer["uncited_sentences"] == 1
         assert len(answer["cited_claim_ids"]) == 3

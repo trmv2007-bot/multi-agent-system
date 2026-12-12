@@ -39,7 +39,10 @@ SECOND_QUESTION = "What did Acme's 2021 annual results say about revenue?"
 ANSWER_SENTENCE = (
     "Acme reported revenue of 4.2 billion dollars for fiscal 2021, 12% above the previous year"
 )
-CLAIM_TEXT = "Acme reported revenue of 4.2 billion dollars in fiscal 2021."
+CLAIM_TEXT = (
+    "Acme reported revenue of 4.2 billion dollars in fiscal 2021, 12% above "
+    "the previous year."
+)
 QUOTE_TEXT = "revenue of 4.2 billion dollars for the fiscal year 2021"
 CITATION_CHIPS = 3
 CLAIMS = 4

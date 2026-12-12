@@ -196,6 +196,14 @@ class SentenceRecord(BaseModel):
     sentence_class: SentenceClass
     markers: list[str] = Field(default_factory=list)
     """The claim ids this sentence cites, in the order they appear, deduplicated."""
+    reason: str | None = None
+    """Why code changed the sentence's citation status, when it did.
+
+    Phase 22 sets ``uncited_numeric_violation`` on a sentence whose figure could
+    not be matched to its quoted evidence even after the one repair attempt: the
+    sentence keeps its words and loses its citations, and the reason travels
+    with it so a reader can tell that from a sentence the model never cited.
+    """
 
     @property
     def sourced(self) -> bool:
@@ -708,12 +716,21 @@ def _ends_a_sentence(text: str, match: re.Match[str]) -> bool:
     ``U.S.``, ``e.g.`` and an initial such as ``J.`` are followed by a space
     like any sentence end, so the punctuation alone cannot decide. A trailing
     word with no letters (a year, a number, ``4.2``) is never an abbreviation.
+    A single letter is an initial only when it is upper case and stands on its
+    own: ``2°C.`` ends a sentence, because the ``C`` belongs to the unit, while
+    ``J. Smith`` does not.
     """
     preceding = _LAST_WORD_RE.search(text[: match.start()])
     if preceding is None:
         return True
-    word = preceding.group(1).rstrip(".").lower()
-    return not (word in ABBREVIATIONS or len(word) == 1)
+    raw = preceding.group(1).rstrip(".")
+    word = raw.lower()
+    if word in ABBREVIATIONS:
+        return False
+    if len(word) == 1:
+        before = text[preceding.start() - 1] if preceding.start() else ""
+        return not (raw.isupper() and (before == "" or before.isspace()))
+    return True
 
 
 def _is_factual(text: str, span: tuple[int, int]) -> bool:

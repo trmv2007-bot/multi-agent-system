@@ -40,7 +40,11 @@ from mas.agents.writer import Answer, ConflictOutcome, SentenceClass, sentence_s
 from mas.ledger.models import Claim, ConflictRecord
 from mas.runtime.consistency import parse_signature
 from mas.runtime.periods import clause_spans, period_tokens
-from mas.runtime.quantities import missing_quantities, quantities_stated
+from mas.runtime.quantities import (
+    evidence_values,
+    missing_numerals,
+    quantity_tokens,
+)
 
 Corroboration = Literal["corroborated", "single_source", "conflict"]
 """How many independent sources stand behind one figure.
@@ -115,14 +119,17 @@ class PeriodFlag(BaseModel):
 
 
 class QuantityFlag(BaseModel):
-    """One unit-bearing figure in a cited sentence that its evidence does not state.
+    """One figure in a cited sentence that its evidence does not state.
 
     The sentence may cite several claims; the check is against all of them, so a
     figure one cited claim carries is supported. ``value`` is the figure as the
     answer wrote it (``-0.2°C``), not a normalised number, because the reader
-    needs to recognise it in the sentence. The flag never says the figure is
-    wrong — a writer may have corrected a source's typo — only that the quoted
-    evidence does not contain it.
+    needs to recognise it in the sentence. ``evidence_values`` are the written
+    forms of the quoted figures that share its unit shape, nearest first, so a
+    repair prompt can say ``your sentence says -0.2°C; the source says -2°C``
+    without the model having to guess. The flag never says the figure is wrong —
+    a writer may have corrected a source's typo — only that the quoted evidence
+    does not contain it.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -132,6 +139,79 @@ class QuantityFlag(BaseModel):
     value: str = ""
     normalised: float = 0.0
     sentence: str = ""
+    evidence_values: list[str] = Field(default_factory=list)
+    """The quoted values a repair may use, in the unit shape the sentence used."""
+
+
+class NumericRepair(BaseModel):
+    """One sentence the repair pass rewrote, before and after.
+
+    The pair is kept so a reader can see what changed without re-running the
+    model, and so the eval can prove the repaired sentence is the source's one.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    sentence_index: int = Field(ge=1)
+    before: str = ""
+    after: str = ""
+    values: list[str] = Field(default_factory=list)
+    """The figures the first draft stated that the evidence did not."""
+
+
+class NumericStrip(BaseModel):
+    """One sentence whose citations code removed after the repair failed.
+
+    ``reason`` is the fixed string ``uncited_numeric_violation``: a sentence
+    whose figure still cannot be matched to its quote is not allowed to keep a
+    citation, and the sentence itself is never silently deleted.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    sentence_index: int = Field(ge=1)
+    value: str = ""
+    sentence: str = ""
+    reason: str = "uncited_numeric_violation"
+
+
+class FidelityReport(BaseModel):
+    """What the numeric check found and what the run did about it.
+
+    ``violations`` is the first draft's record. ``repairs`` are the sentences
+    the one repair call fixed, and ``stripped`` are the ones it did not: those
+    keep their words and lose their citations. ``checked_sentences`` and
+    ``checked_numerals`` are the denominators, so a zero-violation run says how
+    much was actually checked instead of claiming silence as a pass.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    checked_sentences: int = Field(default=0, ge=0)
+    checked_numerals: int = Field(default=0, ge=0)
+    violations: list[QuantityFlag] = Field(default_factory=list)
+    repairs: list[NumericRepair] = Field(default_factory=list)
+    stripped: list[NumericStrip] = Field(default_factory=list)
+    repair_attempted: bool = False
+
+    @property
+    def clean(self) -> bool:
+        return not self.violations
+
+    @property
+    def line(self) -> str:
+        """The one sentence a reader needs when a citation was removed."""
+        if not self.stripped:
+            return ""
+        if len(self.stripped) == 1:
+            return (
+                "One sentence's citation was removed because its figure does not "
+                "appear in the quoted evidence."
+            )
+        return (
+            f"{len(self.stripped)} sentences' citations were removed because their "
+            "figures do not appear in the quoted evidence."
+        )
 
 
 class CompletenessReport(BaseModel):
@@ -164,6 +244,14 @@ class CompletenessReport(BaseModel):
     """Periods the answer attributes to a claim that its quote does not state."""
     quantity_flags: list[QuantityFlag] = Field(default_factory=list)
     """Figures the answer states that its cited claims' evidence does not state."""
+    numeric_violations: list[QuantityFlag] = Field(default_factory=list)
+    """The first draft's figures the evidence did not state (phase 22)."""
+    numeric_repairs: list[NumericRepair] = Field(default_factory=list)
+    """Sentences the one repair call fixed."""
+    numeric_stripped: list[NumericStrip] = Field(default_factory=list)
+    """Sentences whose citations were removed after the repair failed."""
+    numeric_checked: int = Field(default=0, ge=0)
+    """Numerals compared against their evidence, zero-violation runs included."""
     appended: list[str] = Field(default_factory=list)
     """The lines code added at the end of the answer, in the order added."""
 
@@ -434,11 +522,11 @@ def find_quantity_flags(
         if not markers:
             continue
         sentence = answer.text[start:end]
-        evidence: set[float] = set()
+        stated: dict[float, str] = {}
         for marker in markers:
             claim = by_id[marker]
-            evidence |= quantities_stated(f"{claim.text}\n{claim.quote}")
-        for value, display in sorted(missing_quantities(sentence, evidence).items()):
+            stated = {**quantity_tokens(f"{claim.text}\n{claim.quote}"), **stated}
+        for value, display in sorted(missing_numerals(sentence, set(stated)).items()):
             flags.append(
                 QuantityFlag(
                     sentence_index=record.index,
@@ -446,6 +534,7 @@ def find_quantity_flags(
                     value=display,
                     normalised=value,
                     sentence=sentence.strip(),
+                    evidence_values=evidence_values((value, display), stated),
                 )
             )
     return flags
@@ -462,6 +551,7 @@ def complete_answer(
     answer: Answer,
     claims: Sequence[Claim],
     conflicts: Sequence[ConflictRecord] = (),
+    fidelity: FidelityReport | None = None,
 ) -> tuple[Answer, CompletenessReport]:
     """Classify the answer, append the honest lines, and return the record.
 
@@ -470,6 +560,10 @@ def complete_answer(
     empty answer is never given a line — there is no text to be honest about —
     but its report still carries the conclusion, so an empty answer to a
     conflicted question is recorded as ``unresolved`` rather than silent.
+
+    ``fidelity`` is phase 22's enforcement record. It is carried into the report
+    and, when a repair failed, adds the one line that says a citation was
+    removed. The sentence itself stays in the answer as an uncited sentence.
     """
     corroboration = assess_corroboration(claims, conflicts)
     cited = list(answer.cited_claim_ids)
@@ -495,6 +589,8 @@ def complete_answer(
             lines.append(period_line(len(periods)))
         if quantities:
             lines.append(quantity_line(len(quantities)))
+        if fidelity is not None and fidelity.stripped:
+            lines.append(fidelity.line)
         for line in lines:
             if line in answer.appended or text.rstrip().endswith(line):
                 continue
@@ -515,6 +611,10 @@ def complete_answer(
         unresolved=unresolved,
         period_flags=periods,
         quantity_flags=quantities,
+        numeric_violations=list(fidelity.violations) if fidelity else [],
+        numeric_repairs=list(fidelity.repairs) if fidelity else [],
+        numeric_stripped=list(fidelity.stripped) if fidelity else [],
+        numeric_checked=fidelity.checked_numerals if fidelity else 0,
         appended=appended,
     )
     if appended:
@@ -559,6 +659,9 @@ __all__ = [
     "CompletenessReport",
     "Conclusion",
     "Corroboration",
+    "FidelityReport",
+    "NumericRepair",
+    "NumericStrip",
     "PeriodFlag",
     "QuantityFlag",
     "UnresolvedGroup",

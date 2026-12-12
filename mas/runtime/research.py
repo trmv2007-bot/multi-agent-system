@@ -63,7 +63,9 @@ from mas.runtime.consistency import (
     detect_qualitative,
     signatures_of,
 )
+from mas.runtime.degraded import refresh_degraded
 from mas.runtime.engine import Graph, Node, NodeResult, RunContext, RunStore
+from mas.runtime.fidelity import enforce_numeric_fidelity, make_numeric_repairer
 from mas.runtime.queries import (
     MAX_QUERY_CHARS,
     MAX_QUERY_WORDS,
@@ -768,6 +770,13 @@ class ConsistencyNode:
         records = detect_conflicts(
             supported, label=make_ambiguity_labeler(ctx.agent(), urls)
         )
+        state.counters.ambiguity_failures = sum(
+            1
+            for record in records
+            if record.ambiguity is not None
+            and record.ambiguity.method == "fallback"
+            and record.ambiguity.reason.startswith("the ambiguity call failed")
+        )
         qualitative = detect_qualitative(
             supported,
             judge=make_qualitative_judge(ctx.agent(), urls),
@@ -829,14 +838,26 @@ class WriteNode:
             conflicts=state.conflicts,
             empty_reason=state.search.empty_reason() if not sources else "",
         )
-        answer, report = complete_answer(draft, supported, state.conflicts)
+        repaired, fidelity = enforce_numeric_fidelity(
+            draft,
+            supported,
+            repair=make_numeric_repairer(ctx.agent(), supported, question=state.question),
+        )
+        state.fidelity = fidelity
+        answer, report = complete_answer(
+            repaired, supported, state.conflicts, fidelity=fidelity
+        )
         state.answer = answer
         state.completeness = report
         state.conclusion = report.conclusion or ""
         state.counters.conflict_violations = answer.conflict_violations
-        state.degraded = bool(
-            answer.uncited_sentences or answer.stripped_citations or answer.conflict_violations
-        )
+        if report.numeric_violations:
+            state.note(
+                f"answer: {len(report.numeric_violations)} cited figure(s) did not appear "
+                f"in the evidence behind their sentences; {len(report.numeric_repairs)} "
+                f"sentence(s) were repaired and {len(report.numeric_stripped)} lost their "
+                "citations after the repair did not settle the figure"
+            )
         cited = set(answer.cited_claim_ids)
         ctx.emit(
             "answer.final",
@@ -858,8 +879,13 @@ class WriteNode:
                 "single_source": report.single_source,
                 "unresolved": [group.group_id for group in report.unresolved],
                 "appended": report.appended,
+                "numeric_checked": report.numeric_checked,
+                "numeric_violations": [flag.value for flag in report.numeric_violations],
+                "numeric_repairs": len(report.numeric_repairs),
+                "numeric_stripped": len(report.numeric_stripped),
             },
         )
+        refresh_degraded(state)
         ctx.sync_counters(state)
         label = f"{answer.word_count} words" if answer.text else "no supported claims"
         return NodeResult(state, label=label)
@@ -885,6 +911,7 @@ class FinishNode:
                     detail="the run finished before this source was read",
                 )
         state.refresh_analysis()
+        refresh_degraded(state)
         if state.partial:
             state.note(
                 f"analysis: partial - {state.analysis_line()}; a captured page with "
@@ -892,6 +919,11 @@ class FinishNode:
             )
         state.conflicted = bool(state.conflicts)
         state.outcome = "succeeded (conflicted)" if state.conflicted else ""
+        if state.degraded:
+            state.note(
+                "status: degraded because "
+                + "; ".join(cause.label for cause in state.degraded_causes)
+            )
         if state.conclusion == "unresolved":
             state.note(
                 f"completeness: {len(state.completeness.unresolved) if state.completeness else 0} "

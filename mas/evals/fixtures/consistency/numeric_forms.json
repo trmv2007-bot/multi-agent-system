@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "id": "numeric_forms",
+  "premise": "The spellings the numeric check must treat as one value: 7.1% and 7.1 percent, 1,000 and 1000, -2 and the Unicode minus, 2°C and 2 °C.",
+  "captured": "phase 22 construction, 2026-12-10",
+  "claims": [
+    {
+      "source": "a",
+      "url": "https://fixture.test/numeric-forms",
+      "text": "The share was 7.1 percent in 2Q24, revenue was 1,000 million dollars, and the change was −2 to 2°C.",
+      "quote": "The share was 7.1% in 2Q24, revenue was 1000 million dollars, and the change was -2 to 2 °C."
+    }
+  ]
+}
