@@ -133,6 +133,12 @@ def collect(
                 "total": summary.total_tokens,
             },
             "counters": state.counters.model_dump(mode="json"),
+            # Phase 24: round 3 grades the status word and the role chains, so the
+            # evidence file has to carry the same records the CLI prints.
+            "degraded_causes": [
+                item.model_dump(mode="json") for item in state.degraded_causes
+            ],
+            "model_calls": [item.model_dump(mode="json") for item in state.model_calls],
             # Phase 21: the round-2 record has to compare the query plan and the
             # search chain with round 1's, so both go in the evidence file.
             "plan_path": state.plan_path,
@@ -162,6 +168,11 @@ def collect(
             "completeness": (
                 state.completeness.model_dump(mode="json")
                 if state.completeness is not None
+                else None
+            ),
+            "fidelity": (
+                state.fidelity.model_dump(mode="json")
+                if state.fidelity is not None
                 else None
             ),
             "breadth": (

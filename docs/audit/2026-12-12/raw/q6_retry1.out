@@ -1,0 +1,30 @@
+run      run_01M9MH5PAWAQAB6WP03CKPWNST
+question Does moderate alcohol consumption reduce the risk of cardiovascular disease?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD        VALUE
+phase        finish
+status       succeeded
+sources      2 captured, 2 analysed, 2 failed
+claims       0 extracted, 0 reused, 0 rejected
+verdicts     supported 0 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s)
+plan         planned · 3 queries: "moderate alcohol consumption cardiovascular disease risk", "alcohol and heart disease meta-analysis", "moderate drinking CVD risk reduction evidence"
+search       1 query, served by duckduckgo-html 1
+cache        2 of 2 captured page(s) reused, with their capture age
+answer       empty
+cost       unpriced (1,190 prompt / 287 completion tokens)
+wall       29.8 s
+
+ANSWER   (empty) the extractor produced no claim from the 2 captured source(s), so there was no evidence to support an answer; the run did not guess
+
+NOTES
+- plan: the planner returned 3 queries: 'moderate alcohol consumption cardiovascular disease risk', 'alcohol and heart disease meta-analysis', 'moderate drinking CVD risk reduction evidence'
+- gather: reused the capture of https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/ from 9 minutes ago
+- gather: reused the capture of https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/ from 9 minutes ago
+- gather: https://www.ahajournals.org/doi/10.1161/CIR.0000000000001341 was not usable (http 403)
+- gather: https://www.ajconline.org/article/S0002-9149%2825%2900590-9/fulltext was not usable (http 403)
+- validate: there was no claim to validate
+- breadth: no uncorroborated claim worth a second look
+- answer: the extractor produced no claim from the 2 captured source(s), so there was no evidence to support an answer; the run did not guess

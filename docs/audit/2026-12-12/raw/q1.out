@@ -1,0 +1,34 @@
+run      run_01M9MFBDPXS2F3ACXD7G84TGND
+question What was the federal funds target range set by the Federal Open Market Committee at its December 2024 meeting?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD         VALUE
+phase         finish
+status        succeeded
+sources       4 captured, 4 analysed, 1 failed
+claims        9 extracted, 0 reused, 0 rejected
+verdicts      supported 9 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency   3 signature(s), 0 conflict(s), 2/2 pair(s) judged
+plan          shaped_for_budget · 3 queries: "federal funds Open Market Committee December 2024", "FOMC December 2024 federal funds target range", "Federal Reserve December 2024 meeting interest rate decision"
+search        5 queries, served by duckduckgo-html 5, 4 shaped retry
+breadth       widened the search: 1 page, 1 new claim
+completeness  0 corroborated, 3 single-source figure(s), 3 period flag(s)
+answer        20 words, 5 cited claims, 1 cited / 0 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+cost       unpriced (37,835 prompt / 10,543 completion tokens)
+wall       217.3 s
+
+ANSWER
+The Federal Open Market Committee set the federal funds target range at 4.25%–4.50% (4¼%–4½%) at its December 2024 meeting. [c_6KS9PPZGXH61R79P4QSH3G84BW][c_6QFJ1WCH45BBZZCQ36YNQ2DCE2][c_09H42TPXXY213PYNQBYAJPEAFJ][c_7YS7STECEYHTKP9SWX8EHZM4Z8][c_4PJ8DJYQZ5NCBCFVKPBBAB27AJ]
+
+Three figures in this answer come from a single source each.
+
+Three cited claims carry periods that their quotes do not contain.
+
+NOTES
+- plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: 'federal funds Open Market Committee December 2024', 'FOMC December 2024 federal funds target range', 'Federal Reserve December 2024 meeting interest rate decision'
+- gather: fetch failed for https://www.federalreserve.gov/monetarypolicy/files/fomcminutes20241218.pdf: timeout
+- breadth: 4 shaped from the claim's own words
+- breadth: widened the search: 1 page, 1 new claim
+- breadth: stopped early (ceiling)
+- consistency: 2 qualitative pair(s) judged, 0 left over the cap

@@ -142,6 +142,10 @@ def _run_one(  # noqa: PLR0913 - the run's inputs are explicit
                 ],
                 "rotations": (data.get("search") or {}).get("rotations", 0),
                 "period_flags": len((data.get("completeness") or {}).get("period_flags", [])),
+                "degraded_causes": [
+                    item["code"] for item in data.get("degraded_causes", [])
+                ],
+                "model_calls": len(data.get("model_calls", [])),
             }
         else:
             record["collector_error"] = collected.stderr[-2000:]

@@ -1,0 +1,225 @@
+{
+  "run_id": "run_01M9MGHQZE025GVAM7XAADPVQ2",
+  "question": "What does the IPCC Sixth Assessment Report conclude about human influence on global surface temperature?",
+  "status": "succeeded",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "finish",
+  "started_at": "2026-12-12T06:55:19.043419Z",
+  "completed_at": "2026-12-12T06:55:35.012707Z",
+  "wall_ms": 15997,
+  "wall_s": 16.0,
+  "tokens": {
+    "prompt": 197,
+    "completion": 40,
+    "total": 237
+  },
+  "counters": {
+    "model_calls": 1,
+    "retries": 0,
+    "sources_fetched": 0,
+    "sources_failed": 4,
+    "sources_reused": 0,
+    "claims_requested": 0,
+    "claims_extracted": 0,
+    "claims_reused": 0,
+    "claims_rejected": 0,
+    "extract_failures": 0,
+    "extractions_reused": 0,
+    "extractions_retried": 0,
+    "fetch_refusals": 0,
+    "sources_analysed": 0,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 0,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 0
+    },
+    "signatures": 0,
+    "unsigned_claims": 0,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 0,
+    "qualitative_judged": 0,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0,
+    "ambiguity_failures": 0
+  },
+  "degraded_causes": [],
+  "model_calls": [],
+  "plan_path": "shaped_for_budget",
+  "queries": [
+    "IPCC Sixth Assessment Report conclude human influence",
+    "IPCC Sixth Assessment Report human influence global surface temperature",
+    "IPCC AR6 human influence global warming conclusion"
+  ],
+  "search": {
+    "queries": [
+      {
+        "query": "IPCC Sixth Assessment Report conclude human influence",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2471
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      }
+    ],
+    "providers": [
+      {
+        "provider": "duckduckgo-html",
+        "attempts": 1,
+        "served": 1,
+        "empty": 0,
+        "failures": 0
+      }
+    ],
+    "deferred": [],
+    "attempts": 1,
+    "rotations": 0,
+    "retries": 0,
+    "shaped_retries": 0,
+    "served": 1,
+    "no_results": 0,
+    "unavailable": 0
+  },
+  "notes": [
+    "plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: 'IPCC Sixth Assessment Report conclude human influence', 'IPCC Sixth Assessment Report human influence global surface temperature', 'IPCC AR6 human influence global warming conclusion'",
+    "gather: https://www.ipcc.ch/assessment-report/ar6/ was not usable (http 403)",
+    "gather: https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-3/ was not usable (http 403)",
+    "gather: https://en.wikipedia.org/wiki/IPCC_Sixth_Assessment_Report was not usable (http 403)",
+    "gather: https://climatenetwork.org/ipcc_6ar/ was not usable (http 403)",
+    "extract: there was no captured source to extract from",
+    "validate: there was no claim to validate",
+    "breadth: no uncorroborated claim worth a second look",
+    "answer: no source was captured, so there was no evidence to support an answer; the run did not guess"
+  ],
+  "fresh": false,
+  "sources": {
+    "s_01M9MGJ25KAK45NEWD835HR48D": {
+      "url": "https://www.ipcc.ch/assessment-report/ar6/",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9MGJ38P9KR6JBFCHG0PD01H": {
+      "url": "https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-3/",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9MGJ54GD37QV7NP33M5WT8A": {
+      "url": "https://en.wikipedia.org/wiki/IPCC_Sixth_Assessment_Report",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9MGJ7F73THT4HAA8CWAXN6H": {
+      "url": "https://climatenetwork.org/ipcc_6ar/",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    }
+  },
+  "claims": [],
+  "answer": {
+    "text": "",
+    "word_count": 0,
+    "cited_claim_ids": [],
+    "stripped_citations": 0,
+    "sentences": [],
+    "appended": [],
+    "reason": "no source was captured, so there was no evidence to support an answer; the run did not guess",
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": {
+    "conclusion": null,
+    "cited": 0,
+    "uncited": 0,
+    "conflict_sentences": 0,
+    "sentences": 0,
+    "corroboration": {},
+    "single_source": [],
+    "corroborated": [],
+    "conflicted": [],
+    "unresolved": [],
+    "period_flags": [],
+    "quantity_flags": [],
+    "numeric_violations": [],
+    "numeric_repairs": [],
+    "numeric_stripped": [],
+    "numeric_checked": 0,
+    "appended": []
+  },
+  "fidelity": {
+    "checked_sentences": 0,
+    "checked_numerals": 0,
+    "violations": [],
+    "repairs": [],
+    "stripped": [],
+    "repair_attempted": false
+  },
+  "breadth": {
+    "status": "not_needed",
+    "queries": [],
+    "fetched": 0,
+    "new_claims": 0,
+    "skipped_reason": "",
+    "targets": [],
+    "overflow": 0,
+    "fetch_attempts": 0,
+    "fetch_overflow": 0,
+    "fetch_refused": 0,
+    "fetch_failures": 0,
+    "search_failures": 0,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 0,
+    "target_outcomes": [],
+    "query_records": []
+  },
+  "qualitative": null
+}

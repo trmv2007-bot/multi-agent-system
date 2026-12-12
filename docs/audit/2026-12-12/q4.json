@@ -1,0 +1,695 @@
+{
+  "run_id": "run_01M9MFYDQF3TEZ54Q922H20D22",
+  "question": "What were Apple's total net sales and net income in the fourth quarter of fiscal 2024?",
+  "status": "succeeded",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "finish",
+  "started_at": "2026-12-12T06:44:45.960333Z",
+  "completed_at": "2026-12-12T06:54:25.633580Z",
+  "wall_ms": 579840,
+  "wall_s": 579.8,
+  "tokens": {
+    "prompt": 56166,
+    "completion": 18756,
+    "total": 74922
+  },
+  "counters": {
+    "model_calls": 20,
+    "retries": 2,
+    "sources_fetched": 4,
+    "sources_failed": 1,
+    "sources_reused": 0,
+    "claims_requested": 10,
+    "claims_extracted": 10,
+    "claims_reused": 0,
+    "claims_rejected": 0,
+    "extract_failures": 0,
+    "extractions_reused": 0,
+    "extractions_retried": 4,
+    "fetch_refusals": 0,
+    "sources_analysed": 4,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 9,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 1
+    },
+    "signatures": 5,
+    "unsigned_claims": 4,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 0,
+    "qualitative_judged": 0,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0,
+    "ambiguity_failures": 0
+  },
+  "degraded_causes": [],
+  "model_calls": [
+    {
+      "role": "extract",
+      "outcome": "ok",
+      "attempts": 2,
+      "last_kind": "timeout",
+      "links": [
+        {
+          "provider": "gateway",
+          "model": "pooled-model",
+          "kind": "timeout",
+          "attempts": 2,
+          "retried": true,
+          "skipped": false,
+          "served": true,
+          "reason": "gateway did not answer within 90.0s"
+        }
+      ]
+    },
+    {
+      "role": "extract",
+      "outcome": "ok",
+      "attempts": 2,
+      "last_kind": "timeout",
+      "links": [
+        {
+          "provider": "gateway",
+          "model": "pooled-model",
+          "kind": "timeout",
+          "attempts": 2,
+          "retried": true,
+          "skipped": false,
+          "served": true,
+          "reason": "gateway did not answer within 90.0s"
+        }
+      ]
+    }
+  ],
+  "plan_path": "shaped_for_budget",
+  "queries": [
+    "Apple's total net sales income fiscal 2024",
+    "Apple Q4 fiscal 2024 net sales net income",
+    "Apple fourth quarter fiscal 2024 results"
+  ],
+  "search": {
+    "queries": [
+      {
+        "query": "Apple's total net sales income fiscal 2024",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2384
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      },
+      {
+        "query": "Apple reported total net sales 2024",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2285
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      },
+      {
+        "query": "Apple reported total sales 2024 different figure",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1837
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": []
+      },
+      {
+        "query": "Apple's net income fiscal year ended 2024",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2188
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": []
+      },
+      {
+        "query": "Apple's net income fiscal 2024 different figure",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1865
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": []
+      }
+    ],
+    "providers": [
+      {
+        "provider": "duckduckgo-html",
+        "attempts": 5,
+        "served": 5,
+        "empty": 0,
+        "failures": 0
+      }
+    ],
+    "deferred": [],
+    "attempts": 5,
+    "rotations": 0,
+    "retries": 0,
+    "shaped_retries": 3,
+    "served": 5,
+    "no_results": 0,
+    "unavailable": 0
+  },
+  "notes": [
+    "plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: \"Apple's total net sales income fiscal 2024\", 'Apple Q4 fiscal 2024 net sales net income', 'Apple fourth quarter fiscal 2024 results'",
+    "gather: fetch failed for https://www.apple.com/newsroom/pdfs/fy2024-q4/FY24_Q4_Consolidated_Financial_Statements.pdf: timeout",
+    "breadth: 3 shaped from the claim's own words",
+    "breadth: widened the search: 1 page, 4 new claims",
+    "breadth: stopped early (ceiling)"
+  ],
+  "fresh": false,
+  "sources": {
+    "s_01M9MFZG8591C0DADYTAVZ4ZCH": {
+      "url": "https://www.apple.com/newsroom/pdfs/fy2024-q4/FY24_Q4_Consolidated_Financial_Statements.pdf",
+      "final_url": "",
+      "status": 0,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "timeout: tool 'fetch' did not finish within 25.0s"
+    },
+    "s_01M9MFZMH8ES2GSK6AQQQWAKBV": {
+      "url": "https://finance.yahoo.com/news/apple-full-2024-earnings-line-122506497.html",
+      "final_url": "https://finance.yahoo.com/news/apple-full-2024-earnings-line-122506497.html",
+      "status": 200,
+      "sha256": "f130a8d1e951ad6f761d2b31bc4ee778a5277ba33045a708628e070e9da6812a",
+      "chars": 2871,
+      "analysis": "analysed",
+      "analysis_claims": 4,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9MFZQZSGEKWJJ83MDZT2MBS": {
+      "url": "https://www.sec.gov/Archives/edgar/data/320193/000032019325000008/aapl-20241228.htm",
+      "final_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019325000008/aapl-20241228.htm",
+      "status": 200,
+      "sha256": "5f2ea51c3fc58467279f71a95ff4d5ab9958b55e90e4c9038fbfcf860e4cd90c",
+      "chars": 72307,
+      "analysis": "analysed",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9MFZV32MPH2C73ADK8PYKZB": {
+      "url": "https://www.libertify.com/interactive-library/apple-10k-fy2024-revenue-financial-analysis/",
+      "final_url": "https://www.libertify.com/interactive-library/apple-10k-fy2024-revenue-financial-analysis/",
+      "status": 200,
+      "sha256": "cda9a123be6f92f556147b1fff4bca377bbdb50a44eb277a464039df2583fc49",
+      "chars": 21023,
+      "analysis": "analysed",
+      "analysis_claims": 2,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9MGCX6BNEDKAK4DBRAR8Q4B": {
+      "url": "https://corpdigest.com/blog/apple-revenue-breakdown",
+      "final_url": "https://corpdigest.com/blog/apple-revenue-breakdown",
+      "status": 200,
+      "sha256": "d1086c26ee6fe10fae3357f7152dc0e0bbab185ffdb6caed39ca26da1b99851a",
+      "chars": 6589,
+      "analysis": "analysed",
+      "analysis_claims": 4,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    }
+  },
+  "claims": [
+    {
+      "claim_id": "c_5NWZNK71Q589H22R1ZAARHPFA2",
+      "source_id": "s_01M9MFZMH8ES2GSK6AQQQWAKBV",
+      "source_url": "https://finance.yahoo.com/news/apple-full-2024-earnings-line-122506497.html",
+      "source_sha256": "f130a8d1e951ad6f761d2b31bc4ee778a5277ba33045a708628e070e9da6812a",
+      "text": "Revenue: US$391.0b (up 2.0% from FY 2023).",
+      "quote": "HTML_TAG_START Revenue: US$391.0b (up 2.0% from FY 2023). HTML_TAG_END",
+      "quote_offset": 318,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:45:32.433536Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The excerpt states the same metric, amount, percentage increase, and comparison period for Apple's FY 2024 results as the claim.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Revenue: US$391.0b (up 2.0% from FY 2023).",
+        "evidence_offset": 333
+      },
+      "quote_context": "Apple Full Year 2024 Earnings: In Line With Expectations\n\neditorial-team@simplywallst.com (Simply Wall St)\n\nNovember 4, 2024 1 min read\n\nHTML_TAG_START HTML_TAG_END\n\nHTML_TAG_START HTML_TAG_END\n\nHTML_TAG_START Apple (NASDAQ:AAPL) Full Year 2024 Results HTML_TAG_END\n\nHTML_TAG_START Key Financial Results HTML_TAG_END\n\nHTML_TAG_START Revenue: US$391.0b (up 2.0% from FY 2023). HTML_TAG_END\n\nHTML_TAG_START Net income: US$93.7b (down 3.4% from FY 2023). HTML_TAG_END\n\nHTML_TAG_START Profit margin: 24% (down from 25% in FY 2023). The decrease in margin was driven by higher expenses. HTML_TAG_END\n\nHTML_TAG_START EPS: US$6.11 (down from US$6.16 in FY 2023). HTML_TAG_END\n\nHTML_TAG_START NasdaqGS:AAPL Revenue and Expenses Breakdown November 4th 2024 HTML_TAG_END\n\nHTML_TAG_START All figures shown in the chart above are for the trailing 12 month (TTM) period HTML_TAG_END\n\nHTML_TAG_START Apple Meets Expectations HTML_TAG_END\n\nHTML_TAG_START Revenue was in line with analyst estimates. Earnings per share (EPS) was also "
+    },
+    {
+      "claim_id": "c_4SBNH3ZCAEVZYKMKNB56FR1HSS",
+      "source_id": "s_01M9MFZMH8ES2GSK6AQQQWAKBV",
+      "source_url": "https://finance.yahoo.com/news/apple-full-2024-earnings-line-122506497.html",
+      "source_sha256": "f130a8d1e951ad6f761d2b31bc4ee778a5277ba33045a708628e070e9da6812a",
+      "text": "Net income: US$93.7b (down 3.4% from FY 2023).",
+      "quote": "HTML_TAG_START Net income: US$93.7b (down 3.4% from FY 2023). HTML_TAG_END",
+      "quote_offset": 390,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:45:32.433536Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source directly states the same net income figure and year-over-year decline for FY 2024 versus FY 2023. Quantity, period and metric all match the claim.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Net income: US$93.7b (down 3.4% from FY 2023).",
+        "evidence_offset": 405
+      },
+      "quote_context": "Apple Full Year 2024 Earnings: In Line With Expectations\n\neditorial-team@simplywallst.com (Simply Wall St)\n\nNovember 4, 2024 1 min read\n\nHTML_TAG_START HTML_TAG_END\n\nHTML_TAG_START HTML_TAG_END\n\nHTML_TAG_START Apple (NASDAQ:AAPL) Full Year 2024 Results HTML_TAG_END\n\nHTML_TAG_START Key Financial Results HTML_TAG_END\n\nHTML_TAG_START Revenue: US$391.0b (up 2.0% from FY 2023). HTML_TAG_END\n\nHTML_TAG_START Net income: US$93.7b (down 3.4% from FY 2023). HTML_TAG_END\n\nHTML_TAG_START Profit margin: 24% (down from 25% in FY 2023). The decrease in margin was driven by higher expenses. HTML_TAG_END\n\nHTML_TAG_START EPS: US$6.11 (down from US$6.16 in FY 2023). HTML_TAG_END\n\nHTML_TAG_START NasdaqGS:AAPL Revenue and Expenses Breakdown November 4th 2024 HTML_TAG_END\n\nHTML_TAG_START All figures shown in the chart above are for the trailing 12 month (TTM) period HTML_TAG_END\n\nHTML_TAG_START Apple Meets Expectations HTML_TAG_END\n\nHTML_TAG_START Revenue was in line with analyst estimates. Earnings per share (EPS) was also in line with analyst expectations. HTML_TAG_END\n\nHTML_TAG_START The prim"
+    },
+    {
+      "claim_id": "c_0BJ48WX2ZN9JP0GB0Q7ZEM0QZ8",
+      "source_id": "s_01M9MFZMH8ES2GSK6AQQQWAKBV",
+      "source_url": "https://finance.yahoo.com/news/apple-full-2024-earnings-line-122506497.html",
+      "source_sha256": "f130a8d1e951ad6f761d2b31bc4ee778a5277ba33045a708628e070e9da6812a",
+      "text": "Profit margin: 24% (down from 25% in FY 2023). The decrease in margin was driven by higher expenses.",
+      "quote": "HTML_TAG_START Profit margin: 24% (down from 25% in FY 2023). The decrease in margin was driven by higher expenses. HTML_TAG_END",
+      "quote_offset": 466,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:45:32.433536Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source states the same metric, value, comparison period and cause: profit margin 24%, down from 25% in FY 2023, driven by higher expenses; no negation, date, quantity, scope or entity mismatch.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Profit margin: 24% (down from 25% in FY 2023). The decrease in margin was driven by higher expenses.",
+        "evidence_offset": 481
+      },
+      "quote_context": "Apple Full Year 2024 Earnings: In Line With Expectations\n\neditorial-team@simplywallst.com (Simply Wall St)\n\nNovember 4, 2024 1 min read\n\nHTML_TAG_START HTML_TAG_END\n\nHTML_TAG_START HTML_TAG_END\n\nHTML_TAG_START Apple (NASDAQ:AAPL) Full Year 2024 Results HTML_TAG_END\n\nHTML_TAG_START Key Financial Results HTML_TAG_END\n\nHTML_TAG_START Revenue: US$391.0b (up 2.0% from FY 2023). HTML_TAG_END\n\nHTML_TAG_START Net income: US$93.7b (down 3.4% from FY 2023). HTML_TAG_END\n\nHTML_TAG_START Profit margin: 24% (down from 25% in FY 2023). The decrease in margin was driven by higher expenses. HTML_TAG_END\n\nHTML_TAG_START EPS: US$6.11 (down from US$6.16 in FY 2023). HTML_TAG_END\n\nHTML_TAG_START NasdaqGS:AAPL Revenue and Expenses Breakdown November 4th 2024 HTML_TAG_END\n\nHTML_TAG_START All figures shown in the chart above are for the trailing 12 month (TTM) period HTML_TAG_END\n\nHTML_TAG_START Apple Meets Expectations HTML_TAG_END\n\nHTML_TAG_START Revenue was in line with analyst estimates. Earnings per share (EPS) was also in line with analyst expectations. HTML_TAG_END\n\nHTML_TAG_START The primary driver behind last 12 months revenue was the Americas segment contributi"
+    },
+    {
+      "claim_id": "c_3CMEPKWT2RRC4NKESNQB9HBZ1P",
+      "source_id": "s_01M9MFZMH8ES2GSK6AQQQWAKBV",
+      "source_url": "https://finance.yahoo.com/news/apple-full-2024-earnings-line-122506497.html",
+      "source_sha256": "f130a8d1e951ad6f761d2b31bc4ee778a5277ba33045a708628e070e9da6812a",
+      "text": "EPS: US$6.11 (down from US$6.16 in FY 2023).",
+      "quote": "HTML_TAG_START EPS: US$6.11 (down from US$6.16 in FY 2023). HTML_TAG_END",
+      "quote_offset": 596,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:45:32.433536Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states the EPS figure and prior-year comparison, matching the claim's entity, metric, quantity and period (check 3: quantities and units).",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "EPS: US$6.11 (down from US$6.16 in FY 2023).",
+        "evidence_offset": 611
+      },
+      "quote_context": "Apple Full Year 2024 Earnings: In Line With Expectations\n\neditorial-team@simplywallst.com (Simply Wall St)\n\nNovember 4, 2024 1 min read\n\nHTML_TAG_START HTML_TAG_END\n\nHTML_TAG_START HTML_TAG_END\n\nHTML_TAG_START Apple (NASDAQ:AAPL) Full Year 2024 Results HTML_TAG_END\n\nHTML_TAG_START Key Financial Results HTML_TAG_END\n\nHTML_TAG_START Revenue: US$391.0b (up 2.0% from FY 2023). HTML_TAG_END\n\nHTML_TAG_START Net income: US$93.7b (down 3.4% from FY 2023). HTML_TAG_END\n\nHTML_TAG_START Profit margin: 24% (down from 25% in FY 2023). The decrease in margin was driven by higher expenses. HTML_TAG_END\n\nHTML_TAG_START EPS: US$6.11 (down from US$6.16 in FY 2023). HTML_TAG_END\n\nHTML_TAG_START NasdaqGS:AAPL Revenue and Expenses Breakdown November 4th 2024 HTML_TAG_END\n\nHTML_TAG_START All figures shown in the chart above are for the trailing 12 month (TTM) period HTML_TAG_END\n\nHTML_TAG_START Apple Meets Expectations HTML_TAG_END\n\nHTML_TAG_START Revenue was in line with analyst estimates. Earnings per share (EPS) was also in line with analyst expectations. HTML_TAG_END\n\nHTML_TAG_START The primary driver behind last 12 months revenue was the Americas segment contributing a total revenue of US$167.0b (43% of total revenue). Notably, cost of sales worth US$210.4b amounted to 54% of total revenue th"
+    },
+    {
+      "claim_id": "c_133ZY713JD936ZPVXF5JZRDGT3",
+      "source_id": "s_01M9MFZV32MPH2C73ADK8PYKZB",
+      "source_url": "https://www.libertify.com/interactive-library/apple-10k-fy2024-revenue-financial-analysis/",
+      "source_sha256": "cda9a123be6f92f556147b1fff4bca377bbdb50a44eb277a464039df2583fc49",
+      "text": "Apple reported total net sales of $391.0 billion for the fiscal year ended September 28, 2024.",
+      "quote": "total net sales reaching $391.0 billion for the fiscal year ended September 28, 2024",
+      "quote_offset": 1900,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:49:51.903995Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source states the same entity, metric, amount and fiscal period: total net sales of $391.0 billion for the fiscal year ended September 28, 2024.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "total net sales reaching $391.0 billion for the fiscal year ended September 28, 2024",
+        "evidence_offset": 1900
+      },
+      "quote_context": " and diluted EPS of $6.08, reflecting strong operational efficiency\n\n$31.4B R&D Investment: Research and development spending reached $31.4 billion as Apple accelerates investments in AI, silicon design, and spatial computing\n\nMassive Shareholder Returns: Apple returned over $94 billion through share buybacks in FY2024 while maintaining a quarterly dividend, demonstrating unparalleled capital return\n\nApple FY2024 Financial Overview and Revenue Performance\n\nApple Inc.\u2019s Form 10-K for fiscal year 2024, filed with the U.S. Securities and Exchange Commission, reveals a company that continues to demonstrate remarkable financial resilience in an increasingly competitive technology landscape. With total net sales reaching $391.0 billion for the fiscal year ended September 28, 2024, Apple achieved a 2% year-over-year increase from $383.3 billion in FY2023, navigating macroeconomic headwinds including foreign currency fluctuations and softening consumer demand in certain markets.\n\nThe FY2024 results underscore Apple\u2019s successful transition toward a more balanced revenue mix, with the Services segment contributing an increasingly significant share of total revenue. Net income for the period totaled $93.7 billion, translating to diluted earnings per share of $6.08 \u2014 figures that place Apple among the most profitable companies in corporate history. Operating cash flow remained robust at ap"
+    },
+    {
+      "claim_id": "c_3ENP2PV86D1ZCJJVEY0JS2JK7P",
+      "source_id": "s_01M9MFZV32MPH2C73ADK8PYKZB",
+      "source_url": "https://www.libertify.com/interactive-library/apple-10k-fy2024-revenue-financial-analysis/",
+      "source_sha256": "cda9a123be6f92f556147b1fff4bca377bbdb50a44eb277a464039df2583fc49",
+      "text": "Apple's net income for the fiscal year ended September 28, 2024 totaled $93.7 billion.",
+      "quote": "Net income for the period totaled $93.7 billion",
+      "quote_offset": 2374,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:49:51.903995Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "Entity, period and quantity match: the excerpt's FY2024 (fiscal year ended September 28, 2024) analysis states net income totaled $93.7 billion, exactly the claim's figure.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Net income for the period totaled $93.7 billion",
+        "evidence_offset": 2374
+      },
+      "quote_context": "Form 10-K for fiscal year 2024, filed with the U.S. Securities and Exchange Commission, reveals a company that continues to demonstrate remarkable financial resilience in an increasingly competitive technology landscape. With total net sales reaching $391.0 billion for the fiscal year ended September 28, 2024, Apple achieved a 2% year-over-year increase from $383.3 billion in FY2023, navigating macroeconomic headwinds including foreign currency fluctuations and softening consumer demand in certain markets.\n\nThe FY2024 results underscore Apple\u2019s successful transition toward a more balanced revenue mix, with the Services segment contributing an increasingly significant share of total revenue. Net income for the period totaled $93.7 billion, translating to diluted earnings per share of $6.08 \u2014 figures that place Apple among the most profitable companies in corporate history. Operating cash flow remained robust at approximately $118.3 billion, providing substantial flexibility for continued investment in innovation and shareholder returns. This comprehensive interactive analysis breaks down every major financial dimension of Apple\u2019s annual report.\n\nThe filing also highlights Apple\u2019s continued commitment to research and development, with $31.4 billion invested during the fiscal year. This investment supports Apple\u2019s ambitious product roadmap spanning artificial intelligence integrat"
+    },
+    {
+      "claim_id": "c_6AMSJXVHDJ5F6TTXQNYV68M2CM",
+      "source_id": "s_01M9MGCX6BNEDKAK4DBRAR8Q4B",
+      "source_url": "https://corpdigest.com/blog/apple-revenue-breakdown",
+      "source_sha256": "d1086c26ee6fe10fae3357f7152dc0e0bbab185ffdb6caed39ca26da1b99851a",
+      "text": "Apple reported $391.04B in total net sales for fiscal year 2024 (ending September 28, 2024), a 2.0% increase from FY2023's $383.3B.",
+      "quote": "Apple reported $391.04B in total net sales for fiscal year 2024 (ending September 28, 2024), a 2.0% increase from FY2023's $383.3B.",
+      "quote_offset": 83,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:52:40.557591Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source states the claim verbatim, including the same metric (total net sales), figures ($391.04B and $383.3B), period (FY2024 ending September 28, 2024) and the 2.0% increase, so quantity, date, entity and scope all align.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Apple reported $391.04B in total net sales for fiscal year 2024 (ending September 28, 2024), a 2.0% increase from FY2023's $383.3B.",
+        "evidence_offset": 83
+      },
+      "quote_context": "Revenue\n\nApple Revenue Breakdown 2024: iPhone, Services, Mac, iPad, and Wearables\n\nApple reported $391.04B in total net sales for fiscal year 2024 (ending September 28, 2024), a 2.0% increase from FY2023's $383.3B.\n\nBy Swet Parvadiya\u00b7June 27, 2026\n\nApple Revenue Breakdown FY2024\n\nApple reported $391.04B in total net sales for fiscal year 2024 (ending September 28, 2024), a 2.0% increase from FY2023's $383.3B. This segment-by-segment breakdown covers where Apple's revenue comes from, how each segment is growing, and what the numbers reveal about Apple's strategic direction.\n\niPhone: $201.2B (51.5% of total revenue)\n\niPhone remains Apple's single largest revenue source at $201.2B in FY2024, up 0.3% from $200.6B in FY2023. The marginal growth reflects mature smartphone market"
+    },
+    {
+      "claim_id": "c_2Z09GWGEH07E2QCJDFV7BM513Y",
+      "source_id": "s_01M9MGCX6BNEDKAK4DBRAR8Q4B",
+      "source_url": "https://corpdigest.com/blog/apple-revenue-breakdown",
+      "source_sha256": "d1086c26ee6fe10fae3357f7152dc0e0bbab185ffdb6caed39ca26da1b99851a",
+      "text": "Apple generated net income of $93.7B in FY2024 on $391B in revenue \u2014 a 24.0% net margin.",
+      "quote": "Apple generated net income of $93.7B in FY2024 on $391B in revenue \u2014 a 24.0% net margin.",
+      "quote_offset": 4792,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:52:40.557591Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states the same net income, fiscal year, revenue, and net margin figures in the profitability section.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Apple generated net income of $93.7B in FY2024 on $391B in revenue \u2014 a 24.0% net margin.",
+        "evidence_offset": 4792
+      },
+      "quote_context": "etter with iPhone than with Android devices.\n\nGeographic Revenue Distribution\n\nApple reports revenue by four geographies:\n\nAmericas: $167.0B (42.7%) \u2014 predominantly US iPhone and Mac sales\n\nEurope: $94.3B (24.1%) \u2014 strong iPhone and Services growth; EU regulation (App Store sideloading, alternative browsers) is a risk factor\n\nGreater China: $66.9B (17.1%) \u2014 declined 8% year-over-year amid domestic competition from Huawei and consumer sentiment pressure; represents Apple's most significant geographic risk\n\nJapan: $25.0B (6.4%)\n\nRest of Asia Pacific: $30.7B (7.9%) \u2014 India is the fastest-growing Apple market, with local manufacturing now online via Tata and Foxconn partnerships\n\nProfitability\n\nApple generated net income of $93.7B in FY2024 on $391B in revenue \u2014 a 24.0% net margin. Operating income was $123.2B (31.5% operating margin). Gross profit was $180.7B at a 46.2% blended gross margin, up from 44.1% in FY2022 as Services grew. Apple returned $94B to shareholders through buybacks and $15B in dividends in FY2024, reducing its share count by approximately 3% year-over-year.\n\nYear-Over-Year Comparison\n\nFY2023 vs FY2024 revenue by segment: iPhone $200.6B \u2192 $201.2B (+0.3%); Services $85.2B \u2192 $96.2B (+12.9%); Mac $29.4B \u2192 $29.9B (+2.0%); iPad $28.3B \u2192 $26.7B (-5.8%); Wearables $39.8B \u2192 $37.0B (-7.7%). Total $383.3B \u2192 $391.0B (+2.0%).\n\nWhat to Watch\n\nThe key metrics for Apple's futu"
+    },
+    {
+      "claim_id": "c_2VZWWN562XZT95C9ZZZ6SR9284",
+      "source_id": "s_01M9MGCX6BNEDKAK4DBRAR8Q4B",
+      "source_url": "https://corpdigest.com/blog/apple-revenue-breakdown",
+      "source_sha256": "d1086c26ee6fe10fae3357f7152dc0e0bbab185ffdb6caed39ca26da1b99851a",
+      "text": "iPhone remains Apple's single largest revenue source at $201.2B in FY2024, up 0.3% from $200.6B in FY2023.",
+      "quote": "iPhone remains Apple's single largest revenue source at $201.2B in FY2024, up 0.3% from $200.6B in FY2023.",
+      "quote_offset": 623,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:52:40.557591Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states the same metric, entity, period, and values: iPhone revenue of $201.2B in FY2024, up 0.3% from $200.6B in FY2023, and identifies it as Apple's largest revenue source.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "iPhone remains Apple's single largest revenue source at $201.2B in FY2024, up 0.3% from $200.6B in FY2023.",
+        "evidence_offset": 623
+      },
+      "quote_context": "Revenue\n\nApple Revenue Breakdown 2024: iPhone, Services, Mac, iPad, and Wearables\n\nApple reported $391.04B in total net sales for fiscal year 2024 (ending September 28, 2024), a 2.0% increase from FY2023's $383.3B.\n\nBy Swet Parvadiya\u00b7June 27, 2026\n\nApple Revenue Breakdown FY2024\n\nApple reported $391.04B in total net sales for fiscal year 2024 (ending September 28, 2024), a 2.0% increase from FY2023's $383.3B. This segment-by-segment breakdown covers where Apple's revenue comes from, how each segment is growing, and what the numbers reveal about Apple's strategic direction.\n\niPhone: $201.2B (51.5% of total revenue)\n\niPhone remains Apple's single largest revenue source at $201.2B in FY2024, up 0.3% from $200.6B in FY2023. The marginal growth reflects mature smartphone market penetration in Apple's primary markets (US, UK, Japan, Australia), offset by iPhone 15 cycle strength and continued growth in India and emerging markets.\n\nThe iPhone 15 lineup (standard, Plus, Pro, Pro Max) drove FY2024 revenue; the iPhone 16 launch fell in the final weeks of the fiscal year. Apple has shifted to a \"consumer electronics event\" rather than a product launch in terms of how iPhones move revenue \u2014 most fiscal year iPhone revenue now reflects the prior year's flagship models in their mid-cycle, supplemented by the new fla"
+    },
+    {
+      "claim_id": "c_18NZJMD574HMZ6TGEBGXMAAK7X",
+      "source_id": "s_01M9MGCX6BNEDKAK4DBRAR8Q4B",
+      "source_url": "https://corpdigest.com/blog/apple-revenue-breakdown",
+      "source_sha256": "d1086c26ee6fe10fae3357f7152dc0e0bbab185ffdb6caed39ca26da1b99851a",
+      "text": "Apple's Services segment grew to $96.2B in FY2024, up 12.8% from $85.2B in FY2023 \u2014 the fastest-growing and highest-margin segment Apple has.",
+      "quote": "Apple's Services segment grew to $96.2B in FY2024, up 12.8% from $85.2B in FY2023 \u2014 the fastest-growing and highest-margin segment Apple has.",
+      "quote_offset": 1525,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:52:40.557591Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "ambiguous",
+        "reason": "Quantity check: the excerpt states Services FY2023\u2192FY2024 growth as both 12.8% and 12.9%, so it contains conflicting figures for the same metric that the excerpt does not resolve.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Services $85.2B \u2192 $96.2B (+12.9%)",
+        "evidence_offset": 5282
+      },
+      "quote_context": "S, UK, Japan, Australia), offset by iPhone 15 cycle strength and continued growth in India and emerging markets.\n\nThe iPhone 15 lineup (standard, Plus, Pro, Pro Max) drove FY2024 revenue; the iPhone 16 launch fell in the final weeks of the fiscal year. Apple has shifted to a \"consumer electronics event\" rather than a product launch in terms of how iPhones move revenue \u2014 most fiscal year iPhone revenue now reflects the prior year's flagship models in their mid-cycle, supplemented by the new flagship launch in Q4.\n\nGross margin on iPhone is not separately reported but is estimated at 35\u201338% based on segment disclosures and analyst teardown analyses.\n\nServices: $96.2B (24.6% of total revenue)\n\nApple's Services segment grew to $96.2B in FY2024, up 12.8% from $85.2B in FY2023 \u2014 the fastest-growing and highest-margin segment Apple has. Services encompasses:\n\nApp Store commissions (15\u201330% of developer sales)\n\nGoogle search traffic acquisition payment (~$18\u201320B \u2014 not separately disclosed)\n\niCloud+ subscriptions ($0.99\u2013$9.99/month)\n\nApple Music ($10.99/month individual)\n\nApple TV+ ($9.99/month)\n\nApple Arcade ($6.99/month)\n\nApple One bundles ($19.95\u2013$37.95/month)\n\nAppleCare warranty and support\n\nApple Pay / Apple Card licensing and interchange\n\nApple reports Services gross margin at approximately 73\u201374%, nearly double the blended company average. This is the reason Apple's overall gross "
+    }
+  ],
+  "answer": {
+    "text": "The claims provided only give Apple's full fiscal year 2024 results (ended September\u202f28,\u202f2024), not the fourth\u2011quarter figures specifically. They show total net sales of $391.0\u202fbillion [c_133ZY713JD936ZPVXF5JZRDGT3][c_5NWZNK71Q589H22R1ZAARHPFA2][c_6AMSJXVHDJ5F6TTXQNYV68M2CM] and net income of $93.7\u202fbillion [c_3ENP2PV86D1ZCJJVEY0JS2JK7P][c_4SBNH3ZCAEVZYKMKNB56FR1HSS][c_2Z09GWGEH07E2QCJDFV7BM513Y] for the entire fiscal year. No claim in the list breaks out the fourth\u2011quarter totals.\n\nFour figures in this answer come from a single source each.\n\nOne cited claim carries a period that its quote does not contain.",
+    "word_count": 51,
+    "cited_claim_ids": [
+      "c_133ZY713JD936ZPVXF5JZRDGT3",
+      "c_5NWZNK71Q589H22R1ZAARHPFA2",
+      "c_6AMSJXVHDJ5F6TTXQNYV68M2CM",
+      "c_3ENP2PV86D1ZCJJVEY0JS2JK7P",
+      "c_4SBNH3ZCAEVZYKMKNB56FR1HSS",
+      "c_2Z09GWGEH07E2QCJDFV7BM513Y"
+    ],
+    "stripped_citations": 0,
+    "sentences": [
+      {
+        "index": 1,
+        "text": "The claims provided only give Apple's full fiscal year 2024 results (ended September\u202f28,\u202f2024), not the fourth\u2011quarter figures specifically.",
+        "markers": [],
+        "class": "uncited"
+      },
+      {
+        "index": 2,
+        "text": "They show total net sales of $391.0\u202fbillion [c_133ZY713JD936ZPVXF5JZRDGT3][c_5NWZNK71Q589H22R1ZAARHPFA2][c_6AMSJXVHDJ5F6TTXQNYV68M2CM] and net income of $93.7\u202fbillion [c_3ENP2PV86D1ZCJJVEY0JS2JK7P][c_4SBNH3ZCAEVZYKMKNB56FR1HSS][c_2Z09GWGEH07E2QCJDFV7BM513Y] for the entire fiscal year.",
+        "markers": [
+          "c_133ZY713JD936ZPVXF5JZRDGT3",
+          "c_5NWZNK71Q589H22R1ZAARHPFA2",
+          "c_6AMSJXVHDJ5F6TTXQNYV68M2CM",
+          "c_3ENP2PV86D1ZCJJVEY0JS2JK7P",
+          "c_4SBNH3ZCAEVZYKMKNB56FR1HSS",
+          "c_2Z09GWGEH07E2QCJDFV7BM513Y"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 3,
+        "text": "No claim in the list breaks out the fourth\u2011quarter totals.",
+        "markers": [],
+        "class": "uncited"
+      }
+    ],
+    "appended": [
+      "Four figures in this answer come from a single source each.",
+      "One cited claim carries a period that its quote does not contain."
+    ],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": {
+    "conclusion": null,
+    "cited": 1,
+    "uncited": 2,
+    "conflict_sentences": 0,
+    "sentences": 3,
+    "corroboration": {
+      "c_133ZY713JD936ZPVXF5JZRDGT3": "single_source",
+      "c_3ENP2PV86D1ZCJJVEY0JS2JK7P": "single_source",
+      "c_6AMSJXVHDJ5F6TTXQNYV68M2CM": "single_source",
+      "c_2Z09GWGEH07E2QCJDFV7BM513Y": "single_source",
+      "c_2VZWWN562XZT95C9ZZZ6SR9284": "single_source"
+    },
+    "single_source": [
+      "c_133ZY713JD936ZPVXF5JZRDGT3",
+      "c_6AMSJXVHDJ5F6TTXQNYV68M2CM",
+      "c_3ENP2PV86D1ZCJJVEY0JS2JK7P",
+      "c_2Z09GWGEH07E2QCJDFV7BM513Y"
+    ],
+    "corroborated": [],
+    "conflicted": [],
+    "unresolved": [],
+    "period_flags": [
+      {
+        "claim_id": "c_3ENP2PV86D1ZCJJVEY0JS2JK7P",
+        "sentence_index": 2,
+        "kind": "claim_period_unquoted",
+        "periods": [
+          "2024-09-28"
+        ],
+        "claim_text": "Apple's net income for the fiscal year ended September 28, 2024 totaled $93.7 billion.",
+        "quote": "Net income for the period totaled $93.7 billion"
+      }
+    ],
+    "quantity_flags": [],
+    "numeric_violations": [],
+    "numeric_repairs": [],
+    "numeric_stripped": [],
+    "numeric_checked": 2,
+    "appended": [
+      "Four figures in this answer come from a single source each.",
+      "One cited claim carries a period that its quote does not contain."
+    ]
+  },
+  "fidelity": {
+    "checked_sentences": 1,
+    "checked_numerals": 2,
+    "violations": [],
+    "repairs": [],
+    "stripped": [],
+    "repair_attempted": false
+  },
+  "breadth": {
+    "status": "widened",
+    "queries": [
+      "Apple reported total net sales 2024",
+      "Apple reported total sales 2024 different figure",
+      "Apple's net income fiscal year ended 2024",
+      "Apple's net income fiscal 2024 different figure"
+    ],
+    "fetched": 1,
+    "new_claims": 4,
+    "skipped_reason": "ceiling",
+    "targets": [
+      "c_133ZY713JD936ZPVXF5JZRDGT3",
+      "c_3ENP2PV86D1ZCJJVEY0JS2JK7P"
+    ],
+    "overflow": 0,
+    "fetch_attempts": 1,
+    "fetch_overflow": 0,
+    "fetch_refused": 0,
+    "fetch_failures": 0,
+    "search_failures": 0,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 0,
+    "target_outcomes": [
+      {
+        "claim_id": "c_133ZY713JD936ZPVXF5JZRDGT3",
+        "reason": "uncorroborated_numeric",
+        "outcome": "no_new_sources",
+        "corroborating": [],
+        "sources": 1
+      },
+      {
+        "claim_id": "c_3ENP2PV86D1ZCJJVEY0JS2JK7P",
+        "reason": "uncorroborated_numeric",
+        "outcome": "no_new_sources",
+        "corroborating": [],
+        "sources": 1
+      }
+    ],
+    "query_records": [
+      {
+        "claim_id": "c_133ZY713JD936ZPVXF5JZRDGT3",
+        "query": "Apple reported total net sales 2024",
+        "kind": "base",
+        "asked": "Apple reported total net sales 2024",
+        "shaped": false,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 6,
+        "chars": 35
+      },
+      {
+        "claim_id": "c_133ZY713JD936ZPVXF5JZRDGT3",
+        "query": "Apple reported total sales 2024 different figure",
+        "kind": "adversarial",
+        "asked": "Apple reported total net sales 2024 different figure",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 48
+      },
+      {
+        "claim_id": "c_3ENP2PV86D1ZCJJVEY0JS2JK7P",
+        "query": "Apple's net income fiscal year ended 2024",
+        "kind": "base",
+        "asked": "Apple's net income for the fiscal year ended September 28, 2024 2024",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 41
+      },
+      {
+        "claim_id": "c_3ENP2PV86D1ZCJJVEY0JS2JK7P",
+        "query": "Apple's net income fiscal 2024 different figure",
+        "kind": "adversarial",
+        "asked": "Apple's net income for the fiscal year ended September 28, 2024 2024 different figure",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 47
+      }
+    ]
+  },
+  "qualitative": {
+    "status": "no candidates",
+    "reason": "",
+    "candidates": 0,
+    "judged": 0,
+    "leftovers": 0,
+    "contradictions": 0,
+    "judgements": []
+  }
+}

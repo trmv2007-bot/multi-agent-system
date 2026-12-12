@@ -1,0 +1,30 @@
+run      run_01M9MGHQZE025GVAM7XAADPVQ2
+question What does the IPCC Sixth Assessment Report conclude about human influence on global surface temperature?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD        VALUE
+phase        finish
+status       succeeded
+sources      0 captured, 0 analysed, 4 failed
+claims       0 extracted, 0 reused, 0 rejected
+verdicts     supported 0 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s)
+plan         shaped_for_budget · 3 queries: "IPCC Sixth Assessment Report conclude human influence", "IPCC Sixth Assessment Report human influence global surface temperature", "IPCC AR6 human influence global warming conclusion"
+search       1 query, served by duckduckgo-html 1
+answer       empty
+cost       unpriced (197 prompt / 40 completion tokens)
+wall       16.0 s
+
+ANSWER   (empty) no source was captured, so there was no evidence to support an answer; the run did not guess
+
+NOTES
+- plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: 'IPCC Sixth Assessment Report conclude human influence', 'IPCC Sixth Assessment Report human influence global surface temperature', 'IPCC AR6 human influence global warming conclusion'
+- gather: https://www.ipcc.ch/assessment-report/ar6/ was not usable (http 403)
+- gather: https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-3/ was not usable (http 403)
+- gather: https://en.wikipedia.org/wiki/IPCC_Sixth_Assessment_Report was not usable (http 403)
+- gather: https://climatenetwork.org/ipcc_6ar/ was not usable (http 403)
+- extract: there was no captured source to extract from
+- validate: there was no claim to validate
+- breadth: no uncorroborated claim worth a second look
+- answer: no source was captured, so there was no evidence to support an answer; the run did not guess

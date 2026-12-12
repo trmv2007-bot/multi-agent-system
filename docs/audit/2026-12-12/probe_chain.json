@@ -1,0 +1,407 @@
+{
+  "run_id": "run_01M9MH8M7XMCYE6AGM4WB15X19",
+  "question": "What is the maximum fine under the EU General Data Protection Regulation for the most serious infringements?",
+  "status": "failed",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "write",
+  "started_at": "2026-12-12T07:07:48.883622Z",
+  "completed_at": "2026-12-12T07:09:06.554180Z",
+  "wall_ms": 77693,
+  "wall_s": 77.7,
+  "tokens": {
+    "prompt": 18820,
+    "completion": 4020,
+    "total": 22840
+  },
+  "counters": {
+    "model_calls": 9,
+    "retries": 0,
+    "sources_fetched": 3,
+    "sources_failed": 1,
+    "sources_reused": 1,
+    "claims_requested": 5,
+    "claims_extracted": 4,
+    "claims_reused": 1,
+    "claims_rejected": 0,
+    "extract_failures": 0,
+    "extractions_reused": 1,
+    "extractions_retried": 0,
+    "fetch_refusals": 0,
+    "sources_analysed": 3,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 5,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 0
+    },
+    "signatures": 0,
+    "unsigned_claims": 5,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 6,
+    "qualitative_judged": 6,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0,
+    "ambiguity_failures": 0
+  },
+  "degraded_causes": [],
+  "model_calls": [
+    {
+      "role": "write",
+      "outcome": "failed",
+      "attempts": 2,
+      "last_kind": "auth",
+      "links": [
+        {
+          "provider": "gateway",
+          "model": "pooled-nonexistent-a",
+          "kind": "auth",
+          "attempts": 1,
+          "retried": false,
+          "skipped": false,
+          "served": false,
+          "reason": "gateway HTTP 404 (auth): {\"detail\":\"Unknown model alias: pooled-nonexistent-a. Configured: pooled-model, pooled-deepseek\"}"
+        },
+        {
+          "provider": "gateway",
+          "model": "pooled-nonexistent-b",
+          "kind": "auth",
+          "attempts": 1,
+          "retried": false,
+          "skipped": false,
+          "served": false,
+          "reason": "gateway HTTP 404 (auth): {\"detail\":\"Unknown model alias: pooled-nonexistent-b. Configured: pooled-model, pooled-deepseek\"}"
+        }
+      ]
+    }
+  ],
+  "plan_path": "shaped_for_budget",
+  "queries": [
+    "maximum fine EU General Data Protection Regulation",
+    "GDPR maximum fine most serious infringements",
+    "GDPR Article 83 maximum fine 20 million"
+  ],
+  "search": {
+    "queries": [
+      {
+        "query": "maximum fine EU General Data Protection Regulation",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2444
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      }
+    ],
+    "providers": [
+      {
+        "provider": "duckduckgo-html",
+        "attempts": 1,
+        "served": 1,
+        "empty": 0,
+        "failures": 0
+      }
+    ],
+    "deferred": [],
+    "attempts": 1,
+    "rotations": 0,
+    "retries": 0,
+    "shaped_retries": 0,
+    "served": 1,
+    "no_results": 0,
+    "unavailable": 0
+  },
+  "notes": [
+    "plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: 'maximum fine EU General Data Protection Regulation', 'GDPR maximum fine most serious infringements', 'GDPR Article 83 maximum fine 20 million'",
+    "gather: reused the capture of https://www.recordinglaw.com/world-laws/world-data-privacy-laws/eu-data-privacy-laws/gdpr-fines-and-penalties/ from 25 minutes ago",
+    "gather: https://en.wikipedia.org/wiki/GDPR_fines_and_notices was not usable (http 403)",
+    "breadth: no uncorroborated claim worth a second look",
+    "consistency: 6 qualitative pair(s) judged, 0 left over the cap",
+    "models: write: gateway:pooled-nonexistent-a failed 1 attempt(s) (auth); gateway:pooled-nonexistent-b failed 1 attempt(s) (auth) \u2014 no link answered"
+  ],
+  "fresh": false,
+  "sources": {
+    "s_01M9MFV2Z82VXKTPJ8HYM4HNRF": {
+      "url": "https://www.recordinglaw.com/world-laws/world-data-privacy-laws/eu-data-privacy-laws/gdpr-fines-and-penalties/",
+      "final_url": "https://www.recordinglaw.com/world-laws/world-data-privacy-laws/eu-data-privacy-laws/gdpr-fines-and-penalties/",
+      "status": 200,
+      "sha256": "7508c588d6bf42db7989cb177b06dee559359c9bf7fb58047ee5ca07d766c7ce",
+      "chars": 50897,
+      "analysis": "analysed",
+      "analysis_claims": 1,
+      "analysis_reason": "",
+      "reused": true,
+      "age_s": 1502,
+      "error": null
+    },
+    "s_01M9MH936SX1N1AS1B8YDVHZAN": {
+      "url": "https://en.wikipedia.org/wiki/GDPR_fines_and_notices",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9MH95SH8CF6EY5WNH6XS5M6": {
+      "url": "https://fedlaws.org/gdpr-maximum-penalty-e20m-fine-or-4-of-turnover/",
+      "final_url": "https://fedlaws.org/gdpr-maximum-penalty-e20m-fine-or-4-of-turnover/",
+      "status": 200,
+      "sha256": "b65277b9e2e966f016b1144fd2d4dd75ab7c1031dad7ed3fac930637b97a1d3b",
+      "chars": 12114,
+      "analysis": "analysed",
+      "analysis_claims": 1,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9MH9BYTNYWE81M9W9CWR7Y8": {
+      "url": "https://www.gdpradvisor.co.uk/gdpr-fines-and-penalties",
+      "final_url": "https://www.gdpradvisor.co.uk/gdpr-fines-and-penalties",
+      "status": 200,
+      "sha256": "15113aa7ec49e87db3e70c4785c76726b3079fb5d1d252e8989b859529bb94f0",
+      "chars": 24257,
+      "analysis": "analysed",
+      "analysis_claims": 3,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    }
+  },
+  "claims": [
+    {
+      "claim_id": "c_3YRE8966BBV37ZTCNHF8VJMJ2M",
+      "source_id": "s_01M9MFV2Z82VXKTPJ8HYM4HNRF",
+      "source_url": "https://www.recordinglaw.com/world-laws/world-data-privacy-laws/eu-data-privacy-laws/gdpr-fines-and-penalties/",
+      "source_sha256": "7508c588d6bf42db7989cb177b06dee559359c9bf7fb58047ee5ca07d766c7ce",
+      "text": "The maximum fine for the most serious GDPR infringements is EUR 20 million or 4% of global annual turnover, whichever is higher.",
+      "quote": "GDPR Article 83 sets two penalty tiers: up to EUR 10 million or 2% of global annual turnover for organizational violations, and up to EUR 20 million or 4% for breaches of core processing principles, data subject rights, or transfer requirements, whichever is higher.",
+      "quote_offset": 550,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:43:13.390904Z",
+      "reused": true,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "Check 3 (quantities/units) and check 4 (scope): the source states the same figures, EUR 20 million or 4% of worldwide annual turnover, whichever is higher, for the most serious infringements under Article 83.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "For the more serious violations (breaches of core processing principles, data subject rights, consent rules, and international transfer requirements), the maximum is EUR 20 million or 4% of the organization's total worldwide annual turnover, whichever is higher.",
+        "evidence_offset": 1872
+      },
+      "quote_context": "EnglishDeutschEspa\u00f1olFran\u00e7ais\u65e5\u672c\u8a9ePortugu\u00eas\u4e2d\u6587\n\nData Privacy LawsInternational Laws\n\nGDPR Fines and Penalties: Latest Enforcement Tracker (2026)\n\nIndependently fact-checkedLaw current as of August 20, 2026By Recording Law Editorial Team\u00b7Published March 28, 2026Reviewed November 1, 202636 min read\n\nIndependently fact-checked against primary sources (last audited October 27, 2026). \u00b7 Law checked current as of August 20, 2026. \u00b7 31 primary sources cited on this page. How we verify our legal content\n\nAdd Recording Law as a preferred source on Google\n\nGDPR Article 83 sets two penalty tiers: up to EUR 10 million or 2% of global annual turnover for organizational violations, and up to EUR 20 million or 4% for breaches of core processing principles, data subject rights, or transfer requirements, whichever is higher.\n\nThe GDPR gives European data protection authorities the power to impose substantial administrative fines on organizations that violate its provisions. DLA Piper's January 2026 survey put the fines issued from May 25, 2018 to January 10, 2026 at about EUR 7.1 billion, and the CMS Enforcement Tracker lists 3,366 fines totaling about EUR 7.58 billion as of October 2026.\n\nThis guide explains the penalty structure in detail, covers t"
+    },
+    {
+      "claim_id": "c_7BQRA87H6QQ581QDP2KKTADQ59",
+      "source_id": "s_01M9MH95SH8CF6EY5WNH6XS5M6",
+      "source_url": "https://fedlaws.org/gdpr-maximum-penalty-e20m-fine-or-4-of-turnover/",
+      "source_sha256": "b65277b9e2e966f016b1144fd2d4dd75ab7c1031dad7ed3fac930637b97a1d3b",
+      "text": "The maximum penalty under GDPR for the most serious infringements is \u20ac20 million or 4% of a company's total worldwide annual turnover from the preceding financial year, whichever amount is higher.",
+      "quote": "The maximum penalty under GDPR is \u20ac20 million or 4% of a company\u2019s total worldwide annual turnover from the preceding financial year, whichever amount is higher.",
+      "quote_offset": 71,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T07:08:13.310402Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source's opening sentence directly states the \u20ac20 million / 4% of total worldwide annual turnover ceiling with the 'whichever amount is higher' rule, and the article identifies this as the upper tier for the most serious violations (Art. 83 core substantive rules), matching the claim's quantity, base and metric.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The maximum penalty under GDPR is \u20ac20 million or 4% of a company\u2019s total worldwide annual turnover from the preceding financial year, whichever amount is higher.",
+        "evidence_offset": 71
+      },
+      "quote_context": "GDPR Maximum Penalty: \u20ac20M Fine or 4% of Turnover\n\nSeptember 30, 2026\n\nThe maximum penalty under GDPR is \u20ac20 million or 4% of a company\u2019s total worldwide annual turnover from the preceding financial year, whichever amount is higher. For a large multinational, the turnover calculation is almost always the binding one, which is how single fines have reached into the hundreds of millions and past \u20ac1 billion. The fine is only part of what regulators can do, and a separate right lets individuals sue for their own compensation on top.\n\nFedlaws1\n\nThe Two Fine Tiers\n\nGDPR splits penalties into two ceilings, depending on which part of the regulation was broken.\n\nThe lower tier applies to operational and procedural failures: not keeping proper records, failing to report "
+    },
+    {
+      "claim_id": "c_7G5YA3XZ7FR9R5ARA7D33CJSJC",
+      "source_id": "s_01M9MH9BYTNYWE81M9W9CWR7Y8",
+      "source_url": "https://www.gdpradvisor.co.uk/gdpr-fines-and-penalties",
+      "source_sha256": "15113aa7ec49e87db3e70c4785c76726b3079fb5d1d252e8989b859529bb94f0",
+      "text": "The maximum fine for the most serious GDPR infringements is up to \u20ac20 million or 4% of global annual turnover, whichever is higher.",
+      "quote": "The upper tier allows regulators to impose penalties of up to \u20ac20 million or 4% of global annual turnover, whichever is higher, for the most serious violations.",
+      "quote_offset": 936,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T07:08:30.543838Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source's Quick Answer explicitly states the upper tier allows penalties of up to \u20ac20 million or 4% of global annual turnover, whichever is higher, for the most serious violations, matching the claim's quantity, unit and scope.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The upper tier allows regulators to impose penalties of up to \u20ac20 million or 4% of global annual turnover, whichever is higher, for the most serious violations.",
+        "evidence_offset": 936
+      },
+      "quote_context": "rnover\n\nHow DPAs Calculate GDPR Fines: The EDPB Five-Step Formula\n\nThe Ten Criteria Under Article 83(2)\n\nThe Biggest GDPR Fines Ever Issued\n\nGDPR Fines vs. Other Enforcement Actions\n\nHow to Reduce Your Exposure to GDPR Fines\n\nGDPR Fines for Small Businesses vs. Large Enterprises\n\nFrequently Asked Questions\n\nWhat are the fines for breach of GDPR?\n\nWhat is a GDPR violation?\n\nWhat are the penalties for violations of the GDPR?\n\nCan you give me some examples of GDPR fines?\n\nCan a company be fined twice for the same GDPR breach?\n\nDo GDPR fines apply to small businesses?\n\nHow do you avoid a GDPR fine?\n\nConclusion\n\nGDPR Fine Exposure Estimator\n\nQuick Answer\n\nGDPR fines operate on a two-tier system. The upper tier allows regulators to impose penalties of up to \u20ac20 million or 4% of global annual turnover, whichever is higher, for the most serious violations. The lower tier caps fines at \u20ac10 million or 2% of global annual turnover for procedural and technical failures. Since enforcement began in May 2018, regulators across the European Union have issued cumulative sanctions estimated at approximately \u20ac7.1 billion, making GDPR one of the most financially consequential data protection regimes in the world.\n\nKey Takeaways\n\nGDPR fines follow a two-tier structure: up to \u20ac10 million / 2% turnover for procedural breaches, and up to \u20ac20 million / 4% turnover for core principle violations.\n\nThe Ge"
+    },
+    {
+      "claim_id": "c_3XWDM09GF9EYZSGBXKMF3EC42J",
+      "source_id": "s_01M9MH9BYTNYWE81M9W9CWR7Y8",
+      "source_url": "https://www.gdpradvisor.co.uk/gdpr-fines-and-penalties",
+      "source_sha256": "15113aa7ec49e87db3e70c4785c76726b3079fb5d1d252e8989b859529bb94f0",
+      "text": "Tier 2 of the GDPR fine structure sets the maximum penalty at \u20ac20 million or 4% of global annual turnover for the most serious infringements.",
+      "quote": "Tier 2: Up to \u20ac20 Million or 4% of Global Annual Turnover\n\nThe upper tier is reserved for the most serious infringements, violations that strike at the core principles of the regulation.",
+      "quote_offset": 4144,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T07:08:30.543838Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source states the same tier, amount and scope: the Tier 2 heading gives 'Up to \u20ac20 Million or 4% of Global Annual Turnover' and the following sentence says the upper tier 'is reserved for the most serious infringements', matching the claim's quantity, measure and scope.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Tier 2: Up to \u20ac20 Million or 4% of Global Annual Turnover",
+        "evidence_offset": 141
+      },
+      "quote_context": " compliant operation. The relevant articles include:\n\nArt. 8 & 11 GDPR, Conditions for children\u2019s consent and processing that doesn\u2019t require identification.\n\nArt. 25 GDPR, Data protection by design and by default.\n\nArt. 28 GDPR, Data processing agreement requirements with processors.\n\nArt. 35-39 GDPR, Data Protection Impact Assessments (DPIAs) and DPO obligations.\n\nArt. 42-43 GDPR, Certification mechanisms and monitoring bodies.\n\nIf your organisation fails to appoint a Data Protection Officer when required, neglects a DPIA, or operates without a proper data processing agreement with a third-party supplier, you\u2019re in Tier 1 territory. That\u2019s still up to \u20ac10 million. Don\u2019t underestimate it.\n\nTier 2: Up to \u20ac20 Million or 4% of Global Annual Turnover\n\nThe upper tier is reserved for the most serious infringements, violations that strike at the core principles of the regulation. These include:\n\nArt. 5 GDPR, The fundamental data protection principles (lawfulness, fairness, transparency, purpose limitation, data minimisation, accuracy, storage limitation, integrity, and accountability).\n\nArt. 6 & 7 GDPR, Lawful basis for processing and valid consent conditions.\n\nArt. 9 GDPR, Special category data (health, biometrics, religion, sexual orientation, etc.).\n\nArt. 12-22 GDPR, Data subject rights, including the right to erasure request, right of access, and right to object.\n\nArt. 44-49 GDPR"
+    },
+    {
+      "claim_id": "c_236HYE68WG28PP1JNPQ9BF348C",
+      "source_id": "s_01M9MH9BYTNYWE81M9W9CWR7Y8",
+      "source_url": "https://www.gdpradvisor.co.uk/gdpr-fines-and-penalties",
+      "source_sha256": "15113aa7ec49e87db3e70c4785c76726b3079fb5d1d252e8989b859529bb94f0",
+      "text": "The upper tier of GDPR fines allows penalties of up to \u20ac20 million or 4% of global annual turnover for serious infringements of core data protection principles, data subject rights, or unlawful international data transfers.",
+      "quote": "The upper tier allows fines of up to \u20ac20 million or 4% of global annual turnover for serious infringements of core data protection principles, data subject rights, or unlawful international data transfers.",
+      "quote_offset": 19016,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T07:08:30.543838Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "Quantities and scope check: the source states verbatim the same upper-tier cap (\u20ac20 million or 4% of global annual turnover) for the same category of serious infringements, matching the claim's entity, measure and scope.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The upper tier allows fines of up to \u20ac20 million or 4% of global annual turnover for serious infringements of core data protection principles, data subject rights, or unlawful international data transfers.",
+        "evidence_offset": 19016
+      },
+      "quote_context": ", not a certain size of organisation. A sole trader who processes customer data without a lawful basis is just as liable under the regulation GDPR as a multinational corporation. The fine amount differs; the obligation does not.\n\nFor small businesses, the GDPR compliance checklist approach is often the most practical starting point, a structured review of your obligations without the complexity of enterprise-scale compliance programmes.\n\nFrequently Asked Questions\n\nWhat are the fines for breach of GDPR?\n\nGDPR fines operate on a two-tier system. The lower tier imposes penalties of up to \u20ac10 million or 2% of global annual turnover (whichever is higher) for procedural and technical violations. The upper tier allows fines of up to \u20ac20 million or 4% of global annual turnover for serious infringements of core data protection principles, data subject rights, or unlawful international data transfers.\n\nWhat is a GDPR violation?\n\nA GDPR violation occurs when an organisation fails to comply with any requirement of the General Data Protection Regulation. This includes processing personal data without a valid legal basis, failing to honour data subject rights (such as access or erasure requests), inadequate security measures leading to a data breach, missing or non-compliant privacy notices, and transferring personal data outside the EEA without appropriate safeguards.\n\nWhat are the penalti"
+    }
+  ],
+  "answer": {
+    "text": "",
+    "word_count": 0,
+    "cited_claim_ids": [],
+    "stripped_citations": 0,
+    "sentences": [],
+    "appended": [],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": null,
+  "fidelity": null,
+  "breadth": {
+    "status": "not_needed",
+    "queries": [],
+    "fetched": 0,
+    "new_claims": 0,
+    "skipped_reason": "",
+    "targets": [],
+    "overflow": 0,
+    "fetch_attempts": 0,
+    "fetch_overflow": 0,
+    "fetch_refused": 0,
+    "fetch_failures": 0,
+    "search_failures": 0,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 0,
+    "target_outcomes": [],
+    "query_records": []
+  },
+  "qualitative": {
+    "status": "judged",
+    "reason": "",
+    "candidates": 6,
+    "judged": 6,
+    "leftovers": 0,
+    "contradictions": 0,
+    "judgements": [
+      {
+        "pair_id": "p_bc410735899caca7",
+        "label": "consistent",
+        "reason": "Both statements describe the same GDPR maximum fine tier of \u20ac20 million or 4% of global annual turnover, whichever is higher.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      },
+      {
+        "pair_id": "p_ef67d13df9a5cf4a",
+        "label": "consistent",
+        "reason": "Both statements give the same GDPR maximum penalty for serious infringements as \u20ac20 million or 4% of annual turnover, whichever is higher.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      },
+      {
+        "pair_id": "p_70139ee63e1ce582",
+        "label": "consistent",
+        "reason": "Both statements identify the top GDPR fine tier as \u20ac20 million or 4% of global annual turnover for the most serious infringements.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      },
+      {
+        "pair_id": "p_542bc25b2f5bb8d8",
+        "label": "consistent",
+        "reason": "Both statements state the same maximum GDPR fine for serious infringements, with no conflicting details.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      },
+      {
+        "pair_id": "p_a37e3341ab1ab405",
+        "label": "consistent",
+        "reason": "Both statements describe the upper GDPR fine tier as up to \u20ac20 million or 4% of global annual turnover for serious infringements.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      },
+      {
+        "pair_id": "p_e677a55e49df259e",
+        "label": "consistent",
+        "reason": "Both statements identify Tier 2 or the maximum GDPR penalty as \u20ac20 million or 4% of global annual turnover for the most serious infringements.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      }
+    ]
+  }
+}

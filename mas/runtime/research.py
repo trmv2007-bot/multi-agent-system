@@ -834,13 +834,20 @@ class WriteNode:
             for item in state.sources
             if item.ok
         ]
+        empty_reason = state.search.empty_reason() if not sources else ""
+        if not supported and sources and state.counters.claims_extracted == 0:
+            empty_reason = (
+                f"the extractor produced no claim from the {len(sources)} captured "
+                "source(s), so there was no evidence to support an answer; the run did "
+                "not guess"
+            )
         draft = write_answer(
             ctx.agent(),
             state.question,
             supported,
             sources,
             conflicts=state.conflicts,
-            empty_reason=state.search.empty_reason() if not sources else "",
+            empty_reason=empty_reason,
         )
         repaired, fidelity = enforce_numeric_fidelity(
             draft,

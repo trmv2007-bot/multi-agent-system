@@ -1,0 +1,224 @@
+{
+  "run_id": "run_01M9MH5PAWAQAB6WP03CKPWNST",
+  "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?",
+  "status": "succeeded",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "finish",
+  "started_at": "2026-12-12T07:06:12.768510Z",
+  "completed_at": "2026-12-12T07:06:42.501658Z",
+  "wall_ms": 29790,
+  "wall_s": 29.8,
+  "tokens": {
+    "prompt": 1190,
+    "completion": 287,
+    "total": 1477
+  },
+  "counters": {
+    "model_calls": 3,
+    "retries": 0,
+    "sources_fetched": 2,
+    "sources_failed": 2,
+    "sources_reused": 2,
+    "claims_requested": 0,
+    "claims_extracted": 0,
+    "claims_reused": 0,
+    "claims_rejected": 0,
+    "extract_failures": 0,
+    "extractions_reused": 0,
+    "extractions_retried": 0,
+    "fetch_refusals": 0,
+    "sources_analysed": 2,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 0,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 0
+    },
+    "signatures": 0,
+    "unsigned_claims": 0,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 0,
+    "qualitative_judged": 0,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0,
+    "ambiguity_failures": 0
+  },
+  "degraded_causes": [],
+  "model_calls": [],
+  "plan_path": "planned",
+  "queries": [
+    "moderate alcohol consumption cardiovascular disease risk",
+    "alcohol and heart disease meta-analysis",
+    "moderate drinking CVD risk reduction evidence"
+  ],
+  "search": {
+    "queries": [
+      {
+        "query": "moderate alcohol consumption cardiovascular disease risk",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2270
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      }
+    ],
+    "providers": [
+      {
+        "provider": "duckduckgo-html",
+        "attempts": 1,
+        "served": 1,
+        "empty": 0,
+        "failures": 0
+      }
+    ],
+    "deferred": [],
+    "attempts": 1,
+    "rotations": 0,
+    "retries": 0,
+    "shaped_retries": 0,
+    "served": 1,
+    "no_results": 0,
+    "unavailable": 0
+  },
+  "notes": [
+    "plan: the planner returned 3 queries: 'moderate alcohol consumption cardiovascular disease risk', 'alcohol and heart disease meta-analysis', 'moderate drinking CVD risk reduction evidence'",
+    "gather: reused the capture of https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/ from 9 minutes ago",
+    "gather: reused the capture of https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/ from 9 minutes ago",
+    "gather: https://www.ahajournals.org/doi/10.1161/CIR.0000000000001341 was not usable (http 403)",
+    "gather: https://www.ajconline.org/article/S0002-9149%2825%2900590-9/fulltext was not usable (http 403)",
+    "validate: there was no claim to validate",
+    "breadth: no uncorroborated claim worth a second look",
+    "answer: the extractor produced no claim from the 2 captured source(s), so there was no evidence to support an answer; the run did not guess"
+  ],
+  "fresh": false,
+  "sources": {
+    "s_01M9MGMKV94CF6QRTT0GY5FW7K": {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/",
+      "final_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/",
+      "status": 200,
+      "sha256": "88b8f147a9cc85846f8412310388bfeb0ea3aef4666f12b81f8088eb20a7a6da",
+      "chars": 132,
+      "analysis": "analysed",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": true,
+      "age_s": 575,
+      "error": null
+    },
+    "s_01M9MGMNPXEMG0EJ7CJKHPBW8A": {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/",
+      "final_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/",
+      "status": 200,
+      "sha256": "88b8f147a9cc85846f8412310388bfeb0ea3aef4666f12b81f8088eb20a7a6da",
+      "chars": 132,
+      "analysis": "analysed",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": true,
+      "age_s": 573,
+      "error": null
+    },
+    "s_01M9MH69FVB7MZ60Q0Y37R2ASZ": {
+      "url": "https://www.ahajournals.org/doi/10.1161/CIR.0000000000001341",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9MH6AQPSJ8YM0AWBJ8H0SDR": {
+      "url": "https://www.ajconline.org/article/S0002-9149%2825%2900590-9/fulltext",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    }
+  },
+  "claims": [],
+  "answer": {
+    "text": "",
+    "word_count": 0,
+    "cited_claim_ids": [],
+    "stripped_citations": 0,
+    "sentences": [],
+    "appended": [],
+    "reason": "the extractor produced no claim from the 2 captured source(s), so there was no evidence to support an answer; the run did not guess",
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": {
+    "conclusion": null,
+    "cited": 0,
+    "uncited": 0,
+    "conflict_sentences": 0,
+    "sentences": 0,
+    "corroboration": {},
+    "single_source": [],
+    "corroborated": [],
+    "conflicted": [],
+    "unresolved": [],
+    "period_flags": [],
+    "quantity_flags": [],
+    "numeric_violations": [],
+    "numeric_repairs": [],
+    "numeric_stripped": [],
+    "numeric_checked": 0,
+    "appended": []
+  },
+  "fidelity": {
+    "checked_sentences": 0,
+    "checked_numerals": 0,
+    "violations": [],
+    "repairs": [],
+    "stripped": [],
+    "repair_attempted": false
+  },
+  "breadth": {
+    "status": "not_needed",
+    "queries": [],
+    "fetched": 0,
+    "new_claims": 0,
+    "skipped_reason": "",
+    "targets": [],
+    "overflow": 0,
+    "fetch_attempts": 0,
+    "fetch_overflow": 0,
+    "fetch_refused": 0,
+    "fetch_failures": 0,
+    "search_failures": 0,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 0,
+    "target_outcomes": [],
+    "query_records": []
+  },
+  "qualitative": null
+}

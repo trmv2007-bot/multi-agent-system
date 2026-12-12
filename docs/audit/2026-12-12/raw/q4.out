@@ -1,0 +1,43 @@
+run      run_01M9MFYDQF3TEZ54Q922H20D22
+question What were Apple's total net sales and net income in the fourth quarter of fiscal 2024?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD         VALUE
+phase         finish
+status        succeeded
+sources       4 captured, 4 analysed, 1 failed
+claims        10 extracted, 0 reused, 0 rejected
+verdicts      supported 9 · contradicted 0 · insufficient_evidence 0 · ambiguous 1
+consistency   5 signature(s), 0 conflict(s)
+plan          shaped_for_budget · 3 queries: "Apple's total net sales income fiscal 2024", "Apple Q4 fiscal 2024 net sales net income", "Apple fourth quarter fiscal 2024 results"
+search        5 queries, served by duckduckgo-html 5, 3 shaped retry
+breadth       widened the search: 1 page, 4 new claims
+completeness  0 corroborated, 5 single-source figure(s), 1 period flag(s)
+models        2 call(s) needed more than one attempt
+answer        51 words, 6 cited claims, 1 cited / 2 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+
+MODEL CHAINS
+- extract: gateway:pooled-model answered on attempt 2 after timeout (x2)
+cost       unpriced (56,166 prompt / 18,756 completion tokens)
+wall       579.8 s
+
+ANSWER
+The claims provided only give Apple's full fiscal year 2024 results (ended September 28, 2024), not the fourth‑quarter figures specifically. They show total net sales of $391.0 billion [c_133ZY713JD936ZPVXF5JZRDGT3][c_5NWZNK71Q589H22R1ZAARHPFA2][c_6AMSJXVHDJ5F6TTXQNYV68M2CM] and net income of $93.7 billion [c_3ENP2PV86D1ZCJJVEY0JS2JK7P][c_4SBNH3ZCAEVZYKMKNB56FR1HSS][c_2Z09GWGEH07E2QCJDFV7BM513Y] for the entire fiscal year. No claim in the list breaks out the fourth‑quarter totals.
+
+Four figures in this answer come from a single source each.
+
+One cited claim carries a period that its quote does not contain.
+
+NOTES
+- plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: "Apple's total net sales income fiscal 2024", 'Apple Q4 fiscal 2024 net sales net income', 'Apple fourth quarter fiscal 2024 results'
+- gather: fetch failed for https://www.apple.com/newsroom/pdfs/fy2024-q4/FY24_Q4_Consolidated_Financial_Statements.pdf: timeout
+- breadth: 3 shaped from the claim's own words
+- breadth: widened the search: 1 page, 4 new claims
+- breadth: stopped early (ceiling)
+
+STDERR
+Ignoring wrong pointing object 7 0 (offset 0)
+Ignoring wrong pointing object 15 0 (offset 0)
+Ignoring wrong pointing object 30 0 (offset 0)
+Ignoring wrong pointing object 33 0 (offset 0)

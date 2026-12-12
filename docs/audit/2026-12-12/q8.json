@@ -1,0 +1,836 @@
+{
+  "run_id": "run_01M9MGPKP20JK5AP26NDW75WNC",
+  "question": "What interest rate decision did the Federal Reserve announce at its December 2026 meeting?",
+  "status": "succeeded",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "finish",
+  "started_at": "2026-12-12T06:57:58.480967Z",
+  "completed_at": "2026-12-12T07:01:53.024029Z",
+  "wall_ms": 234576,
+  "wall_s": 234.6,
+  "tokens": {
+    "prompt": 59142,
+    "completion": 13372,
+    "total": 72514
+  },
+  "counters": {
+    "model_calls": 25,
+    "retries": 0,
+    "sources_fetched": 5,
+    "sources_failed": 0,
+    "sources_reused": 0,
+    "claims_requested": 16,
+    "claims_extracted": 16,
+    "claims_reused": 0,
+    "claims_rejected": 0,
+    "extract_failures": 0,
+    "extractions_reused": 0,
+    "extractions_retried": 1,
+    "fetch_refusals": 0,
+    "sources_analysed": 5,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 16,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 0
+    },
+    "signatures": 6,
+    "unsigned_claims": 10,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 6,
+    "qualitative_judged": 6,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0,
+    "ambiguity_failures": 0
+  },
+  "degraded_causes": [],
+  "model_calls": [],
+  "plan_path": "planned",
+  "queries": [
+    "Federal Reserve December 2026 interest rate decision",
+    "FOMC December 2026 rate announcement",
+    "Fed funds rate December 2026"
+  ],
+  "search": {
+    "queries": [
+      {
+        "query": "Federal Reserve December 2026 interest rate decision",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1897
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      },
+      {
+        "query": "Federal Reserve raised interest 2026 rate 4.00",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2123
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": []
+      },
+      {
+        "query": "Federal Reserve 2026 rate 4.00 different figure",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2822
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": []
+      },
+      {
+        "query": "Board Governors voted unanimously 1/ rate 2026",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2426
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": []
+      },
+      {
+        "query": "Board Governors 1/ rate 2026 different figure",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2516
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": []
+      }
+    ],
+    "providers": [
+      {
+        "provider": "duckduckgo-html",
+        "attempts": 5,
+        "served": 5,
+        "empty": 0,
+        "failures": 0
+      }
+    ],
+    "deferred": [],
+    "attempts": 5,
+    "rotations": 0,
+    "retries": 0,
+    "shaped_retries": 4,
+    "served": 5,
+    "no_results": 0,
+    "unavailable": 0
+  },
+  "notes": [
+    "plan: the planner returned 3 queries: 'Federal Reserve December 2026 interest rate decision', 'FOMC December 2026 rate announcement', 'Fed funds rate December 2026'",
+    "breadth: 4 shaped from the claim's own words",
+    "breadth: widened the search: 1 page, 1 new claim",
+    "breadth: stopped early (ceiling)",
+    "consistency: 6 qualitative pair(s) judged, 0 left over the cap"
+  ],
+  "fresh": false,
+  "sources": {
+    "s_01M9MGPTT2VNEGGFMX4ZJGMY0D": {
+      "url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a1.htm",
+      "final_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a1.htm",
+      "status": 200,
+      "sha256": "abf205b15c488d329a8ff1701879a235ca76badeaeecf4b5af43898429ce5a2c",
+      "chars": 3743,
+      "analysis": "analysed",
+      "analysis_claims": 3,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9MGPX61E3PD0AK6PFHPDK88": {
+      "url": "https://www.federalreserve.gov/monetarypolicy/files/monetary20261209a1.pdf?ftag=MSFd61514f",
+      "final_url": "https://www.federalreserve.gov/monetarypolicy/files/monetary20261209a1.pdf?ftag=MSFd61514f",
+      "status": 200,
+      "sha256": "09446937b930b78829987d5c19fc054cbeb5b637ea2d795dc44cd667b7b779a5",
+      "chars": 3498,
+      "analysis": "analysed",
+      "analysis_claims": 4,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9MGQ0X36FVS1NVMDRY1CEV3": {
+      "url": "https://www.cnbc.com/2026/12/09/fed-rate-decision-december-2026-live-updates.html",
+      "final_url": "https://www.cnbc.com/2026/12/09/fed-rate-decision-december-2026-live-updates.html",
+      "status": 200,
+      "sha256": "cf4f51880cbb755afe737d1ecdb81ec38fea6a4ff81277dfad545c7307e015ce",
+      "chars": 46750,
+      "analysis": "analysed",
+      "analysis_claims": 4,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9MGQ2QE52Y1494GD4SXDDTN": {
+      "url": "https://maseconomics.com/fed-interest-rate-decision-december-2026/",
+      "final_url": "https://maseconomics.com/fed-interest-rate-decision-december-2026/",
+      "status": 200,
+      "sha256": "ee09aeb592da6b30ce937b56e1e6ca062beafce12ae94fb9917775cb9f1e7760",
+      "chars": 19610,
+      "analysis": "analysed",
+      "analysis_claims": 4,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9MGTXFWTBHSEB7D1NBZED98": {
+      "url": "https://wealthvieu.com/banking/interest-rates/federal-funds-rate/",
+      "final_url": "https://wealthvieu.com/banking/interest-rates/federal-funds-rate/",
+      "status": 200,
+      "sha256": "3902bb87a2de9d0930519aa455e49f9fe4c821ba2be3217fd91589086b2f37f2",
+      "chars": 48860,
+      "analysis": "analysed",
+      "analysis_claims": 1,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    }
+  },
+  "claims": [
+    {
+      "claim_id": "c_47RW8XWDACARC0Y16G2FAC2VAY",
+      "source_id": "s_01M9MGPTT2VNEGGFMX4ZJGMY0D",
+      "source_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a1.htm",
+      "source_sha256": "abf205b15c488d329a8ff1701879a235ca76badeaeecf4b5af43898429ce5a2c",
+      "text": "The Federal Open Market Committee directed the Open Market Desk to maintain the federal funds rate in a target range of 4 to 4-1/4 percent.",
+      "quote": "Undertake open market operations as necessary to maintain the federal funds rate in a target range of 4 to 4-1/4 percent.",
+      "quote_offset": 2032,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:58:13.914219Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source states that the Federal Open Market Committee directs the Desk to undertake open market operations to maintain the federal funds rate in a target range of 4 to 4-1/4 percent, matching the claim's entity, action, and quantity.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Effective December 10, 2026, the Federal Open Market Committee directs the Desk to:\n\nUndertake open market operations as necessary to maintain the federal funds rate in a target range of 4 to 4-1/4 percent.",
+        "evidence_offset": 1947
+      },
+      "quote_context": "de the following decisions to implement the monetary policy stance announced by the Federal Open Market Committee in its statement on December 9, 2026:\n\nThe Board of Governors of the Federal Reserve System voted unanimously to raise the interest rate paid on reserve balances to 4.15 percent, effective December 10, 2026.\n\nAs part of its policy decision, the Federal Open Market Committee voted to direct the Open Market Desk at the Federal Reserve Bank of New York, until instructed otherwise, to execute transactions in the System Open Market Account in accordance with the following domestic policy directive:\n\n\"Effective December 10, 2026, the Federal Open Market Committee directs the Desk to:\n\nUndertake open market operations as necessary to maintain the federal funds rate in a target range of 4 to 4-1/4 percent.\n\nConduct standing overnight repurchase agreement operations at a rate of 4.25 percent.\n\nConduct standing overnight reverse repurchase agreement operations at an offering rate of 4.0 percent and with a per-counterparty limit of $160 billion per day.\n\nWhen appropriate, increase the System Open Market Account holdings of securities through purchases of Treasury bills and, if needed, other Treasury securities with remaining maturities of 3 years or less to maintain an ample level of reserves.\n\nRoll over at auction all principal payments from the Federal Reserve's holdings of "
+    },
+    {
+      "claim_id": "c_58HHTSYZASG8H4YSDAR0YQM1H2",
+      "source_id": "s_01M9MGPTT2VNEGGFMX4ZJGMY0D",
+      "source_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a1.htm",
+      "source_sha256": "abf205b15c488d329a8ff1701879a235ca76badeaeecf4b5af43898429ce5a2c",
+      "text": "The Board of Governors voted unanimously to raise the interest rate paid on reserve balances to 4.15 percent, effective December 10, 2026.",
+      "quote": "The Board of Governors of the Federal Reserve System voted unanimously to raise the interest rate paid on reserve balances to 4.15 percent, effective December 10, 2026.",
+      "quote_offset": 1485,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:58:13.914219Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source directly states the claim with the same entity, action, rate, and effective date; the entity identity and date checks both match.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The Board of Governors of the Federal Reserve System voted unanimously to raise the interest rate paid on reserve balances to 4.15 percent, effective December 10, 2026.",
+        "evidence_offset": 1485
+      },
+      "quote_context": "Z index\n\nCareers\n\nFAQs\n\nVideos\n\nContact\n\nToggle Dropdown Menu\n\nBoard of Governors of the Federal Reserve System\n\nThe Federal Reserve, the central bank of the United States, provides the nation with a safe, flexible, and stable monetary and financial system.\n\nMain Menu Toggle Button Sections Search Toggle Button\n\nHome\n\nNews & Events\n\nPress Releases\n\nFederal Reserve issues FOMC statement\n\nPress Release\n\nDecember 09, 2026\n\nImplementation Note issued December 9, 2026\n\nDecisions Regarding Monetary Policy Implementation\n\nThe Federal Reserve has made the following decisions to implement the monetary policy stance announced by the Federal Open Market Committee in its statement on December 9, 2026:\n\nThe Board of Governors of the Federal Reserve System voted unanimously to raise the interest rate paid on reserve balances to 4.15 percent, effective December 10, 2026.\n\nAs part of its policy decision, the Federal Open Market Committee voted to direct the Open Market Desk at the Federal Reserve Bank of New York, until instructed otherwise, to execute transactions in the System Open Market Account in accordance with the following domestic policy directive:\n\n\"Effective December 10, 2026, the Federal Open Market Committee directs the Desk to:\n\nUndertake open market operations as necessary to maintain the federal funds rate in a target range of 4 to 4-1/4 percent.\n\nConduct standing overnight rep"
+    },
+    {
+      "claim_id": "c_0F9DEN6HV4Y0CDM8ABBD491VNQ",
+      "source_id": "s_01M9MGPTT2VNEGGFMX4ZJGMY0D",
+      "source_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a1.htm",
+      "source_sha256": "abf205b15c488d329a8ff1701879a235ca76badeaeecf4b5af43898429ce5a2c",
+      "text": "The Board of Governors voted unanimously to approve a 1/4 percentage point increase in the primary credit rate to 4.25 percent, effective December 10, 2026.",
+      "quote": "In a related action, the Board of Governors of the Federal Reserve System voted unanimously to approve a 1/4 percentage point increase in the primary credit rate to 4.25 percent, effective December 10, 2026.",
+      "quote_offset": 2865,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:58:13.914219Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly contains the sentence stating the Board of Governors voted unanimously to approve a 1/4 percentage point increase in the primary credit rate to 4.25 percent, effective December 10, 2026, matching entity, quantity, and date.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "In a related action, the Board of Governors of the Federal Reserve System voted unanimously to approve a 1/4 percentage point increase in the primary credit rate to 4.25 percent, effective December 10, 2026.",
+        "evidence_offset": 2865
+      },
+      "quote_context": "anding overnight repurchase agreement operations at a rate of 4.25 percent.\n\nConduct standing overnight reverse repurchase agreement operations at an offering rate of 4.0 percent and with a per-counterparty limit of $160 billion per day.\n\nWhen appropriate, increase the System Open Market Account holdings of securities through purchases of Treasury bills and, if needed, other Treasury securities with remaining maturities of 3 years or less to maintain an ample level of reserves.\n\nRoll over at auction all principal payments from the Federal Reserve's holdings of Treasury securities. Reinvest all principal payments from the Federal Reserve's holdings of agency securities into Treasury bills.\"\n\nIn a related action, the Board of Governors of the Federal Reserve System voted unanimously to approve a 1/4 percentage point increase in the primary credit rate to 4.25 percent, effective December 10, 2026. In taking this action, the Board approved requests to establish that rate submitted by the Board of Directors of the Federal Reserve Banks of Boston, New York, Philadelphia, Cleveland, Richmond, Atlanta, Chicago, St. Louis, Kansas City, Dallas, and San Francisco.\n\nThis information will be updated as appropriate to reflect decisions of the Federal Open Market Committee or the Board of Governors regarding details of the Federal Reserve's operational tools and approach used to implement mon"
+    },
+    {
+      "claim_id": "c_0PQZKZ5874QKH14BP3QQSKX6NH",
+      "source_id": "s_01M9MGPX61E3PD0AK6PFHPDK88",
+      "source_url": "https://www.federalreserve.gov/monetarypolicy/files/monetary20261209a1.pdf?ftag=MSFd61514f",
+      "source_sha256": "09446937b930b78829987d5c19fc054cbeb5b637ea2d795dc44cd667b7b779a5",
+      "text": "The Federal Open Market Committee decided to raise the target range for the federal funds rate by 1/4 percentage point to 4 to 4-1/4 percent.",
+      "quote": "The Committee decided to raise the target range for the federal funds rate by\n1/4 percentage point to 4 to 4-1/4 percent, in support of the Federal Reserve\u2019s dual mandate.",
+      "quote_offset": 141,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:58:37.859505Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "Entity, action, quantity and target range all match: the FOMC-approved statement says the Committee raised the target range by 1/4 percentage point to 4 to 4-1/4 percent.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "1/4 percentage point to 4 to 4-1/4 percent",
+        "evidence_offset": 219
+      },
+      "quote_context": "For release at 2:00 p.m. EST December 9, 2026\nThe Federal Open Market Committee approved the following statement for release by a\n12-0 vote:\nThe Committee decided to raise the target range for the federal funds rate by\n1/4 percentage point to 4 to 4-1/4 percent, in support of the Federal Reserve\u2019s dual mandate. The\nCommittee is continuing its policy of maintaining ample reserves in the banking system.\nEconomic activity is expanding at a strong pace. While uncertainty remains elevated\nowing, in part, to geopolitical developments, domestic spending has been resilient. Productivity\ngrowth is strong, and capital investment is robust. Job gains have kept pace with the workforce,\nand the unemployment rate has changed little.\nInflation remains elevated. Today\u2019s policy action will help support a timely return of\ninflation to the Committe"
+    },
+    {
+      "claim_id": "c_2TJAVRVT9BQ700QDR1P838PZWJ",
+      "source_id": "s_01M9MGPX61E3PD0AK6PFHPDK88",
+      "source_url": "https://www.federalreserve.gov/monetarypolicy/files/monetary20261209a1.pdf?ftag=MSFd61514f",
+      "source_sha256": "09446937b930b78829987d5c19fc054cbeb5b637ea2d795dc44cd667b7b779a5",
+      "text": "The Board of Governors voted unanimously to raise the interest rate paid on reserve balances to 4.15 percent, effective December 10, 2026.",
+      "quote": "The Board of Governors of the Federal Reserve System voted unanimously to raise the\ninterest rate paid on reserve balances to 4.15 percent, effective December 10, 2026.",
+      "quote_offset": 1268,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:58:37.859505Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source directly states the Board of Governors voted unanimously to raise the interest rate paid on reserve balances to 4.15 percent, effective December 10, 2026, matching the claim's entity, action, amount, and date.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The Board of Governors of the Federal Reserve System voted unanimously to raise the\ninterest rate paid on reserve balances to 4.15 percent, effective December 10, 2026.",
+        "evidence_offset": 1268
+      },
+      "quote_context": "ent. Productivity\ngrowth is strong, and capital investment is robust. Job gains have kept pace with the workforce,\nand the unemployment rate has changed little.\nInflation remains elevated. Today\u2019s policy action will help support a timely return of\ninflation to the Committee\u2019s 2 percent goal. The Committee will deliver price stability.\n-0-\nAttachment\nFor media inquiries, please email media@frb.gov or call 202-452-2955.\n\nFor release at 2:00 p.m. EST December 9, 2026\nDecisions Regarding Monetary Policy Implementation\nThe Federal Reserve has made the following decisions to implement the monetary policy stance\nannounced by the Federal Open Market Committee in its statement on December 9, 2026:\n\u2022 The Board of Governors of the Federal Reserve System voted unanimously to raise the\ninterest rate paid on reserve balances to 4.15 percent, effective December 10, 2026.\n\u2022 As part of its policy decision, the Federal Open Market Committee voted to direct the Open\nMarket Desk at the Federal Reserve Bank of New York, until instructed otherwise, to\nexecute transactions in the System Open Market Account in accordance with the following\ndomestic policy directive:\n\"Effective December 10, 2026, the Federal Open Market Committee directs the Desk to:\no Undertake open market operations as necessary to maintain the federal funds rate\nin a target range of 4 to 4-1/4 percent.\no Conduct standing overnight r"
+    },
+    {
+      "claim_id": "c_0AEF238JXR6ZTVGT8EC0YHC8M6",
+      "source_id": "s_01M9MGPX61E3PD0AK6PFHPDK88",
+      "source_url": "https://www.federalreserve.gov/monetarypolicy/files/monetary20261209a1.pdf?ftag=MSFd61514f",
+      "source_sha256": "09446937b930b78829987d5c19fc054cbeb5b637ea2d795dc44cd667b7b779a5",
+      "text": "The Federal Open Market Committee directed the Open Market Desk to maintain the federal funds rate in a target range of 4 to 4-1/4 percent.",
+      "quote": "Undertake open market operations as necessary to maintain the federal funds rate\nin a target range of 4 to 4-1/4 percent.",
+      "quote_offset": 1816,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:58:37.859505Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The excerpt explicitly states the FOMC's directive to the Desk to maintain the federal funds rate in a target range of 4 to 4-1/4 percent, matching the claim's entity, action and quantity.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Undertake open market operations as necessary to maintain the federal funds rate\nin a target range of 4 to 4-1/4 percent.",
+        "evidence_offset": 1816
+      },
+      "quote_context": " the following decisions to implement the monetary policy stance\nannounced by the Federal Open Market Committee in its statement on December 9, 2026:\n\u2022 The Board of Governors of the Federal Reserve System voted unanimously to raise the\ninterest rate paid on reserve balances to 4.15 percent, effective December 10, 2026.\n\u2022 As part of its policy decision, the Federal Open Market Committee voted to direct the Open\nMarket Desk at the Federal Reserve Bank of New York, until instructed otherwise, to\nexecute transactions in the System Open Market Account in accordance with the following\ndomestic policy directive:\n\"Effective December 10, 2026, the Federal Open Market Committee directs the Desk to:\no Undertake open market operations as necessary to maintain the federal funds rate\nin a target range of 4 to 4-1/4 percent.\no Conduct standing overnight repurchase agreement operations at a rate of\n4.25 percent.\no Conduct standing overnight reverse repurchase agreement operations at an\noffering rate of 4.0 percent and with a per-counterparty limit of $160 billion per\nday.\no When appropriate, increase the System Open Market Account holdings of\nsecurities through purchases of Treasury bills and, if needed, other Treasury\nsecurities with remaining maturities of 3 years or less to maintain an ample level\nof reserves.\no Roll over at auction all principal payments from the Federal Reserve's holdings"
+    },
+    {
+      "claim_id": "c_44ZPEVMYW4MP80B0P9A3QAYW88",
+      "source_id": "s_01M9MGPX61E3PD0AK6PFHPDK88",
+      "source_url": "https://www.federalreserve.gov/monetarypolicy/files/monetary20261209a1.pdf?ftag=MSFd61514f",
+      "source_sha256": "09446937b930b78829987d5c19fc054cbeb5b637ea2d795dc44cd667b7b779a5",
+      "text": "The Board of Governors approved a 1/4 percentage point increase in the primary credit rate to 4.25 percent, effective December 10, 2026.",
+      "quote": "In a related action, the Board of Governors of the Federal Reserve System voted\nunanimously to approve a 1/4 percentage point increase in the primary credit rate to 4.25\npercent, effective December 10, 2026.",
+      "quote_offset": 2654,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:58:37.859505Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states the Board of Governors voted unanimously to approve a 1/4 percentage point increase in the primary credit rate to 4.25 percent, effective December 10, 2026, matching the claim's entity, quantity, and date.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "In a related action, the Board of Governors of the Federal Reserve System voted\nunanimously to approve a 1/4 percentage point increase in the primary credit rate to 4.25\npercent, effective December 10, 2026.",
+        "evidence_offset": 2654
+      },
+      "quote_context": "ng overnight repurchase agreement operations at a rate of\n4.25 percent.\no Conduct standing overnight reverse repurchase agreement operations at an\noffering rate of 4.0 percent and with a per-counterparty limit of $160 billion per\nday.\no When appropriate, increase the System Open Market Account holdings of\nsecurities through purchases of Treasury bills and, if needed, other Treasury\nsecurities with remaining maturities of 3 years or less to maintain an ample level\nof reserves.\no Roll over at auction all principal payments from the Federal Reserve's holdings of\nTreasury securities. Reinvest all principal payments from the Federal Reserve's\nholdings of agency securities into Treasury bills.\"\n\u2022 In a related action, the Board of Governors of the Federal Reserve System voted\nunanimously to approve a 1/4 percentage point increase in the primary credit rate to 4.25\npercent, effective December 10, 2026. In taking this action, the Board approved requests to\nestablish that rate submitted by the Board of Directors of the Federal Reserve Banks of\nBoston, New York, Philadelphia, Cleveland, Richmond, Atlanta, Chicago, St. Louis,\nKansas City, Dallas, and San Francisco.\nThis information will be updated as appropriate to reflect decisions of the Federal Open Market\nCommittee or the Board of Governors regarding details of the Federal Reserve's operational tools\nand approach used to implement mone"
+    },
+    {
+      "claim_id": "c_1BYFBJGRE9ME3YWWW99DA16WJM",
+      "source_id": "s_01M9MGQ0X36FVS1NVMDRY1CEV3",
+      "source_url": "https://www.cnbc.com/2026/12/09/fed-rate-decision-december-2026-live-updates.html",
+      "source_sha256": "cf4f51880cbb755afe737d1ecdb81ec38fea6a4ff81277dfad545c7307e015ce",
+      "text": "The Federal Open Market Committee unanimously voted to raise its benchmark interest rate by a quarter percentage point at its final meeting of 2026.",
+      "quote": "At its final meeting of 2026, the Federal Open Market Committee unanimously voted to raise its benchmark interest rate by a quarter percentage point, the second such hike this year.",
+      "quote_offset": 1984,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:58:53.477660Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source directly states the claim, including the unanimous FOMC vote, quarter-point rate increase, and final meeting of 2026, satisfying the entity, quantity, and date checks.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "At its final meeting of 2026, the Federal Open Market Committee unanimously voted to raise its benchmark interest rate by a quarter percentage point, the second such hike this year.",
+        "evidence_offset": 1984
+      },
+      "quote_context": "Policy\n\nVideo\n\nWatchlist\n\nInvesting Club\n\nPRO\n\nLivestream\n\nMenu\n\nUpdated Wed, Dec 9 20265:53 PM EST\n\nShareShare Article via FacebookShare Article via TwitterShare Article via LinkedInShare Article via Email\n\nFed raises rates, signals two more hikes coming in 2027 despite Trump\u00e2\u0080\u0099s protests\n\nJeff Cox\n\nThis was CNBC's coverage of the Federal Reserve interest rate decision and Chairman Kevin Warsh's news conference.\n\nwatch now\n\nVIDEO11:4911:49\n\nFed Chairman Warsh: Rate hike will help return inflation to the FOMC\u00e2\u0080\u0099s 2% goal\n\nPower Lunch\n\nThe Federal Reserve on Wednesday approved a widely expected interest rate hike and signaled it won't stop there as it continues its battle against inflation.\n\nAt its final meeting of 2026, the Federal Open Market Committee unanimously voted to raise its benchmark interest rate by a quarter percentage point, the second such hike this year.\n\nThe full committee also indicated that it sees at least two more increases in 2027. In fact, the committee was only one participant away from signaling a third increase next year.\n\nStill, Fed Chairman Kevin Warsh indicated that he believed the central bank has contained the inflation problem somewhat.\n\n\"I think inflation has been elevated,\" Warsh said in his press conference following the release of the interest-rate decision. \"But I don't believe that the inflation situation is deteriorating.\"\n\nThe decision cam"
+    },
+    {
+      "claim_id": "c_7W85SWF8EE2H6ZXF5VQ2XXBXQD",
+      "source_id": "s_01M9MGQ0X36FVS1NVMDRY1CEV3",
+      "source_url": "https://www.cnbc.com/2026/12/09/fed-rate-decision-december-2026-live-updates.html",
+      "source_sha256": "cf4f51880cbb755afe737d1ecdb81ec38fea6a4ff81277dfad545c7307e015ce",
+      "text": "The rate hike brought the target range to 4%-4.25%.",
+      "quote": "By unanimous vote, the Federal Open Market Committee raised its benchmark interest rate by a quarter percentage point to a target range of 4%-4.25%.",
+      "quote_offset": 19093,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:58:53.477660Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "Quantities and scope match: the source states the FOMC raised the benchmark rate by a quarter point to a target range of 4%-4.25%, exactly the claim's figure and entity.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "By unanimous vote, the Federal Open Market Committee raised its benchmark interest rate by a quarter percentage point to a target range of 4%-4.25%.",
+        "evidence_offset": 19093
+      },
+      "quote_context": "re inflation of 2.7% in 2027, compared to a forecast increase of 2.5% in September. The median projection also forecasts 2.5% GDP growth and a 4.2% unemployment rate next year, compared to September estimates for 2.4% and 4.1%, respectively.\u00c2\n\n\u00e2\u0080\u0094 Davis Giangiulio\n\nCorrection: This article has been updated to correct a reference to the Fed's last meeting.\n\nWed, Dec 9 20262:00 PM EST\n\nFed approves rate hike, signals two more coming in 2027 despite Trump's protests\n\nwatch now\n\nVIDEO2:0602:06\n\nFed raises rates by 25 basis points\n\nPower Lunch\n\nThe Federal Reserve on Wednesday approved a widely expected interest rate increase and signaled it won't stop there as it continues to battle inflation.\n\nBy unanimous vote, the Federal Open Market Committee raised its benchmark interest rate by a quarter percentage point to a target range of 4%-4.25%. This was the second such hike this year and comes at the central bank's final meeting of 2026.\n\nThe full committee also indicated that it sees at least two more increases in 2027 even as officials expect inflation to decline significantly during the year. That's one more hike than the committee had indicated in September.\n\nIn fact, the committee was only one participant away from signaling a third increase next year.\n\nThe post-meeting statement provided little explanation of the vote, saying only that the FOMC approved the hike \"in support of th"
+    },
+    {
+      "claim_id": "c_2M0PTMTRBBWDR6Y7MM2BXWEYWV",
+      "source_id": "s_01M9MGQ0X36FVS1NVMDRY1CEV3",
+      "source_url": "https://www.cnbc.com/2026/12/09/fed-rate-decision-december-2026-live-updates.html",
+      "source_sha256": "cf4f51880cbb755afe737d1ecdb81ec38fea6a4ff81277dfad545c7307e015ce",
+      "text": "This was the second rate hike of 2026.",
+      "quote": "This was the second such hike this year and comes at the central bank's final meeting of 2026.",
+      "quote_offset": 19242,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:58:53.477660Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source asserts this was the second such hike, and the article dateline (Wed, Dec 9 2026) establishes that \"this year\" is 2026, so the entity (Fed rate hike), period (2026) and ordinal (second) all match the claim.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "This was the second such hike this year and comes at the central bank's final meeting of 2026.",
+        "evidence_offset": 19242
+      },
+      "quote_context": "nemployment rate next year, compared to September estimates for 2.4% and 4.1%, respectively.\u00c2\n\n\u00e2\u0080\u0094 Davis Giangiulio\n\nCorrection: This article has been updated to correct a reference to the Fed's last meeting.\n\nWed, Dec 9 20262:00 PM EST\n\nFed approves rate hike, signals two more coming in 2027 despite Trump's protests\n\nwatch now\n\nVIDEO2:0602:06\n\nFed raises rates by 25 basis points\n\nPower Lunch\n\nThe Federal Reserve on Wednesday approved a widely expected interest rate increase and signaled it won't stop there as it continues to battle inflation.\n\nBy unanimous vote, the Federal Open Market Committee raised its benchmark interest rate by a quarter percentage point to a target range of 4%-4.25%. This was the second such hike this year and comes at the central bank's final meeting of 2026.\n\nThe full committee also indicated that it sees at least two more increases in 2027 even as officials expect inflation to decline significantly during the year. That's one more hike than the committee had indicated in September.\n\nIn fact, the committee was only one participant away from signaling a third increase next year.\n\nThe post-meeting statement provided little explanation of the vote, saying only that the FOMC approved the hike \"in support of the Federal Reserve's dual mandate\" of low inflation and full employment.\n\n\"Inflation remains elevated. Today's policy action will help support a timel"
+    },
+    {
+      "claim_id": "c_4Y5XRMQDSVP36X8Y0RMK8V5B7X",
+      "source_id": "s_01M9MGQ0X36FVS1NVMDRY1CEV3",
+      "source_url": "https://www.cnbc.com/2026/12/09/fed-rate-decision-december-2026-live-updates.html",
+      "source_sha256": "cf4f51880cbb755afe737d1ecdb81ec38fea6a4ff81277dfad545c7307e015ce",
+      "text": "The committee signaled it sees at least two more rate increases in 2027.",
+      "quote": "The full committee also indicated that it sees at least two more increases in 2027.",
+      "quote_offset": 2167,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:58:53.477660Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source directly states the committee indicated at least two more increases in 2027, matching the claim's entity, quantity and period (2027).",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The full committee also indicated that it sees at least two more increases in 2027.",
+        "evidence_offset": 2167
+      },
+      "quote_context": "Share Article via Email\n\nFed raises rates, signals two more hikes coming in 2027 despite Trump\u00e2\u0080\u0099s protests\n\nJeff Cox\n\nThis was CNBC's coverage of the Federal Reserve interest rate decision and Chairman Kevin Warsh's news conference.\n\nwatch now\n\nVIDEO11:4911:49\n\nFed Chairman Warsh: Rate hike will help return inflation to the FOMC\u00e2\u0080\u0099s 2% goal\n\nPower Lunch\n\nThe Federal Reserve on Wednesday approved a widely expected interest rate hike and signaled it won't stop there as it continues its battle against inflation.\n\nAt its final meeting of 2026, the Federal Open Market Committee unanimously voted to raise its benchmark interest rate by a quarter percentage point, the second such hike this year.\n\nThe full committee also indicated that it sees at least two more increases in 2027. In fact, the committee was only one participant away from signaling a third increase next year.\n\nStill, Fed Chairman Kevin Warsh indicated that he believed the central bank has contained the inflation problem somewhat.\n\n\"I think inflation has been elevated,\" Warsh said in his press conference following the release of the interest-rate decision. \"But I don't believe that the inflation situation is deteriorating.\"\n\nThe decision came despite intensified pressure from President Donald Trump for lower interest rates.\n\nWed, Dec 9 20263:26 PM EST\n\nWarsh hints that changes to communications are in the pipeline\n\nWarsh"
+    },
+    {
+      "claim_id": "c_1BC8ZSH7AXD5V2KZ6S9DDQK4YB",
+      "source_id": "s_01M9MGQ2QE52Y1494GD4SXDDTN",
+      "source_url": "https://maseconomics.com/fed-interest-rate-decision-december-2026/",
+      "source_sha256": "ee09aeb592da6b30ce937b56e1e6ca062beafce12ae94fb9917775cb9f1e7760",
+      "text": "The Federal Reserve raised interest rates on December 9, 2026, lifting the target range for the federal funds rate by a quarter point to 4.00 to 4.25 percent.",
+      "quote": "The Federal Reserve raised interest rates on 9 December 2026, five days after a jobs report showed the economy losing 6,000 jobs. The Federal Open Market Committee lifted its target range for the federal funds rate by a quarter point, to 4.00 to 4.25 percent.",
+      "quote_offset": 601,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:59:05.909168Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source states the same entity, date, action and target range: the Federal Reserve raised rates on 9 December 2026 and lifted the target range by a quarter point to 4.00 to 4.25 percent.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The Federal Reserve raised interest rates on 9 December 2026, five days after a jobs report showed the economy losing 6,000 jobs. The Federal Open Market Committee lifted its target range for the federal funds rate by a quarter point, to 4.00 to 4.25 percent.",
+        "evidence_offset": 601
+      },
+      "quote_context": "===== BREADCRUMBS =====\n\nHome \u203a Economic Analysis \u203a Fed Interest Rate Decision December 2026: Fed Raises Rates to 4.25%\n\nAnalysisEconomic Analysis\n\nFed Interest Rate Decision December 2026: Fed Raises Rates to 4.25%\n\nThe Fed interest rate decision for December 2026 raised rates to 4.00 to 4.25 percent. What the dot plot means for mortgages, cards and dollar loans.\n\nBy Majid Ali Sanghro, Economist Published Dec 9, 2026, 2:04 PM ET Updated Dec 9, 2026, 3:06 PM ET 15 min read\n\n===== HIGH VIEWABILITY TOP DISPLAY AD (TEMPORARILY DISABLED) ===== ===== CONTENT =====\n\nAdvertisement\n\nTable of Contents\n\nThe Federal Reserve raised interest rates on 9 December 2026, five days after a jobs report showed the economy losing 6,000 jobs. The Federal Open Market Committee lifted its target range for the federal funds rate by a quarter point, to 4.00 to 4.25 percent. The Fed interest rate decision for December 2026 is the second increase in three meetings, and it leaves the range half a point above the level set in December 2025.\n\nThe vote was unanimous, 12 to 0. Oil and gasoline prices had fallen by a sixth or more in the five weeks before the meeting. On the other side of the scale was the PCE price index, the measure in which the Fed sets its 2 percent goal. It was 3.8 percent higher in October t"
+    },
+    {
+      "claim_id": "c_7K9Q0XTA482QJVP7TEW8GDK0G2",
+      "source_id": "s_01M9MGQ2QE52Y1494GD4SXDDTN",
+      "source_url": "https://maseconomics.com/fed-interest-rate-decision-december-2026/",
+      "source_sha256": "ee09aeb592da6b30ce937b56e1e6ca062beafce12ae94fb9917775cb9f1e7760",
+      "text": "The vote on the rate increase was unanimous, 12 to 0.",
+      "quote": "The vote was unanimous, 12 to 0.",
+      "quote_offset": 1028,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:59:05.909168Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "Entity, period and quantity checks all match: the excerpt directly states the FOMC vote on the December 2026 rate increase was unanimous, 12 to 0.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The vote was unanimous, 12 to 0.",
+        "evidence_offset": 1028
+      },
+      "quote_context": "for mortgages, cards and dollar loans.\n\nBy Majid Ali Sanghro, Economist Published Dec 9, 2026, 2:04 PM ET Updated Dec 9, 2026, 3:06 PM ET 15 min read\n\n===== HIGH VIEWABILITY TOP DISPLAY AD (TEMPORARILY DISABLED) ===== ===== CONTENT =====\n\nAdvertisement\n\nTable of Contents\n\nThe Federal Reserve raised interest rates on 9 December 2026, five days after a jobs report showed the economy losing 6,000 jobs. The Federal Open Market Committee lifted its target range for the federal funds rate by a quarter point, to 4.00 to 4.25 percent. The Fed interest rate decision for December 2026 is the second increase in three meetings, and it leaves the range half a point above the level set in December 2025.\n\nThe vote was unanimous, 12 to 0. Oil and gasoline prices had fallen by a sixth or more in the five weeks before the meeting. On the other side of the scale was the PCE price index, the measure in which the Fed sets its 2 percent goal. It was 3.8 percent higher in October than a year earlier.\n\nThe decision reaches households through three different doors. Credit card rates follow the prime rate, which moves only when the Fed\u2019s range does. A new 30-year mortgage became more expensive before the Fed moved, because mortgage rates answer to long-term Treasury yields and not to the policy rate. Savers in Treasury bills earn more than 4 percent. Outside the United States, companies and governments "
+    },
+    {
+      "claim_id": "c_0FW92ZGJ8H94D7M84RJM7XSTM8",
+      "source_id": "s_01M9MGQ2QE52Y1494GD4SXDDTN",
+      "source_url": "https://maseconomics.com/fed-interest-rate-decision-december-2026/",
+      "source_sha256": "ee09aeb592da6b30ce937b56e1e6ca062beafce12ae94fb9917775cb9f1e7760",
+      "text": "The policy statement said the committee decided to raise the target range for the federal funds rate by 1/4 percentage point to 4 to 4-1/4 percent in support of the Federal Reserve's dual mandate.",
+      "quote": "The policy statement said the committee \u201cdecided to raise the target range for the federal funds rate by 1/4 percentage point to 4 to 4-1/4 percent, in support of the Federal Reserve\u2019s dual mandate\u201d.",
+      "quote_offset": 1997,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:59:05.909168Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source states the claim directly: the policy statement is quoted as saying the committee decided to raise the target range by 1/4 percentage point to 4 to 4-1/4 percent in support of the Federal Reserve's dual mandate, matching the claim's entity, quantity, and wording.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The policy statement said the committee \u201cdecided to raise the target range for the federal funds rate by 1/4 percentage point to 4 to 4-1/4 percent, in support of the Federal Reserve\u2019s dual mandate\u201d.",
+        "evidence_offset": 1997
+      },
+      "quote_context": "er than a year earlier.\n\nThe decision reaches households through three different doors. Credit card rates follow the prime rate, which moves only when the Fed\u2019s range does. A new 30-year mortgage became more expensive before the Fed moved, because mortgage rates answer to long-term Treasury yields and not to the policy rate. Savers in Treasury bills earn more than 4 percent. Outside the United States, companies and governments that borrow in dollars feel the Fed through the exchange rate before they feel it through any interest rate.\n\nWatch the film: Fed Raises Rates to 4.25%: The December 2026 Decision Explained (6:48) on the MASEconomics channel.\n\nWhat the Committee Decided on 9 December\n\nThe policy statement said the committee \u201cdecided to raise the target range for the federal funds rate by 1/4 percentage point to 4 to 4-1/4 percent, in support of the Federal Reserve\u2019s dual mandate\u201d. On the economy it said \u201cEconomic activity is expanding at a strong pace\u201d, and on prices \u201cInflation remains elevated\u201d. Chair Kevin Warsh\u2019s press conference followed at 2:30 PM Eastern time.\n\nAt the press conference, Warsh described the labor market as close to full employment. He said payroll gains in recent months were low by historical standards but consistent with modest growth in the labor force, and that he begins with jobless claims, whose four-week average he called about as good as it has"
+    },
+    {
+      "claim_id": "c_234RXZWNWA1HBF786KK718DDNT",
+      "source_id": "s_01M9MGQ2QE52Y1494GD4SXDDTN",
+      "source_url": "https://maseconomics.com/fed-interest-rate-decision-december-2026/",
+      "source_sha256": "ee09aeb592da6b30ce937b56e1e6ca062beafce12ae94fb9917775cb9f1e7760",
+      "text": "The increase returned the target range to 4.00 to 4.25 percent, a level last in effect from September 18 to October 29, 2025.",
+      "quote": "The increase returns the range to 4.00 to 4.25 percent, a level last in effect from 18 September to 29 October 2025.",
+      "quote_offset": 3759,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T06:59:05.909168Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source states the same figure and dates for the same metric: the increase returns the target range to 4.00 to 4.25 percent, last in effect from 18 September to 29 October 2025. Dates, quantities and scope align.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The increase returns the range to 4.00 to 4.25 percent, a level last in effect from 18 September to 29 October 2025.",
+        "evidence_offset": 3759
+      },
+      "quote_context": "y where it was in September, spreads on the lowest-rated corporate bonds have widened considerably, and the dollar has appreciated by nearly 5 percent on a trade-weighted basis. Even so, he said he would be hard-pressed to call overall financial conditions tight. He gave no guidance on January: the committee, he said, will apply the same standard at its next meeting, which is that it must be confident underlying inflation is moving to 2 percent clearly and at sufficient speed. He also said he did not submit a projection of his own, so the dots in the next section are those of his colleagues. This account is from our recording of the press conference; the Fed publishes its transcript later.\n\nThe increase returns the range to 4.00 to 4.25 percent, a level last in effect from 18 September to 29 October 2025. Three cuts in 2025 ended with the range at 3.50 to 3.75 percent on 10 December 2025, and on 16 September 2026 the committee raised it by a quarter point in a 12-0 vote, the first increase since July 2023. On 28 October it held the range in a 10-2 vote. Governor Lisa D. Cook and Cleveland Fed President Beth M. Hammack dissented, and the October statement recorded that they \u201cpreferred to raise the target range for the federal funds rate by 1/4 percentage point at this meeting\u201d. Figure 1 shows the range at each of these points.\n\nTable 1. The December 2026 Decision: What Changed\n\n"
+    },
+    {
+      "claim_id": "c_2JR4NBJQCKBQAWFKWH07QRNHTP",
+      "source_id": "s_01M9MGTXFWTBHSEB7D1NBZED98",
+      "source_url": "https://wealthvieu.com/banking/interest-rates/federal-funds-rate/",
+      "source_sha256": "3902bb87a2de9d0930519aa455e49f9fe4c821ba2be3217fd91589086b2f37f2",
+      "text": "The Federal Reserve's December 8\u20139, 2026 FOMC meeting decision was listed as TBD (to be determined) in the document's meeting decisions table.",
+      "quote": "December 8\u20139, 2026\n\nTBD\n\nTBD",
+      "quote_offset": 1779,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-12T07:00:19.601691Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "Entity, date and content all match: the FOMC meeting decisions table lists the December 8\u20139, 2026 meeting with 'TBD' entries for both decision and target range, exactly as the claim states.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "December 8\u20139, 2026\n\nTBD\n\nTBD",
+        "evidence_offset": 1779
+      },
+      "quote_context": "lease. Rates are volatile \u2014 always confirm the current target range at federalreserve.gov.\n\n2026 FOMC Meeting Decisions\n\nThe FOMC met five times in 2026 through July and held rates steady at each meeting. The pause followed three consecutive cuts in late 2025 and ended with a quarter-point increase on September 16, 2026.\n\nMeeting\n\nDecision\n\nTarget Range After\n\nJanuary 27\u201328, 2026\n\nHold\n\n3.50%\u20133.75%\n\nMarch 17\u201318, 2026\n\nHold\n\n3.50%\u20133.75%\n\nApril 28\u201329, 2026\n\nHold\n\n3.50%\u20133.75%\n\nJune 16\u201317, 2026\n\nHold\n\n3.50%\u20133.75%\n\nJuly 28\u201329, 2026\n\nHold (9-3 vote; 3 dissents favored a hike)\n\n3.50%\u20133.75%\n\nSeptember 15\u201316, 2026\n\nRaised 0.25 percentage point (12\u20130 vote)\n\n3.75%\u20134.00%\n\nOctober 27\u201328, 2026\n\nTBD\n\nTBD\n\nDecember 8\u20139, 2026\n\nTBD\n\nTBD\n\nSource: Federal Reserve FOMC statements, federalreserve.gov/monetarypolicy/fomc.htm.\n\nFederal Funds Rate History (2021\u20132026)\n\nThe table below uses monthly effective rate data from the Federal Reserve Bank of St. Louis to show how the fed funds rate has moved through the recent tightening and easing cycles.\n\nMonth\n\nEffective Rate\n\nNotes\n\nJan 2021\n\n0.09%\n\nNear-zero floor, pandemic era\n\nJan 2022\n\n0.08%\n\nStill near zero, before liftoff\n\nMar 2022\n\n0.20%\n\nFirst hike \u2014 lift-off begins\n\nJun 2022\n\n1.21%\n\nAggressive tightening underway\n\nSep 2022\n\n2.56%\n\nThird straight 75bp hike\n\nDec 2022\n\n4.10%\n\nRate up 4 points in one year\n\nMay 2023\n\n5.06%\n\nApproaching peak\n\nJul 2023\n\n5."
+    }
+  ],
+  "answer": {
+    "text": "The Federal Open Market Committee unanimously voted to raise the target range for the federal funds rate by 1/4 percentage point to 4% to 4.25% at its December 2026 meeting [c_0PQZKZ5874QKH14BP3QQSKX6NH][c_1BYFBJGRE9ME3YWWW99DA16WJM][c_7W85SWF8EE2H6ZXF5VQ2XXBXQD][c_1BC8ZSH7AXD5V2KZ6S9DDQK4YB][c_0FW92ZGJ8H94D7M84RJM7XSTM8]. The Board of Governors also raised the interest rate paid on reserve balances to 4.15% and increased the primary credit rate to 4.25%, both effective December 10, 2026 [c_58HHTSYZASG8H4YSDAR0YQM1H2][c_0F9DEN6HV4Y0CDM8ABBD491VNQ].\n\nTwo figures in this answer come from a single source each.",
+    "word_count": 60,
+    "cited_claim_ids": [
+      "c_0PQZKZ5874QKH14BP3QQSKX6NH",
+      "c_1BYFBJGRE9ME3YWWW99DA16WJM",
+      "c_7W85SWF8EE2H6ZXF5VQ2XXBXQD",
+      "c_1BC8ZSH7AXD5V2KZ6S9DDQK4YB",
+      "c_0FW92ZGJ8H94D7M84RJM7XSTM8",
+      "c_58HHTSYZASG8H4YSDAR0YQM1H2",
+      "c_0F9DEN6HV4Y0CDM8ABBD491VNQ"
+    ],
+    "stripped_citations": 0,
+    "sentences": [
+      {
+        "index": 1,
+        "text": "The Federal Open Market Committee unanimously voted to raise the target range for the federal funds rate by 1/4 percentage point to 4% to 4.25% at its December 2026 meeting [c_0PQZKZ5874QKH14BP3QQSKX6NH][c_1BYFBJGRE9ME3YWWW99DA16WJM][c_7W85SWF8EE2H6ZXF5VQ2XXBXQD][c_1BC8ZSH7AXD5V2KZ6S9DDQK4YB][c_0FW92ZGJ8H94D7M84RJM7XSTM8].",
+        "markers": [
+          "c_0PQZKZ5874QKH14BP3QQSKX6NH",
+          "c_1BYFBJGRE9ME3YWWW99DA16WJM",
+          "c_7W85SWF8EE2H6ZXF5VQ2XXBXQD",
+          "c_1BC8ZSH7AXD5V2KZ6S9DDQK4YB",
+          "c_0FW92ZGJ8H94D7M84RJM7XSTM8"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 2,
+        "text": "The Board of Governors also raised the interest rate paid on reserve balances to 4.15% and increased the primary credit rate to 4.25%, both effective December 10, 2026 [c_58HHTSYZASG8H4YSDAR0YQM1H2][c_0F9DEN6HV4Y0CDM8ABBD491VNQ].",
+        "markers": [
+          "c_58HHTSYZASG8H4YSDAR0YQM1H2",
+          "c_0F9DEN6HV4Y0CDM8ABBD491VNQ"
+        ],
+        "class": "cited"
+      }
+    ],
+    "appended": [
+      "Two figures in this answer come from a single source each."
+    ],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": {
+    "conclusion": null,
+    "cited": 2,
+    "uncited": 0,
+    "conflict_sentences": 0,
+    "sentences": 2,
+    "corroboration": {
+      "c_58HHTSYZASG8H4YSDAR0YQM1H2": "corroborated",
+      "c_0F9DEN6HV4Y0CDM8ABBD491VNQ": "single_source",
+      "c_2TJAVRVT9BQ700QDR1P838PZWJ": "corroborated",
+      "c_44ZPEVMYW4MP80B0P9A3QAYW88": "single_source",
+      "c_1BC8ZSH7AXD5V2KZ6S9DDQK4YB": "single_source",
+      "c_234RXZWNWA1HBF786KK718DDNT": "single_source"
+    },
+    "single_source": [
+      "c_1BC8ZSH7AXD5V2KZ6S9DDQK4YB",
+      "c_0F9DEN6HV4Y0CDM8ABBD491VNQ"
+    ],
+    "corroborated": [
+      "c_58HHTSYZASG8H4YSDAR0YQM1H2"
+    ],
+    "conflicted": [],
+    "unresolved": [],
+    "period_flags": [],
+    "quantity_flags": [],
+    "numeric_violations": [],
+    "numeric_repairs": [],
+    "numeric_stripped": [],
+    "numeric_checked": 6,
+    "appended": [
+      "Two figures in this answer come from a single source each."
+    ]
+  },
+  "fidelity": {
+    "checked_sentences": 2,
+    "checked_numerals": 6,
+    "violations": [],
+    "repairs": [],
+    "stripped": [],
+    "repair_attempted": false
+  },
+  "breadth": {
+    "status": "widened",
+    "queries": [
+      "Federal Reserve raised interest 2026 rate 4.00",
+      "Federal Reserve 2026 rate 4.00 different figure",
+      "Board Governors voted unanimously 1/ rate 2026",
+      "Board Governors 1/ rate 2026 different figure"
+    ],
+    "fetched": 1,
+    "new_claims": 1,
+    "skipped_reason": "ceiling",
+    "targets": [
+      "c_1BC8ZSH7AXD5V2KZ6S9DDQK4YB",
+      "c_0F9DEN6HV4Y0CDM8ABBD491VNQ"
+    ],
+    "overflow": 2,
+    "fetch_attempts": 1,
+    "fetch_overflow": 0,
+    "fetch_refused": 0,
+    "fetch_failures": 0,
+    "search_failures": 0,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 0,
+    "target_outcomes": [
+      {
+        "claim_id": "c_1BC8ZSH7AXD5V2KZ6S9DDQK4YB",
+        "reason": "uncorroborated_numeric",
+        "outcome": "no_new_sources",
+        "corroborating": [],
+        "sources": 1
+      },
+      {
+        "claim_id": "c_0F9DEN6HV4Y0CDM8ABBD491VNQ",
+        "reason": "uncorroborated_numeric",
+        "outcome": "no_new_sources",
+        "corroborating": [],
+        "sources": 1
+      }
+    ],
+    "query_records": [
+      {
+        "claim_id": "c_1BC8ZSH7AXD5V2KZ6S9DDQK4YB",
+        "query": "Federal Reserve raised interest 2026 rate 4.00",
+        "kind": "base",
+        "asked": "The Federal Reserve raised interest rates on December 9, 2026, lifting the target range for the federal funds rate by a quarter point to 4.00 2026",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 46
+      },
+      {
+        "claim_id": "c_1BC8ZSH7AXD5V2KZ6S9DDQK4YB",
+        "query": "Federal Reserve 2026 rate 4.00 different figure",
+        "kind": "adversarial",
+        "asked": "The Federal Reserve raised interest rates on December 9, 2026, lifting the target range for the federal funds rate by a quarter point to 4.00 2026 different figure",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 47
+      },
+      {
+        "claim_id": "c_0F9DEN6HV4Y0CDM8ABBD491VNQ",
+        "query": "Board Governors voted unanimously 1/ rate 2026",
+        "kind": "base",
+        "asked": "The Board of Governors voted unanimously to approve a 1/ rate 2026",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 46
+      },
+      {
+        "claim_id": "c_0F9DEN6HV4Y0CDM8ABBD491VNQ",
+        "query": "Board Governors 1/ rate 2026 different figure",
+        "kind": "adversarial",
+        "asked": "The Board of Governors voted unanimously to approve a 1/ rate 2026 different figure",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 45
+      }
+    ]
+  },
+  "qualitative": {
+    "status": "judged",
+    "reason": "",
+    "candidates": 6,
+    "judged": 6,
+    "leftovers": 0,
+    "contradictions": 0,
+    "judgements": [
+      {
+        "pair_id": "p_6e995c9eb2c64540",
+        "label": "consistent",
+        "reason": "Both statements report the same FOMC decision to raise the target range to 4 to 4-1/4 percent.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      },
+      {
+        "pair_id": "p_8decb1f5f3bd87fd",
+        "label": "consistent",
+        "reason": "Maintaining the rate in a 4 to 4-1/4 percent target range is compatible with having just raised it to that range.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      },
+      {
+        "pair_id": "p_8a2b610023f9ed78",
+        "label": "consistent",
+        "reason": "Both describe the target range of 4 to 4-1/4 percent, one as maintenance and the other as the result of a hike.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      },
+      {
+        "pair_id": "p_76236f220c27c842",
+        "label": "consistent",
+        "reason": "Both state the target range was raised to 4%-4.25% or 4 to 4-1/4 percent.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      },
+      {
+        "pair_id": "p_82fc77e9caee5f8a",
+        "label": "consistent",
+        "reason": "Both describe the same rate increase bringing the target range to 4 to 4-1/4 percent.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      },
+      {
+        "pair_id": "p_8960a4655b26175d",
+        "label": "consistent",
+        "reason": "A target range of 4 to 4-1/4 percent is the same as 4%-4.25%, so the statements can both be true.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      }
+    ]
+  }
+}

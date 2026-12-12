@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
+from pydantic import BaseModel, ConfigDict
+
 from mas.evals.runtime import (
     SNAPSHOT_TEXT,
     URL_A,
@@ -14,6 +16,7 @@ from mas.evals.runtime import (
     open_stores,
     research_fixture,
     research_registry,
+    run_graph,
     scripted_registry,
 )
 from mas.runtime.engine import Graph
@@ -30,6 +33,7 @@ from mas.settings import Settings
 from mas.supervisor import Supervisor, SupervisorError, SupervisorResult
 from mas.tools.fetch import FetchInput
 from mas.tools.registry import DefaultPermissions, Registry, Tool
+from mas.tools.search import SearchOutcome
 
 RUN = "run_01M90RM4WMNRYCF223PDCRZDKG"
 
@@ -46,6 +50,30 @@ class _BrokenPlanner:
             retries = 0
 
         return _Health()
+
+
+class _EmptySearchInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    query: str
+    max_results: int = 6
+
+
+def _no_results_registry() -> Registry:
+    registry = Registry()
+    registry.register(
+        Tool(
+            name="search",
+            fn=lambda query, max_results=6: SearchOutcome(
+                query=query, results=(), state="no_results"
+            ),
+            description="a search that ran and returned nothing",
+            input_model=_EmptySearchInput,
+            effect="external",
+            timeout_s=5.0,
+        )
+    )
+    return registry
 
 
 def test_a_planner_that_returns_nothing_falls_back_to_the_question() -> None:
@@ -209,6 +237,56 @@ def test_zero_supported_claims_is_a_success_with_an_empty_answer(tmp_path: Path)
         assert final.answer.text == ""
         assert final.answer.reason is not None and "no evidence" in final.answer.reason
         assert "write" not in provider.roles
+
+
+def test_an_extraction_with_no_claims_names_the_extractor_not_the_validator(
+    tmp_path: Path,
+) -> None:
+    settings = fixture_settings(tmp_path)
+    provider = ScriptedProvider(
+        [
+            ScriptedStep(
+                match="Return the JSON object", payload={"queries": ["acme revenue 2021"]}
+            ),
+            ScriptedStep(match="Acme Corporation reported revenue", payload={"claims": []}),
+        ]
+    )
+    final, _ = run_graph(
+        settings,
+        nodes=research_nodes(),
+        provider=provider,
+        registry=research_registry(include_second_source=False),
+    )
+    assert final.status == "succeeded"
+    assert final.counters.sources_fetched == 1
+    assert final.counters.claims_extracted == 0
+    assert final.answer is not None
+    assert final.answer.reason is not None
+    assert "the extractor produced no claim" in final.answer.reason
+    assert "validator" not in final.answer.reason
+
+
+def test_no_captured_source_still_blames_search(tmp_path: Path) -> None:
+    settings = fixture_settings(tmp_path)
+    provider = ScriptedProvider(
+        [
+            ScriptedStep(
+                match="Return the JSON object", payload={"queries": ["acme revenue 2021"]}
+            )
+        ]
+    )
+    final, _ = run_graph(
+        settings,
+        nodes=research_nodes(),
+        provider=provider,
+        registry=_no_results_registry(),
+    )
+    assert final.status == "succeeded"
+    assert final.counters.sources_fetched == 0
+    assert final.answer is not None
+    assert final.answer.reason is not None
+    assert "the search ran and returned no results" in final.answer.reason
+    assert "extractor" not in final.answer.reason
 
 
 def _settings_with_a_web() -> Registry:

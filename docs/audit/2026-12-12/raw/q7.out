@@ -1,0 +1,27 @@
+run      run_01M9MF5YJT5VKS721KGAS9WBJC
+question What was the exact number of civilian deaths in the war in Tigray?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD        VALUE
+phase        finish
+status       succeeded
+sources      1 captured, 1 analysed, 3 failed
+claims       3 extracted, 0 reused, 1 rejected
+verdicts     supported 3 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s)
+plan         planned · 3 queries: "Tigray war civilian deaths exact number", "Tigray war civilian casualties estimate", "Tigray conflict civilian death toll"
+search       1 query, served by duckduckgo-html 1
+answer       66 words, 3 cited claims, 1 cited / 2 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+cost       unpriced (10,200 prompt / 4,114 completion tokens)
+wall       78.4 s
+
+ANSWER
+The available claims do not provide an exact number of civilian deaths in the Tigray war. They cite estimates: Jan Nyssen’s team places civilian deaths between 300,000 and 600,000 [c_43HHC5RER0R0BY0JBS3KBVBKM5]; Olusegun Obasanjo placed the number of victims from the Tigray conflict at 600,000 [c_35DGV14Q27A32ZY5Z6HFXFQGK6]; and a broader figure for Ethiopia’s civil war is given as some 600,000 civilians [c_7ECP3BBYCRP880ZTR3898HM56T]. No source states a precise, confirmed count.
+
+NOTES
+- plan: the planner returned 3 queries: 'Tigray war civilian deaths exact number', 'Tigray war civilian casualties estimate', 'Tigray conflict civilian death toll'
+- gather: https://en.wikipedia.org/wiki/Casualties_of_the_Tigray_War was not usable (http 403)
+- gather: https://en.wikipedia.org/wiki/Tigray_Genocide was not usable (http 403)
+- gather: https://www.researchgate.net/publication/367272415_Documenting_the_civilian_victims_of_the_Tigray_war was not usable (http 403)
+- breadth: no uncorroborated claim worth a second look
