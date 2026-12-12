@@ -1,0 +1,32 @@
+run      run_01M9MH8M7XMCYE6AGM4WB15X19
+question What is the maximum fine under the EU General Data Protection Regulation for the most serious infringements?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+FAILED   run run_01M9MH8M7XMCYE6AGM4WB15X19 failed in node 'write': role 'write' exhausted after 2 attempt(s): gateway:pooled-nonexistent-a failed 1 attempt(s) (auth); gateway:pooled-nonexistent-b failed 1 attempt(s) (auth); last kind auth: gateway HTTP 404 (auth): {"detail":"Unknown model alias: pooled-nonexistent-b. Configured: pooled-model, pooled-deepseek"}
+
+FIELD        VALUE
+phase        write
+status       failed (no link left for write)
+sources      3 captured, 3 analysed, 1 failed
+claims       4 extracted, 1 reused, 0 rejected
+verdicts     supported 5 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s), 6/6 pair(s) judged
+plan         shaped_for_budget · 3 queries: "maximum fine EU General Data Protection Regulation", "GDPR maximum fine most serious infringements", "GDPR Article 83 maximum fine 20 million"
+search       1 query, served by duckduckgo-html 1
+cache        1 of 3 captured page(s) reused, with their capture age
+models       1 call(s) with no link left
+answer       (none)
+
+MODEL CHAINS
+- write: gateway:pooled-nonexistent-a failed 1 attempt(s) (auth); gateway:pooled-nonexistent-b failed 1 attempt(s) (auth) — no link answered
+cost       unpriced (18,820 prompt / 4,020 completion tokens)
+wall       77.7 s
+
+NOTES
+- plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: 'maximum fine EU General Data Protection Regulation', 'GDPR maximum fine most serious infringements', 'GDPR Article 83 maximum fine 20 million'
+- gather: reused the capture of https://www.recordinglaw.com/world-laws/world-data-privacy-laws/eu-data-privacy-laws/gdpr-fines-and-penalties/ from 25 minutes ago
+- gather: https://en.wikipedia.org/wiki/GDPR_fines_and_notices was not usable (http 403)
+- breadth: no uncorroborated claim worth a second look
+- consistency: 6 qualitative pair(s) judged, 0 left over the cap
+- models: write: gateway:pooled-nonexistent-a failed 1 attempt(s) (auth); gateway:pooled-nonexistent-b failed 1 attempt(s) (auth) — no link answered
+probe run: run_01M9MH8M7XMCYE6AGM4WB15X19

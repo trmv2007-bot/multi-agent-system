@@ -1,0 +1,27 @@
+run      run_01M9MFTJ5TZ7JBMME4EMP97TWC
+question What is the maximum fine under the EU General Data Protection Regulation for the most serious infringements?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD        VALUE
+phase        finish
+status       succeeded
+sources      2 captured, 2 analysed, 2 failed
+claims       2 extracted, 0 reused, 0 rejected
+verdicts     supported 2 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s), 1/1 pair(s) judged
+plan         planned · 3 queries: "GDPR maximum fine most serious infringements", "GDPR Article 83 administrative fines 20 million", "GDPR fine 4% global annual turnover"
+search       1 query, served by duckduckgo-html 1
+answer       28 words, 2 cited claims, 1 cited / 0 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+cost       unpriced (14,562 prompt / 2,195 completion tokens)
+wall       62.0 s
+
+ANSWER
+The maximum fine under the EU GDPR for the most serious infringements is €20 million or 4% of a company's total worldwide annual turnover, whichever is higher. [c_2JVXADS7E9JMYBZDVG0YPJ6RHC][c_3YRE8966BBV37ZTCNHF8VJMJ2M]
+
+NOTES
+- plan: the planner returned 3 queries: 'GDPR maximum fine most serious infringements', 'GDPR Article 83 administrative fines 20 million', 'GDPR fine 4% global annual turnover'
+- gather: https://usercentrics.com/knowledge-hub/gdpr-fines/ was not usable (http 403)
+- gather: https://www.gdpreu.org/gdpr-compliance/gdpr-fines-and-penalties/ was not usable (http 403)
+- breadth: no uncorroborated claim worth a second look
+- consistency: 1 qualitative pair(s) judged, 0 left over the cap

@@ -1,0 +1,31 @@
+run      run_01M9MGPKP20JK5AP26NDW75WNC
+question What interest rate decision did the Federal Reserve announce at its December 2026 meeting?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD         VALUE
+phase         finish
+status        succeeded
+sources       5 captured, 5 analysed
+claims        16 extracted, 0 reused, 0 rejected
+verdicts      supported 16 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency   6 signature(s), 0 conflict(s), 6/6 pair(s) judged
+plan          planned · 3 queries: "Federal Reserve December 2026 interest rate decision", "FOMC December 2026 rate announcement", "Fed funds rate December 2026"
+search        5 queries, served by duckduckgo-html 5, 4 shaped retry
+breadth       widened the search: 1 page, 1 new claim
+completeness  2 corroborated, 4 single-source figure(s)
+answer        60 words, 7 cited claims, 2 cited / 0 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+cost       unpriced (59,142 prompt / 13,372 completion tokens)
+wall       234.6 s
+
+ANSWER
+The Federal Open Market Committee unanimously voted to raise the target range for the federal funds rate by 1/4 percentage point to 4% to 4.25% at its December 2026 meeting [c_0PQZKZ5874QKH14BP3QQSKX6NH][c_1BYFBJGRE9ME3YWWW99DA16WJM][c_7W85SWF8EE2H6ZXF5VQ2XXBXQD][c_1BC8ZSH7AXD5V2KZ6S9DDQK4YB][c_0FW92ZGJ8H94D7M84RJM7XSTM8]. The Board of Governors also raised the interest rate paid on reserve balances to 4.15% and increased the primary credit rate to 4.25%, both effective December 10, 2026 [c_58HHTSYZASG8H4YSDAR0YQM1H2][c_0F9DEN6HV4Y0CDM8ABBD491VNQ].
+
+Two figures in this answer come from a single source each.
+
+NOTES
+- plan: the planner returned 3 queries: 'Federal Reserve December 2026 interest rate decision', 'FOMC December 2026 rate announcement', 'Fed funds rate December 2026'
+- breadth: 4 shaped from the claim's own words
+- breadth: widened the search: 1 page, 1 new claim
+- breadth: stopped early (ceiling)
+- consistency: 6 qualitative pair(s) judged, 0 left over the cap

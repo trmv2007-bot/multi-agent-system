@@ -1,0 +1,394 @@
+{
+  "date": "2026-12-12",
+  "gateway": "http://127.0.0.1:8787/v1",
+  "model": "pooled-model",
+  "cache": "enabled (default 7-day window)",
+  "max_sources": 4,
+  "deadline_s": 600.0,
+  "command": "python -m mas.runtime.cli run \"<question>\" --max-sources {max_sources}",
+  "note": "Executed from the audit worktree at the branch head, against the live gateway, with MAS_TRACE_DIR/MAS_LEDGER_DIR/MAS_STATE_DIR defaulting to this worktree's .mas.",
+  "questions": [
+    {
+      "id": "q7_unanswerable",
+      "kind": "question the open web cannot answer well",
+      "question": "What was the exact number of civilian deaths in the war in Tigray?",
+      "attempt": 1,
+      "run_id": "run_01M9MF5YJT5VKS721KGAS9WBJC",
+      "exit_code": 0,
+      "wall_s": 82.2,
+      "evidence": "q7.json",
+      "stdout": "raw\\q7.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 78.4,
+        "tokens": {
+          "prompt": 10200,
+          "completion": 4114,
+          "total": 14314
+        },
+        "sources": 4,
+        "sources_analysed": 1,
+        "sources_failed": 3,
+        "claims": 3,
+        "plan_path": "planned",
+        "queries": [
+          "Tigray war civilian deaths exact number",
+          "Tigray war civilian casualties estimate",
+          "Tigray conflict civilian death toll"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0,
+        "degraded_causes": [],
+        "model_calls": 0
+      }
+    },
+    {
+      "id": "q1_dated_number",
+      "kind": "dated number",
+      "question": "What was the federal funds target range set by the Federal Open Market Committee at its December 2024 meeting?",
+      "attempt": 1,
+      "run_id": "run_01M9MFBDPXS2F3ACXD7G84TGND",
+      "exit_code": 0,
+      "wall_s": 240.1,
+      "evidence": "q1.json",
+      "stdout": "raw\\q1.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 217.3,
+        "tokens": {
+          "prompt": 37835,
+          "completion": 10543,
+          "total": 48378
+        },
+        "sources": 5,
+        "sources_analysed": 4,
+        "sources_failed": 1,
+        "claims": 9,
+        "plan_path": "shaped_for_budget",
+        "queries": [
+          "federal funds Open Market Committee December 2024",
+          "FOMC December 2024 federal funds target range",
+          "Federal Reserve December 2024 meeting interest rate decision"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 3,
+        "degraded_causes": [],
+        "model_calls": 0
+      }
+    },
+    {
+      "id": "q2_comparison",
+      "kind": "comparison between two entities",
+      "question": "How did Japan's and Germany's nominal gross domestic product compare in 2024?",
+      "attempt": 1,
+      "run_id": "run_01M9MFN1EVW31RF24GNZ66H70J",
+      "exit_code": 0,
+      "wall_s": 126.3,
+      "evidence": "q2.json",
+      "stdout": "raw\\q2.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 97.7,
+        "tokens": {
+          "prompt": 12595,
+          "completion": 5347,
+          "total": 17942
+        },
+        "sources": 4,
+        "sources_analysed": 2,
+        "sources_failed": 2,
+        "claims": 5,
+        "plan_path": "planned",
+        "queries": [
+          "Japan nominal GDP 2024",
+          "Germany nominal GDP 2024",
+          "Japan Germany GDP comparison 2024"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0,
+        "degraded_causes": [],
+        "model_calls": 0
+      }
+    },
+    {
+      "id": "q3_policy",
+      "kind": "policy or legal fact",
+      "question": "What is the maximum fine under the EU General Data Protection Regulation for the most serious infringements?",
+      "attempt": 1,
+      "run_id": "run_01M9MFTJ5TZ7JBMME4EMP97TWC",
+      "exit_code": 0,
+      "wall_s": 77.9,
+      "evidence": "q3.json",
+      "stdout": "raw\\q3.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 62.0,
+        "tokens": {
+          "prompt": 14562,
+          "completion": 2195,
+          "total": 16757
+        },
+        "sources": 4,
+        "sources_analysed": 2,
+        "sources_failed": 2,
+        "claims": 2,
+        "plan_path": "planned",
+        "queries": [
+          "GDPR maximum fine most serious infringements",
+          "GDPR Article 83 administrative fines 20 million",
+          "GDPR fine 4% global annual turnover"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0,
+        "degraded_causes": [],
+        "model_calls": 0
+      }
+    },
+    {
+      "id": "q4_company",
+      "kind": "company fact",
+      "question": "What were Apple's total net sales and net income in the fourth quarter of fiscal 2024?",
+      "attempt": 1,
+      "run_id": "run_01M9MFYDQF3TEZ54Q922H20D22",
+      "exit_code": 0,
+      "wall_s": 589.8,
+      "evidence": "q4.json",
+      "stdout": "raw\\q4.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 579.8,
+        "tokens": {
+          "prompt": 56166,
+          "completion": 18756,
+          "total": 74922
+        },
+        "sources": 5,
+        "sources_analysed": 4,
+        "sources_failed": 1,
+        "claims": 10,
+        "plan_path": "shaped_for_budget",
+        "queries": [
+          "Apple's total net sales income fiscal 2024",
+          "Apple Q4 fiscal 2024 net sales net income",
+          "Apple fourth quarter fiscal 2024 results"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 1,
+        "degraded_causes": [],
+        "model_calls": 2
+      }
+    },
+    {
+      "id": "q5_science",
+      "kind": "scientific claim",
+      "question": "What does the IPCC Sixth Assessment Report conclude about human influence on global surface temperature?",
+      "attempt": 1,
+      "run_id": "run_01M9MGHQZE025GVAM7XAADPVQ2",
+      "exit_code": 0,
+      "wall_s": 23.2,
+      "evidence": "q5.json",
+      "stdout": "raw\\q5.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 16.0,
+        "tokens": {
+          "prompt": 197,
+          "completion": 40,
+          "total": 237
+        },
+        "sources": 4,
+        "sources_analysed": 0,
+        "sources_failed": 4,
+        "claims": 0,
+        "plan_path": "shaped_for_budget",
+        "queries": [
+          "IPCC Sixth Assessment Report conclude human influence",
+          "IPCC Sixth Assessment Report human influence global surface temperature",
+          "IPCC AR6 human influence global warming conclusion"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0,
+        "degraded_causes": [],
+        "model_calls": 0
+      }
+    },
+    {
+      "id": "q6_contested",
+      "kind": "genuinely contested question",
+      "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?",
+      "attempt": 1,
+      "run_id": "run_01M9MGM5EX9DQWJ4KCVSKDD1Q3",
+      "exit_code": 0,
+      "wall_s": 45.1,
+      "evidence": "q6.json",
+      "stdout": "raw\\q6.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 29.6,
+        "tokens": {
+          "prompt": 1190,
+          "completion": 301,
+          "total": 1491
+        },
+        "sources": 4,
+        "sources_analysed": 2,
+        "sources_failed": 2,
+        "claims": 0,
+        "plan_path": "planned",
+        "queries": [
+          "moderate alcohol consumption cardiovascular disease risk",
+          "alcohol and heart disease meta-analysis",
+          "moderate drinking CVD risk reduction study"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0,
+        "degraded_causes": [],
+        "model_calls": 0
+      }
+    },
+    {
+      "id": "q8_recent",
+      "kind": "something that changed in the last month",
+      "question": "What interest rate decision did the Federal Reserve announce at its December 2026 meeting?",
+      "attempt": 1,
+      "run_id": "run_01M9MGPKP20JK5AP26NDW75WNC",
+      "exit_code": 0,
+      "wall_s": 236.1,
+      "evidence": "q8.json",
+      "stdout": "raw\\q8.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 234.6,
+        "tokens": {
+          "prompt": 59142,
+          "completion": 13372,
+          "total": 72514
+        },
+        "sources": 5,
+        "sources_analysed": 5,
+        "sources_failed": 0,
+        "claims": 16,
+        "plan_path": "planned",
+        "queries": [
+          "Federal Reserve December 2026 interest rate decision",
+          "FOMC December 2026 rate announcement",
+          "Fed funds rate December 2026"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0,
+        "degraded_causes": [],
+        "model_calls": 0
+      }
+    }
+  ],
+  "retries": [
+    {
+      "id": "q5_science",
+      "kind": "scientific claim",
+      "question": "What does the IPCC Sixth Assessment Report conclude about human influence on global surface temperature?",
+      "attempt": 2,
+      "run_id": "run_01M9MGZMVEAEWSDS3EX2PRB3FM",
+      "exit_code": 0,
+      "wall_s": 130.6,
+      "evidence": "q5_retry1.json",
+      "stdout": "raw\\q5_retry1.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 126.9,
+        "tokens": {
+          "prompt": 34129,
+          "completion": 6615,
+          "total": 40744
+        },
+        "sources": 5,
+        "sources_analysed": 2,
+        "sources_failed": 3,
+        "claims": 8,
+        "plan_path": "shaped_for_budget",
+        "queries": [
+          "IPCC Sixth Assessment Report conclude human influence",
+          "IPCC Sixth Assessment Report human influence global surface temperature",
+          "IPCC AR6 human influence global warming conclusion"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 2,
+        "degraded_causes": [],
+        "model_calls": 0
+      }
+    },
+    {
+      "id": "q6_contested",
+      "kind": "genuinely contested question",
+      "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?",
+      "attempt": 2,
+      "run_id": "run_01M9MH5PAWAQAB6WP03CKPWNST",
+      "exit_code": 0,
+      "wall_s": 46.6,
+      "evidence": "q6_retry1.json",
+      "stdout": "raw\\q6_retry1.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 29.8,
+        "tokens": {
+          "prompt": 1190,
+          "completion": 287,
+          "total": 1477
+        },
+        "sources": 4,
+        "sources_analysed": 2,
+        "sources_failed": 2,
+        "claims": 0,
+        "plan_path": "planned",
+        "queries": [
+          "moderate alcohol consumption cardiovascular disease risk",
+          "alcohol and heart disease meta-analysis",
+          "moderate drinking CVD risk reduction evidence"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0,
+        "degraded_causes": [],
+        "model_calls": 0
+      }
+    }
+  ]
+}
