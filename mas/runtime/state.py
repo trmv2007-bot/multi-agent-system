@@ -30,7 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from mas.agents.writer import Answer
 from mas.contracts import age_words, format_ts, new_run_id, utc_now
 from mas.ledger.models import ConflictRecord
-from mas.runtime.completeness import CompletenessReport
+from mas.runtime.completeness import CompletenessReport, FidelityReport
 from mas.runtime.consistency import QualitativeReport
 from mas.tools.provider_health import ProviderDeferral
 from mas.tools.search import SearchAttempt, SearchOutcome, SearchState
@@ -316,6 +316,8 @@ class Counters(BaseModel):
     qualitative_judged: int = Field(default=0, ge=0)
     qualitative_leftover: int = Field(default=0, ge=0)
     qualitative_conflicts: int = Field(default=0, ge=0)
+    ambiguity_failures: int = Field(default=0, ge=0)
+    """Ambiguity label calls that failed and fell back to ``same_quantity``."""
 
     def count_verdict(self, verdict: str) -> None:
         self.verdicts[verdict] = self.verdicts.get(verdict, 0) + 1
@@ -558,6 +560,25 @@ class SearchReport(BaseModel):
         return ""
 
 
+class DegradedCause(BaseModel):
+    """One reason a run that produced an answer is marked ``degraded``.
+
+    ``code`` is the stable word a trace and a test assert on
+    (``search_rotated``, ``source_unanalysed``, ``validation_failed``,
+    ``consistency_check_failed``, ``numeric_repaired``,
+    ``numeric_citation_stripped``). ``label`` is the sentence a person reads in
+    the CLI status row. A finding (a period flag, a conflict, an uncited
+    sentence) never appears here: it is a fact about the answer, not a failed
+    step the run had to work around.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    code: str
+    label: str
+    detail: str = ""
+
+
 class RunState(BaseModel):
     """Everything a run knows after its last completed node."""
 
@@ -578,6 +599,15 @@ class RunState(BaseModel):
     completed_nodes: list[str] = Field(default_factory=list)
     cancel_requested: bool = False
     degraded: bool = False
+    degraded_causes: list[DegradedCause] = Field(default_factory=list)
+    """Why ``degraded`` is true, one entry per failed-and-worked-around step.
+
+    Empty when ``degraded`` is false. Kept as records rather than a bool so the
+    CLI summary, the terminal trace event and the regression tests read the same
+    cause instead of three different guesses.
+    """
+    fidelity: FidelityReport | None = None
+    """What the numeric check found and what the one repair call did (phase 22)."""
     partial: bool = False
     """True when a captured source was not analysed.
 
@@ -722,6 +752,7 @@ __all__ = [
     "BuildCheck",
     "BuildSection",
     "Counters",
+    "DegradedCause",
     "RunState",
     "RunStatus",
     "SearchProviderCount",

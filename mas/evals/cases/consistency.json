@@ -2208,7 +2208,7 @@
           "write": [
             {
               "payload": {
-                "text": "Well-mixed greenhouse gases likely contributed a warming of 1.0°C to 2.0°C, other human drivers (principally aerosols) contributed a cooling of 0.0°C to 0.8°C, natural drivers changed global surface temperature by –0.1°C to 0.1°C, and internal variability changed it by –0.2°C to 0.2°C [{{a}}]."
+                "text": "Well-mixed greenhouse gases likely contributed a warming of 1.0°C to 2.0°C, other human drivers (principally aerosols) contributed a cooling of 0.0°C to 0.8°C, natural drivers changed global surface temperature by –0.1°C to 0.1°C, and internal variability changed it by –0.2°C to 0.2°C. {{a}}"
               }
             }
           ]
@@ -2259,6 +2259,371 @@
         }
       ],
       "timeout_s": 60
+    },
+{
+  "id": "consistency.numeric_repair_q5",
+  "suite": "consistency",
+  "premise": "The real round-2 Q5 answer wrote -0.2°C where its quote states -2°C. Phase 22 names the violation, makes one repair call, and the repaired sentence passes the same comparator; the wrong number is gone, not caveated.",
+  "input": {
+    "runner": "mas.evals.consistency:run_consistency",
+    "scenario": "numeric",
+    "fixture": "audit_q5_negative_bound",
+    "question": "What does the IPCC Sixth Assessment Report conclude about human influence on global surface temperature?",
+    "scripts": {
+      "write": [
+        {
+          "payload": {
+            "text": "Well-mixed greenhouse gases likely contributed a warming of 1.0°C to 2.0°C, other human drivers (principally aerosols) contributed a cooling of 0.0°C to 0.8°C, natural drivers changed global surface temperature by –0.1°C to 0.1°C, and internal variability changed it by –0.2°C to 0.2°C. {{a}}"
+          }
+        },
+        {
+          "payload": {
+            "sentences": [
+              {
+                "index": 1,
+                "text": "Well-mixed greenhouse gases likely contributed a warming of 1.0°C to 2.0°C, other human drivers (principally aerosols) contributed a cooling of 0.0°C to 0.8°C, natural drivers changed global surface temperature by –0.1°C to 0.1°C, and internal variability changed it by –2°C to 0.2°C. {{a}}"
+              }
+            ]
+          }
+        }
+      ]
     }
+  },
+  "checks": [
+    {
+      "id": "one_violation",
+      "predicate": "length",
+      "path": "initial_flags",
+      "expected": 1
+    },
+    {
+      "id": "violation_value",
+      "predicate": "equals",
+      "path": "initial_flags.0.value",
+      "expected": "–0.2°C"
+    },
+    {
+      "id": "violation_normalised",
+      "predicate": "equals",
+      "path": "initial_flags.0.normalised",
+      "expected": -0.2
+    },
+    {
+      "id": "quoted_value_supplied",
+      "predicate": "contains",
+      "path": "fidelity.violations.0.evidence_values",
+      "expected": "–2°C"
+    },
+    {
+      "id": "checked",
+      "predicate": "gte",
+      "path": "fidelity.checked_numerals",
+      "expected": 8
+    },
+    {
+      "id": "one_repair",
+      "predicate": "length",
+      "path": "fidelity.repairs",
+      "expected": 1
+    },
+    {
+      "id": "no_strip",
+      "predicate": "length",
+      "path": "fidelity.stripped",
+      "expected": 0
+    },
+    {
+      "id": "repair_attempted",
+      "predicate": "equals",
+      "path": "fidelity.repair_attempted",
+      "expected": true
+    },
+    {
+      "id": "correct_value",
+      "predicate": "contains",
+      "path": "text",
+      "expected": "–2°C"
+    },
+    {
+      "id": "wrong_value_gone",
+      "predicate": "not_contains",
+      "path": "text",
+      "expected": "–0.2°C"
+    },
+    {
+      "id": "citation_kept",
+      "predicate": "length",
+      "path": "markers",
+      "expected": 1
+    },
+    {
+      "id": "cited_sentence",
+      "predicate": "equals",
+      "path": "sentence_classes.0",
+      "expected": "cited"
+    },
+    {
+      "id": "no_caveat_needed",
+      "predicate": "length",
+      "path": "appended",
+      "expected": 0
+    },
+    {
+      "id": "final_check_clean",
+      "predicate": "length",
+      "path": "report.quantity_flags",
+      "expected": 0
+    },
+    {
+      "id": "recorded_violation",
+      "predicate": "length",
+      "path": "report.numeric_violations",
+      "expected": 1
+    },
+    {
+      "id": "recorded_repair",
+      "predicate": "length",
+      "path": "report.numeric_repairs",
+      "expected": 1
+    },
+    {
+      "id": "one_repair_call",
+      "predicate": "equals",
+      "path": "write_calls",
+      "expected": 2
+    },
+    {
+      "id": "prompt_names_violation",
+      "predicate": "contains",
+      "path": "prompts.1",
+      "expected": "Your sentence says –0.2°C"
+    },
+    {
+      "id": "prompt_supplies_quote",
+      "predicate": "contains",
+      "path": "prompts.1",
+      "expected": "changed it by –2°C to 0.2°C"
+    }
+  ],
+  "timeout_s": 60
+},
+{
+  "id": "consistency.numeric_repair_fails_q5",
+  "suite": "consistency",
+  "premise": "The repair call returns the same -0.2°C. The sentence keeps its words, loses its citation, is marked uncited_numeric_violation, and the answer names the count; the wrong number is never left looking sourced and the sentence is never deleted.",
+  "input": {
+    "runner": "mas.evals.consistency:run_consistency",
+    "scenario": "numeric",
+    "fixture": "audit_q5_negative_bound",
+    "question": "What does the IPCC Sixth Assessment Report conclude about human influence on global surface temperature?",
+    "scripts": {
+      "write": [
+        {
+          "payload": {
+            "text": "Well-mixed greenhouse gases likely contributed a warming of 1.0°C to 2.0°C, other human drivers (principally aerosols) contributed a cooling of 0.0°C to 0.8°C, natural drivers changed global surface temperature by –0.1°C to 0.1°C, and internal variability changed it by –0.2°C to 0.2°C. {{a}}"
+          }
+        },
+        {
+          "payload": {
+            "sentences": [
+              {
+                "index": 1,
+                "text": "Well-mixed greenhouse gases likely contributed a warming of 1.0°C to 2.0°C, other human drivers (principally aerosols) contributed a cooling of 0.0°C to 0.8°C, natural drivers changed global surface temperature by –0.1°C to 0.1°C, and internal variability changed it by –0.2°C to 0.2°C. {{a}}"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "checks": [
+    {
+      "id": "one_violation",
+      "predicate": "length",
+      "path": "initial_flags",
+      "expected": 1
+    },
+    {
+      "id": "no_repair",
+      "predicate": "length",
+      "path": "fidelity.repairs",
+      "expected": 0
+    },
+    {
+      "id": "one_strip",
+      "predicate": "length",
+      "path": "fidelity.stripped",
+      "expected": 1
+    },
+    {
+      "id": "strip_reason",
+      "predicate": "equals",
+      "path": "fidelity.stripped.0.reason",
+      "expected": "uncited_numeric_violation"
+    },
+    {
+      "id": "sentence_reason",
+      "predicate": "equals",
+      "path": "sentence_reasons.0",
+      "expected": "uncited_numeric_violation"
+    },
+    {
+      "id": "uncited",
+      "predicate": "equals",
+      "path": "sentence_classes.0",
+      "expected": "uncited"
+    },
+    {
+      "id": "no_marker",
+      "predicate": "length",
+      "path": "markers",
+      "expected": 0
+    },
+    {
+      "id": "sentence_kept",
+      "predicate": "contains",
+      "path": "text",
+      "expected": "–0.2°C"
+    },
+    {
+      "id": "line_names_count",
+      "predicate": "contains",
+      "path": "appended.0",
+      "expected": "One sentence's citation was removed"
+    },
+    {
+      "id": "recorded",
+      "predicate": "length",
+      "path": "report.numeric_stripped",
+      "expected": 1
+    },
+    {
+      "id": "two_calls",
+      "predicate": "equals",
+      "path": "write_calls",
+      "expected": 2
+    }
+  ],
+  "timeout_s": 60
+},
+{
+  "id": "consistency.numeric_no_false_positives",
+  "suite": "consistency",
+  "premise": "7.1% against 7.1 percent, 1,000 against 1000, -2 against the Unicode minus, and 2°C against 2 °C are one value each. No violation means no repair call: the writer is called once.",
+  "input": {
+    "runner": "mas.evals.consistency:run_consistency",
+    "scenario": "numeric",
+    "fixture": "numeric_forms",
+    "question": "How did the share, revenue and the change compare?",
+    "scripts": {
+      "write": [
+        {
+          "payload": {
+            "text": "The share was 7.1% in 2Q24, revenue was 1,000 million dollars, and the change was −2 to 2 °C. {{a}}"
+          }
+        }
+      ]
+    }
+  },
+  "checks": [
+    {
+      "id": "no_initial_flag",
+      "predicate": "length",
+      "path": "initial_flags",
+      "expected": 0
+    },
+    {
+      "id": "no_violation",
+      "predicate": "length",
+      "path": "fidelity.violations",
+      "expected": 0
+    },
+    {
+      "id": "no_repair",
+      "predicate": "length",
+      "path": "fidelity.repairs",
+      "expected": 0
+    },
+    {
+      "id": "no_strip",
+      "predicate": "length",
+      "path": "fidelity.stripped",
+      "expected": 0
+    },
+    {
+      "id": "checked",
+      "predicate": "gte",
+      "path": "fidelity.checked_numerals",
+      "expected": 4
+    },
+    {
+      "id": "one_call",
+      "predicate": "equals",
+      "path": "write_calls",
+      "expected": 1
+    },
+    {
+      "id": "no_line",
+      "predicate": "length",
+      "path": "numeric_lines",
+      "expected": 0
+    },
+    {
+      "id": "cited",
+      "predicate": "equals",
+      "path": "sentence_classes.0",
+      "expected": "cited"
+    }
+  ],
+  "timeout_s": 60
+},
+{
+  "id": "consistency.conflict_only_not_degraded",
+  "suite": "consistency",
+  "premise": "A run that detected a real 7.1% vs 7.4% disagreement and finished succeeded (conflicted) is not degraded: the conflict is a finding, not a failed step.",
+  "input": {
+    "runner": "mas.evals.consistency:run_consistency",
+    "scenario": "finish",
+    "claims": [
+      {
+        "source": "a",
+        "text": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24.",
+        "quote": "Battery electric vehicle sales accounted for 7.1% of the U.S. light-duty vehicle market in 2Q24"
+      },
+      {
+        "source": "b",
+        "text": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in 2Q24.",
+        "quote": "The share of battery electric vehicle sales in the U.S. light-duty vehicle market was 7.4% in 2Q24"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "id": "outcome",
+      "predicate": "equals",
+      "path": "outcome",
+      "expected": "succeeded (conflicted)"
+    },
+    {
+      "id": "degraded",
+      "predicate": "equals",
+      "path": "degraded",
+      "expected": false
+    },
+    {
+      "id": "no_cause",
+      "predicate": "length",
+      "path": "degraded_causes",
+      "expected": 0
+    },
+    {
+      "id": "summary_clean",
+      "predicate": "not_contains",
+      "path": "status_line",
+      "expected": "degraded"
+    }
+  ],
+  "timeout_s": 60
+}
   ]
 }

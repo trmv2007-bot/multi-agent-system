@@ -742,6 +742,7 @@ def _completeness_row(state: RunState) -> str:
         and not report.corroboration
         and not report.period_flags
         and not report.quantity_flags
+        and not report.numeric_violations
     ):
         return ""
     parts = []
@@ -759,6 +760,12 @@ def _completeness_row(state: RunState) -> str:
         parts.append(f"{len(report.period_flags)} period flag(s)")
     if report.quantity_flags:
         parts.append(f"{len(report.quantity_flags)} figure flag(s)")
+    if report.numeric_violations:
+        parts.append(
+            f"{len(report.numeric_violations)} numeric violation(s), "
+            f"{len(report.numeric_repairs)} repaired, "
+            f"{len(report.numeric_stripped)} citation(s) stripped"
+        )
     return ", ".join(parts)
 
 
@@ -773,10 +780,21 @@ def _cache_row(state: RunState) -> str:
     return f"{reused} of {captured} captured page(s) reused, with their capture age"
 
 
-def _status_line(state: RunState) -> str:
-    """The status row: the outcome, then ``partial`` and ``degraded`` when true."""
+def status_line(state: RunState) -> str:
+    """The status row: the outcome, then ``partial`` and a named ``degraded``.
+
+    ``degraded`` is never printed bare. A reader who sees the word is owed the
+    cause, so the line carries the same labels the state's ``degraded_causes``
+    records: a provider rotation, an unanalysed source, a failed validation, a
+    failed consistency label, or a numeric repair.
+    """
     text = state.outcome or state.status
-    qualifiers = [name for name, on in (("partial", state.partial), ("degraded", state.degraded)) if on]
+    qualifiers: list[str] = []
+    if state.partial:
+        qualifiers.append("partial")
+    if state.degraded:
+        labels = "; ".join(cause.label for cause in state.degraded_causes)
+        qualifiers.append(f"degraded: {labels}" if labels else "degraded")
     if qualifiers:
         text += f" ({', '.join(qualifiers)})"
     return text
@@ -802,7 +820,7 @@ def _report_rows(
     verdict_text = " · ".join(f"{name} {count}" for name, count in verdicts.items())
     rows = [
         ("phase", state.phase),
-        ("status", _status_line(state)),
+        ("status", status_line(state)),
         ("sources", state.analysis_line()),
         (
             "claims",

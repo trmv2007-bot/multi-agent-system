@@ -52,22 +52,31 @@ from mas.providers.types import (
     ResponseSchema,
 )
 from mas.runtime.analysis import mark_analysed
+from mas.runtime.cli import status_line
 from mas.runtime.completeness import complete_answer
 from mas.runtime.engine import Graph, NodeResult, RunContext, RunStore
 from mas.runtime.research import (
     EXTERNAL_PERMISSIONS,
+    FinishNode,
     GatherNode,
     PlanNode,
     WriteNode,
     research_context,
     research_nodes,
 )
-from mas.runtime.state import RunState, SourceRef, now_ts
+from mas.runtime.state import (
+    RunState,
+    SearchProviderCount,
+    SearchQueryRecord,
+    SearchReport,
+    SourceRef,
+    now_ts,
+)
 from mas.settings import Settings, load_settings
 from mas.supervisor import Supervisor
 from mas.tools.fetch import FetchInput, FetchResult
 from mas.tools.registry import Registry, Tool
-from mas.tools.search import SearchHit, SearchOutcome
+from mas.tools.search import SearchAttempt, SearchHit, SearchOutcome
 from mas.trace import TraceStore
 
 PROMPT_TOKENS: Final = 10
@@ -1136,6 +1145,139 @@ def analysis_document(state: RunState, run_id: str, trace: TraceStore) -> dict[s
             for source in state.sources
         ],
         "events": [event.kind for event in trace.read(run_id)],
+    }
+
+
+@scenario("degraded_status")
+def _degraded_status(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
+    """A writer + finish run whose status word is the case's whole subject.
+
+    The round-2 runs split the word in two: Q2/Q6/Q7 were called degraded for an
+    honest uncited sentence, and Q3/Q8 were not called degraded although a
+    search provider was challenged and another served. This scenario builds the
+    same shapes from a real claim and a real answer, and returns the CLI summary
+    line and the terminal trace payload so both surfaces are asserted.
+    """
+    settings = fixture_settings(workdir)
+    with open_stores(settings) as (trace, store):
+        run_id = trace.start_run("eval", digest("degraded-status"))
+        state = RunState.new(QUESTION, mode="eval", run_id=run_id)
+        snapshots = SnapshotStore(settings.ledger_dir, trace=trace, run_id=run_id)
+        ledger = LedgerStore(settings.ledger_dir, run_id, trace=trace, snapshots=snapshots)
+        snapshot = snapshots.put(fetch_result(URL_A, SNAPSHOT_TEXT))
+        claim = _add_claim(
+            ledger,
+            snapshots,
+            run_id,
+            snapshot.source_id,
+            snapshot.sha256,
+            CLAIM_A,
+            QUOTE_A,
+        )
+        ledger.add_verdict(
+            finalise_verdict(
+                claim=claim,
+                version=1,
+                snapshot_text=SNAPSHOT_TEXT,
+                verdict="supported",
+                reason="The quantity and the period both match.",
+                validator_model="eval",
+                evidence_quote=QUOTE_A,
+            )
+        )
+        state.add_claims([claim.claim_id])
+        state.sources.append(
+            SourceRef(
+                source_id=snapshot.source_id,
+                url=URL_A,
+                final_url=URL_A,
+                sha256=snapshot.sha256,
+                status=200,
+                extractor_version="text-v1",
+                chars=len(SNAPSHOT_TEXT),
+                analysis="analysed",
+                analysis_claims=1,
+            )
+        )
+        if spec.get("search") == "rotated":
+            state.search = SearchReport(
+                queries=[
+                    SearchQueryRecord(
+                        query="acme revenue 2021",
+                        provider="duckduckgo-lite",
+                        state="ok",
+                        results=2,
+                        rotated=True,
+                        attempts=[
+                            SearchAttempt(
+                                provider="duckduckgo-html",
+                                state="challenged",
+                                detail="the page was a challenge page",
+                                status=202,
+                            ),
+                            SearchAttempt(
+                                provider="duckduckgo-lite",
+                                state="ok",
+                                detail="2 result(s)",
+                                status=200,
+                            ),
+                        ],
+                    )
+                ],
+                providers=[
+                    SearchProviderCount(provider="duckduckgo-html", attempts=1, failures=1),
+                    SearchProviderCount(provider="duckduckgo-lite", attempts=1, served=1),
+                ],
+                attempts=2,
+                rotations=1,
+                served=1,
+            )
+        if spec.get("partial"):
+            state.sources[0].analysis = "unanalysed"
+            state.sources[0].analysis_reason = "deadline"
+            state.sources[0].analysis_claims = 0
+            state.partial = True
+        marker = f"[{claim.claim_id}]"
+        if spec.get("answer") == "meta":
+            text = (
+                f"Acme reported revenue of 4.2 billion dollars in fiscal 2021 {marker}. "
+                "The claims cover one fiscal year. That is all the evidence settles."
+            )
+        else:
+            text = f"Acme reported revenue of 4.2 billion dollars in fiscal 2021 {marker}."
+        provider = ScriptedProvider(
+            [ScriptedStep(match="Write the answer now", text=text)]
+        )
+        supervisor = Supervisor(
+            settings, providers={"gateway": provider}, trace=trace, run_id=run_id
+        )
+        ctx = research_context(
+            settings,
+            trace=trace,
+            store=store,
+            run_id=run_id,
+            supervisor=supervisor,
+            concurrency=1,
+        )
+        final = asyncio.run(Graph([WriteNode(), FinishNode()], ctx).run(state))
+        terminal = next(
+            (
+                event.payload.model_dump()
+                for event in trace.read(run_id)
+                if event.kind == "run.finished"
+            ),
+            None,
+        )
+    return {
+        "status": final.status,
+        "degraded": final.degraded,
+        "causes": [cause.code for cause in final.degraded_causes],
+        "labels": [cause.label for cause in final.degraded_causes],
+        "status_line": status_line(final),
+        "terminal": terminal,
+        "answer_text": final.answer.text if final.answer else None,
+        "uncited": final.answer.uncited_sentences if final.answer else None,
+        "notes_text": "\n".join(final.notes),
     }
 
 

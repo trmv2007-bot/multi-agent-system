@@ -9,8 +9,9 @@ otherwise reach the network - a model and a web page - are fixed inputs.
 The corpus is deliberately a *research result with a catch*: three captures,
 four claims, three the sources support, and one that a source appears to state
 but corrects in the same page. A run against it produces an answer that cites
-three claims, a degraded flag for its one uncited sentence, and an evidence
-panel whose contradicted claim is genuinely contradicted. That is the shape the
+three claims, one honest uncited sentence (a finding, not a degradation: every
+step ran), and an evidence panel whose contradicted claim is genuinely
+contradicted. That is the shape the
 dashboard has to render, and no real call is spent producing it.
 
 Two demo hooks, both local to this module:
@@ -122,8 +123,14 @@ STUB_SOURCES: Final[tuple[StubSource, ...]] = (
         fingerprint="Acme Corporation reported revenue",
         claims=(
             StubClaim(
-                text="Acme reported revenue of 4.2 billion dollars in fiscal 2021.",
-                quote="revenue of 4.2 billion dollars for the fiscal year 2021",
+                text=(
+                    "Acme reported revenue of 4.2 billion dollars in fiscal 2021, "
+                    "12% above the previous year."
+                ),
+                quote=(
+                    "revenue of 4.2 billion dollars for the fiscal year 2021, an "
+                    "increase of 12%"
+                ),
                 reason="The quantity, the period and the entity all match the annual report.",
             ),
             StubClaim(
@@ -241,8 +248,10 @@ _ANSWER_SHAPE: Final = (
 )
 """The scripted writer's prose. The markers are filled in from the prompt's claims.
 
-The last sentence carries no marker on purpose: it is the uncited sentence that
-makes the run ``degraded``, which is what the dashboard's honesty badge is for.
+The last sentence carries no marker on purpose: it is the uncited sentence the
+dashboard counts and shows. Since phase 22 it no longer makes the run
+``degraded`` — every step ran, and an uncited connective sentence is a finding,
+not a failed step.
 """
 
 

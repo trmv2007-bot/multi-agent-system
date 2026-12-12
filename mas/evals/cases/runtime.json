@@ -124,7 +124,7 @@
     {
       "id": "runtime.writer_strips_unsupported",
       "suite": "runtime",
-      "premise": "The writer strips a marker naming a contradicted claim, counts it, and records the honest uncited-sentence count.",
+      "premise": "The writer strips a marker naming a contradicted claim, counts it, and records the honest uncited-sentence count. Every step that ran succeeded, so the run is not degraded: a stripped marker is a finding, not a failed capability.",
       "input": {
         "runner": "mas.evals.runtime:run_runtime",
         "scenario": "writer_strips"
@@ -135,7 +135,7 @@
         {"id": "cited_len", "predicate": "length", "path": "cited_claim_ids", "expected": 1},
         {"id": "marker_gone", "predicate": "equals", "path": "contradicted_marker_present", "expected": false},
         {"id": "uncited", "predicate": "equals", "path": "uncited_sentences", "expected": 1},
-        {"id": "degraded", "predicate": "equals", "path": "degraded", "expected": true},
+        {"id": "degraded", "predicate": "equals", "path": "degraded", "expected": false},
         {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"}
       ],
       "timeout_s": 60
@@ -572,6 +572,169 @@
         {"id": "second_pass_empty", "predicate": "length", "path": "twice_appended", "expected": 0}
       ],
       "timeout_s": 60
+    },
+{
+  "id": "runtime.degraded_rotated_search",
+  "suite": "runtime",
+  "premise": "A run whose first search provider was challenged and whose second served the query still answered, and is degraded with the cause named in the CLI summary and the terminal trace. The two honest uncited sentences are findings, not the cause.",
+  "input": {
+    "runner": "mas.evals.runtime:run_runtime",
+    "scenario": "degraded_status",
+    "search": "rotated",
+    "answer": "meta"
+  },
+  "checks": [
+    {
+      "id": "status",
+      "predicate": "equals",
+      "path": "status",
+      "expected": "succeeded"
+    },
+    {
+      "id": "degraded",
+      "predicate": "equals",
+      "path": "degraded",
+      "expected": true
+    },
+    {
+      "id": "cause",
+      "predicate": "equals",
+      "path": "causes.0",
+      "expected": "search_rotated"
+    },
+    {
+      "id": "one_cause",
+      "predicate": "length",
+      "path": "causes",
+      "expected": 1
+    },
+    {
+      "id": "label",
+      "predicate": "contains",
+      "path": "labels.0",
+      "expected": "search provider was blocked"
+    },
+    {
+      "id": "summary_names_cause",
+      "predicate": "contains",
+      "path": "status_line",
+      "expected": "degraded: a search provider was blocked"
+    },
+    {
+      "id": "trace_names_cause",
+      "predicate": "contains",
+      "path": "terminal.degraded_causes",
+      "expected": "search_rotated"
+    },
+    {
+      "id": "trace_status",
+      "predicate": "equals",
+      "path": "terminal.status",
+      "expected": "degraded"
+    },
+    {
+      "id": "note",
+      "predicate": "contains",
+      "path": "notes_text",
+      "expected": "status: degraded because"
+    },
+    {
+      "id": "uncited_is_not_the_cause",
+      "predicate": "equals",
+      "path": "uncited",
+      "expected": 2
     }
+  ],
+  "timeout_s": 60
+},
+{
+  "id": "runtime.not_degraded_when_every_step_ran",
+  "suite": "runtime",
+  "premise": "The same honest answer with two uncited sentences and no failed step is not degraded. An uncited connective sentence is a finding; round 2 called this shape degraded three times.",
+  "input": {
+    "runner": "mas.evals.runtime:run_runtime",
+    "scenario": "degraded_status",
+    "search": "clean",
+    "answer": "meta"
+  },
+  "checks": [
+    {
+      "id": "status",
+      "predicate": "equals",
+      "path": "status",
+      "expected": "succeeded"
+    },
+    {
+      "id": "degraded",
+      "predicate": "equals",
+      "path": "degraded",
+      "expected": false
+    },
+    {
+      "id": "no_cause",
+      "predicate": "length",
+      "path": "causes",
+      "expected": 0
+    },
+    {
+      "id": "summary_clean",
+      "predicate": "not_contains",
+      "path": "status_line",
+      "expected": "degraded"
+    },
+    {
+      "id": "trace_clean",
+      "predicate": "length",
+      "path": "terminal.degraded_causes",
+      "expected": 0
+    },
+    {
+      "id": "uncited_still_reported",
+      "predicate": "equals",
+      "path": "uncited",
+      "expected": 2
+    }
+  ],
+  "timeout_s": 60
+},
+{
+  "id": "runtime.degraded_unanalysed_source",
+  "suite": "runtime",
+  "premise": "A captured source the run could not analyse is a step that failed and was worked around, so the run is degraded and the summary names the source cause.",
+  "input": {
+    "runner": "mas.evals.runtime:run_runtime",
+    "scenario": "degraded_status",
+    "search": "clean",
+    "answer": "cited",
+    "partial": true
+  },
+  "checks": [
+    {
+      "id": "degraded",
+      "predicate": "equals",
+      "path": "degraded",
+      "expected": true
+    },
+    {
+      "id": "cause",
+      "predicate": "equals",
+      "path": "causes.0",
+      "expected": "source_unanalysed"
+    },
+    {
+      "id": "summary_names_cause",
+      "predicate": "contains",
+      "path": "status_line",
+      "expected": "captured source could not be analysed"
+    },
+    {
+      "id": "trace_names_cause",
+      "predicate": "contains",
+      "path": "terminal.degraded_causes",
+      "expected": "source_unanalysed"
+    }
+  ],
+  "timeout_s": 60
+}
   ]
 }

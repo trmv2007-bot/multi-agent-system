@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite": "runtime",
-  "generated_at": "2026-12-08T09:07:15.636240Z",
+  "generated_at": "2026-12-12T05:16:32.486448Z",
   "cases": {
     "runtime.kill_between_nodes": {
       "status": "pass",
@@ -221,6 +221,41 @@
         "idempotent": "pass",
         "still_once": "pass",
         "second_pass_empty": "pass"
+      }
+    },
+    "runtime.degraded_rotated_search": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "degraded": "pass",
+        "cause": "pass",
+        "one_cause": "pass",
+        "label": "pass",
+        "summary_names_cause": "pass",
+        "trace_names_cause": "pass",
+        "trace_status": "pass",
+        "note": "pass",
+        "uncited_is_not_the_cause": "pass"
+      }
+    },
+    "runtime.not_degraded_when_every_step_ran": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "degraded": "pass",
+        "no_cause": "pass",
+        "summary_clean": "pass",
+        "trace_clean": "pass",
+        "uncited_still_reported": "pass"
+      }
+    },
+    "runtime.degraded_unanalysed_source": {
+      "status": "pass",
+      "checks": {
+        "degraded": "pass",
+        "cause": "pass",
+        "summary_names_cause": "pass",
+        "trace_names_cause": "pass"
       }
     }
   }

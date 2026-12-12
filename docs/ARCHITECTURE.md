@@ -110,7 +110,8 @@ sequenceDiagram
    verdicts in the ledger before the answer is written. The answer event names
    the claims and sources it used.
 6. **End.** Exactly one terminal event closes the run: `run.finished` (with its
-   own status word, `ok` or `degraded`), `run.failed` (with the failure kind) or
+   own status word, `ok` or `degraded`, and the cause codes behind `degraded`
+   in `degraded_causes`), `run.failed` (with the failure kind) or
    `run.cancelled`. No event may follow it. A trace with no terminal event is an
    open or crashed run, and a reader must present it as running or interrupted.
 

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite": "consistency",
-  "generated_at": "2026-12-10T09:35:28.760369Z",
+  "generated_at": "2026-12-12T05:16:16.527938Z",
   "cases": {
     "consistency.signatures_shapes": {
       "status": "pass",
@@ -388,6 +388,68 @@
         "text_has_line": "pass",
         "figure_kept": "pass",
         "twice_appends_nothing": "pass"
+      }
+    },
+    "consistency.numeric_repair_q5": {
+      "status": "pass",
+      "checks": {
+        "one_violation": "pass",
+        "violation_value": "pass",
+        "violation_normalised": "pass",
+        "quoted_value_supplied": "pass",
+        "checked": "pass",
+        "one_repair": "pass",
+        "no_strip": "pass",
+        "repair_attempted": "pass",
+        "correct_value": "pass",
+        "wrong_value_gone": "pass",
+        "citation_kept": "pass",
+        "cited_sentence": "pass",
+        "no_caveat_needed": "pass",
+        "final_check_clean": "pass",
+        "recorded_violation": "pass",
+        "recorded_repair": "pass",
+        "one_repair_call": "pass",
+        "prompt_names_violation": "pass",
+        "prompt_supplies_quote": "pass"
+      }
+    },
+    "consistency.numeric_repair_fails_q5": {
+      "status": "pass",
+      "checks": {
+        "one_violation": "pass",
+        "no_repair": "pass",
+        "one_strip": "pass",
+        "strip_reason": "pass",
+        "sentence_reason": "pass",
+        "uncited": "pass",
+        "no_marker": "pass",
+        "sentence_kept": "pass",
+        "line_names_count": "pass",
+        "recorded": "pass",
+        "two_calls": "pass"
+      }
+    },
+    "consistency.numeric_no_false_positives": {
+      "status": "pass",
+      "checks": {
+        "no_initial_flag": "pass",
+        "no_violation": "pass",
+        "no_repair": "pass",
+        "no_strip": "pass",
+        "checked": "pass",
+        "one_call": "pass",
+        "no_line": "pass",
+        "cited": "pass"
+      }
+    },
+    "consistency.conflict_only_not_degraded": {
+      "status": "pass",
+      "checks": {
+        "outcome": "pass",
+        "degraded": "pass",
+        "no_cause": "pass",
+        "summary_clean": "pass"
       }
     }
   }

@@ -211,6 +211,9 @@ class RunFinishedPayload(_Payload):
     status: str
     duration_ms: int = Field(ge=0)
     cost_usd: float | None = None
+    # Phase 22 (additive): the stable codes behind ``status == "degraded"``,
+    # so the terminal trace names the cause instead of only the badge.
+    degraded_causes: list[str] = Field(default_factory=list)
 
 
 class RunFailedPayload(_Payload):
@@ -598,6 +601,13 @@ class AnswerCompletenessPayload(_Payload):
     single_source: list[str] = Field(default_factory=list)
     unresolved: list[str] = Field(default_factory=list)
     appended: list[str] = Field(default_factory=list)
+    # Phase 22 (additive): what the numeric fidelity check compared and did.
+    # The values are the figures as the answer wrote them; the counts are the
+    # denominators and the outcome so a zero-violation check is still visible.
+    numeric_checked: int = Field(default=0, ge=0)
+    numeric_violations: list[str] = Field(default_factory=list)
+    numeric_repairs: int = Field(default=0, ge=0)
+    numeric_stripped: int = Field(default=0, ge=0)
 
 
 class BuildFilePayload(_Payload):

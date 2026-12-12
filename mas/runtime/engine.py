@@ -739,6 +739,7 @@ class Graph:
                 "status": "degraded" if state.degraded else "ok",
                 "duration_ms": _ms_since(state.started_at, now_ts()),
                 "cost_usd": summary.cost_usd if summary.responses else None,
+                "degraded_causes": [cause.code for cause in state.degraded_causes],
             },
         )
 
@@ -872,6 +873,7 @@ class Graph:
                 "status": "degraded" if state.degraded else "ok",
                 "duration_ms": _ms_since(state.started_at, now_ts()),
                 "cost_usd": summary.cost_usd if summary.responses else None,
+                "degraded_causes": [cause.code for cause in state.degraded_causes],
             },
         )
 

@@ -354,10 +354,26 @@ dashboard in Chromium. Nothing in CI touches the network or needs a key.
 - **A quote can be a fragment that omits a figure the writer changed.** Round 2
   of the audit found the writer correcting a source's typo (`–2°C` became
   `–0.2°C`): the corrected number is the value the IPCC reports, and the
-  citation no longer contains it. The answer now carries a deterministic
-  caveat naming how many cited figures the quoted evidence does not state; it
-  does not rewrite the number, because a silent correction is still a number
-  the reader cannot check against the source. See `docs/CONTRACTS.md` §13c.
+  citation no longer contains it. Phase 22 compares every numeral in a cited
+  sentence with the claims behind it (dates and quarter labels stay with the
+  period check), makes one repair call only when a figure is missing, and
+  re-checks the repair with the same comparator. A figure the evidence does not
+  state is never left in a cited sentence: the repair replaces it with the
+  source's value, or the sentence keeps its words and loses its citation,
+  marked `uncited_numeric_violation`, with one appended line naming the count.
+  `1,000`/`1000`, `7,1`/`7.1`, `−2`/`-2` and `2°C`/`2 °C` are one value each.
+  See `docs/CONTRACTS.md` §13i.
+- **`degraded` means a failed step, not a finding.** A run that produced an
+  answer is degraded only when something it needed failed and was worked
+  around: a search provider was challenged and another served the query, a
+  planned search no provider could serve, a captured source could not be
+  analysed, a validation or consistency label call failed, or a numeric
+  violation was repaired or forced a citation strip. A period flag, a conflict,
+  a single-source figure, an uncited connective sentence and a stripped
+  unsupported marker are findings, not degradations. The round-2 audit found
+  the word inverted (three honest answers called degraded, two rotated searches
+  not); the CLI summary and `run.finished` now name every cause. See
+  `docs/CONTRACTS.md` §19.
 - **The gateway is the only model route.** The default role chains contain only
   the gateway (`pooled-model` first, `pooled-deepseek` second). The Ollama
   adapter exists but is disabled unless `MAS_OLLAMA_ENABLED=true` and a role

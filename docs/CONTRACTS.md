@@ -1173,6 +1173,54 @@ aggregates them (`provider`, `passes`, `reason`) and `SearchReport.line()` ends
 with `deprioritised <providers>`. The trace gets `search.health` per pass with
 `deferred`, `reasons` and `tried`, so the chain ordering is never unexplained.
 
+
+## 13i. Numeric fidelity, enforced (phase 22, additive)
+
+Phase 21 detected a cited figure the quoted evidence did not state and appended a
+caveat. Round 2 of the audit showed why that is not enough for this class: the
+wrong number stays in the answer, and a reader who skims it has been misinformed
+before reaching the line. Phase 22 enforces instead of disclosing.
+
+**The comparator is deterministic.** `mas/runtime/quantities.py` reads every
+numeral in a cited sentence — percentages, currency, degrees, magnitudes, signed
+and decimal values, ranges and thousands separators — and normalises it before
+comparison: `1,000` / `1000`, `7,1` / `7.1`, `-$20` / `−$20`, `4.03e12` / `4.03
+trillion`, and `2°C` / `2 °C` / `2 degrees Celsius` are one value each. The
+evidence side is the union of the cited claims' text and quotes, read
+permissively. Dates and quarter labels (`2024`, `Q1`, `2Q24`, `2024-12-09`,
+`28 September 2024`, a time) stay with the period check, and a numeral glued to
+a word (`GPT-4`, `COVID-19`, `5-year`) is not read as a figure. A numeral the
+evidence does not state is a violation.
+
+**One repair, only when there is a violation.** `mas/runtime/fidelity.py` makes
+at most one extra `write` call per run, and only if the first draft has a
+violation. The prompt gives the model the sentence, the offending value, the
+quoted values in that unit, and each cited claim's text and verbatim quote. It
+asks for one replacement sentence per index and nothing else. A replacement is
+accepted only when it is one sentence, keeps every original marker and keeps the
+answer inside the word cap.
+
+**The same comparator checks the repair.** A replacement that still states a
+figure the evidence lacks is not a repair. That sentence keeps its words, loses
+all of its citation markers, and its `SentenceRecord.reason` becomes
+`uncited_numeric_violation`. It is never deleted. The answer then gains one line
+after the existing lines: `One sentence's citation was removed because its
+figure does not appear in the quoted evidence.` (or the plural with a count),
+excluded from `Answer.word_count` and appended once.
+
+**Where the record lives.** `CompletenessReport` carries `numeric_violations`,
+`numeric_repairs` and `numeric_stripped`; `RunState.fidelity` carries the whole
+`FidelityReport`; the `answer.completeness` trace event carries the checked
+count, the violating values, the repair count and the strip count. The phase-21
+`quantity_flags` and its line remain for the pure detector path
+(`complete_answer` without a fidelity record), but a run through `WriteNode`
+enforces, so a successful repair leaves no flag behind.
+
+**Cost and limits.** No new dependency. The repair is one call, never more, and
+a zero-violation run makes none. The comparator is only as good as the claim
+text and quote: a claim that already miscopied its quote supports the miscopy.
+Dates are deliberately out of scope here; the period check owns them.
+
 ## 14. The explicit runtime: nodes, state, resume, cancel, replay
 
 Phase 3 replaced the graph framework with a list of nodes and one persisted
@@ -1639,3 +1687,38 @@ fallback) without their coupling to the v1 settings, LangChain tools, the
 ``src.activity`` bus or a module-level action counter. The old global counter is
 now the run's ``state.computer_actions`` and the per-run budget; the old bus is
 now the trace; the old agent-owned overlay calls are now an observer.
+
+## 19. The run status word: `degraded` means a failed step (phase 22)
+
+For a research run, `degraded` is not "the answer has a finding". It is one
+thing: **the run produced an answer and a step it needed failed and was worked
+around.** The
+definition lives in code (`mas/runtime/degraded.py`) and each cause is a record
+on `RunState.degraded_causes`, with a stable code and the sentence a person
+reads.
+
+| code | means |
+| --- | --- |
+| `search_rotated` | a search provider was challenged and another served the query |
+| `search_unavailable` | a planned search no provider could serve |
+| `source_unanalysed` | a captured source could not be analysed |
+| `validation_failed` | a claim validation call failed and the claim was dropped |
+| `consistency_check_failed` | an ambiguity or qualitative label call failed and fell back |
+| `numeric_repaired` | a figure the evidence did not state was repaired |
+| `numeric_citation_stripped` | the repair failed, so the sentence lost its citation |
+
+A run with an empty answer is never degraded: the answer's `reason` is the honest
+signal, and the definition requires an answer to have been produced.
+
+What is **not** a cause: a period flag, a conflict, a single-source figure, an
+uncited connective sentence, a stripped unsupported marker, a page that refused
+the fetch, a search that legitimately found nothing, and a verdict of
+`contradicted` or `insufficient_evidence`. Those are findings, and they are
+already on the record and in the answer's own lines. The round-2 audit found the
+word doing both jobs: Q2/Q6/Q7 were degraded for an honest limitation sentence,
+while Q3/Q8 were not degraded although a provider was challenged and another
+served. Phase 22 inverts both.
+
+The CLI status row names every cause and never prints a bare `degraded`,
+`FinishNode` writes a note naming them, and `run.finished` carries the codes in
+its `degraded_causes` payload.
