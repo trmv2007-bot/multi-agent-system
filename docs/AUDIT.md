@@ -1201,7 +1201,7 @@ the figure even where it is the wrong witness for the decision.
 | Question | Before (round 3) | After (branch head) |
 | --- | --- | --- |
 | Q1, FOMC December 2024 range | `run_01M9MFBDPXS2F3ACXD7G84TGND`, 20 words, 3 flags | `run_01M9QHYCJNAZX4BTF5P33PFB4J`, 22 words, 0 flags, 1 repair: the sentence cited the implementation note `c_7752SX49N3DNMA8TK0Y9JTC7YJ` (quote `Undertake open market operations … maintain … 4-1/4 to 4-1/2`, no date); the repair added the minutes' meeting claim `c_2QS4TFF4GP74DWMHSQ0X28R1S6` (quote `… December 17, 2024 … December 18, 2024`), kept the original marker and left the prose otherwise unchanged. The 2-word difference from the 20-word before is the quote's own fraction form `4-1/4 to 4-1/2`, not a disclaimer. |
-| Q4, Apple Q4 FY2024 sales and income | `run_01M9MFYDQF3TEZ54Q922H20D22`, 51 words, 1 flag | `run_01M9QJAG5GB91W6S9WEVT2XKC9`, 14 words, 0 flags, 2 repairs: both sentences lost `in the fourth quarter of fiscal 2024` because their table-row quotes carry the figures and not the quarter. The figures are unchanged. The answer no longer names the quarter the question asked: faithful to the rule, less useful standalone, and the cost of a quote-scoped rule. |
+| Q4, Apple Q4 FY2024 sales and income | `run_01M9MFYDQF3TEZ54Q922H20D22`, 51 words, 1 flag | `run_01M9QTJYETHET3RXR1AG6PQQT8`, 29 words, 0 flags, 2 repairs: each sentence gained the press release claim `c_2Y9JSB0K100VM9ENQ600SDV47Z`, whose quote says `during the fourth quarter of 2024`; the quarter stays and every figure still cites the PDF claims. The first after-run (`run_01M9QJAG5GB91W6S9WEVT2XKC9`, 14 words) had stripped the quarter because those table-row quotes carry the figures and not the period; the heading rule below is the fix for that shape. |
 | Q5, IPCC human influence | `run_01M9MGZMVEAEWSDS3EX2PRB3FM`, 147 words, 2 flags | `run_01M9QJRW374MYJ168Z7BETGEV8`, 66 words, 0 flags, 0 repairs: the IPCC chapter URLs were challenge pages in this run (3 failed captures), so the writer's supported claims were the qualitative climate.gov ones. It stated no period and no temperature figure. The 1900/2010/2019 flags are gone because those sentences were not written; this run did not exercise the repair. It is evidence the leak is closed, not that the quantitative conclusion survives the retrieval. |
 
 **The detector hole the after-runs found.** `run_01M9QHK77VMGECART68ZYVN898`
@@ -1245,7 +1245,9 @@ period the claim itself states, so a heading cannot introduce an unrelated one.
 The claim line carries `heading period: …` and the quoted heading, and the
 detector, the repair acceptance and the attachment check use the same evidence.
 Q4's PDF is named `FY24_Q4_…` but its text has no title, and its opening heading
-is `Three Months Ended September 28, 2024`; the repaired answer names the
-quarter by that document date, `for the quarter ended September 28, 2024`, not
-by a "Q4" label the document does not print. The five heading tests fail at
+is `Three Months Ended September 28, 2024`; a repair may name the quarter by
+that document date (`for the quarter ended September 28, 2024`) when no quote
+states the quarter. In Q4's live run the press release page was captured in the
+same run and its quote states `during the fourth quarter of 2024`, so the repair
+used the direct quote; the heading path is proven by the tests, not that run. The five heading tests fail at
 `3e0805f4`; `tests_v2/test_writer_periods.py` now holds 27.
