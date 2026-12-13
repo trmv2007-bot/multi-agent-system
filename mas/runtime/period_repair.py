@@ -18,7 +18,10 @@ draft that still gets one wrong:
    markers, so citing the dated claim the writer should have cited is free.
 
 The module makes no network call of its own; the caller supplies the one repair
-function, which keeps the "at most one extra model call" bound.
+function, which keeps the "at most one extra model call" bound. That call runs on
+:data:`~mas.supervisor.REPAIR_ROLE`, not the writer's role: the repair is
+optional, and its failure must never be recorded as the writer having no link
+left on a run whose answer call served (round 4's R4-6).
 """
 
 from __future__ import annotations
@@ -32,7 +35,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from mas.agents.context import AgentContext
 from mas.agents.writer import (
     DEFAULT_MAX_WORDS,
-    WRITE_ROLE,
     Answer,
     finalise_answer,
     sentence_spans,
@@ -45,7 +47,7 @@ from mas.runtime.periods import (
     period_labels,
     period_tokens,
 )
-from mas.supervisor import SupervisorError
+from mas.supervisor import REPAIR_ROLE, SupervisorError
 
 REPAIR_MAX_TOKENS: Final = 1200
 """Enough for one short sentence per violation; the answer cap is 220 words."""
@@ -198,7 +200,7 @@ def make_period_repairer(
         )
         try:
             result = ctx.supervisor.call(
-                WRITE_ROLE,
+                REPAIR_ROLE,
                 [
                     {"role": "system", "content": system},
                     {"role": "user", "content": user},

@@ -813,7 +813,7 @@ def status_line(state: RunState) -> str:
     return text
 
 
-def _report_rows(
+def _report_rows(  # noqa: C901 - one branch per row
     state: RunState,
     verdicts: dict[str, int],
 ) -> list[tuple[str, str]]:
@@ -870,6 +870,9 @@ def _report_rows(
     completeness = _completeness_row(state)
     if completeness:
         rows.append(("completeness", completeness))
+    reservation = state.write_reservation
+    if reservation is not None:
+        rows.append(("reserve", reservation.line()))
     models = _model_row(state)
     if models:
         rows.append(("models", models))

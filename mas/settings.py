@@ -148,10 +148,19 @@ ProviderMode = Literal["gateway", "stub"]
 
 
 class BudgetSettings(_Frozen):
-    """The wall clock and attempt caps one run shares across every call."""
+    """The wall clock and attempt caps one run shares across every call.
+
+    ``write_reserve_s`` is the writer's guaranteed slice (phase 29). Round 4's
+    Q1 answer took 82 s and its period repair was left 2.5 s, so the floor is
+    two attempts at the default per-attempt timeout: one answer call and one
+    repair call, 180 s. The runtime caps it at a third of the run's deadline and
+    at half of what is left when the hold is taken, so a short or resumed run
+    keeps a workable share for the phases before the write.
+    """
 
     run_deadline_s: float = Field(default=600.0, gt=0)
     attempt_timeout_s: float = Field(default=90.0, gt=0)
+    write_reserve_s: float = Field(default=180.0, gt=0)
     max_attempts_per_link: int = Field(default=3, ge=1)
     max_attempts_per_run: int = Field(default=24, ge=1)
     backoff_base_s: float = Field(default=0.5, ge=0)

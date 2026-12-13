@@ -277,6 +277,13 @@ there is no third outcome and no partial answer.
   budget. Pass the same object to every call in a run; `remaining_s()` is the
   only clock the retry policy reads, so no backoff, sleep or request timeout
   can outlast the deadline.
+* **A later phase can hold part of that clock (phase 29).** `RunBudget.hold()`
+  takes a slice out of reach of the calls running now; `remaining_s()` reports
+  what they may spend and `gross_remaining_s()` is the run's own clock.
+  `release_hold()` gives the slice back when its phase starts. The research
+  graph holds the writer's slice (180 s by default, capped at a third of the
+  deadline and at half of what is left) from extract onward, so two 90 s extract
+  retries cannot leave the writer 2.5 s.
 * **Transient faults retry the same link.** `rate_limit`, `timeout`, `network`
   and `server_error` back off 0.5 s doubling with 0–25 % jitter, capped at the
   provider's `Retry-After` and at what remains of the deadline.
@@ -848,7 +855,8 @@ still state every figure in the sentence. The removed ids are recorded in
 `Answer.attachment_stripped`; the claim and its quote are never changed.
 
 A draft that still states an unquoted period gets one bounded repair call
-(`mas/runtime/period_repair.py`, the same shape as the phase-22 numeric repair):
+(`mas/runtime/period_repair.py`, the same shape as the phase-22 numeric repair;
+both run on the `repair` role rather than the writer's since phase 29):
 it rewrites only the flagged sentences and is accepted only when it is one
 sentence, keeps every original marker, states no period its citations do not
 quote or whose source heading does not state (it may add a supported claim
