@@ -279,6 +279,10 @@ def _apply_replacements(
         candidate = _valid_replacement(original, replacement, claims)
         if candidate is None:
             continue
+        if original[:1].isspace() and not candidate.startswith(" "):
+            # The span starts with the separator the previous sentence ended on;
+            # a cleaned replacement drops it and glues the two sentences together.
+            candidate = " " + candidate
         pieces.append(answer.text[cursor:start])
         pieces.append(candidate)
         cursor = end

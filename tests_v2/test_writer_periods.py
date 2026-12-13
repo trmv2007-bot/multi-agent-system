@@ -430,3 +430,30 @@ def test_a_single_clause_sentence_dating_an_undated_claim_is_flagged() -> None:
     assert flags[0].kind == "sentence_period_unclaimed"
     assert flags[0].periods == ["2024-12"]
     assert flags[0].sentence.startswith("The Federal Open Market Committee set")
+
+
+def test_a_spliced_replacement_keeps_the_space_between_sentences() -> None:
+    from mas.runtime.period_repair import _apply_replacements
+
+    sales = _claim_with_quote(
+        "Apple's total net sales were $94,930 million.",
+        "Total net sales $94,930",
+    )
+    income = _claim_with_quote(
+        "Apple's net income was $14,736 million.",
+        "Net income $14,736",
+    )
+    answer = finalise_answer(
+        "Apple's total net sales were $94,930 million "
+        f"[{sales.claim_id}].  Apple's net income was $14,736 million "
+        f"[{income.claim_id}].",
+        [sales, income],
+    )
+    applied = _apply_replacements(
+        answer,
+        {2: f"Apple's net income was $14,736 million [{income.claim_id}]."},
+        [sales, income],
+    )
+    assert applied is not None
+    joined, _, _ = applied
+    assert "]. Apple's net income" in joined
