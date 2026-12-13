@@ -1135,3 +1135,101 @@ one parametrized event-kind case for `source.fetch_retry`).
 `eval-all` 14 suites / 186 cases → 190 cases (tools 15 → 17, runtime 19 → 21);
 the two baselines gained only the four new cases. `ruff check`, `mypy`,
 `tests_v2`, `e2e_v2` and `eval-all --baseline` are green on the branch head.
+
+### 12.11 Phase 26: the writer states only the periods its evidence supports
+
+R3-1, R3-3 and R3-4 were one defect: six sentences across Q1, Q4 and Q5
+dated a figure with a period the cited quote did not contain. R3-2 was the
+same sentence's citation naming the Desk's implementation directive instead
+of the FOMC's decision. The rule this phase enforces is narrower than the old
+detector's: a period may be stated only when the quote of a cited claim
+contains it, and a decision is cited to the claim whose quote carries the
+decision, not to the directive that implements it.
+
+**One period vocabulary.** `mas/runtime/periods.py` normalises a quote, a
+claim or a sentence to period tokens: a month (`2024-12`), a quarter
+(`2024-Q4`), a year (`2024`), a bare day-month (`12-18`), and a range
+(`1850-1900`, `2010-2019`) as the periods it names. `period_covered` is
+containment: a quote that says December 2024 covers "at its December 2024
+meeting", and "December 2022" does not cover it. The writer prompt is built
+from the same function, so prompt and detector cannot disagree about what a
+quote contains.
+
+**The prompt.** Every claim line the writer sees carries the periods its own
+quote contains (`[quote period: 2024-12]`) and its act
+(`quote: decision|implementation`). Base rule 6: state a period only when the
+quote of a cited claim contains it; when the question names a period the
+evidence lacks, say less, not the period. Base rule 7: attach the decision to
+the claim whose quote makes it; a release date is not a meeting date, and a
+directive that implements a decision is not the decision. The conflict rules
+were renumbered 8 and 9 behind them.
+
+**The prompt alone was not enough.** Live Q1 with the prompt and no repair
+(`run_01M9MP8Y6F5P5QVF6DC87MMRY4`) was 22 words with one period flag: it
+kept the meeting's December 2024 in the sentence while citing a directive.
+The repair is the enforcement.
+
+**Detection is sentence-scoped.** `find_period_flags` now fires
+`claim_period_unquoted` only when the sentence states a period that none of
+its cited claims' quotes contains; the old per-claim rule fired on the
+claim's own text. `_undated_sentence_flags` catches the single-clause form:
+the whole sentence is dated and every claim it cites is wholly undated. The
+clause-level `sentence_period_unclaimed` remains for a date bleeding onto an
+undated claim in a neighbouring clause. Every flag carries the sentence, so
+the repair rewrites a sentence, not a claim.
+
+**One bounded repair.** `mas/runtime/period_repair.py` makes one model call
+for the flagged sentences. A replacement is accepted only when it is one
+sentence, keeps every original marker, states no period that no cited claim's
+quote contains (an added claim is allowed only when its own quote carries the
+period), is not longer than the sentence it replaces, and the whole answer's
+prose does not grow. A rejected replacement leaves the original sentence and
+the disclosure line fires. `period_repairs` (sentence index, before, after,
+periods) and `period_repair_attempted` are in the report and
+`docs/CONTRACTS.md`; the API completeness summary carries both.
+
+**The attachment rule.** `_strip_redundant_attachments` removes an
+implementation-only citation only when the sentence asserts a decision, says
+nothing about implementation, another cited claim carries the decision, and
+the remaining citations still state every numeral the sentence gives. A
+sentence citing only the directive keeps it: it is the correct witness for
+the figure even where it is the wrong witness for the decision.
+`Answer.attachment_stripped` lists what was removed.
+
+**Live, before and after.**
+
+| Question | Before (round 3) | After (branch head) |
+| --- | --- | --- |
+| Q1, FOMC December 2024 range | `run_01M9MFBDPXS2F3ACXD7G84TGND`, 20 words, 3 flags | `run_01M9QHYCJNAZX4BTF5P33PFB4J`, 22 words, 0 flags, 1 repair: the sentence cited the implementation note `c_7752SX49N3DNMA8TK0Y9JTC7YJ` (quote `Undertake open market operations … maintain … 4-1/4 to 4-1/2`, no date); the repair added the minutes' meeting claim `c_2QS4TFF4GP74DWMHSQ0X28R1S6` (quote `… December 17, 2024 … December 18, 2024`), kept the original marker and left the prose otherwise unchanged. The 2-word difference from the 20-word before is the quote's own fraction form `4-1/4 to 4-1/2`, not a disclaimer. |
+| Q4, Apple Q4 FY2024 sales and income | `run_01M9MFYDQF3TEZ54Q922H20D22`, 51 words, 1 flag | `run_01M9QJAG5GB91W6S9WEVT2XKC9`, 14 words, 0 flags, 2 repairs: both sentences lost `in the fourth quarter of fiscal 2024` because their table-row quotes carry the figures and not the quarter. The figures are unchanged. The answer no longer names the quarter the question asked: faithful to the rule, less useful standalone, and the cost of a quote-scoped rule. |
+| Q5, IPCC human influence | `run_01M9MGZMVEAEWSDS3EX2PRB3FM`, 147 words, 2 flags | `run_01M9QJRW374MYJ168Z7BETGEV8`, 66 words, 0 flags, 0 repairs: the IPCC chapter URLs were challenge pages in this run (3 failed captures), so the writer's supported claims were the qualitative climate.gov ones. It stated no period and no temperature figure. The 1900/2010/2019 flags are gone because those sentences were not written; this run did not exercise the repair. It is evidence the leak is closed, not that the quantitative conclusion survives the retrieval. |
+
+**The detector hole the after-runs found.** `run_01M9QHK77VMGECART68ZYVN898`
+reported 0 flags while its single clause dated the undated FOMC-statement
+claim at December 2024. The old clause check caught only a date bleeding onto
+a claim in a neighbouring clause; a one-clause sentence with all-undated
+claims passed. `_undated_sentence_flags` is that fix, with
+`tests_v2/test_writer_periods.py::test_a_single_clause_sentence_dating_an_undated_claim_is_flagged`;
+the Q1 after run above is on the fixed head. The first after-run's "0 flags"
+was a hole, not a pass, and the phase should be read as closing it.
+
+**R3-2's residual.** Q1's after run still cites the implementation note for
+the setting because that run did not capture the statement page: its sources
+were the minutes, FRED's upper bound, the implementation note HTML and the
+press conference. The attachment rule cannot choose a source the run does not
+have, and it correctly kept the only claim that witnesses the range. When the
+statement is captured, `consistency.audit_q1_decision_over_directive` and the
+strip rule remove the directive; live Q1 did not exercise the strip, the unit
+and eval cases do.
+
+**Tests and evals.** `tests_v2/test_writer_periods.py` holds the phase's 22
+tests; the original 13 were run in a worktree at `3e0805f4` and all failed
+(13 failed, 0 passed). The round-3 Q1 claims and quotes are the fixture
+`mas/evals/fixtures/consistency/audit_q1_round3_decision.json`; four cases
+were added (`consistency.audit_q1_period_stated`,
+`consistency.audit_q1_decision_over_directive`,
+`consistency.audit_q1_period_repaired`,
+`consistency.audit_q1_period_repair_rejected`) and two updated
+(`audit_q1_unquoted_dates` 2→1 flag with the directive stripped,
+`audit_q4_table_periods` 2→1 flag), 43→47 cases. `docs/CONTRACTS.md` gains
+the period fields and the repair rule.
