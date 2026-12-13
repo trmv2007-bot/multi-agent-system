@@ -707,8 +707,9 @@ def _scene_qualitative_writer(
 def _scene_period(fixture: _Fixture, spec: Mapping[str, Any]) -> Mapping[str, Any]:
     """The writer, then phase 26's one period repair and the completeness pass.
 
-    Both the writer and the repair use the ``write`` role, so a case scripts
-    them in order: the draft first, the repair second.
+    The writer runs on the ``write`` role and the repair on ``repair`` (phase
+    29), so a case scripts them separately: the draft under ``write`` and the
+    one repair under ``repair``.
     """
     conflicts = detect_conflicts(fixture.claims, label=_labels(spec))
     sources = [_writer_source(snapshot, key) for key, snapshot in fixture.sources.items()]
@@ -735,6 +736,9 @@ def _scene_period(fixture: _Fixture, spec: Mapping[str, Any]) -> Mapping[str, An
         "word_count": completed.word_count,
         "appended": report.appended,
         "write_calls": len(fixture.supervisor.prompts_for("write")),
+        "repair_calls": len(fixture.supervisor.prompts_for("repair")),
+        "model_calls": len(fixture.supervisor.prompts_for("write"))
+        + len(fixture.supervisor.prompts_for("repair")),
         "prompts": fixture.supervisor.prompts_for("write"),
     }
 
@@ -744,10 +748,10 @@ def _scene_numeric(
 ) -> Mapping[str, Any]:
     """The writer, then phase 22's enforcement and completeness pass.
 
-    The writer and the one repair call both use the ``write`` role, so a case
-    scripts them in order: the draft first, the repair (if any) second. The
-    returned record carries the first draft's flags, the final answer, the
-    sentence reasons and every prompt the supervisor saw.
+    The writer runs on the ``write`` role and the one repair on ``repair``
+    (phase 29), so a case scripts them separately. The returned record carries
+    the first draft's flags, the final answer, the sentence reasons and every
+    prompt the supervisor saw.
     """
     sources = [_writer_source(snapshot, key) for key, snapshot in fixture.sources.items()]
     question = str(spec.get("question", "What does the evidence say?"))
@@ -776,7 +780,11 @@ def _scene_numeric(
             for marker in record.markers
         ],
         "write_calls": len(fixture.supervisor.prompts_for("write")),
+        "repair_calls": len(fixture.supervisor.prompts_for("repair")),
+        "model_calls": len(fixture.supervisor.prompts_for("write"))
+        + len(fixture.supervisor.prompts_for("repair")),
         "prompts": fixture.supervisor.prompts_for("write"),
+        "repair_prompts": fixture.supervisor.prompts_for("repair"),
     }
 
 

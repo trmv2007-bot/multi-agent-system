@@ -34,6 +34,14 @@ fetch it at all.
 Nothing here changes the run's outcome string. A run with an unanalysed source
 is still a succeeded run; ``RunState.partial`` and the source's own record say
 so, and the summary line reports it.
+
+**Phase 29 adds the writer's slice.** The page share protects a capture from the
+pages after it; the writer needs the same protection from every phase before it,
+because the one failure that leaves no answer at all is the write. The slice is
+``min(configured_floor, run_deadline / 3, what_is_left / 2)``, taken by the
+first pre-write phase that runs: 180 s by default, which is the answer call and
+one repair attempt at the run's per-attempt timeout. A short run is scaled down
+instead of over-promising, and the writer is not asked to work inside 2.5 s.
 """
 
 from __future__ import annotations
@@ -42,6 +50,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
 from mas.ledger.snapshots import SnapshotError
+from mas.runtime.state import WriteReservation
 from mas.supervisor import RunBudget, SupervisorError
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -132,6 +141,99 @@ def source_analysis_budget_s(ctx: RunContext) -> float:
     return max(0.0, min(ctx.budget.remaining_s(), per_source_reserve_s(ctx)))
 
 
+WRITE_RESERVE_MAX_SHARE: Final = 3.0
+"""The writer's slice is never more than a third of the run's own deadline."""
+
+WRITE_RESERVE_DIVISOR: Final = 2.0
+"""Nor more than half of what is left when the hold is taken."""
+
+
+class WriteReservationMissed(RuntimeError):
+    """The writer started with less than the run held for it, so it never wrote.
+
+    This is the named failure phase 29 adds for round 4's Q1 shape: the write
+    node begins with 2.5 s because a call overran, and instead of a 2.5 s attempt
+    the run says the reservation could not be met. ``error_kind`` is what the
+    engine writes as ``run.failed.kind``.
+    """
+
+    error_kind: Final = "write_reservation_unmet"
+
+    def __init__(self, *, reserved_s: float, remaining_s: float) -> None:
+        super().__init__(
+            "the write reservation could not be met: "
+            f"{remaining_s:.1f}s left of the {reserved_s:.1f}s the run held for the writer"
+        )
+        self.reserved_s = reserved_s
+        self.remaining_s = remaining_s
+
+
+def write_reserve_s(ctx: RunContext) -> float:
+    """The slice the writer is guaranteed when it starts, in seconds.
+
+    The configured floor is one answer attempt plus one repair attempt at the
+    per-attempt timeout: 180 s at the defaults, and round 4's Q1 answer took
+    82 s before its repair was left 2.5 s. Two caps keep a short run usable: a
+    third of the run's deadline, and half of what is left when the hold is
+    taken, so the phases before the write always keep a workable share.
+    """
+    return max(
+        0.0,
+        min(
+            ctx.settings.budgets.write_reserve_s,
+            ctx.budget.deadline_s / WRITE_RESERVE_MAX_SHARE,
+            ctx.budget.gross_remaining_s() / WRITE_RESERVE_DIVISOR,
+        ),
+    )
+
+
+def hold_write_reserve(ctx: RunContext, state: RunState) -> float:
+    """Take the writer's slice out of the clock the earlier phases may spend.
+
+    Idempotent: the first pre-write node that runs takes the hold, and a later
+    one on a resumed run leaves it as it is. The state carries the record the
+    report reads; with nothing to hold, no record is written.
+    """
+    if ctx.budget.held_s > 0:
+        return ctx.budget.held_s
+    held = ctx.budget.hold(write_reserve_s(ctx))
+    if held <= 0:
+        return 0.0
+    state.write_reservation = WriteReservation(
+        reserved_s=held,
+        deadline_s=ctx.budget.deadline_s,
+        earlier_budget_s=max(0.0, ctx.budget.deadline_s - held),
+        taken_at_s=ctx.budget.elapsed_s(),
+    )
+    return held
+
+
+def release_write_reserve(ctx: RunContext, state: RunState, *, required: bool = True) -> float:
+    """Release the slice to the writer, or fail before any write call is made.
+
+    A run that reaches the write with less than the slice it held has been
+    overrun by a call that outlived its own timeout. Writing inside what is left
+    is what round 4 did with 2.5 s; the named failure is the honest alternative.
+    ``required`` is false when the writer will make no model call (no supported
+    claim): there is no attempt to protect, so the slice is released and the
+    run keeps the empty answer it would have produced anyway.
+    """
+    held = ctx.budget.held_s
+    gross = ctx.budget.gross_remaining_s()
+    record = state.write_reservation
+    if required and held > 0 and gross < held:
+        if record is not None:
+            record.met = False
+            record.remaining_s = gross
+        raise WriteReservationMissed(reserved_s=held, remaining_s=gross)
+    released = ctx.budget.release_hold()
+    if record is not None:
+        record.released_s = released
+        record.released_at_s = ctx.budget.elapsed_s()
+        record.remaining_s = gross
+    return released
+
+
 def analysis_failure_reason(exc: BaseException, budget: RunBudget | None) -> str:
     """The short word a person reads for why a source was not analysed.
 
@@ -156,10 +258,16 @@ def analysis_failure_reason(exc: BaseException, budget: RunBudget | None) -> str
 __all__ = [
     "MIN_SHARE_S",
     "REASON_DEADLINE",
+    "WRITE_RESERVE_DIVISOR",
+    "WRITE_RESERVE_MAX_SHARE",
     "AnalysisReservation",
+    "WriteReservationMissed",
     "analysis_failure_reason",
     "analysis_reservation",
+    "hold_write_reserve",
     "pending_sources",
     "per_source_reserve_s",
+    "release_write_reserve",
     "source_analysis_budget_s",
+    "write_reserve_s",
 ]

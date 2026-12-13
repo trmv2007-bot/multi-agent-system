@@ -1594,3 +1594,137 @@ python -m mas.evals.runner --suite all --baseline
 The collector's new `source_events` field is read from the run's trace; the
 `period_repairs` and `period_repair_attempted` fields come from the completeness
 report. Nothing in the product changed for this round.
+
+### 13.10 Phase 29: the writer's reservation and the repair's own name
+
+Round 4 filed two material defects on the write path: R4-5 (no writer
+reservation; Q1's write got 2.5 s) and R4-6 (the optional period repair recorded
+on the write role, so a successful run's account said the writer had no link).
+Both are fixed in one branch, `p29/writer-reserve`. R4-4 (Q6's one-sided answer)
+is the next phase and is untouched, as are the cosmetic R4-1, R4-2, R4-3 and
+R4-7.
+
+**R4-5 — the writer's slice of the clock.** The analysis reservation protects a
+captured page from the pages fetched after it; the writer is protected the same
+way from every phase before it, because the one failure that leaves no answer at
+all is the write. `RunBudget` gains `hold()`, `release_hold()` and
+`gross_remaining_s()`: `remaining_s()` is still the single clock every retry,
+backoff and attempt timeout reads, now net of a hold; the held phase reads the
+gross clock once the hold is released. `ExtractNode` takes the hold before its
+first call (a resume that starts later re-takes it in `ValidateNode` or
+`ConsistencyNode`, idempotently), and `WriteNode` releases it before the first
+write call.
+
+| Piece | Change |
+| --- | --- |
+| `mas/settings.py` | `budgets.write_reserve_s = 180` (two attempts at the default 90 s timeout) |
+| `mas/supervisor.py` | `RunBudget.hold/release_hold/gross_remaining_s`; `remaining_s()` is the spendable clock |
+| `mas/runtime/reservation.py` | `write_reserve_s`, `hold_write_reserve`, `release_write_reserve`, `WriteReservationMissed` |
+| `mas/runtime/research.py` | the hold at extract/validate/consistency; the release (or named failure) at write |
+| `mas/runtime/state.py` | `WriteReservation`: the slice, the clock it took, the earlier phases' ceiling, the writer's actual remaining |
+| `mas/runtime/cli.py` | the report's `reserve` row |
+
+**The number, and its caps.** 180 s is one answer attempt plus one repair
+attempt at the run's 90 s per-attempt timeout. Round 4's Q1 answer took 82 s and
+its repair was then left 2.5 s, so one attempt is not enough and two is the
+smallest slice that covers the shape that failed. The floor is capped at a third
+of the run's own deadline and at half of what is left when the hold is taken, so
+a short or resumed run keeps a workable share for the phases before the write
+instead of promising time it does not have. The trade is explicit: the phases
+before the write share `deadline - 180` (420 s of a 600 s run), so a page
+captured late in a slow run can be left unanalysed (`partial`, and the existing
+`source_unanalysed` degraded cause), while the answer is still produced. The
+gather-time analysis share is unchanged and still decides what may be captured.
+
+**A reservation that cannot be met fails before the call.** If a call outlives
+its own timeout and the writer reaches the node with less than the slice, the
+node raises `WriteReservationMissed` (run-failed kind
+`write_reservation_unmet`) with both numbers in the message, before any write
+attempt. A run with no supported claim makes no model call, so the reservation
+is released without the check and the empty answer stands as before.
+
+**Tests fail at `b25b1830`.** `tests_v2/test_write_reserve.py` holds six: the
+spendable/gross arithmetic, the slice and its two caps, a fast run's release,
+a run whose phases spend everything the clock allows still reaching the writer,
+an overrun that fails before writing, and the no-claim case. All six fail on the
+old head: the two behavioural tests because the write role never gets an attempt,
+the other four on the API this phase adds (no hold, no slice, no state field).
+The two behavioural failures are quoted here:
+
+```text
+test_extraction_that_spends_the_clock_still_reaches_the_writer
+E   AssertionError: write: role 'write' exhausted after 0 attempt(s):
+E   gateway:pooled-model not attempted (timeout); last kind timeout:
+E   run deadline exhausted
+E   assert 'failed' == 'succeeded'
+
+test_an_overrun_fails_before_writing_with_a_named_reason
+E   assert 'the write reservation could not be met' in
+E   "write: role 'write' exhausted after 0 attempt(s): ... run deadline exhausted"
+```
+
+**R4-6 — the repair's own name.** The phase-26 period repair now calls
+`REPAIR_ROLE` rather than `WRITE_ROLE`, so its one call runs on the repair chain
+(`pooled-deepseek` first, the supervisor's quality-repair chain) and its failure
+is recorded as `repair: ... — no link answered`. The answer call keeps the write
+role; the run stays `succeeded`; the period disclosure line is unchanged. The
+brief said the numeric repair already had its own role; it did not —
+`make_numeric_repairer` also called `WRITE_ROLE` — so the same one-line change
+is made there, and both `_scene_period` and `_scene_numeric` script the repair
+under `repair`. The two period cases keep their check ids (`two_calls` is now
+write+repair = 2 model calls) and the two numeric cases keep theirs.
+
+**Tests fail at `b25b1830`.** `tests_v2/test_repair_role.py` holds three: the
+period repair's failure on a successful run, the same direction for a genuinely
+failed write (which still prints `failed (no link left for write)`), and the
+numeric repairer's role. The first and third fail on the old head exactly as the
+defect says:
+
+```text
+test_a_failed_period_repair_is_the_repairs_failure_not_the_writers
+E   AssertionError: assert ('repair', 'failed') in {('write', 'failed')}
+
+test_the_numeric_repair_also_runs_on_the_repair_role
+E   AssertionError: assert 'write' == 'repair'
+```
+
+**Live.** Q1 re-run with the reservation, full 600 s clock:
+`run_01M9R0MMFAK7HVJX6J5264VMR2`, 66.4 s, 6 captured / 6 analysed, 25 words,
+**0 period flags**. Its report row:
+
+```text
+reserve  180s held for the writer at 19s; released at 65s with 535s left;
+         the phases before the write had 420s of the run's 600s clock
+```
+
+The provider was fast on this re-run, so extraction never approached the
+reservation; the row shows what was held, what the earlier phases could spend
+while it was held, and the writer's actual remaining time. The starvation case
+is the test above, not this run.
+
+The forced-repair probe used phase 23's method: `MAS_ROLES` overrides only the
+`repair` chain to `gateway:pooled-nonexistent-a` -> 
+`gateway:pooled-nonexistent-b` (both `auth`), Q1 otherwise unchanged. Run
+`run_01M9R0S9G6CH6D0PRCFN35ZKMG`, 49.7 s, status **succeeded**, 1 period flag,
+repair attempted and failed, 24-word answer with the disclosure line:
+
+```text
+models       1 call(s) with no link left
+
+MODEL CHAINS
+- repair: gateway:pooled-nonexistent-a failed 1 attempt(s) (auth);
+  gateway:pooled-nonexistent-b failed 1 attempt(s) (auth) — no link answered
+```
+
+No line says the write role had no link, and the run's `reserve` row says
+`180s held for the writer at 12s; released at 48s with 552s left`. On
+`b25b1830` the same repair failure is recorded as `write: ... — no link
+answered` (that is the assertion `tests_v2/test_repair_role.py` makes on a
+scripted chain); the live probe forces the repair chain the fixed build uses.
+
+**What remains open.** R4-4 (Q6's one-sided answer) is a separate phase; the
+cosmetic R4-1/R4-2/R4-3/R4-7 are excluded by the brief. No reservation is made
+for `finish`: it makes no model call, so it has nothing to protect. The
+reservation protects the answer call and the two repairs that follow it; a run
+whose validate phase spends its own clock fails there, as before, rather than at
+the write.

@@ -577,6 +577,51 @@ class DegradedCause(BaseModel):
     detail: str = ""
 
 
+class WriteReservation(BaseModel):
+    """What the run held for the writer, and what it cost the phases before it.
+
+    Phase 29: the writer is the only phase whose failure leaves no answer at
+    all, so the run takes its slice of the clock before extract or validate can
+    spend it. ``reserved_s`` is the slice actually held; ``earlier_budget_s`` is
+    what the extract/validate/consistency phases had while it was held (the
+    run's deadline less the slice), so the report can say what the guarantee
+    cost them. ``released_at_s`` is ``None`` when the run ended before the
+    write; ``met`` is false when the writer started with less than the slice
+    because a call had overrun its own timeout.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    reserved_s: float = Field(default=0.0, ge=0)
+    deadline_s: float = Field(default=0.0, ge=0)
+    earlier_budget_s: float = Field(default=0.0, ge=0)
+    taken_at_s: float = Field(default=0.0, ge=0)
+    released_at_s: float | None = Field(default=None, ge=0)
+    released_s: float = Field(default=0.0, ge=0)
+    remaining_s: float = Field(default=0.0, ge=0)
+    met: bool = True
+
+    def line(self) -> str:
+        """The one row the run's report shows, in the words a reader needs."""
+        if not self.met:
+            return (
+                f"{self.reserved_s:.0f}s held for the writer, but only "
+                f"{self.remaining_s:.1f}s was left at the write; the run failed "
+                "before writing"
+            )
+        if self.released_at_s is None:
+            return (
+                f"{self.reserved_s:.0f}s held for the writer at "
+                f"{self.taken_at_s:.0f}s; the run ended before the write used it"
+            )
+        return (
+            f"{self.reserved_s:.0f}s held for the writer at {self.taken_at_s:.0f}s; "
+            f"released at {self.released_at_s:.0f}s with {self.remaining_s:.0f}s left; "
+            f"the phases before the write had {self.earlier_budget_s:.0f}s of the "
+            f"run's {self.deadline_s:.0f}s clock"
+        )
+
+
 class RunState(BaseModel):
     """Everything a run knows after its last completed node."""
 
@@ -613,6 +658,10 @@ class RunState(BaseModel):
     that ends with no answer must say which role, which links, which error
     class and whether the link was retried, without a reader opening the trace.
     """
+    write_reservation: WriteReservation | None = None
+    """The writer's slice of the clock: what was held, and what the earlier
+    phases could spend while it was held (phase 29). ``None`` on a run whose
+    graph has no writer, or one that never took the hold."""
     partial: bool = False
     """True when a captured source was not analysed.
 

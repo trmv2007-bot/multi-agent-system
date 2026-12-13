@@ -33,7 +33,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from mas.agents.context import AgentContext
 from mas.agents.writer import (
     DEFAULT_MAX_WORDS,
-    WRITE_ROLE,
     Answer,
     finalise_answer,
     sentence_spans,
@@ -47,7 +46,7 @@ from mas.runtime.completeness import (
     find_quantity_flags,
 )
 from mas.runtime.quantities import quantity_records
-from mas.supervisor import SupervisorError
+from mas.supervisor import REPAIR_ROLE, SupervisorError
 
 REPAIR_MAX_TOKENS = 1200
 """Enough for one short sentence per violation; the answer cap is 220 words."""
@@ -144,7 +143,9 @@ def make_numeric_repairer(
 
     A supervisor failure is not a failed run: the caller treats an empty mapping
     as "the repair did not happen" and strips the citations, which is the
-    remedy the breach already earned.
+    remedy the breach already earned. The call runs on ``REPAIR_ROLE``, not the
+    writer's role, so its failure is never recorded as the writer having no link
+    left on a run whose answer call served (phase 29).
     """
     index = {claim.claim_id: claim for claim in claims}
 
@@ -152,7 +153,7 @@ def make_numeric_repairer(
         system, user = repair_prompt(violations, index, question=question)
         try:
             result = ctx.supervisor.call(
-                WRITE_ROLE,
+                REPAIR_ROLE,
                 [
                     {"role": "system", "content": system},
                     {"role": "user", "content": user},

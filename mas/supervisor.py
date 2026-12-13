@@ -11,6 +11,12 @@ The rules, in one place:
   and an attempt budget shared by every call, retry, fallback link and repair.
   ``remaining_s()`` is the only clock the retry policy reads; no sleep and no
   request timeout may outlast it.
+* **A later phase can hold part of the clock.** :meth:`RunBudget.hold` takes a
+  slice out of reach of the calls running now, so a phase that has not started
+  yet is not starved by a slow one before it. ``remaining_s()`` reports what the
+  running calls may spend; ``gross_remaining_s()`` is the run's own clock, and
+  :meth:`RunBudget.release_hold` gives the slice back when its phase starts. The
+  hold is the only reason the two differ.
 * **Transient faults retry the same link.** ``rate_limit``, ``timeout``,
   ``network`` and ``server_error`` back off 0.5 s doubling with 0-25 % jitter,
   capped at the provider's ``Retry-After`` and at what is left of the deadline.
@@ -225,6 +231,10 @@ class RunBudget:
     stop_check: Callable[[], bool] | None = field(default=None, repr=False, compare=False)
     started_at: float = field(init=False)
     attempts_used: int = field(default=0, init=False)
+    held_s: float = field(default=0.0, init=False)
+    """Seconds the running calls may not spend, held for a later phase."""
+    hold_taken_at: float = field(default=0.0, init=False)
+    """The clock reading when the hold was taken, or 0 when none is held."""
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -243,9 +253,40 @@ class RunBudget:
 
     # -- clock -------------------------------------------------------------
 
-    def remaining_s(self) -> float:
-        """Seconds left before the run deadline. The single source of truth."""
+    def gross_remaining_s(self) -> float:
+        """Seconds left on the run's own clock, before any hold."""
         return max(0.0, self.started_at + self.deadline_s - self.clock())
+
+    def remaining_s(self) -> float:
+        """Seconds the calls running now may spend. The single source of truth.
+
+        This is the run's clock less any slice held for a later phase. Every
+        retry, backoff and attempt timeout reads it, so a call that is running
+        cannot start or wait into the held slice. The held phase reads
+        :meth:`gross_remaining_s` once the hold is released.
+        """
+        return max(0.0, self.gross_remaining_s() - self.held_s)
+
+    def hold(self, seconds: float) -> float:
+        """Take up to ``seconds`` of the remaining clock out of reach.
+
+        Returns what was actually held: zero when the clock is already spent,
+        otherwise the request clamped to what is left. A second hold replaces
+        the first rather than adding to it; the runtime takes it once per run.
+        """
+        gross = self.gross_remaining_s()
+        with self._lock:
+            self.held_s = max(0.0, min(seconds, gross))
+            self.hold_taken_at = self.clock() if self.held_s else 0.0
+            return self.held_s
+
+    def release_hold(self) -> float:
+        """Give the held seconds back to the run; returns what was held."""
+        with self._lock:
+            held = self.held_s
+            self.held_s = 0.0
+            self.hold_taken_at = 0.0
+            return held
 
     def expired(self) -> bool:
         return self.remaining_s() <= _MIN_ATTEMPT_S

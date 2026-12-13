@@ -77,7 +77,12 @@ from mas.runtime.queries import (
     plan_queries,
     shape_query,
 )
-from mas.runtime.reservation import analysis_failure_reason, analysis_reservation
+from mas.runtime.reservation import (
+    analysis_failure_reason,
+    analysis_reservation,
+    hold_write_reserve,
+    release_write_reserve,
+)
 from mas.runtime.searching import (
     SEARCH_RETRY_BACKOFF_S,
     SearchUnavailableError,
@@ -646,6 +651,7 @@ class ExtractNode:
     name = "extract"
 
     async def run(self, state: RunState, ctx: RunContext) -> NodeResult:  # noqa: C901
+        hold_write_reserve(ctx, state)
         sources = [source for source in state.sources if source.ok]
         if not sources:
             state.note("extract: there was no captured source to extract from")
@@ -741,6 +747,7 @@ class ValidateNode:
     name = "validate"
 
     async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
+        hold_write_reserve(ctx, state)
         claims = _claims_from_state(state, ctx)
         if not claims:
             state.counters.verdicts = ctx.ledger.summary().by_verdict
@@ -789,6 +796,7 @@ class ConsistencyNode:
     name = "consistency"
 
     async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
+        hold_write_reserve(ctx, state)
         supported = ctx.ledger.supported_claims()
         state.counters.signatures = len(signatures_of(supported))
         state.counters.unsigned_claims = len(supported) - state.counters.signatures
@@ -851,12 +859,19 @@ class WriteNode:
     figure's corroboration and appends the honest lines (phase 14). None of that
     arms the model: it is the same one write call the run always made, and the
     completeness pass is deterministic post-processing of its output.
+
+    Phase 29: the run holds a slice of its clock for this node, and the node
+    releases it before the first model call. A run that reaches the write with
+    less than the slice fails here, with a named reason, instead of spending
+    2.5 s on an attempt. With no supported claim there is no call to protect, so
+    the empty answer stands as it did before.
     """
 
     name = "write"
 
     async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
         supported = ctx.ledger.supported_claims()
+        release_write_reserve(ctx, state, required=bool(supported))
         snapshots = _snapshot_texts(ctx, supported)
         frames = _source_frames(state, supported, snapshots)
         sources = [_writer_source(item, frames) for item in state.sources if item.ok]
