@@ -1,0 +1,36 @@
+run      run_01M9R3Q88KZQ7GJ6VJTT9A2JFZ
+question Does moderate alcohol consumption reduce the risk of cardiovascular disease?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    bypassed (--fresh): every page is fetched
+
+FIELD        VALUE
+phase        finish
+status       succeeded
+sources      3 captured, 3 analysed, 3 failed
+claims       6 extracted, 3 reused, 0 rejected
+verdicts     supported 9 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s)
+plan         planned · 3 queries: "moderate alcohol consumption cardiovascular disease risk", "alcohol and heart disease meta-analysis", "moderate alcohol consumption cardiovascular disease no effect"
+search       3 queries, served by duckduckgo-html 3
+cache        bypassed (--fresh): every page fetched from the network
+sides        6 support, 3 question, 0 unclear
+reserve      180s held for the writer at 29s; released at 58s with 542s left; the phases before the write had 420s of the run's 600s clock
+answer       155 words, 9 cited claims, 8 cited / 0 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+cost       unpriced (25,788 prompt / 2,688 completion tokens)
+wall       61.0 s
+
+ANSWER
+A fully adjusted meta-analysis of 45 studies identified significantly reduced mortality from coronary heart disease among current low-volume drinkers [c_265YNFJEKNT0H4X1AT3P1250TZ]. Similarly, cohort and case-control data indicate that low to moderate alcohol consumption is associated with a decreased risk of ischemic heart disease [c_67K5ENSHZ6BHC0PACS9EY13N3B]. A conservative analysis suggests that alcohol intake is linked to at least a 4% average decrease in the risk of ischemic heart disease compared to abstaining [c_5B2SAJHFCM276E0Y235WT4FRD2].
+
+However, other evidence suggests the protective association is not observed in higher quality studies or those that controlled for heart health [c_7814EQ04W6AXR4D5ABE7Z4SWTN][c_17ZEW52SVA4SV3F0QYKSTSVBEV]. Furthermore, stratified analyses indicate low-volume consumption is not significantly protective for cohorts aged 55 or younger [c_6P7YT6N7Z8JMM6N9C334X5WGDW]. Pooled Mendelian randomization data show no association between alcohol consumption and ischemic heart disease risk [c_09YKK4WECMBMNJQ2MDPCNHCAH4]. No research has proven a direct cause-and-effect link between drinking alcohol and improved heart health [c_2ZZ82YTRGPFF4TFK8TZ7A47X90]. The American Heart Association does not recommend alcohol consumption to obtain health benefits [c_7XFEMH2Q552RQCY1BQ9R3RXMPM].
+
+The sources disagree: 3 of 9 captured claims question it, for example "In stratified analyses, low-volume alcohol consumption was not significantly protective for cohorts ages 55 years or younger at baseline".
+
+NOTES
+- plan: the planner returned 3 queries: 'moderate alcohol consumption cardiovascular disease risk', 'alcohol and heart disease meta-analysis', 'moderate alcohol consumption cardiovascular disease no effect'
+- plan: the question is contested (asks whether the finding holds (reduce)); the plan asks for the other side too: 'moderate alcohol consumption cardiovascular disease no effect', replacing 'moderate drinking CVD risk reduction evidence' in the three-query cap
+- gather: cache bypassed for this run (--fresh); every page is fetched from the network even if this ledger captured it within 604800s
+- gather: https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/ was not usable (a browser challenge page, not the document)
+- gather: https://www.uptodate.com/contents/cardiovascular-benefits-and-risks-of-moderate-alcohol-consumption was not usable (the page had no text)
+- gather: https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/ was not usable (a browser challenge page, not the document)
+- breadth: no uncorroborated claim worth a second look

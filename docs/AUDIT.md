@@ -1728,3 +1728,175 @@ for `finish`: it makes no model call, so it has nothing to protect. The
 reservation protects the answer call and the two repairs that follow it; a run
 whose validate phase spends its own clock fails there, as before, rather than at
 the write.
+
+### 13.11 Phase 30: a contested question comes back with both sides, or says it could not
+
+Round 4 left one material answer defect: **R4-4**, Q6's one-sided answer. The
+run answered a genuinely contested question from one observational review and
+never said so. Rounds 2 and 3 measured the same class; round 3's own words were
+"the comparison question still loses one side". Phase 30 closes it, on
+`p30/contested-sides`.
+
+**The defect, from the run's own record.** Q6 `run_01M9QY5XWRVXFP4390JY6XKDQA`
+planned three queries — "moderate alcohol consumption cardiovascular disease
+risk", "alcohol and heart disease meta-analysis", "moderate drinking CVD
+protective effect study" — and all three ask the same question. Retrieval was
+not the budget's fault: phase 25 made gather search every planned query. The
+plan never asked for the other side, and nothing in the answer noticed the gap:
+eight supported claims, all observational, no line saying the answer had one
+side. Q6's first attempt in this phase shows the same hole from the other end
+(below): three PMC pages and one journal page refused, an empty answer, and no
+statement about the side that was missing.
+
+**What changed.** One module, `mas/runtime/contested.py`, wired into the plan
+node, the write node and the completeness pass. All of it is deterministic: no
+new model call, no new failure mode, no change to the writer, the validator or
+the conflict rules.
+
+* **The question's shape.** `read_shape` calls a question contested when it says
+  so itself in one of four shapes — a **dispute** ("is X disputed"), a **verdict**
+  (a yes/no lead over an effect term: "does X reduce Y"), an **evidence** question
+  ("what does the evidence say about X"), or a **comparison of two answers**
+  ("is X vs Y better for Z"). Everything else is not contested: a dated number, a
+  filing, a document's own conclusion ("what does the IPCC report conclude") and
+  a bare comparison of two figures each have one answer. The vocabulary is the
+  question's shape, never its subject, and `Shape.reason` says why in the plan's
+  words: `asks whether the finding holds (reduce)`.
+* **The contrary query.** `contrary_query` builds it through the same
+  `shape_pair` budget filter breadth uses, from the plan's own longest query plus
+  one suffix — `no effect` for a verdict or a comparison, `criticism` for an
+  evidence or dispute question. It is the plan's words plus a suffix, so it
+  cannot introduce a fact. The three-query cap is unchanged: a plan with room
+  gains the query, a full plan gives up its last one and `displaced` records
+  which, and a plan that already asks for the other side is left alone.
+* **The split and the sentence.** The write node sorts every supported claim:
+  `questions` when it carries a null finding ("no significant association") or a
+  qualifier ("a limitation of this review"), `supports` when it asserts the
+  question's own pole and is about the question at all, `unclear` otherwise. A
+  negation is read where it stands, within six tokens of the effect word it
+  denies — which is why Q6's "the three case-control studies did not suggest that
+  one type of drink was more cardioprotective" has no side, while "did not
+  increase mortality" supports a question about harm. `complete_answer` appends
+  one sentence from that split: `The sources disagree: 3 of 10 captured claims
+  question it, for example "…".` or `No source questioning this was captured:
+  the search for the contrary evidence ("…") returned 3 pages, 2 of them could
+  not be read, and none produced a claim against it.` A question that is not
+  contested gets no line at all.
+* **The status word.** `evidence_one_sided` is a degraded cause, and it fires
+  only when the contrary search ran, returned pages, and at least one could not be
+  read — a needed step failed and the answer was produced anyway. A contrary
+  search that returned nothing is not a cause: the literature has nothing there,
+  which is an answer. Neither is a two-sided answer.
+
+**Tests that fail on `4b2cfa38`.** Seven graph tests run the real research graph
+with a scripted model and assert on the answer a reader sees; all seven fail on
+the old commit (evidence: `docs/audit/2026-12-13/p30/before-tests.txt`):
+
+```text
+FAILED tests_v2/test_contested_sides.py::test_the_plan_searches_for_the_other_side_of_a_contested_question
+E   AssertionError: assert ['moderate al...disease risk'] == ['moderate al...disease no effect']
+E     Right contains one more item: 'moderate alcohol consumption cardiovascular disease no effect'
+FAILED tests_v2/test_contested_sides.py::test_one_sided_capture_makes_the_answer_say_so
+E   AssertionError: assert 'No source questioning this was captured' in
+    'Moderate alcohol consumption was associated with a lower risk of heart disease [c_7CSQG01HNEB8YYQGR1VZYXWT59].'
+FAILED tests_v2/test_contested_sides.py::test_two_sided_capture_makes_the_answer_state_the_split
+E   AssertionError: assert 'The sources disagree: 1 of 2 captured claims question it' in
+    'Moderate alcohol consumption was associated with a lower risk of heart disease [c_7CSQG01HNEB8YYQGR1VZYXWT59].'
+FAILED tests_v2/test_contested_sides.py::test_a_refused_contrary_page_makes_the_run_degraded
+E   AssertionError: assert False is True   (the run is not degraded on 4b2cfa38)
+FAILED tests_v2/test_contested_sides.py::test_a_contrary_search_that_finds_nothing_is_not_degraded
+E   AssertionError: assert 'returned no pages' in 'Moderate alcohol consumption was associated...'
+FAILED tests_v2/test_contested_sides.py::test_the_plan_of_a_factual_question_is_untouched
+E   AttributeError: 'RunState' object has no attribute 'contested'
+FAILED tests_v2/test_contested_sides.py::test_a_factual_answer_grows_no_balance_sentence
+E   AttributeError: 'RunState' object has no attribute 'contested'
+============================== 7 failed in 4.03s ==============================
+```
+
+The forty unit cases in `tests_v2/test_contested.py` do not collect on
+`4b2cfa38` — `ModuleNotFoundError: No module named 'mas.runtime.contested'`
+(`docs/audit/2026-12-13/p30/before-unit-tests.txt`). The offline `contested`
+suite adds **12** eval cases: **194 -> 206** offline cases, no existing case
+changed and no baseline re-written.
+
+**Live: Q6, the question that failed round 4.** Three runs, one per condition.
+The evidence files are in `docs/audit/2026-12-13/p30/`.
+
+*Q6, first attempt* — `run_01M9R39Y1YD559RAZGKA7XZAE8`, 20.4 s, `--max-sources 4`.
+The planner's three queries kept their first two slots and the contrary query
+took the third:
+
+```text
+plan   planned · 3 queries: "moderate alcohol consumption cardiovascular disease risk",
+       "alcohol and heart disease meta-analysis",
+       "moderate alcohol consumption cardiovascular disease no effect"
+```
+
+The contrary query returned one page and it refused:
+`https://www.ajconline.org/article/S0002-9149%2825%2900590-9/fulltext` (403, "a
+browser challenge page, not the document"). So did all three supporting pages
+(`PMC8924109`, `PMC5440363`, `PMC7020057` — challenge pages). With nothing
+captured there is no answer to disclose: the run says *"no source was captured,
+so there was no evidence to support an answer; the run did not guess"*, and
+`state.contested.sides` records `contrary_state: ok`, `contrary_pages: 1`,
+`unreadable: [the AJC page]`.
+
+*Q6, second attempt* — `run_01M9R3D9D4SY37F7WR7RHEJSZK`, 83.3 s,
+`--max-sources 8`. Eight pages attempted, three read (PMC8924109 54,322 chars,
+ScienceDaily 13,058, Nature 110,256), five refused (PMC5440363 and PMC7020057
+challenge pages, the EHN Heart PDF failed to fetch, AHA journals 403, PubMed
+403). The contrary query returned eight results; two were fetched — ScienceDaily
+(read) and the EHN Heart PDF (refused). Ten supported claims: **5 support, 3
+question, 2 unclear**. The answer carries:
+
+```text
+The sources disagree: 3 of 10 captured claims question it, for example "When
+considering the full range of alcohol-related health effects, the potential
+cardiovascular benefits of moderate alcohol consumption are outweighed by
+harmful effects".
+```
+
+and its own prose presents both sides ("Conversely, studies investigating
+genetic polymorphisms have yielded inconclusive results ... pooled Mendelian
+randomization data show no association").
+
+*Q6, third attempt* (`--fresh`, `--max-sources 6`) —
+`run_01M9R3Q88KZQ7GJ6VJTT9A2JFZ`, 61.0 s. Three captured and analysed, three
+refused (PMC8924109 and PMC7020057 challenge pages, UpToDate empty). Nine
+supported claims: **6 support, 3 question, 0 unclear**; 155 words, 8 cited
+sentences, 0 uncited. The sentence:
+
+```text
+The sources disagree: 3 of 9 captured claims question it, for example "In
+stratified analyses, low-volume alcohol consumption was not significantly
+protective for cohorts ages 55 years or younger at baseline".
+```
+
+*Q1, a question with one answer* — `run_01M9R3H2YDWEX92F5EA7BQN5FK`, 62.1 s.
+`shape.contested: false`, no contrary query, `contrary_state: not_searched`, and
+the answer is unchanged in shape: two sentences plus the single-source line, 35
+words. No balance sentence, no softened finding.
+
+**What stays open.**
+
+* The one-sided disclosure and the `evidence_one_sided` cause did not fire in a
+  live run today: Q6 got counter-evidence in two of its three attempts, and the
+  attempt that got none at all had no answer to disclose in. Both are proven by
+  the seven graph tests and the twelve eval cases, not by a live run — the same
+  position phase 25 was in with its fetch retry.
+* The contrary query costs the plan its third slot: every Q6 run above replaced
+  the planner's third query (`moderate drinking CVD protective effect study`,
+  `... mortality cohort study`, `... risk reduction evidence`). The record names
+  what was displaced; whether a contested question deserves a fourth search is a
+  budget question this phase did not open.
+* The class detector is lexical. A counter-claim phrased entirely in synonyms of
+  the question's subject ("ethanol", "cardiac events") is `unclear` rather than
+  `questions`, which can produce a false "no source questioning this was
+  captured". The conservative direction is deliberate — a false disagreement
+  would make every contested answer a fence-sitter — but it is a real limit.
+* The writer is not told which side a claim is on. It writes from all supported
+  claims as before and the sentence is appended; a writer that omitted every
+  counter-claim would still leave the reader told that the sources disagree, but
+  with the counter-evidence only in the appended line and the evidence panel.
+* No dashboard work: `state.contested` travels in the API's state dump and the
+  CLI has a `sides` row, but the dashboard does not render the split yet.

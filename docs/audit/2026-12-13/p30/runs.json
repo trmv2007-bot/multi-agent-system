@@ -1,12 +1,12 @@
 {
-  "date": "p30",
+  "date": "2026-12-13 (phase 30)",
   "gateway": "http://127.0.0.1:8787/v1",
   "model": "pooled-model",
   "cache": "enabled (default 7-day window)",
-  "max_sources": 8,
+  "max_sources": 4,
   "deadline_s": 600.0,
   "command": "python -m mas.runtime.cli run \"<question>\" --max-sources {max_sources}",
-  "note": "Executed from the audit worktree at the branch head, against the live gateway, with MAS_TRACE_DIR/MAS_LEDGER_DIR/MAS_STATE_DIR defaulting to this worktree's .mas.",
+  "note": "Phase 30's live evidence, executed from the phase's worktree at the branch head, against the live gateway, with MAS_TRACE_DIR/MAS_LEDGER_DIR/MAS_STATE_DIR defaulting to this worktree's .mas. Attempts 1-2 and q1 ran through docs/audit/run_round.py; the third Q6 run was the CLI directly with --fresh and --max-sources 6, collected with docs/audit/collect_run.py.",
   "questions": [
     {
       "id": "q6_contested",
@@ -36,6 +36,49 @@
           "moderate alcohol consumption cardiovascular disease risk",
           "alcohol and heart disease meta-analysis",
           "moderate alcohol consumption cardiovascular disease no effect"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0,
+        "period_repairs": 0,
+        "period_repair_attempted": false,
+        "cache_challenge_misses": 0,
+        "fetch_retries": 0,
+        "cache_reuses": 0,
+        "degraded_causes": [],
+        "model_calls": 0
+      }
+    },
+    {
+      "id": "q1_dated_number",
+      "kind": "dated number",
+      "question": "What was the federal funds target range set by the Federal Open Market Committee at its December 2024 meeting?",
+      "attempt": 1,
+      "run_id": "run_01M9R3H2YDWEX92F5EA7BQN5FK",
+      "exit_code": 0,
+      "wall_s": 64.3,
+      "evidence": "q1.json",
+      "stdout": "raw\\q1.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 62.1,
+        "tokens": {
+          "prompt": 24362,
+          "completion": 3966,
+          "total": 28328
+        },
+        "sources": 6,
+        "sources_analysed": 5,
+        "sources_failed": 1,
+        "claims": 3,
+        "plan_path": "shaped_for_budget",
+        "queries": [
+          "federal funds Open Market Committee December 2024",
+          "FOMC December 2024 federal funds target range",
+          "Federal Reserve December 2024 meeting interest rate decision"
         ],
         "search_providers": [
           "duckduckgo-html"
@@ -94,6 +137,45 @@
         "cache_reuses": 0,
         "degraded_causes": [],
         "model_calls": 0
+      }
+    },
+    {
+      "id": "q6_contested",
+      "kind": "genuinely contested question",
+      "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?",
+      "attempt": 3,
+      "run_id": "run_01M9R3Q88KZQ7GJ6VJTT9A2JFZ",
+      "exit_code": 0,
+      "wall_s": 68.3,
+      "evidence": "q6_fresh.json",
+      "stdout": "raw/q6_fresh.out",
+      "status": "succeeded",
+      "outcome": "",
+      "command": "python -m mas.runtime.cli run \"<question>\" --max-sources 6 --fresh",
+      "drilldown": {
+        "wall_s": 61.0,
+        "tokens": {
+          "prompt": 25788,
+          "completion": 2688,
+          "total": 28476
+        },
+        "sources": 6,
+        "sources_analysed": 3,
+        "sources_failed": 3,
+        "claims": 9,
+        "plan_path": "planned",
+        "queries": [
+          "moderate alcohol consumption cardiovascular disease risk",
+          "alcohol and heart disease meta-analysis",
+          "moderate alcohol consumption cardiovascular disease no effect"
+        ],
+        "contrary": "moderate alcohol consumption cardiovascular disease no effect",
+        "sides": {
+          "supports": 6,
+          "questions": 3,
+          "unclear": 0
+        },
+        "degraded_causes": []
       }
     }
   ]
