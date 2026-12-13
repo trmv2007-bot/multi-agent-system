@@ -180,6 +180,28 @@ def test_the_voice_endpoints_are_501_without_the_extra(
         assert client.get("/health").status_code == 200
 
 
+def test_an_unusable_clip_is_a_422_not_a_claim_that_voice_is_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A bad upload is a request problem, not "this server cannot do speech"."""
+    import mas.api.app as app_module
+    from mas.voice import VoiceUnavailable
+
+    async def refusing(audio: bytes, filename: str = "", *, settings: object = None) -> str:
+        raise VoiceUnavailable("input", "the clip could not be decoded as audio (InvalidDataError)")
+
+    monkeypatch.setattr(app_module, "transcribe", refusing)
+    with stub_client(tmp_path) as client:
+        response = client.post(
+            "/voice/transcribe",
+            files={"audio": ("junk.webm", b"not audio", "audio/webm")},
+        )
+    assert response.status_code == 422, response.text
+    error = response.json()["error"]
+    assert error["kind"] == "invalid_request"
+    assert "could not be decoded" in error["message"]
+
+
 def test_the_api_index_names_the_computer_and_voice_routes(tmp_path: Path) -> None:
     with stub_client(tmp_path) as client:
         paths = {item["path"] for item in client.get("/api").json()["endpoints"]}

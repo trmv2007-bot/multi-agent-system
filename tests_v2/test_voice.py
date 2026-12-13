@@ -112,6 +112,57 @@ def test_a_missing_whisper_is_a_typed_stt_failure() -> None:
     assert "voice" in caught.value.message.lower()
 
 
+def test_an_undecodable_clip_is_a_typed_input_failure() -> None:
+    """The decoder's own exception must not escape as an opaque server error.
+
+    faster-whisper decodes through PyAV, which raises ``InvalidDataError`` for a
+    file that is not audio. That used to reach the API as a bare 500. It is the
+    upload's problem, and the message says what happened.
+    """
+    forget_model()
+
+    class RefusingModel(FakeModel):
+        def transcribe(self, path: str, **kwargs: Any) -> tuple[list[Any], Any]:
+            raise RuntimeError("Invalid data found when processing input")
+
+    module = SimpleNamespace(WhisperModel=RefusingModel)
+
+    def importer(name: str) -> Any:
+        return module
+
+    with pytest.raises(VoiceUnavailable) as caught:
+        asyncio.run(
+            transcribe(b"not audio", "a.webm", settings=small_settings(), importer=importer)
+        )
+    assert caught.value.kind == "input"
+    assert "decode" in caught.value.message.lower()
+    assert "RuntimeError" in caught.value.message
+
+
+def test_a_decoder_that_fails_while_iterating_is_typed_too() -> None:
+    """``transcribe`` returns a lazy generator: the join must be inside the guard."""
+    forget_model()
+
+    class LazyModel(FakeModel):
+        def transcribe(self, path: str, **kwargs: Any) -> tuple[Any, Any]:
+            def segments() -> Any:
+                raise ValueError("invalid container")
+
+            return segments(), {"language": "en"}
+
+    module = SimpleNamespace(WhisperModel=LazyModel)
+
+    def importer(name: str) -> Any:
+        return module
+
+    with pytest.raises(VoiceUnavailable) as caught:
+        asyncio.run(
+            transcribe(b"not audio", "a.webm", settings=small_settings(), importer=importer)
+        )
+    assert caught.value.kind == "input"
+    assert "decode" in caught.value.message.lower()
+
+
 def test_speak_writes_a_real_wav(tmp_path: Path) -> None:
     class Engine:
         def save_to_file(self, text: str, path: str) -> None:

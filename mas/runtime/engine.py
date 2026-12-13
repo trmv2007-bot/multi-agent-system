@@ -51,7 +51,7 @@ from mas.contracts import (
 )
 from mas.ledger.cache import SourceCache
 from mas.ledger.models import Claim, ClaimRecord
-from mas.ledger.snapshots import SnapshotStore
+from mas.ledger.snapshots import SnapshotNotFoundError, SnapshotStore
 from mas.ledger.store import LedgerStore
 from mas.providers.recorded import (
     RecordedProvider,
@@ -815,17 +815,24 @@ class Graph:
                 "responses": len(recording),
             },
         )
-        self._seed_ledger(run_id, base, start, replay_ctx)
         started = ctx.clock()
         failure: RunFailed | None = None
         try:
-            state = await self._run_nodes(state, suffix, replay_ctx)
-        except RunFailed as exc:
-            failure = exc
-            state = exc.state or state
-        claims_total, claims_matched, verdicts_total, verdicts_matched, mismatches = self._compare(
-            run_id, replay_ctx
-        )
+            self._seed_ledger(run_id, base, start, replay_ctx)
+            try:
+                state = await self._run_nodes(state, suffix, replay_ctx)
+            except RunFailed as exc:
+                failure = exc
+                state = exc.state or state
+            claims_total, claims_matched, verdicts_total, verdicts_matched, mismatches = (
+                self._compare(run_id, replay_ctx)
+            )
+        except Exception as exc:
+            # A replay creates its own run before it can fail. Without this, a
+            # replay that stops while seeding - a capture the ledger no longer
+            # holds - leaves a run marked "running" that nothing will write.
+            self._fail_replay(replay_run_id, state, exc)
+            raise
         status = (
             "failed" if failure is not None else ("matched" if not mismatches else "mismatched")
         )
@@ -891,6 +898,31 @@ class Graph:
             },
         )
 
+    def _fail_replay(self, run_id: str, state: RunState, exc: BaseException) -> None:
+        """Give a replay that could not start a terminal state and its reason.
+
+        The replay run already exists when seeding runs. If seeding raises - the
+        common case is a capture the ledger no longer holds - the run would stay
+        ``running`` for ever, because no worker owns it. It is marked failed and
+        a terminal event is written, exactly once.
+        """
+        state.status = "failed"
+        state.error = f"replay: {type(exc).__name__}: {exc}"
+        state.touch()
+        try:
+            self.ctx.store.save_state(state)
+        except Exception:  # pragma: no cover - a failure to record a failure
+            return
+        try:
+            if self.ctx.trace.summarize(run_id).status == "running":
+                self.ctx.trace.append(
+                    run_id,
+                    "run.failed",
+                    {"kind": "replay", "message": state.error},
+                )
+        except Exception:  # pragma: no cover - the trace is already unwritable
+            pass
+
     def _seed_ledger(
         self, original_run_id: str, base: RunState, start: str, ctx: RunContext
     ) -> None:
@@ -913,7 +945,16 @@ class Graph:
             if record is None:  # pragma: no cover - a state naming a missing claim
                 continue
             claim = record.claim.model_copy(update={"run_id": ctx.run_id})
-            text = ctx.snapshots.get(claim.source_sha256)
+            try:
+                text = ctx.snapshots.get(claim.source_sha256)
+            except SnapshotNotFoundError as exc:
+                raise RunStateError(
+                    f"the replay cannot start at {start!r}: claim {claim_id} rests on "
+                    f"source {claim.source_id}, whose capture {claim.source_sha256} is "
+                    "not in the ledger (pruned or damaged). The evidence is gone, so "
+                    "the claim cannot be rebuilt; replay from an earlier node that "
+                    "fetches the page again, or keep the capture."
+                ) from exc
             ctx.ledger.add_claim(claim, snapshot_text=text, reuse=True)
             if seed_verdicts:
                 for version in record.versions:

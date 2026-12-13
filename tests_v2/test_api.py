@@ -189,15 +189,29 @@ def _terminal_event(client: TestClient, run_id: str) -> bool:
 def wait_manager(
     manager: RunManager, run_id: str, wanted: set[str], *, timeout: float = DEFAULT_TIMEOUT_S
 ) -> RunState:
+    """Wait for a status, and for the terminal event when the status is terminal.
+
+    The engine saves the final state row before it appends the terminal event
+    (``_finish`` does both in that order). A reader that stops at the state can
+    therefore see ``failed`` while the trace still ends on ``phase.finished``,
+    which a loaded run on this PC did on 2026-12-13. Waiting for the event is
+    waiting for the run to finish writing.
+    """
     deadline = time.monotonic() + timeout
     last: str | None = None
     while time.monotonic() < deadline:
         state = manager.state(run_id)
         last = state.status
         if state.status in wanted:
-            return state
+            if state.status == "interrupted" or _manager_terminal_event(manager, run_id):
+                return state
         time.sleep(0.05)
     raise AssertionError(f"run {run_id} never reached {sorted(wanted)}; last status {last}")
+
+
+def _manager_terminal_event(manager: RunManager, run_id: str) -> bool:
+    events = list(manager.trace.read(run_id))
+    return bool(events) and events[-1].kind in TERMINAL_KINDS
 
 
 def parse_sse(body: str) -> list[dict[str, Any]]:

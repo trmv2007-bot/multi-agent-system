@@ -159,6 +159,44 @@ def test_no_static_file_is_orphaned() -> None:
     assert on_disk == referenced, f"unreferenced assets: {sorted(on_disk - referenced)}"
 
 
+def test_every_event_a_view_handles_is_subscribed_to() -> None:
+    """A handler for a kind the stream never subscribes to is dead code.
+
+    EventSource dispatches named events; a frame whose ``event:`` is not one of
+    ``KINDS`` is dropped by the browser before ``onFrame`` can advance the seq.
+    """
+    stream = (DASHBOARD_DIR / "stream.js").read_text(encoding="utf-8")
+    block = re.search(r"const KINDS = \[(.*?)\];", stream, re.S)
+    assert block is not None, "stream.js has no KINDS list"
+    subscribed = set(re.findall(r'"([a-z_.]+)"', block.group(1)))
+    handled: set[str] = set()
+    for name in ("app.js", "computers.js", "builds.js"):
+        text = (DASHBOARD_DIR / name).read_text(encoding="utf-8")
+        handled |= set(re.findall(r'case "([a-z_.]+)"', text))
+    assert handled, "the scan found no event handlers"
+    assert handled <= subscribed, f"handled but never subscribed: {sorted(handled - subscribed)}"
+
+
+def test_the_stream_subscribes_to_every_contract_kind() -> None:
+    """The full list, not only the kinds with a view: gaps are counted by seq.
+
+    A dropped frame does not advance ``lastSeq``, so the next subscribed frame
+    looks like a gap and the dashboard refetches the whole run. The computer run
+    did that on every action before its kinds were subscribed.
+    """
+    from mas.contracts import EVENT_KINDS
+
+    stream = (DASHBOARD_DIR / "stream.js").read_text(encoding="utf-8")
+    block = re.search(r"const KINDS = \[(.*?)\];", stream, re.S)
+    assert block is not None, "stream.js has no KINDS list"
+    subscribed = re.findall(r'"([a-z_.]+)"', block.group(1))
+    assert subscribed == list(EVENT_KINDS), (
+        f"stream.js and mas.contracts.EVENT_KINDS disagree: "
+        f"missing {sorted(set(EVENT_KINDS) - set(subscribed))}, "
+        f"extra {sorted(set(subscribed) - set(EVENT_KINDS))}"
+    )
+
+
 def test_the_page_needs_no_network_of_its_own() -> None:
     """No CDN, no remote font, no absolute URL as a script or stylesheet source."""
     for name in (

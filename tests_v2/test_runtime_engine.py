@@ -29,7 +29,7 @@ from mas.runtime.engine import (
     RunStateError,
     RunStore,
 )
-from mas.runtime.research import research_context
+from mas.runtime.research import research_context, research_graph
 from mas.runtime.state import RunState
 from mas.settings import Settings
 from mas.supervisor import Supervisor
@@ -293,3 +293,70 @@ def test_a_state_naming_another_run_is_refused(tmp_path: Path, stores: OpenStore
     ctx.store.create_run(state)
     with pytest.raises(RunStateError):
         asyncio.run(Graph([_Node("one", _Recorder())], ctx).run(state))  # type: ignore[list-item]
+
+
+def _stub_research_run(
+    settings: Settings, stores: OpenStores
+) -> tuple[TraceStore, RunStore, str, RunState]:
+    """One complete research run through the real graph, with the stub model."""
+    trace, store = stores(settings)
+    run_id = trace.start_run("research", "d" * 64)
+    state = RunState.new(
+        "How did Acme's cloud business perform in 2021?", mode="research", run_id=run_id
+    )
+    graph = research_graph(settings, trace=trace, store=store, run_id=run_id, max_sources=3)
+    return trace, store, run_id, asyncio.run(graph.run(state))
+
+
+def test_a_replay_with_a_missing_capture_fails_its_own_run_cleanly(
+    tmp_path: Path, stores: OpenStores
+) -> None:
+    """A pruned capture must stop a replay with a name, not leave a zombie run.
+
+    The replay creates its own run before it can fail. Seeding a claim whose
+    object is gone used to raise straight out, leaving a run marked ``running``
+    that no process would ever write. It now names the claim and closes its run.
+    """
+    settings = fixture_settings(tmp_path).model_copy(update={"provider": "stub"})
+    trace, store, run_id, final = _stub_research_run(settings, stores)
+    assert final.status == "succeeded"
+    claim = LedgerStore(settings.ledger_dir, run_id).records()[0].claim
+    object_path = Path(settings.ledger_dir) / "objects" / f"{claim.source_sha256}.txt"
+    assert object_path.is_file(), "the fixture run captured this claim's source"
+    object_path.unlink()
+
+    before = {row.run_id for row in store.list_runs(limit=1000)}
+    graph = research_graph(settings, trace=trace, store=store, run_id=run_id, max_sources=3)
+    with pytest.raises(RunStateError) as caught:
+        asyncio.run(graph.replay(run_id))
+    message = str(caught.value)
+    assert "not in the ledger" in message
+    assert claim.claim_id in message
+    assert claim.source_id in message
+
+    after = {row.run_id for row in store.list_runs(limit=1000)}
+    created = after - before
+    assert len(created) == 1, "the failed replay still created exactly its own run"
+    replay_id = created.pop()
+    replay_state = store.load_state(replay_id)
+    assert replay_state.status == "failed"
+    assert "not in the ledger" in (replay_state.error or "")
+    kinds = [event.kind for event in trace.read(replay_id)]
+    assert kinds.count("run.failed") == 1
+    assert kinds[-1] == "run.failed"
+
+
+def test_a_replay_of_a_stub_run_matches_its_claims_and_verdicts(
+    tmp_path: Path, stores: OpenStores
+) -> None:
+    """The replay path itself, not only its failure: same claims, same verdicts."""
+    settings = fixture_settings(tmp_path).model_copy(update={"provider": "stub"})
+    trace, store, run_id, final = _stub_research_run(settings, stores)
+    assert final.status == "succeeded"
+    graph = research_graph(settings, trace=trace, store=store, run_id=run_id, max_sources=3)
+    report = asyncio.run(graph.replay(run_id))
+    assert report.ok, report.detail
+    assert report.status == "matched"
+    assert report.claims_total == report.claims_matched > 0
+    assert report.verdicts_total == report.verdicts_matched > 0
+    assert store.load_state(report.run_id).status == "succeeded"

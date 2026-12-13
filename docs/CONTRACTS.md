@@ -1722,7 +1722,10 @@ is live.
 (SAPI on Windows). Both imports are guarded inside the functions that need them,
 both endpoints answer ``501 voice_unavailable`` with a message naming
 ``[voice]`` when the extra is absent, and the API starts and serves every other
-route without it. The multipart body is parsed with the standard library's
+route without it. A clip that cannot be decoded, contains no words, or is over
+the module's cap is a request problem on a working service, and answers
+``422 invalid_request`` with the reason instead of claiming speech is missing.
+The multipart body is parsed with the standard library's
 ``email`` parser on purpose: ``python-multipart`` is a FastAPI extra, and adding
 it to core to accept an upload would be a dependency the voice feature was not
 allowed to add. Audio is bounded by the API's body cap as well as the module's

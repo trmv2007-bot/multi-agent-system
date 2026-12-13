@@ -340,6 +340,20 @@ async def _audio_part(request: Request) -> tuple[bytes, str]:
     )
 
 
+def _voice_error(exc: VoiceUnavailable) -> ApiError:
+    """Map a voice refusal to the honest status: bad input is not "unavailable".
+
+    ``VoiceUnavailable`` covers two different things. A missing optional extra
+    (or a SAPI failure) means speech cannot run here, and is a 501 with
+    ``voice_unavailable``. An unusable upload - undecodable audio, no words, too
+    long - is a request problem on a working service, and is a 422 instead of
+    claiming the feature does not exist.
+    """
+    if exc.kind == "input":
+        return ApiError(exc.message, kind="invalid_request", status_code=422)
+    return ApiError(exc.message, kind="voice_unavailable", status_code=501)
+
+
 def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no branching
     router = APIRouter()
 
@@ -600,7 +614,7 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
         try:
             text = await transcribe(audio, filename, settings=settings)
         except VoiceUnavailable as exc:
-            raise ApiError(exc.message, kind="voice_unavailable", status_code=501) from exc
+            raise _voice_error(exc) from exc
         return {"text": text, "chars": len(text), "filename": filename}
 
     @router.post("/voice/speak")
@@ -610,7 +624,7 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
         try:
             data = await asyncio.to_thread(synthesize, payload.text, settings=settings)
         except VoiceUnavailable as exc:
-            raise ApiError(exc.message, kind="voice_unavailable", status_code=501) from exc
+            raise _voice_error(exc) from exc
         return Response(
             content=data,
             media_type="audio/wav",
