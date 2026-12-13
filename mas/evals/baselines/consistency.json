@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite": "consistency",
-  "generated_at": "2026-12-12T05:16:16.527938Z",
+  "generated_at": "2026-12-13T05:34:03.249795Z",
   "cases": {
     "consistency.signatures_shapes": {
       "status": "pass",
@@ -353,8 +353,9 @@
     "consistency.audit_q1_unquoted_dates": {
       "status": "pass",
       "checks": {
-        "two_flags": "pass",
+        "one_flag": "pass",
         "flag_kind": "pass",
+        "directive_stripped": "pass",
         "line_appended": "pass",
         "answer_kept": "pass"
       }
@@ -362,7 +363,7 @@
     "consistency.audit_q4_table_periods": {
       "status": "pass",
       "checks": {
-        "two_flags": "pass",
+        "one_flag": "pass",
         "flag_kind": "pass",
         "line_appended": "pass",
         "net_income_kept": "pass"
@@ -450,6 +451,45 @@
         "degraded": "pass",
         "no_cause": "pass",
         "summary_clean": "pass"
+      }
+    },
+    "consistency.audit_q1_period_stated": {
+      "status": "pass",
+      "checks": {
+        "no_period_flags": "pass",
+        "date_kept": "pass",
+        "three_citations": "pass",
+        "not_longer": "pass"
+      }
+    },
+    "consistency.audit_q1_decision_over_directive": {
+      "status": "pass",
+      "checks": {
+        "directive_stripped": "pass",
+        "three_citations": "pass",
+        "no_unknown_marker": "pass",
+        "no_period_flags": "pass"
+      }
+    },
+    "consistency.audit_q1_period_repaired": {
+      "status": "pass",
+      "checks": {
+        "one_initial_flag": "pass",
+        "one_repair": "pass",
+        "no_flags_after": "pass",
+        "date_dropped": "pass",
+        "not_longer": "pass",
+        "two_calls": "pass"
+      }
+    },
+    "consistency.audit_q1_period_repair_rejected": {
+      "status": "pass",
+      "checks": {
+        "one_initial_flag": "pass",
+        "no_repair": "pass",
+        "flag_stays": "pass",
+        "disclosure": "pass",
+        "attempted": "pass"
       }
     }
   }

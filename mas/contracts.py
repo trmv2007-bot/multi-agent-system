@@ -672,6 +672,12 @@ class AnswerCompletenessPayload(_Payload):
     numeric_violations: list[str] = Field(default_factory=list)
     numeric_repairs: int = Field(default=0, ge=0)
     numeric_stripped: int = Field(default=0, ge=0)
+    # Phase 26 (additive): the period repair's outcome. ``period_flag_count`` is
+    # the final answer's flags, so zero after a successful repair is on the
+    # record; ``period_repairs`` is how many sentences the one call rewrote.
+    period_repairs: int = Field(default=0, ge=0)
+    period_flag_count: int = Field(default=0, ge=0)
+    period_repair_attempted: bool = False
 
 
 class BuildFilePayload(_Payload):

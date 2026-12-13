@@ -84,7 +84,7 @@ for a run no live writer holds and no terminal event closed. Section 15.
 | `search.shaped_retry.result` | `query`, `provider`, `state`, `results` | What the shaped retry itself returned. Additive in phase 19. |
 | `answer.delta` | `text` | A streaming chunk of the answer. |
 | `answer.final` | `text`, `claims`, `sources` | The answer, with the IDs of the claims and sources it uses. |
-| `answer.completeness` | `conclusion`, `cited`, `uncited`, `conflict_sentences`, `single_source`, `unresolved`, `appended` | How complete the answer is, decided in code (phase 14). `conclusion` is `resolved`, `unresolved` or empty when no disagreement was detected; `single_source` and `unresolved` carry claim and group IDs, and `appended` carries the lines code added verbatim. |
+| `answer.completeness` | `conclusion`, `cited`, `uncited`, `conflict_sentences`, `single_source`, `unresolved`, `appended`, `numeric_checked`, `numeric_violations`, `numeric_repairs`, `numeric_stripped`, `period_repairs`, `period_flag_count`, `period_repair_attempted` | How complete the answer is, decided in code (phase 14). `conclusion` is `resolved`, `unresolved` or empty when no disagreement was detected; `single_source` and `unresolved` carry claim and group IDs, and `appended` carries the lines code added verbatim. The numeric fields are phase 22's; the period fields are phase 26's: flags left in the final answer, sentences the one repair rewrote, and whether it was called. |
 | `build.file` | `path`, `change`, `bytes` | A file was written by build mode. `change` is `created` or `modified`. |
 | `build.check` | `name`, `ok`, `excerpt?`, `status?`, `reason?` | A deterministic check ran over a build. `status` is `passed`, `failed` or `skipped` (additive; absent means pass/fail by `ok`). A skipped check never counts as a pass. |
 | `build.plan` | `title`, `sections` | The planned page. Each section is `{name, heading, brief}`, ordered, at most eight. |
@@ -793,28 +793,76 @@ in phase 3; with no single-source figure and no conflict the answer text is
 byte-identical to the phase-3 one, which the `runtime.answer_baseline_unchanged`
 eval pins.
 
-**Periods the quote does not contain (phase 17, additive).** The phase-17 audit
-found the same shape in four real runs: a claim or a sentence carried a date
-that the quote behind the claim did not contain. The date was often correct —
-the document's header or a table heading said it — but a reader checking the
-quote alone could not see it. `CompletenessReport.period_flags` records it on
-`RunState.completeness`, on the API's completeness block and in the CLI's
-`completeness` row. There are two kinds:
+**Periods the quote does not contain (phase 17, rewritten in phase 26).** The
+phase-17 audit found the same shape in four real runs: a claim or a sentence
+carried a date that the quote behind the claim did not contain. The date was
+often correct — the document's header or a table heading said it — but a reader
+checking the quote alone could not see it. `CompletenessReport.period_flags`
+records it on `RunState.completeness`, on the API's completeness block and in
+the CLI's `completeness` row. The check is scoped to the answer sentence, the
+same unit the figure check uses:
 
 | kind | meaning |
 | --- | --- |
-| `claim_period_unquoted` | the claim's own text states a period its quote does not |
+| `claim_period_unquoted` | an answer sentence states a period that none of the claims it cites quotes, and a cited claim's own text states a period (the sentence is dating that claim from evidence that does not carry the date) |
 | `sentence_period_unclaimed` | the answer sentence dates a claim whose text and quote carry no period at all |
 
-The sentence kind is clause-scoped: a clause with its own period, or one that
-cites a claim whose text states a period, is left alone. When either kind fires,
-code appends one line after the existing lines: `One cited claim carries a
-period that its quote does not contain.` (or the plural with a count). The
-pass never rewrites the sentence, strips a citation or changes a verdict: the
-date may be in the document, and deleting a correct period would invent a
-different fact. The flag says what the quoted evidence establishes, and the
-evidence panel shows the full snapshot. `tests_v2/test_completeness.py` and
-three `consistency` eval cases pin the real Q1/Q2/Q4 claims and quotes.
+A sentence's period is supported when a claim the sentence cites quotes it, at
+equal or finer grain (`December 2024` is covered by `2024-12-09`), or when the
+cited claim's source states it in the document's own title or opening heading.
+The heading is quoted text, checked against the snapshot: a declared title is
+used only when it appears verbatim in the captured text, and a PDF with no
+usable title may use its opening heading block from that text (an HTML page's
+title must be in its body); a filename or URL is never evidence. Heading periods
+are filtered to years the claim's own text states, so a heading cannot
+introduce a period the claim does not frame. A claim's own paraphrase may add a
+period its quote lacks; that is a provenance gap in the extraction and is not,
+by itself, an answer overreach. It becomes one only when a sentence citing the
+claim states a period none of that sentence's cited quotes or headings
+contains. This is the same union-of-citations rule the figure check uses, and
+it is why a sentence that never states the date — Q4's `for the entire fiscal
+year` next to a quoted `FY2024` — is not flagged.
+
+When either kind fires, code appends one line after the existing lines: `One
+cited claim carries a period that its quote does not contain.` (or the plural
+with a count). The pass never rewrites the sentence, strips a citation or
+changes a verdict: the date may be in the document, and deleting a correct
+period would invent a different fact. The flag says what the quoted evidence
+establishes, and the evidence panel shows the full snapshot.
+
+**The writer is told the period its evidence carries (phase 26, additive).**
+Each claim line in the writer's prompt now ends with the periods its quote
+contains, the periods its source's own title or heading states (`heading
+period: …`, with the quoted heading in the line) and, when the claim's own text
+adds one, `text adds <period>`. Rule 6 of the system prompt says a stated
+period must come from the quote or recorded heading of a claim the sentence
+cites, and that a `text adds` period must be left out or supplied by another
+cited claim's evidence. The prompt also carries the quote's act —
+`quote: decision` or `quote: implementation` — and rule 7 says a sentence that
+states a decision cites the quote that carries the decision, not the directive
+that implements it. `mas/agents/writer.py` enforces the attachment rule
+narrowly: in a sentence that states a decision and says nothing about
+implementation, a cited implementation-only claim's marker is removed when
+another cited claim's quote carries the decision and the remaining citations
+still state every figure in the sentence. The removed ids are recorded in
+`Answer.attachment_stripped`; the claim and its quote are never changed.
+
+A draft that still states an unquoted period gets one bounded repair call
+(`mas/runtime/period_repair.py`, the same shape as the phase-22 numeric repair):
+it rewrites only the flagged sentences and is accepted only when it is one
+sentence, keeps every original marker, states no period its citations do not
+quote or whose source heading does not state (it may add a supported claim
+whose quote or heading carries the period), and does
+not make the answer's prose longer. A rejected repair leaves the sentence and
+the disclosure line as they were. `CompletenessReport.period_repairs` records
+the accepted pairs and `period_repair_attempted` says whether the call was made.
+
+`tests_v2/test_writer_periods.py` pins both rules and the repair on round 3's
+own Q1 claims and quotes; `consistency.audit_q1_period_stated`,
+`consistency.audit_q1_decision_over_directive`,
+`consistency.audit_q1_period_repaired` and
+`consistency.audit_q1_period_repair_rejected` are the eval cases.
+
 
 **Figures the quote does not state (phase 21, additive).** The round-2 audit
 found the writer changing a number: the IPCC quote says `internal variability

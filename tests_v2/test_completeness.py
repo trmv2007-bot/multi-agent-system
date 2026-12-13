@@ -433,12 +433,13 @@ def test_a_claim_period_absent_from_its_quote_is_flagged() -> None:
         [first, second],
     )
     flags = find_period_flags(answer, [first, second])
-    assert {flag.claim_id for flag in flags} == {first.claim_id, second.claim_id}
+    # The directive is the implementation, not the setting decision: the
+    # attachment rule removes its marker, leaving the statement as the claim
+    # the sentence dates -- and that claim's quote does not contain the date.
+    assert answer.attachment_stripped == [second.claim_id]
+    assert {flag.claim_id for flag in flags} == {first.claim_id}
     assert {flag.kind for flag in flags} == {"claim_period_unquoted"}
-    assert {tuple(flag.periods) for flag in flags} == {
-        ("2024-12",),
-        ("2024-12-19",),
-    }
+    assert {tuple(flag.periods) for flag in flags} == {("2024-12",)}
 
 
 def test_a_year_claim_is_covered_by_a_month_or_day_in_the_quote() -> None:

@@ -31,15 +31,26 @@ why the appended sentence says *figures* and never *statements*.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from mas.agents.writer import Answer, ConflictOutcome, SentenceClass, sentence_spans
+from mas.agents.writer import (
+    Answer,
+    ConflictOutcome,
+    SentenceClass,
+    SentenceRecord,
+    sentence_spans,
+)
 from mas.ledger.models import Claim, ConflictRecord
 from mas.runtime.consistency import parse_signature
-from mas.runtime.periods import clause_spans, period_tokens
+from mas.runtime.periods import (
+    claim_periods,
+    clause_spans,
+    period_covered,
+    period_tokens,
+)
 from mas.runtime.quantities import (
     evidence_values,
     missing_numerals,
@@ -63,9 +74,6 @@ claims cited: the answer showed both sides. ``unresolved`` means at least one
 group was omitted, one-sided, or lost its citations to the strip rule. Neither
 value says which side is right; there is no such value.
 """
-
-_YEAR_TOKEN_LEN: Final = 4
-_MONTH_TOKEN_LEN: Final = 7
 
 _NUMBER_WORDS: Final[dict[int, str]] = {
     0: "No",
@@ -99,13 +107,15 @@ class UnresolvedGroup(BaseModel):
 
 
 class PeriodFlag(BaseModel):
-    """One period attributed to a claim that its quote does not contain.
+    """One period the answer states that its cited quotes do not contain.
 
-    ``claim_period_unquoted`` means the claim's own text states a date the quote
-    behind it does not. ``sentence_period_unclaimed`` means the answer sentence
-    dates a claim whose text and quote carry no period at all. Neither kind says
-    the date is wrong: the date is often in the document header, which the quote
-    is not. It says the quoted evidence alone does not establish it.
+    ``claim_period_unquoted`` means an answer sentence states a period that none
+    of the claims it cites quotes, and a cited claim's own text states a period
+    (so the sentence is dating that claim from evidence that does not carry the
+    date). ``sentence_period_unclaimed`` means the sentence dates a claim whose
+    text and quote carry no period at all. Neither kind says the date is wrong:
+    the date is often in the document header, which the quote is not. It says
+    the quoted evidence alone does not establish it.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -116,6 +126,8 @@ class PeriodFlag(BaseModel):
     periods: list[str] = Field(default_factory=list)
     claim_text: str = ""
     quote: str = ""
+    sentence: str = ""
+    """The answer sentence that states the period, as the writer left it."""
 
 
 class QuantityFlag(BaseModel):
@@ -173,6 +185,24 @@ class NumericStrip(BaseModel):
     value: str = ""
     sentence: str = ""
     reason: str = "uncited_numeric_violation"
+
+
+class PeriodRepair(BaseModel):
+    """One sentence the period pass rewrote, before and after.
+
+    The pair is kept so a reader can see what changed without re-running the
+    model. ``periods`` are the unwritten periods the first sentence stated; the
+    replacement either cites a claim whose quote carries them or leaves them
+    out. The record is not a verdict: a repaired answer is a valid answer, but a
+    run that needs the repair is a writer that did not follow the prompt.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    sentence_index: int = Field(ge=1)
+    before: str = ""
+    after: str = ""
+    periods: list[str] = Field(default_factory=list)
 
 
 class FidelityReport(BaseModel):
@@ -252,6 +282,10 @@ class CompletenessReport(BaseModel):
     """Sentences whose citations were removed after the repair failed."""
     numeric_checked: int = Field(default=0, ge=0)
     """Numerals compared against their evidence, zero-violation runs included."""
+    period_repairs: list[PeriodRepair] = Field(default_factory=list)
+    """Sentences the one period repair call fixed."""
+    period_repair_attempted: bool = False
+    """Whether a period flag existed and the one repair call was made."""
     appended: list[str] = Field(default_factory=list)
     """The lines code added at the end of the answer, in the order added."""
 
@@ -383,75 +417,165 @@ def unresolved_line(groups: Sequence[UnresolvedGroup]) -> str:
     )
 
 
-def find_period_flags(
-    answer: Answer, claims: Sequence[Claim]
-) -> list[PeriodFlag]:
-    """Every cited claim whose period the quoted evidence does not contain.
+def _claim_evidence(
+    claim: Claim, headings: Mapping[str, Sequence[str]]
+) -> tuple[str, ...]:
+    """The periods this claim's quote or its source's heading establishes."""
+    return claim_periods(
+        claim.text, claim.quote, heading=headings.get(claim.source_id, ())
+    ).evidence
 
-    Two checks, because the audit found the defect in two shapes: a claim's own
-    text states a date its quote lacks, or the answer sentence dates a claim
-    whose text and quote carry no period at all. The sentence check is
-    clause-scoped; a clause that carries its own period, or cites any claim whose
-    text states one, is left alone.
+
+def find_period_flags(
+    answer: Answer,
+    claims: Sequence[Claim],
+    headings: Mapping[str, Sequence[str]] | None = None,
+) -> list[PeriodFlag]:
+    """Every period the answer states that its cited quotes do not contain.
+
+    Two checks, both scoped to what the answer actually states. The sentence is
+    the assertion unit, as it is for the figure check: a part's period is
+    supported when a claim the sentence cites quotes it, and a claim's own
+    paraphrase may add a period the quote lacks without the answer inheriting
+    it. The first check fires when a sentence states a period that none of its
+    cited quotes contains and a cited claim's text states it; the second when
+    the sentence dates a claim whose text and quote carry no period at all.
     """
     by_id = {claim.claim_id: claim for claim in claims}
+    heading_by_source = headings or {}
     cited = [claim_id for claim_id in answer.cited_claim_ids if claim_id in by_id]
-    sentence_of: dict[str, int] = {}
-    for sentence in answer.sentences:
-        for marker in sentence.markers:
-            sentence_of.setdefault(marker, sentence.index)
+    spans = sentence_spans(answer.text)[: len(answer.sentences)]
+    tokens_by_sentence: dict[int, set[str]] = {}
+    quoted_by_sentence: dict[int, set[str]] = {}
+    text_by_sentence: dict[int, str] = {}
+    for record, (start, end) in zip(answer.sentences, spans):
+        markers = [marker for marker in record.markers if marker in by_id]
+        sentence_text = answer.text[start:end]
+        text_by_sentence[record.index] = sentence_text
+        tokens_by_sentence[record.index] = period_tokens(sentence_text)
+        quoted_by_sentence[record.index] = set().union(
+            *(_claim_evidence(by_id[marker], heading_by_source) for marker in markers)
+        ) if markers else set()
 
-    flags, flagged = _claim_period_flags(cited, by_id, sentence_of)
-    flags.extend(_sentence_period_flags(answer, by_id, flagged))
+    flags, flagged = _claim_period_flags(
+        cited, by_id, answer.sentences, tokens_by_sentence, quoted_by_sentence,
+        text_by_sentence, heading_by_source,
+    )
+    flags.extend(
+        _undated_sentence_flags(
+            answer, by_id, tokens_by_sentence, flagged, heading_by_source
+        )
+    )
+    flags.extend(_sentence_period_flags(answer, by_id, flagged, heading_by_source))
     return flags
 
 
-def _period_covered(token: str, quoted: set[str]) -> bool:
-    """True when the quote's periods establish this one, at equal or finer grain.
+def _undated_sentence_flags(
+    answer: Answer,
+    by_id: dict[str, Claim],
+    tokens_by_sentence: dict[int, set[str]],
+    flagged: set[str],
+    headings: Mapping[str, Sequence[str]],
+) -> list[PeriodFlag]:
+    """A sentence states a period that none of its wholly undated claims quotes.
 
-    A claim that says ``2024`` is supported by a quote that says
-    ``December 2024``; a claim that says ``December 2024`` is supported by a
-    quote that says ``2024-12-09``. The reverse is not true: a year does not
-    establish a month, and a month does not establish a day.
+    The clause check below catches a date that bleeds onto an undated claim in
+    a neighbouring clause. This check catches the same defect in one clause:
+    the whole sentence is dated and every claim it cites carries no period at
+    all. A sentence that cites any claim with a period is left to the
+    claim-level check, which names the period the quote lacks.
     """
-    if token in quoted:
-        return True
-    if len(token) == _YEAR_TOKEN_LEN:
-        return any(item.startswith(f"{token}-") for item in quoted)
-    if len(token) == _MONTH_TOKEN_LEN and not token.endswith(("Q1", "Q2", "Q3", "Q4")):
-        return any(item.startswith(f"{token}-") for item in quoted)
-    return False
+    flags: list[PeriodFlag] = []
+    spans = sentence_spans(answer.text)[: len(answer.sentences)]
+    for record, (start, end) in zip(answer.sentences, spans):
+        markers = [marker for marker in record.markers if marker in by_id]
+        if not markers:
+            continue
+        claims = [by_id[marker] for marker in markers]
+        if any(
+            period_tokens(claim.text) or _claim_evidence(claim, headings)
+            for claim in claims
+        ):
+            continue
+        periods = tokens_by_sentence.get(record.index, set())
+        if not periods:
+            continue
+        sentence_text = answer.text[start:end]
+        for marker in markers:
+            if marker in flagged:
+                continue
+            flags.append(
+                PeriodFlag(
+                    claim_id=marker,
+                    sentence_index=record.index,
+                    kind="sentence_period_unclaimed",
+                    periods=sorted(periods),
+                    claim_text=by_id[marker].text,
+                    quote=by_id[marker].quote,
+                    sentence=sentence_text,
+                )
+            )
+            flagged.add(marker)
+    return flags
 
 
-def _claim_period_flags(
+def _claim_period_flags(  # noqa: PLR0913, PLR0917 - one argument per sentence fact
     cited: Sequence[str],
     by_id: dict[str, Claim],
-    sentence_of: dict[str, int],
+    sentences: Sequence[SentenceRecord],
+    tokens_by_sentence: dict[int, set[str]],
+    quoted_by_sentence: dict[int, set[str]],
+    text_by_sentence: dict[int, str],
+    headings: Mapping[str, Sequence[str]],
 ) -> tuple[list[PeriodFlag], set[str]]:
-    """The cited claims whose own text states a period their quote does not."""
+    """The cited claims whose own period the answer states without a quote.
+
+    A claim's text may add a period its quote lacks; that is a provenance gap
+    in the extraction, not automatically an overreach in the answer. It becomes
+    an answer defect when a sentence citing the claim states a period none of
+    that sentence's cited quotes contains: the sentence is then dating the
+    claim from evidence that does not carry the date. A sentence that never
+    states the period (Q4's ``for the entire fiscal year`` followed by a quoted
+    ``FY2024``) is left alone.
+    """
     flags: list[PeriodFlag] = []
     flagged: set[str] = set()
+    sentences_of: dict[str, list[int]] = {}
+    for sentence in sentences:
+        for marker in sentence.markers:
+            if marker in by_id:
+                sentences_of.setdefault(marker, []).append(sentence.index)
     for claim_id in cited:
         claim = by_id[claim_id]
-        quoted = period_tokens(claim.quote)
+        quoted = set(_claim_evidence(claim, headings))
         missing = sorted(
             token
             for token in period_tokens(claim.text)
-            if not _period_covered(token, quoted)
+            if not period_covered(token, quoted)
         )
         if not missing:
             continue
-        flags.append(
-            PeriodFlag(
-                claim_id=claim_id,
-                sentence_index=sentence_of.get(claim_id, 0),
-                kind="claim_period_unquoted",
-                periods=missing,
-                claim_text=claim.text,
-                quote=claim.quote,
+        for index in sentences_of.get(claim_id, []):
+            stated = tokens_by_sentence.get(index, set())
+            if not stated:
+                continue
+            quoted_here = quoted_by_sentence.get(index, set())
+            uncovered = [token for token in stated if not period_covered(token, quoted_here)]
+            if not uncovered:
+                continue
+            flags.append(
+                PeriodFlag(
+                    claim_id=claim_id,
+                    sentence_index=index,
+                    kind="claim_period_unquoted",
+                    periods=missing,
+                    claim_text=claim.text,
+                    quote=claim.quote,
+                    sentence=text_by_sentence.get(index, ""),
+                )
             )
-        )
-        flagged.add(claim_id)
+            flagged.add(claim_id)
+            break
     return flags, flagged
 
 
@@ -459,6 +583,7 @@ def _sentence_period_flags(
     answer: Answer,
     by_id: dict[str, Claim],
     flagged: set[str],
+    headings: Mapping[str, Sequence[str]],
 ) -> list[PeriodFlag]:
     """The cited claims an answer clause dates although their quote has none."""
     flags: list[PeriodFlag] = []
@@ -491,6 +616,7 @@ def _sentence_period_flags(
                         periods=sorted(sentence_periods),
                         claim_text=claim.text,
                         quote=claim.quote,
+                        sentence=sentence_text,
                     )
                 )
                 flagged.add(marker)
@@ -547,11 +673,15 @@ def quantity_line(count: int) -> str:
     return f"{_number(count)} cited figures do not appear in the quotes behind them."
 
 
-def complete_answer(
+def complete_answer(  # noqa: PLR0913 - the run's own records are explicit
     answer: Answer,
     claims: Sequence[Claim],
     conflicts: Sequence[ConflictRecord] = (),
     fidelity: FidelityReport | None = None,
+    period_repairs: Sequence[PeriodRepair] = (),
+    *,
+    period_repair_attempted: bool = False,
+    headings: Mapping[str, Sequence[str]] | None = None,
 ) -> tuple[Answer, CompletenessReport]:
     """Classify the answer, append the honest lines, and return the record.
 
@@ -574,7 +704,7 @@ def complete_answer(
     conflicted = [claim_id for claim_id in cited if corroboration.get(claim_id) == "conflict"]
     unresolved = unresolved_groups(conflicts, cited, answer.conflicts)
     conclusion = conclusion_of(unresolved, conflicts)
-    periods = find_period_flags(answer, claims)
+    periods = find_period_flags(answer, claims, headings)
     quantities = find_quantity_flags(answer, claims)
 
     appended: list[str] = []
@@ -615,6 +745,8 @@ def complete_answer(
         numeric_repairs=list(fidelity.repairs) if fidelity else [],
         numeric_stripped=list(fidelity.stripped) if fidelity else [],
         numeric_checked=fidelity.checked_numerals if fidelity else 0,
+        period_repairs=list(period_repairs),
+        period_repair_attempted=period_repair_attempted,
         appended=appended,
     )
     if appended:
@@ -663,6 +795,7 @@ __all__ = [
     "NumericRepair",
     "NumericStrip",
     "PeriodFlag",
+    "PeriodRepair",
     "QuantityFlag",
     "UnresolvedGroup",
     "assess_corroboration",

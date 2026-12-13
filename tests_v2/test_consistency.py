@@ -430,13 +430,16 @@ def acme_conflict() -> ConflictRecord:
     return conflict_for([ACME, OTHER])
 
 
-def test_without_conflicts_the_prompt_is_unchanged() -> None:
+def test_without_conflicts_the_prompt_has_no_conflict_block() -> None:
     system, user = writer_prompt("How did Acme do?", [ACME], [])
     assert "Sources disagree" not in user
     assert "Cross-source disagreements" not in system
     assert user.endswith("It must end with a citation on every factual sentence.")
-    assert "1." in system and "5." in system
-    assert "6." not in system
+    # Phase 26 added the period and attachment rules to every write; the
+    # conflict rules exist only when there is a disagreement.
+    assert "1." in system and "7." in system
+    assert "8." not in system
+    assert "Each claim line ends with the periods its quote contains" in system
 
 
 def test_with_conflicts_the_prompt_names_both_values_and_sources() -> None:
