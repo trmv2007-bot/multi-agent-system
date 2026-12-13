@@ -20,6 +20,17 @@
 
 export const TERMINAL_KINDS = new Set(["run.finished", "run.failed", "run.cancelled"]);
 
+/* Every kind in ``mas.contracts.EVENT_KINDS``, in that order.
+ *
+ * This is not a filter for the views: ``applyEvent`` has no case for many of
+ * these and simply ignores them. It is the client's seq bookkeeping.
+ * ``EventSource`` dispatches named events, so a kind with no listener is
+ * dropped before ``onFrame`` can advance ``lastSeq``; the next subscribed event
+ * then looks like a gap and the app refetches the whole run. A list missing a
+ * kind is a false gap every time a run emits it (the computer kinds were
+ * missing, and every computer-only stretch refetched the run).
+ * ``tests_v2/test_dashboard.py`` pins this list to the contract.
+ */
 const KINDS = [
   "run.started",
   "run.finished",
@@ -31,13 +42,34 @@ const KINDS = [
   "model.response",
   "model.retry",
   "model.failure",
+  "model.skip",
   "tool.call",
   "tool.result",
   "source.captured",
+  "source.analysed",
+  "source.unanalysed",
+  "source.reused",
+  "source.cache_missed",
+  "source.fetch_retry",
+  "cache.bypassed",
   "claim.extracted",
+  "claims.reused",
+  "extraction.retried",
   "claim.verdict",
+  "claim.conflict",
+  "breadth.query",
+  "breadth.result",
+  "search.fallback",
+  "search.provider",
+  "search.unavailable",
+  "search.health",
+  "search.retry",
+  "plan.queries",
+  "search.shaped_retry",
+  "search.shaped_retry.result",
   "answer.delta",
   "answer.final",
+  "answer.completeness",
   "build.file",
   "build.check",
   "build.plan",
@@ -45,6 +77,11 @@ const KINDS = [
   "build.fix",
   "build.finish",
   "progress",
+  "computer.capture",
+  "computer.decision",
+  "action.requested",
+  "action.completed",
+  "computer.finish",
   "replay.started",
   "replay.finished",
 ];

@@ -157,14 +157,26 @@ def forget_model() -> None:
 def _transcribe_file(path: str, settings: Settings, *, importer: Importer | None) -> str:
     model = _load_model(settings, importer=importer)
     language = settings.voice.language or None
-    segments, _info = model.transcribe(
-        path,
-        language=language,
-        beam_size=5,
-        vad_filter=True,
-        condition_on_previous_text=False,
-    )
-    return clean_transcript(" ".join(str(segment.text).strip() for segment in segments))
+    try:
+        segments, _info = model.transcribe(
+            path,
+            language=language,
+            beam_size=5,
+            vad_filter=True,
+            condition_on_previous_text=False,
+        )
+        # ``segments`` is lazy: the decoder runs while it is consumed, so the
+        # join belongs inside the guard as much as the call does.
+        return clean_transcript(" ".join(str(segment.text).strip() for segment in segments))
+    except VoiceUnavailable:
+        raise
+    except Exception as error:
+        # An undecodable upload used to escape as a decoder exception and reach
+        # the API as a bare 500. It is an input problem, and it says so.
+        raise VoiceUnavailable(
+            "input",
+            f"the clip could not be decoded as audio ({type(error).__name__})",
+        ) from error
 
 
 async def transcribe(
