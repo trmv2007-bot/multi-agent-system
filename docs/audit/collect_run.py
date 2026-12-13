@@ -155,6 +155,9 @@ def collect(
                 "stripped_citations": (
                     answer.stripped_citations if answer is not None else 0
                 ),
+                "attachment_stripped": (
+                    list(answer.attachment_stripped) if answer is not None else []
+                ),
                 "sentences": sentences,
                 "appended": answer.appended if answer is not None else [],
                 "reason": answer.reason if answer is not None else None,

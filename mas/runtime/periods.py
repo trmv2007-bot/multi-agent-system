@@ -17,6 +17,7 @@ claim's period the quote does not contain, and let the reader open the source.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from typing import Final
 
 _MONTHS: Final[dict[str, int]] = {
@@ -61,6 +62,11 @@ _QUARTER_WORD: Final = re.compile(
 _YEAR: Final = re.compile(r"\b((?:19|20)\d{2})\b")
 _TWO_DIGIT_YEAR: Final = 100
 _CENTURY: Final = 2000
+_YEAR_TOKEN_LEN: Final = 4
+"""Length of the ``YYYY`` normalised form."""
+_MONTH_TOKEN_LEN: Final = 7
+"""Length of the ``YYYY-MM`` normalised form; a quarter is also seven, so the
+suffix is checked as well."""
 
 _QUARTER_ORDINALS: Final[dict[str, int]] = {
     "first": 1,
@@ -162,3 +168,94 @@ def clause_spans(text: str) -> list[tuple[int, int]]:
     if start < len(text):
         spans.append((start, len(text)))
     return spans
+
+
+_MONTH_NAMES: Final[dict[int, str]] = {
+    value: name.capitalize() for name, value in _MONTHS.items() if name != "sept"
+}
+_MONTH_NAMES[9] = "September"
+
+
+def period_label(token: str) -> str:
+    """One normalised period in the words a person reads.
+
+    ``2024-12-09`` becomes ``December 9, 2024``, ``2024-12`` becomes
+    ``December 2024``, ``2024-Q2`` becomes ``Q2 2024`` and ``2024`` stays a
+    year. An unknown shape is returned exactly as it is: a label is a display,
+    never a new fact.
+    """
+    iso = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", token)
+    if iso is not None:
+        year, month_number, day = (int(part) for part in iso.groups())
+        return f"{_MONTH_NAMES.get(month_number, month_number)} {day}, {year}"
+    month = re.fullmatch(r"(\d{4})-(\d{2})", token)
+    if month is not None:
+        year, month_number = (int(part) for part in month.groups())
+        return f"{_MONTH_NAMES.get(month_number, month_number)} {year}"
+    quarter = re.fullmatch(r"(\d{4})-Q([1-4])", token)
+    if quarter is not None:
+        return f"Q{quarter.group(2)} {quarter.group(1)}"
+    return token
+
+
+def period_labels(tokens: tuple[str, ...] | list[str] | set[str]) -> str:
+    """Several normalised periods as one comma-separated display string."""
+    return ", ".join(period_label(token) for token in tokens)
+
+
+def period_covered(token: str, quoted: set[str]) -> bool:
+    """True when the quoted periods establish this one, at equal or finer grain.
+
+    A claim that says ``2024`` is supported by a quote that says
+    ``December 2024``; a claim that says ``December 2024`` is supported by a
+    quote that says ``2024-12-09``. The reverse is not true: a year does not
+    establish a month, and a month does not establish a day.
+    """
+    if token in quoted:
+        return True
+    if len(token) == _YEAR_TOKEN_LEN:
+        return any(item.startswith(f"{token}-") for item in quoted)
+    if len(token) == _MONTH_TOKEN_LEN and not token.endswith(("Q1", "Q2", "Q3", "Q4")):
+        return any(item.startswith(f"{token}-") for item in quoted)
+    return False
+
+
+@dataclass(frozen=True, slots=True)
+class ClaimPeriods:
+    """What a claim's quote establishes and what its own words add.
+
+    ``quoted`` are the periods the verbatim quote states; ``unquoted`` are the
+    periods the claim's paraphrase states that the quote does not. The second
+    list is the provenance gap phase 17 disclosed and phase 26 asks the writer
+    to stop writing past: the writer may use the claim's content, but it must
+    not present an unquoted date as the quote's.
+    """
+
+    quoted: tuple[str, ...] = ()
+    unquoted: tuple[str, ...] = ()
+
+    @property
+    def quoted_label(self) -> str:
+        return period_labels(self.quoted) if self.quoted else "none"
+
+    @property
+    def unquoted_label(self) -> str:
+        return period_labels(self.unquoted) if self.unquoted else "none"
+
+    @property
+    def note(self) -> str:
+        """The one fragment the writer's claim line carries."""
+        parts = [f"quote period: {self.quoted_label}"]
+        if self.unquoted:
+            parts.append(f"text adds {self.unquoted_label}")
+        return "; ".join(parts)
+
+
+def claim_periods(text: str, quote: str) -> ClaimPeriods:
+    """The quoted and unquoted periods of one claim, normalised."""
+    quoted = period_tokens(quote)
+    unquoted = tuple(
+        sorted(token for token in period_tokens(text) if not period_covered(token, quoted))
+    )
+    return ClaimPeriods(quoted=tuple(sorted(quoted)), unquoted=unquoted)
+

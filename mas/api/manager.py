@@ -297,6 +297,10 @@ def _completeness_summary(state: RunState) -> dict[str, Any]:
         "conflicted": list(report.conflicted),
         "unresolved": [group.model_dump(mode="json") for group in report.unresolved],
         "period_flags": [flag.model_dump(mode="json") for flag in report.period_flags],
+        "period_repairs": [
+            record.model_dump(mode="json") for record in report.period_repairs
+        ],
+        "period_repair_attempted": report.period_repair_attempted,
         "quantity_flags": [flag.model_dump(mode="json") for flag in report.quantity_flags],
         "appended": list(report.appended),
         "line": report.line,

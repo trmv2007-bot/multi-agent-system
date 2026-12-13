@@ -66,6 +66,7 @@ from mas.runtime.consistency import (
 from mas.runtime.degraded import refresh_degraded
 from mas.runtime.engine import Graph, Node, NodeResult, RunContext, RunStore
 from mas.runtime.fidelity import enforce_numeric_fidelity, make_numeric_repairer
+from mas.runtime.period_repair import make_period_repairer, repair_periods
 from mas.runtime.queries import (
     MAX_QUERY_CHARS,
     MAX_QUERY_WORDS,
@@ -856,7 +857,12 @@ class WriteNode:
     async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
         supported = ctx.ledger.supported_claims()
         sources = [
-            WriterSource(source_id=item.source_id, url=item.url, final_url=item.final_url)
+            WriterSource(
+                source_id=item.source_id,
+                url=item.url,
+                final_url=item.final_url,
+                title=item.title,
+            )
             for item in state.sources
             if item.ok
         ]
@@ -881,11 +887,33 @@ class WriteNode:
             repair=make_numeric_repairer(ctx.agent(), supported, question=state.question),
         )
         state.fidelity = fidelity
-        answer, report = complete_answer(repaired, supported, state.conflicts, fidelity=fidelity)
+        repaired, period_repairs, period_repair_attempted = repair_periods(
+            repaired,
+            supported,
+            repair=make_period_repairer(ctx.agent(), supported, question=state.question),
+        )
+        answer, report = complete_answer(
+            repaired,
+            supported,
+            state.conflicts,
+            fidelity=fidelity,
+            period_repairs=period_repairs,
+            period_repair_attempted=period_repair_attempted,
+        )
         state.answer = answer
         state.completeness = report
         state.conclusion = report.conclusion or ""
         state.counters.conflict_violations = answer.conflict_violations
+        if period_repairs:
+            state.note(
+                f"answer: {len(period_repairs)} sentence(s) stated a period no cited quote "
+                "contained; the one period repair rewrote them"
+            )
+        elif period_repair_attempted:
+            state.note(
+                "answer: a period flag remained and the one period repair did not settle "
+                "it; the disclosure line stays"
+            )
         if report.numeric_violations:
             state.note(
                 f"answer: {len(report.numeric_violations)} cited figure(s) did not appear "
@@ -918,6 +946,9 @@ class WriteNode:
                 "numeric_violations": [flag.value for flag in report.numeric_violations],
                 "numeric_repairs": len(report.numeric_repairs),
                 "numeric_stripped": len(report.numeric_stripped),
+                "period_repairs": len(report.period_repairs),
+                "period_flag_count": len(report.period_flags),
+                "period_repair_attempted": report.period_repair_attempted,
             },
         )
         refresh_degraded(state)

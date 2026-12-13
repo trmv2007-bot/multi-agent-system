@@ -52,6 +52,7 @@ from mas.runtime.breadth import select_breadth_targets, target_outcomes
 from mas.runtime.cli import status_line
 from mas.runtime.completeness import (
     complete_answer,
+    find_period_flags,
     find_quantity_flags,
     period_line,
     quantity_line,
@@ -68,6 +69,7 @@ from mas.runtime.consistency import (
 )
 from mas.runtime.engine import RunContext, RunStore
 from mas.runtime.fidelity import enforce_numeric_fidelity, make_numeric_repairer
+from mas.runtime.period_repair import make_period_repairer, repair_periods
 from mas.runtime.research import ConsistencyNode, FinishNode
 from mas.runtime.state import RunState
 from mas.settings import load_settings
@@ -702,6 +704,41 @@ def _scene_qualitative_writer(
     }
 
 
+def _scene_period(fixture: _Fixture, spec: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The writer, then phase 26's one period repair and the completeness pass.
+
+    Both the writer and the repair use the ``write`` role, so a case scripts
+    them in order: the draft first, the repair second.
+    """
+    conflicts = detect_conflicts(fixture.claims, label=_labels(spec))
+    sources = [_writer_source(snapshot, key) for key, snapshot in fixture.sources.items()]
+    question = str(spec.get("question", "What does the evidence say?"))
+    answer = write_answer(fixture.ctx, question, fixture.claims, sources, conflicts=conflicts)
+    initial = find_period_flags(answer, fixture.claims)
+    repair = make_period_repairer(fixture.ctx, fixture.claims, question=question)
+    final, repairs, attempted = repair_periods(answer, fixture.claims, repair=repair)
+    completed, report = complete_answer(
+        final,
+        fixture.claims,
+        conflicts,
+        period_repairs=repairs,
+        period_repair_attempted=attempted,
+    )
+    return {
+        "draft_text": answer.text,
+        "draft_words": answer.word_count,
+        "initial_flags": [flag.model_dump(mode="json") for flag in initial],
+        "initial_flag_count": len(initial),
+        "repairs": [record.model_dump(mode="json") for record in repairs],
+        "report": report.model_dump(mode="json"),
+        "text": completed.text,
+        "word_count": completed.word_count,
+        "appended": report.appended,
+        "write_calls": len(fixture.supervisor.prompts_for("write")),
+        "prompts": fixture.supervisor.prompts_for("write"),
+    }
+
+
 def _scene_numeric(
     fixture: _Fixture, spec: Mapping[str, Any]
 ) -> Mapping[str, Any]:
@@ -750,6 +787,7 @@ _SCENARIOS: Final[dict[str, Callable[[_Fixture, Mapping[str, Any]], Mapping[str,
     "node": _scene_node,
     "writer": _scene_writer,
     "completeness": _scene_completeness,
+    "period": _scene_period,
     "numeric": _scene_numeric,
     "baseline": _scene_baseline,
     "finish": _scene_finish,

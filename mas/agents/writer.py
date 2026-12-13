@@ -124,6 +124,19 @@ Rules, in order of importance:
    "Sources:" footer. At most {max_words} words.
 5. If the claims do not answer the question, say plainly what they do establish
    and what they do not. Never invent the missing part.
+6. Each claim line ends with the periods its quote contains. State a period only
+   when the quote of a claim the sentence cites contains it. A line marked
+   "text adds" names a period the claim's own words carry and the quote does
+   not: use the claim for its content, but never present that period as the
+   quote's. Leave it out, or cite a claim whose quote states it. If the question
+   asks for a period and a claim's quote contains it, state it and cite that
+   claim, at the grain the question used.
+7. When a sentence states a decision, setting or change — set, cut, raise,
+   lower, hold, announce — cite the claim whose quote carries that act, not a
+   claim whose quote only implements or repeats it (a Desk directive, an
+   implementation note, a summary). The source title says what a document is;
+   prefer the statement, filing or table that carries the measure over a
+   derivative that repeats it.
 
 A program checks every marker against the claim list after you answer. A marker
 that names a claim outside the list is removed and counted, so a wrong marker
@@ -137,30 +150,101 @@ Supported claims — the only claims you may use:
 
 Write the answer now. It must end with a citation on every factual sentence."""
 
-_CLAIM_LINE: Final = "- [{claim_id}] {text} (source {source_id}: {url})"
+_CLAIM_LINE: Final = "- [{claim_id}] {text} (source {source_id}: {url}{title}) [{facts}]"
 
 _EMPTY_LIST: Final = "- (no claim is supported; say that the evidence did not establish an answer)"
 
+Act = Literal["decision", "implementation", ""]
+"""What a quote carries: the decision itself, an instruction that implements it,
+or neither."""
+
+_DECISION_RE: Final = re.compile(
+    r"\b(?:decided|decides|decision|set|sets|cut|cuts|raised|raises|lowered|lowers|"
+    r"held|holds|kept|announced|announces|voted|votes|approved|approves|agreed|"
+    r"agrees|chose|chooses)\b",
+    re.IGNORECASE,
+)
+_IMPLEMENTATION_RE: Final = re.compile(
+    r"\b(?:directs|directed|instructs|instructed|undertake|undertakes|maintain|"
+    r"maintains|maintained|implement|implements|implemented|authorize|authorizes|"
+    r"authorized|effective|desk)\b",
+    re.IGNORECASE,
+)
+_IMPLEMENTATION_CONTEXT_RE: Final = re.compile(
+    r"\b(?:effective|directs|directed|instructs|instructed|desk)\b"
+    r"|open market operations",
+    re.IGNORECASE,
+)
+
+
+def quote_act(quote: str) -> Act:
+    """What the verbatim quote does: decide, implement, or neither.
+
+    The distinction is lexical and deliberately small, because it exists to make
+    one choice checkable: a sentence that states a decision should cite the
+    quote that carries the decision over a directive that only repeats the
+    number. A quote with a decision verb is a decision; a quote with only an
+    implementation verb is an implementation; anything else is neither and is
+    never stripped. A wrong classification can only leave a redundant citation
+    standing, never invent or delete evidence.
+    """
+    if _DECISION_RE.search(quote):
+        return "decision"
+    if _IMPLEMENTATION_RE.search(quote):
+        return "implementation"
+    return ""
+
+
+def claim_act(claim: Claim) -> Act:
+    return quote_act(claim.quote)
+
+
+def _claim_line(claim: Claim, source: WriterSource | None) -> str:
+    from mas.runtime.periods import claim_periods
+
+    url = (source.final_url or source.url) if source is not None else ""
+    title = ""
+    if source is not None and source.title:
+        title = f" — {source.title}"
+    facts = claim_periods(claim.text, claim.quote).note
+    act = claim_act(claim)
+    if act:
+        facts = f"{facts}; quote: {act}"
+    return _CLAIM_LINE.format(
+        claim_id=claim.claim_id,
+        text=claim.text,
+        source_id=claim.source_id,
+        url=url or "unknown",
+        title=title,
+        facts=facts,
+    )
+
 _CONFLICT_SYSTEM_RULES: Final = """
 
-6. Cross-source disagreements are listed after the claims. For each group you
+8. Cross-source disagreements are listed after the claims. For each group you
    must either present it explicitly — one sentence naming both values (or both
    statements, for a qualitative group) and both sources, with a citation marker
    for every claim in the group — or leave the group out entirely. Never cite
    one claim of a group without the others.
-7. Never average the values in a group, never choose one as correct, and never
+9. Never average the values in a group, never choose one as correct, and never
    call one more recent, more authoritative or more reliable than another. The
    disagreement is the fact to report."""
 
 
 class WriterSource(BaseModel):
-    """A source as the writer is allowed to see it: an id and a URL."""
+    """A source as the writer is allowed to see it: an id, a URL and a title.
+
+    The title is additive and defaults to empty: it lets the writer prefer the
+    statement or filing that carries a measure over a derivative that repeats
+    it, which is something the evidence says, not something the URL order says.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     source_id: str
     url: str = ""
     final_url: str = ""
+    title: str = ""
 
 
 class ConflictOutcome(BaseModel):
@@ -220,6 +304,17 @@ class Answer(BaseModel):
     cited_claim_ids: list[str] = Field(default_factory=list)
     uncited_sentences: int = Field(default=0, ge=0)
     stripped_citations: int = Field(default=0, ge=0)
+    attachment_stripped: list[str] = Field(default_factory=list)
+    """Claim ids whose marker code removed as a redundant attachment.
+
+    A sentence that states a decision may cite the claim whose quote carries
+    the decision and, alongside it, a directive that only implements it. When
+    the remaining citations still support every figure the sentence states, the
+    directive's marker is removed here: the number is the same, but the
+    citation now names the document that made the decision. Unlike
+    ``stripped_citations`` (a marker that names no supported claim at all),
+    this is a marker that resolved and was redundant for the assertion.
+    """
     word_count: int = Field(default=0, ge=0)
     """Words in the model's own text: the count the ``max_words`` cap applies to.
 
@@ -281,16 +376,7 @@ def writer_prompt(
     by_id = {source.source_id: source for source in sources}
     lines: list[str] = []
     for claim in claims:
-        source = by_id.get(claim.source_id)
-        url = (source.final_url or source.url) if source is not None else ""
-        lines.append(
-            _CLAIM_LINE.format(
-                claim_id=claim.claim_id,
-                text=claim.text,
-                source_id=claim.source_id,
-                url=url or "unknown",
-            )
-        )
+        lines.append(_claim_line(claim, by_id.get(claim.source_id)))
     body = "\n".join(lines) if lines else _EMPTY_LIST
     user = _USER_TEMPLATE.format(question=question.strip() or "(no question)", claims=body)
     if not conflicts:
@@ -597,6 +683,13 @@ def finalise_answer(
     disagreement group, so a sentence that presents (or cites one side of) the
     group is classified ``conflict`` rather than merely ``cited``. With no
     conflicts it is empty and the classification is the phase-3 one.
+
+    A resolved marker is removed in one more case: it cites an implementation
+    directive for a sentence that states a decision, another cited claim's
+    quote carries the decision, and the remaining citations still support every
+    figure in the sentence. The removal is recorded in
+    ``Answer.attachment_stripped``; it is the writer's own choice of attachment,
+    enforced in code, not a change to the claim or its quote.
     """
     supported = {claim.claim_id: claim for claim in claims}
     stripped = 0
@@ -610,6 +703,7 @@ def finalise_answer(
 
     cleaned = _MARKER_RE.sub(keep, draft)
     cleaned = re.sub(r"[ \t]{2,}", " ", cleaned).strip()
+    cleaned, attachment_stripped = _strip_redundant_attachments(cleaned, supported)
     kept = _trim_to_words(cleaned, max_words)
     cited = list(dict.fromkeys(match.group(1) for match in _MARKER_RE.finditer(kept)))
     sentences = classify_sentences(kept, conflict_claims=conflict_claims)
@@ -619,10 +713,62 @@ def finalise_answer(
         cited_claim_ids=cited,
         uncited_sentences=uncited,
         stripped_citations=stripped,
+        attachment_stripped=attachment_stripped,
         word_count=len(kept.split()),
         reason=None if kept else "the writer returned no usable text",
         sentences=sentences,
     )
+
+
+def _strip_redundant_attachments(
+    text: str, supported: dict[str, Claim]
+) -> tuple[str, list[str]]:
+    """Remove an implementation citation a decision sentence does not need.
+
+    The rule is one sentence at a time, and it only removes a marker when all of
+    these hold:
+
+    * the sentence states a decision and says nothing about implementation;
+    * some cited claim's quote carries a decision and some other cited claim's
+      quote only implements or maintains it;
+    * the remaining citations still state every figure the sentence uses.
+
+    If any check fails the citation stays: a missed removal is cosmetic, while a
+    wrong removal would take support away from a sentence. The removed ids are
+    returned so the run can record the choice.
+    """
+    spans = _sentence_spans(text)
+    removed: list[str] = []
+    removable: set[str] = set()
+    from mas.runtime.quantities import missing_numerals, quantity_tokens
+
+    for start, end in spans:
+        sentence = text[start:end]
+        body = _MARKER_RE.sub("", sentence)
+        if not _DECISION_RE.search(body) or _IMPLEMENTATION_CONTEXT_RE.search(body):
+            continue
+        markers = list(
+            dict.fromkeys(
+                match.group(1) for match in _MARKER_RE.finditer(sentence)
+                if match.group(1) in supported
+            )
+        )
+        acts = {marker: claim_act(supported[marker]) for marker in markers}
+        if "decision" not in acts.values() or "implementation" not in acts.values():
+            continue
+        candidates = {marker for marker, act in acts.items() if act == "implementation"}
+        remaining = [supported[marker] for marker in markers if marker not in candidates]
+        stated = set(
+            quantity_tokens("\n".join(f"{claim.text}\n{claim.quote}" for claim in remaining))
+        )
+        if missing_numerals(sentence, stated):
+            continue
+        removable.update(candidates)
+    if not removable:
+        return text, []
+    cleaned = _remove_markers(text, removable)
+    removed.extend(sorted(removable))
+    return cleaned, removed
 
 
 def conflict_claim_ids(conflicts: Sequence[ConflictRecord]) -> set[str]:
@@ -768,10 +914,12 @@ __all__ = [
     "SentenceClass",
     "SentenceRecord",
     "WriterSource",
+    "claim_act",
     "classify_sentences",
     "conflict_claim_ids",
     "factual_sentence_count",
     "finalise_answer",
+    "quote_act",
     "sentence_spans",
     "write_answer",
     "writer_prompt",

@@ -1,0 +1,32 @@
+{
+ "schema_version": 1,
+ "id": "audit_q1_round3_decision",
+ "premise": "Round 3, run run_01M9MFBDPXS2F3ACXD7G84TGND: the answer dated the cut at its December 2024 meeting although three of the five cited quotes say only \"Today\" or \"The current Fed funds rate\"; and the sentence also cited the Desk implementation directive for the setting decision. These are the run's own claims and quotes.",
+ "captured": "round 3 audit, 2026-12-12",
+ "claims": [
+  {
+   "source": "a",
+   "url": "https://www.goodwoodfunds.com/wp-content/uploads/2024/12/Federal-Open-Market-Committee-Summary-and-Commentary-Dec-2024_FINAL.pdf",
+   "text": "The Federal Open Market Committee cut the target range for the federal funds rate to 4.25%-4.50% at its December 2024 meeting.",
+   "quote": "Today the US Federal Open Market Committee (the “FOMC”) cut by 25 basis\npoints the target range for the federal funds rate to 4.25%-4.50%."
+  },
+  {
+   "source": "b",
+   "url": "https://www.agwestfc.com/docs/default-source/business-resources/fomc-reports/december-2024-fomc-meeting-report.pdf?sfvrsn=6124a1ce_1",
+   "text": "The Committee decided to lower the target range for the federal funds rate by 1/4 percentage point to 4-¼% to 4-½%.",
+   "quote": "In support of its goals, the Committee decided to lower the target range for\nthe federal funds rate by 1/4 percentage point to 4 -¼% to 4 -½%."
+  },
+  {
+   "source": "c",
+   "url": "https://www.agwestfc.com/docs/default-source/business-resources/fomc-reports/december-2024-fomc-meeting-report.pdf?sfvrsn=6124a1ce_1",
+   "text": "The FOMC directed the Open Market Desk to maintain the federal funds rate in a target range of 4-¼% to 4-½% effective December 19, 2024.",
+   "quote": "Effective\nDecember 19, 2024, the Federal Open Market Committee directs the Desk\n\nto: Undertake open market operations as necessary to maintain the federal\nfunds rate in a target range of 4 -¼% to 4 -½%."
+  },
+  {
+   "source": "d",
+   "url": "https://www.federalreserve.gov/monetarypolicy/fomcminutes20241218.htm",
+   "text": "A joint meeting of the Federal Open Market Committee and the Board of Governors of the Federal Reserve System was held on Tuesday, December 17, 2024, at 10:30 a.m. and continued on Wednesday, December 18, 2024, at 9:00 a.m.",
+   "quote": "A joint meeting of the Federal Open Market Committee and the Board of Governors of the Federal Reserve System was held in the offices of the Board of Governors on Tuesday, December 17, 2024, at 10:30 a.m. and continued on Wednesday, December 18, 2024, at 9:00 a.m."
+  }
+ ]
+}
