@@ -1,0 +1,702 @@
+{
+  "run_id": "run_01M9R3D9D4SY37F7WR7RHEJSZK",
+  "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?",
+  "status": "succeeded",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "finish",
+  "started_at": "2026-12-13T16:22:39.281604Z",
+  "completed_at": "2026-12-13T16:24:02.597005Z",
+  "wall_ms": 83342,
+  "wall_s": 83.3,
+  "tokens": {
+    "prompt": 34060,
+    "completion": 4149,
+    "total": 38209
+  },
+  "counters": {
+    "model_calls": 16,
+    "retries": 0,
+    "sources_fetched": 3,
+    "sources_failed": 5,
+    "sources_reused": 0,
+    "claims_requested": 11,
+    "claims_extracted": 10,
+    "claims_reused": 0,
+    "claims_rejected": 1,
+    "extract_failures": 0,
+    "extractions_reused": 0,
+    "extractions_retried": 0,
+    "fetch_refusals": 0,
+    "sources_analysed": 3,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 10,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 0
+    },
+    "signatures": 0,
+    "unsigned_claims": 10,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 1,
+    "qualitative_judged": 1,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0,
+    "ambiguity_failures": 0
+  },
+  "degraded_causes": [],
+  "model_calls": [],
+  "plan_path": "planned",
+  "queries": [
+    "moderate alcohol consumption cardiovascular disease risk",
+    "alcohol and heart disease meta-analysis",
+    "moderate alcohol consumption cardiovascular disease no effect"
+  ],
+  "search": {
+    "queries": [
+      {
+        "query": "moderate alcohol consumption cardiovascular disease risk",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 8,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "8 result(s)",
+            "status": 200,
+            "latency_ms": 1986
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": [],
+        "urls": [
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/",
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/",
+          "https://www.ahajournals.org/doi/10.1161/CIR.0000000000001341",
+          "https://www.uptodate.com/contents/cardiovascular-benefits-and-risks-of-moderate-alcohol-consumption",
+          "https://www.ajconline.org/article/S0002-9149%2825%2900590-9/fulltext",
+          "https://newsroom.heart.org/facts/alcohol-use-and-cardiovascular-disease",
+          "https://jamanetwork.com/journals/jamanetworkopen/fullarticle/2790520",
+          "https://www.uptodate.com/contents/cardiovascular-benefits-and-risks-of-moderate-alcohol-consumption?topicRef=2781&source=see_link"
+        ]
+      },
+      {
+        "query": "alcohol and heart disease meta-analysis",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 8,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "8 result(s)",
+            "status": 200,
+            "latency_ms": 2019
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": [],
+        "urls": [
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC5440363/",
+          "https://www.nature.com/articles/s41467-024-47632-7",
+          "https://pubmed.ncbi.nlm.nih.gov/21343207/",
+          "https://pubmed.ncbi.nlm.nih.gov/11070527/",
+          "https://www.jacc.org/doi/10.1016/j.jacc.2010.01.006",
+          "https://www.healthdata.org/research-analysis/library/burden-proof-study-alcohol-consumption-and-ischemic-heart-disease",
+          "https://www.sciencedirect.com/science/article/pii/S0261561417301681"
+        ]
+      },
+      {
+        "query": "moderate alcohol consumption cardiovascular disease no effect",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 8,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "8 result(s)",
+            "status": 200,
+            "latency_ms": 2026
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": [],
+        "urls": [
+          "https://www.sciencedaily.com/releases/2026/10/261031221159.htm",
+          "https://ehnheart.org/wp-content/uploads/2025/06/Alcohol-and-cardiovascular-disease-research-report-final-version.pdf"
+        ]
+      }
+    ],
+    "providers": [
+      {
+        "provider": "duckduckgo-html",
+        "attempts": 3,
+        "served": 3,
+        "empty": 0,
+        "failures": 0
+      }
+    ],
+    "deferred": [],
+    "attempts": 3,
+    "rotations": 0,
+    "retries": 0,
+    "shaped_retries": 0,
+    "served": 3,
+    "no_results": 0,
+    "unavailable": 0
+  },
+  "notes": [
+    "plan: the planner returned 3 queries: 'moderate alcohol consumption cardiovascular disease risk', 'alcohol and heart disease meta-analysis', 'moderate alcohol consumption cardiovascular disease no effect'",
+    "plan: the question is contested (asks whether the finding holds (reduce)); the plan asks for the other side too: 'moderate alcohol consumption cardiovascular disease no effect', replacing 'moderate drinking CVD mortality cohort study' in the three-query cap",
+    "gather: https://pmc.ncbi.nlm.nih.gov/articles/PMC5440363/ was not usable (a browser challenge page, not the document)",
+    "gather: https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/ was not usable (a browser challenge page, not the document)",
+    "gather: fetch failed for https://ehnheart.org/wp-content/uploads/2025/06/Alcohol-and-cardiovascular-disease-research-report-final-version.pdf: failed",
+    "gather: https://www.ahajournals.org/doi/10.1161/CIR.0000000000001341 was not usable (a browser challenge page, not the document)",
+    "gather: https://pubmed.ncbi.nlm.nih.gov/21343207/ was not usable (http 403)",
+    "breadth: no uncorroborated claim worth a second look",
+    "consistency: 1 qualitative pair(s) judged, 0 left over the cap"
+  ],
+  "fresh": false,
+  "source_events": [],
+  "sources": {
+    "s_01M9R3DNSFZ1TGMHJNET7ZF8M6": {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/",
+      "final_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/",
+      "status": 200,
+      "sha256": "5a27c957edb482e9376f58f7be20d54fc68086f36dfb534ad570d55312dafd1b",
+      "chars": 54322,
+      "analysis": "analysed",
+      "analysis_claims": 4,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9R3DQ68TJGEY6RBWG9DQ8VT": {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5440363/",
+      "final_url": "",
+      "status": 200,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "a browser challenge page, not the document"
+    },
+    "s_01M9R3DRT55CQKDVTY0YKPTX28": {
+      "url": "https://www.sciencedaily.com/releases/2026/10/261031221159.htm",
+      "final_url": "https://www.sciencedaily.com/releases/2026/10/261031221159.htm",
+      "status": 200,
+      "sha256": "c2fafa7cb1d1796a2a09c6796e1fb273f8527f0cbb4775a9912fedadefa5e83a",
+      "chars": 13058,
+      "analysis": "analysed",
+      "analysis_claims": 3,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9R3DTEWXV3182JT74EN7236": {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/",
+      "final_url": "",
+      "status": 200,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "a browser challenge page, not the document"
+    },
+    "s_01M9R3E14CKTGS5VYHTMHDH3TZ": {
+      "url": "https://www.nature.com/articles/s41467-024-47632-7",
+      "final_url": "https://www.nature.com/articles/s41467-024-47632-7",
+      "status": 200,
+      "sha256": "ee5c4ade3e357d0ffb485d040a11e75df3174752ccfe2a82ee9aaaad7dd0f2d8",
+      "chars": 110256,
+      "analysis": "analysed",
+      "analysis_claims": 3,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9R3EMWEREVCFB0CNKZCH7TS": {
+      "url": "https://ehnheart.org/wp-content/uploads/2025/06/Alcohol-and-cardiovascular-disease-research-report-final-version.pdf",
+      "final_url": "",
+      "status": 0,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "failed: fetch: FetchError: https://ehnheart.org/wp-content/uploads/2025/06/Alcohol-and-cardiovascular-disease-research-report-final-version.pdf: could not connect: ConnectError: [WinError 10054] An existing connection was forcibly closed by the remote host"
+    },
+    "s_01M9R3EP8DTTAY5B7AR3P7NTFR": {
+      "url": "https://www.ahajournals.org/doi/10.1161/CIR.0000000000001341",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "a browser challenge page, not the document"
+    },
+    "s_01M9R3ER07BKGAPZ75VG9XXADJ": {
+      "url": "https://pubmed.ncbi.nlm.nih.gov/21343207/",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    }
+  },
+  "claims": [
+    {
+      "claim_id": "c_2WTG42DQWK3E6CGZPNCKF3CCKA",
+      "source_id": "s_01M9R3DNSFZ1TGMHJNET7ZF8M6",
+      "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/",
+      "source_sha256": "5a27c957edb482e9376f58f7be20d54fc68086f36dfb534ad570d55312dafd1b",
+      "text": "There is no consensus on the effects of moderate alcohol consumption on cardiovascular disease.",
+      "quote": "no consensus exists on the effects of moderate alcohol consumption on CVD.",
+      "quote_offset": 2932,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T16:23:27.016144Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source's abstract directly asserts the claim: it states that no consensus exists on the effects of moderate alcohol consumption on CVD, matching the claim's entity, scope and negation.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "no consensus exists on the effects of moderate alcohol consumption on CVD.",
+        "evidence_offset": 2932
+      },
+      "quote_context": "s were made. The images or other third party material in this article are included in the article's Creative Commons licence, unless indicated otherwise in a credit line to the material. If material is not included in the article's Creative Commons licence and your intended use is not permitted by statutory regulation or exceeds the permitted use, you will need to obtain permission directly from the copyright holder. To view a copy of this licence, visit http://creativecommons.org/licenses/by/4.0/.\n\nPMC Copyright notice\n\nPMCID: PMC8924109 PMID: 35129737\n\nAbstract\n\nPurpose of Review\n\nA clear link between excessive alcohol consumption and cardiovascular disease (CVD) has been established, but no consensus exists on the effects of moderate alcohol consumption on CVD.\n\nRecent Findings\n\nA lower risk of coronary heart disease and myocardial infarction among moderate drinkers compared to abstainers has been consistently observed in epidemiological studies and meta-analyses of these studies. However, ambiguity remains on the effect of alcohol on other CVDs and all-cause mortality. Short-term randomized controlled trials (RCT) have identified potentially beneficial effects of alcohol consumption on cardiovascular risk factors, but studies investigating genetic polymorphisms that influence alcohol consumption (i.e., Mendelian randomization) have yielded inconclusive results. To date, a l"
+    },
+    {
+      "claim_id": "c_05VW6KJA2BZBV3TC1Z3SG76Q48",
+      "source_id": "s_01M9R3DNSFZ1TGMHJNET7ZF8M6",
+      "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/",
+      "source_sha256": "5a27c957edb482e9376f58f7be20d54fc68086f36dfb534ad570d55312dafd1b",
+      "text": "Epidemiological studies and meta-analyses have consistently observed a lower risk of coronary heart disease and myocardial infarction among moderate drinkers compared to abstainers.",
+      "quote": "A lower risk of coronary heart disease and myocardial infarction among moderate drinkers compared to abstainers has been consistently observed in epidemiological studies and meta-analyses of these studies.",
+      "quote_offset": 3025,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T16:23:27.016144Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source's Recent Findings sentence asserts the same fact as the claim (lower CHD and myocardial infarction risk in moderate drinkers vs abstainers, consistently observed in epidemiological studies and meta-analyses), so no negation, scope, entity or quantity mismatch applies.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "A lower risk of coronary heart disease and myocardial infarction among moderate drinkers compared to abstainers has been consistently observed in epidemiological studies and meta-analyses of these studies.",
+        "evidence_offset": 3025
+      },
+      "quote_context": "icle's Creative Commons licence, unless indicated otherwise in a credit line to the material. If material is not included in the article's Creative Commons licence and your intended use is not permitted by statutory regulation or exceeds the permitted use, you will need to obtain permission directly from the copyright holder. To view a copy of this licence, visit http://creativecommons.org/licenses/by/4.0/.\n\nPMC Copyright notice\n\nPMCID: PMC8924109 PMID: 35129737\n\nAbstract\n\nPurpose of Review\n\nA clear link between excessive alcohol consumption and cardiovascular disease (CVD) has been established, but no consensus exists on the effects of moderate alcohol consumption on CVD.\n\nRecent Findings\n\nA lower risk of coronary heart disease and myocardial infarction among moderate drinkers compared to abstainers has been consistently observed in epidemiological studies and meta-analyses of these studies. However, ambiguity remains on the effect of alcohol on other CVDs and all-cause mortality. Short-term randomized controlled trials (RCT) have identified potentially beneficial effects of alcohol consumption on cardiovascular risk factors, but studies investigating genetic polymorphisms that influence alcohol consumption (i.e., Mendelian randomization) have yielded inconclusive results. To date, a long-term RCT providing causal evidence is lacking but urgently needed.\n\nSummary\n\nTriangulatio"
+    },
+    {
+      "claim_id": "c_27Z07FPVC9PKHGDJBBZANV6X85",
+      "source_id": "s_01M9R3DNSFZ1TGMHJNET7ZF8M6",
+      "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/",
+      "source_sha256": "5a27c957edb482e9376f58f7be20d54fc68086f36dfb534ad570d55312dafd1b",
+      "text": "Short-term randomized controlled trials have identified potentially beneficial effects of alcohol consumption on cardiovascular risk factors.",
+      "quote": "Short-term randomized controlled trials (RCT) have identified potentially beneficial effects of alcohol consumption on cardiovascular risk factors",
+      "quote_offset": 3322,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T16:23:27.016144Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source's Recent Findings section directly states the claim with the same entity (short-term RCTs) and effect (potentially beneficial effects on cardiovascular risk factors); no negation, date, or scope mismatch.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Short-term randomized controlled trials (RCT) have identified potentially beneficial effects of alcohol consumption on cardiovascular risk factors",
+        "evidence_offset": 3322
+      },
+      "quote_context": "tly from the copyright holder. To view a copy of this licence, visit http://creativecommons.org/licenses/by/4.0/.\n\nPMC Copyright notice\n\nPMCID: PMC8924109 PMID: 35129737\n\nAbstract\n\nPurpose of Review\n\nA clear link between excessive alcohol consumption and cardiovascular disease (CVD) has been established, but no consensus exists on the effects of moderate alcohol consumption on CVD.\n\nRecent Findings\n\nA lower risk of coronary heart disease and myocardial infarction among moderate drinkers compared to abstainers has been consistently observed in epidemiological studies and meta-analyses of these studies. However, ambiguity remains on the effect of alcohol on other CVDs and all-cause mortality. Short-term randomized controlled trials (RCT) have identified potentially beneficial effects of alcohol consumption on cardiovascular risk factors, but studies investigating genetic polymorphisms that influence alcohol consumption (i.e., Mendelian randomization) have yielded inconclusive results. To date, a long-term RCT providing causal evidence is lacking but urgently needed.\n\nSummary\n\nTriangulation of evidence from different study designs, including long-term RCTs, pragmatic trials and the evaluation of policy measures, combined will lead to the best available evidence.\n\nKeywords: Alcohol consumption, Cardiovascular disease, Moderate drinking\n\nIntroduction\n\nAlcohol consumption has been ex"
+    },
+    {
+      "claim_id": "c_5B510AHY7FZ5J8GYCWVF7YZGAG",
+      "source_id": "s_01M9R3DNSFZ1TGMHJNET7ZF8M6",
+      "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/",
+      "source_sha256": "5a27c957edb482e9376f58f7be20d54fc68086f36dfb534ad570d55312dafd1b",
+      "text": "Studies investigating genetic polymorphisms that influence alcohol consumption have yielded inconclusive results regarding the effect of alcohol on cardiovascular disease.",
+      "quote": "studies investigating genetic polymorphisms that influence alcohol consumption (i.e., Mendelian randomization) have yielded inconclusive results.",
+      "quote_offset": 3474,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T16:23:27.016144Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source asserts exactly that Mendelian randomization studies on genetic polymorphisms influencing alcohol consumption have yielded inconclusive results, in the context of the effects of alcohol on cardiovascular disease; entity, measure and finding match the claim.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "studies investigating genetic polymorphisms that influence alcohol consumption (i.e., Mendelian randomization) have yielded inconclusive results.",
+        "evidence_offset": 3474
+      },
+      "quote_context": "09 PMID: 35129737\n\nAbstract\n\nPurpose of Review\n\nA clear link between excessive alcohol consumption and cardiovascular disease (CVD) has been established, but no consensus exists on the effects of moderate alcohol consumption on CVD.\n\nRecent Findings\n\nA lower risk of coronary heart disease and myocardial infarction among moderate drinkers compared to abstainers has been consistently observed in epidemiological studies and meta-analyses of these studies. However, ambiguity remains on the effect of alcohol on other CVDs and all-cause mortality. Short-term randomized controlled trials (RCT) have identified potentially beneficial effects of alcohol consumption on cardiovascular risk factors, but studies investigating genetic polymorphisms that influence alcohol consumption (i.e., Mendelian randomization) have yielded inconclusive results. To date, a long-term RCT providing causal evidence is lacking but urgently needed.\n\nSummary\n\nTriangulation of evidence from different study designs, including long-term RCTs, pragmatic trials and the evaluation of policy measures, combined will lead to the best available evidence.\n\nKeywords: Alcohol consumption, Cardiovascular disease, Moderate drinking\n\nIntroduction\n\nAlcohol consumption has been extensively studied as a modifiable risk factor for cardiovascular diseases (CVD). Excessive alcohol consumption (> 60 g/day in men and > 40 g/day in wome"
+    },
+    {
+      "claim_id": "c_1AKZME72KH9TBK7VM8YB4NZPYV",
+      "source_id": "s_01M9R3DRT55CQKDVTY0YKPTX28",
+      "source_url": "https://www.sciencedaily.com/releases/2026/10/261031221159.htm",
+      "source_sha256": "c2fafa7cb1d1796a2a09c6796e1fb273f8527f0cbb4775a9912fedadefa5e83a",
+      "text": "Researchers found that relatively low alcohol intake may be associated with a reduced risk of ischemic heart disease and stroke.",
+      "quote": "They acknowledged that relatively low alcohol intake may be associated with a reduced risk of ischemic heart disease and stroke.",
+      "quote_offset": 5164,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T16:23:29.811562Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "Entity, measure and hedging all match: the source attributes to the researchers the statement that relatively low alcohol intake may be associated with a reduced risk of ischemic heart disease and stroke (check 6 hedging/attribution \u2014 'may be associated' is preserved in the claim, and the researchers are the source of the statement).",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "They acknowledged that relatively low alcohol intake may be associated with a reduced risk of ischemic heart disease and stroke.",
+        "evidence_offset": 5164
+      },
+      "quote_context": "the researchers, the newer guidelines communicate a useful 'less-is-best' principle but lack specific numerical estimates that would help people understand how health risks change with consumption.\n\nTheir analysis was intended to fill that gap by measuring risks across a broad range of drinking levels.\n\nDoes Moderate Drinking Have Any Health Benefits?\n\nFor years, moderate alcohol consumption has sometimes been promoted as beneficial for cardiovascular health. The new findings cast doubt on that idea when the full range of alcohol-related health effects is considered.\n\nThe researchers found no statistically significant protective effect on overall health at any level of alcohol consumption.\n\nThey acknowledged that relatively low alcohol intake may be associated with a reduced risk of ischemic heart disease and stroke. Ischemic heart disease occurs when reduced blood flow deprives the heart muscle of the oxygen it needs, often because arteries have narrowed or become blocked.\n\nHowever, any potential cardiovascular benefits must be considered alongside alcohol's association with cancer, liver disease, injuries, and other serious conditions.\n\nWhen the researchers combined these outcomes, the potential benefits were outweighed by the harmful effects, even among people consuming seven alcoholic drinks per week.\n\nThis broader assessment helps explain why a drinking habit that appears "
+    },
+    {
+      "claim_id": "c_1JTXBEFCPYTQABRQYN6XBRY9G6",
+      "source_id": "s_01M9R3DRT55CQKDVTY0YKPTX28",
+      "source_url": "https://www.sciencedaily.com/releases/2026/10/261031221159.htm",
+      "source_sha256": "c2fafa7cb1d1796a2a09c6796e1fb273f8527f0cbb4775a9912fedadefa5e83a",
+      "text": "When considering the full range of alcohol-related health effects, the potential cardiovascular benefits of moderate alcohol consumption are outweighed by harmful effects.",
+      "quote": "When the researchers combined these outcomes, the potential benefits were outweighed by the harmful effects, even among people consuming seven alcoholic drinks per week.",
+      "quote_offset": 5621,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T16:23:29.811562Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source asserts, for the full range of alcohol-related health effects, that the potential (cardiovascular) benefits are outweighed by harmful effects; the scope and quantity match the claim (entity/period checks are not applicable to this qualitative claim).",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "When the researchers combined these outcomes, the potential benefits were outweighed by the harmful effects, even among people consuming seven alcoholic drinks per week.",
+        "evidence_offset": 5621
+      },
+      "quote_context": "ealth. The new findings cast doubt on that idea when the full range of alcohol-related health effects is considered.\n\nThe researchers found no statistically significant protective effect on overall health at any level of alcohol consumption.\n\nThey acknowledged that relatively low alcohol intake may be associated with a reduced risk of ischemic heart disease and stroke. Ischemic heart disease occurs when reduced blood flow deprives the heart muscle of the oxygen it needs, often because arteries have narrowed or become blocked.\n\nHowever, any potential cardiovascular benefits must be considered alongside alcohol's association with cancer, liver disease, injuries, and other serious conditions.\n\nWhen the researchers combined these outcomes, the potential benefits were outweighed by the harmful effects, even among people consuming seven alcoholic drinks per week.\n\nThis broader assessment helps explain why a drinking habit that appears beneficial when examining one disease may still increase overall health risks.\n\nAlcohol Risks Vary From Person to Person\n\nAlthough the findings offer a clearer picture of the long-term dangers of alcohol, the researchers emphasize that the estimates describe risks across populations, not the precise likelihood that any individual will develop a particular disease.\n\nThe statistical models relied on \"the best possible data,\" according to the research team"
+    },
+    {
+      "claim_id": "c_007E829T3J2DA543R8M8BKGVJG",
+      "source_id": "s_01M9R3DRT55CQKDVTY0YKPTX28",
+      "source_url": "https://www.sciencedaily.com/releases/2026/10/261031221159.htm",
+      "source_sha256": "c2fafa7cb1d1796a2a09c6796e1fb273f8527f0cbb4775a9912fedadefa5e83a",
+      "text": "The researchers found no statistically significant protective effect on overall health at any level of alcohol consumption.",
+      "quote": "The researchers found no statistically significant protective effect on overall health at any level of alcohol consumption.",
+      "quote_offset": 5039,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T16:23:29.811562Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states the claim's exact wording, asserting no statistically significant protective effect on overall health at any level of alcohol consumption.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The researchers found no statistically significant protective effect on overall health at any level of alcohol consumption.",
+        "evidence_offset": 5039
+      },
+      "quote_context": "ces of wine, or 1.5 ounces of spirits, although differences in alcohol concentration can change those amounts.\n\nAccording to the researchers, the newer guidelines communicate a useful 'less-is-best' principle but lack specific numerical estimates that would help people understand how health risks change with consumption.\n\nTheir analysis was intended to fill that gap by measuring risks across a broad range of drinking levels.\n\nDoes Moderate Drinking Have Any Health Benefits?\n\nFor years, moderate alcohol consumption has sometimes been promoted as beneficial for cardiovascular health. The new findings cast doubt on that idea when the full range of alcohol-related health effects is considered.\n\nThe researchers found no statistically significant protective effect on overall health at any level of alcohol consumption.\n\nThey acknowledged that relatively low alcohol intake may be associated with a reduced risk of ischemic heart disease and stroke. Ischemic heart disease occurs when reduced blood flow deprives the heart muscle of the oxygen it needs, often because arteries have narrowed or become blocked.\n\nHowever, any potential cardiovascular benefits must be considered alongside alcohol's association with cancer, liver disease, injuries, and other serious conditions.\n\nWhen the researchers combined these outcomes, the potential benefits were outweighed by the harmful effects, even amon"
+    },
+    {
+      "claim_id": "c_4BWPZMN0B6JANV8E5FYPVZEX7K",
+      "source_id": "s_01M9R3E14CKTGS5VYHTMHDH3TZ",
+      "source_url": "https://www.nature.com/articles/s41467-024-47632-7",
+      "source_sha256": "ee5c4ade3e357d0ffb485d040a11e75df3174752ccfe2a82ee9aaaad7dd0f2d8",
+      "text": "Cohort and case-control data show low to moderate alcohol consumption is associated with decreased IHD risk.",
+      "quote": "Cohort and case-control data show low to moderate alcohol consumption is associated with decreased IHD risk",
+      "quote_offset": 1277,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T16:23:32.612527Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source's abstract directly states the claim, and the extractor's quote is a verbatim substring; the entity, measure and direction (decreased IHD risk for low to moderate alcohol consumption in cohort and case-control data) match.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Cohort and case-control data show low to moderate alcohol consumption is associated with decreased IHD risk",
+        "evidence_offset": 1277
+      },
+      "quote_context": "on3 &\n\n\u00e2\u0080\u00a6\n\nEmmanuela Gakidou\u00c2 ORCID: orcid.org/0000-0002-8992-591X1,2\u00c2\n\nShow authors\n\nNature Communications volume\u00c2 15, Article\u00c2 number:\u00c2 4082 (2024) Cite this article\n\nView saved research\n\n30k Accesses\n\n53 Citations\n\n42 Altmetric\n\nMetrics details\n\nAbstract\n\nCohort and case-control data have suggested an association between low to moderate alcohol consumption and decreased risk of ischemic heart disease (IHD), yet results from Mendelian randomization (MR) studies designed to reduce bias have shown either no or a harmful association. Here we conducted an updated systematic review and re-evaluated existing cohort, case-control, and MR data using the burden of proof meta-analytical framework. Cohort and case-control data show low to moderate alcohol consumption is associated with decreased IHD risk \u00e2\u0080\u0093 specifically, intake is inversely related to IHD and myocardial infarction morbidity in both sexes and IHD mortality in males \u00e2\u0080\u0093 while pooled MR data show no association, confirming that self-reported versus genetically predicted alcohol use data yield conflicting findings about the alcohol-IHD relationship. Our results highlight the need to advance MR methodologies and emulate randomized trials using large observational databases to obtain more definitive answers to this critical public health question.\n\nSimilar content being viewed by others\n\nAlcohol consumption and risks of mor"
+    },
+    {
+      "claim_id": "c_6S481ZK5HD90S9SCZF9EK6J1TC",
+      "source_id": "s_01M9R3E14CKTGS5VYHTMHDH3TZ",
+      "source_url": "https://www.nature.com/articles/s41467-024-47632-7",
+      "source_sha256": "ee5c4ade3e357d0ffb485d040a11e75df3174752ccfe2a82ee9aaaad7dd0f2d8",
+      "text": "Pooled Mendelian randomization data show no association between alcohol consumption and IHD risk.",
+      "quote": "while pooled MR data show no association",
+      "quote_offset": 1519,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T16:23:32.612527Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source's abstract asserts exactly the claim, stating that pooled Mendelian randomization data show no association between alcohol use and IHD; no negation, date, scope or entity mismatch applies.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "while pooled MR data show no association",
+        "evidence_offset": 1519
+      },
+      "quote_context": "etails\n\nAbstract\n\nCohort and case-control data have suggested an association between low to moderate alcohol consumption and decreased risk of ischemic heart disease (IHD), yet results from Mendelian randomization (MR) studies designed to reduce bias have shown either no or a harmful association. Here we conducted an updated systematic review and re-evaluated existing cohort, case-control, and MR data using the burden of proof meta-analytical framework. Cohort and case-control data show low to moderate alcohol consumption is associated with decreased IHD risk \u00e2\u0080\u0093 specifically, intake is inversely related to IHD and myocardial infarction morbidity in both sexes and IHD mortality in males \u00e2\u0080\u0093 while pooled MR data show no association, confirming that self-reported versus genetically predicted alcohol use data yield conflicting findings about the alcohol-IHD relationship. Our results highlight the need to advance MR methodologies and emulate randomized trials using large observational databases to obtain more definitive answers to this critical public health question.\n\nSimilar content being viewed by others\n\nAlcohol consumption and risks of more than 200 diseases in Chinese men\n\nArticle Open access 08 June 2023\n\nAlcohol and the risk of all-cause death, atrial fibrillation, ventricular arrhythmia, and sudden cardiac arrest\n\nArticle Open access 29 February 2024\n\nHealth effects associ"
+    },
+    {
+      "claim_id": "c_3B5X8GC3PHBVC5F8HSJRMF8PBT",
+      "source_id": "s_01M9R3E14CKTGS5VYHTMHDH3TZ",
+      "source_url": "https://www.nature.com/articles/s41467-024-47632-7",
+      "source_sha256": "ee5c4ade3e357d0ffb485d040a11e75df3174752ccfe2a82ee9aaaad7dd0f2d8",
+      "text": "A conservative interpretation of the evidence suggests drinking alcohol across the average intake range is associated with an average decrease in the risk of IHD of at least 4% compared to drinking no alcohol.",
+      "quote": "a conservative interpretation of the evidence suggests drinking alcohol across the average intake range is associated with an average decrease in the risk of IHD of at least 4% compared to drinking no alcohol.",
+      "quote_offset": 18454,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T16:23:32.612527Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states the claim, including the conservative interpretation, average intake range, at least 4% decrease, and comparison to no alcohol.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Thus, when between-study heterogeneity is accounted for, a conservative interpretation of the evidence suggests drinking alcohol across the average intake range is associated with an average decrease in the risk of IHD of at least 4% compared to drinking no alcohol.",
+        "evidence_offset": 18397
+      },
+      "quote_context": "a from cohort and case-control studies, we found that alcohol consumption was inversely associated with IHD risk (Fig.\u00c2 1). The risk curve was J-shaped \u00e2\u0080\u0093 without crossing the null RR of 1 at high exposure levels \u00e2\u0080\u0093 with a nadir of 0.69 (95% UI: 0.48\u00e2\u0080\u00931.01) at 23\u00e2\u0080\u0089g/day. This means that compared to individuals who do not drink alcohol, the risk of IHD significantly decreases with increasing consumption up to 23\u00e2\u0080\u0089g/day, followed by a risk reduction that becomes less pronounced. The average BPRF calculated between 0 and 45\u00e2\u0080\u0089g/day of alcohol intake (the 15th and 85th percentiles of the exposure range observed in the data) was 0.96. Thus, when between-study heterogeneity is accounted for, a conservative interpretation of the evidence suggests drinking alcohol across the average intake range is associated with an average decrease in the risk of IHD of at least 4% compared to drinking no alcohol. This corresponds to a ROS of 0.04 and a star rating of two, which suggests that the association \u00e2\u0080\u0093 on the basis of the available evidence \u00e2\u0080\u0093 is weak. Although we algorithmically identified and trimmed 10% of the data to remove outliers, Egger\u00e2\u0080\u0099s regression and visual inspection of the funnel plot still indicated potential publication or reporting bias.\n\nFig. 1: Relative risk of alcohol consumption on ischemic heart disease, based on data from all conventional observational (cohort a"
+    }
+  ],
+  "answer": {
+    "text": "There is no consensus on the effects of moderate alcohol consumption on cardiovascular disease [c_2WTG42DQWK3E6CGZPNCKF3CCKA]. Epidemiological studies and meta-analyses have consistently observed a lower risk of coronary heart disease and myocardial infarction among moderate drinkers compared to abstainers [c_05VW6KJA2BZBV3TC1Z3SG76Q48]. Additionally, cohort and case-control data show low to moderate alcohol consumption is associated with decreased ischemic heart disease (IHD) risk, and researchers have identified that relatively low alcohol intake may be associated with a reduced risk of ischemic heart disease and stroke [c_4BWPZMN0B6JANV8E5FYPVZEX7K][c_1AKZME72KH9TBK7VM8YB4NZPYV]. A conservative interpretation of the evidence suggests that drinking alcohol across the average intake range is associated with at least a 4% average decrease in the risk of IHD compared to drinking no alcohol [c_3B5X8GC3PHBVC5F8HSJRMF8PBT]. Furthermore, short-term randomized controlled trials have identified potentially beneficial effects of alcohol on cardiovascular risk factors [c_27Z07FPVC9PKHGDJBBZANV6X85]. Conversely, studies investigating genetic polymorphisms have yielded inconclusive results regarding the effect of alcohol on cardiovascular disease, and pooled Mendelian randomization data show no association between alcohol consumption and IHD risk [c_5B510AHY7FZ5J8GYCWVF7YZGAG][c_6S481ZK5HD90S9SCZF9EK6J1TC]. When considering the full range of health effects, any potential cardiovascular benefits are considered by some to be outweighed by harmful effects, and researchers have found no statistically significant protective effect on overall health at any level of alcohol consumption [c_1JTXBEFCPYTQABRQYN6XBRY9G6][c_007E829T3J2DA543R8M8BKGVJG].\n\nThe sources disagree: 3 of 10 captured claims question it, for example \"When considering the full range of alcohol-related health effects, the potential cardiovascular benefits of moderate alcohol consumption are outweighed by harmful effects\".",
+    "word_count": 207,
+    "cited_claim_ids": [
+      "c_2WTG42DQWK3E6CGZPNCKF3CCKA",
+      "c_05VW6KJA2BZBV3TC1Z3SG76Q48",
+      "c_4BWPZMN0B6JANV8E5FYPVZEX7K",
+      "c_1AKZME72KH9TBK7VM8YB4NZPYV",
+      "c_3B5X8GC3PHBVC5F8HSJRMF8PBT",
+      "c_27Z07FPVC9PKHGDJBBZANV6X85",
+      "c_5B510AHY7FZ5J8GYCWVF7YZGAG",
+      "c_6S481ZK5HD90S9SCZF9EK6J1TC",
+      "c_1JTXBEFCPYTQABRQYN6XBRY9G6",
+      "c_007E829T3J2DA543R8M8BKGVJG"
+    ],
+    "stripped_citations": 0,
+    "attachment_stripped": [],
+    "sentences": [
+      {
+        "index": 1,
+        "text": "There is no consensus on the effects of moderate alcohol consumption on cardiovascular disease [c_2WTG42DQWK3E6CGZPNCKF3CCKA].",
+        "markers": [
+          "c_2WTG42DQWK3E6CGZPNCKF3CCKA"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 2,
+        "text": "Epidemiological studies and meta-analyses have consistently observed a lower risk of coronary heart disease and myocardial infarction among moderate drinkers compared to abstainers [c_05VW6KJA2BZBV3TC1Z3SG76Q48].",
+        "markers": [
+          "c_05VW6KJA2BZBV3TC1Z3SG76Q48"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 3,
+        "text": "Additionally, cohort and case-control data show low to moderate alcohol consumption is associated with decreased ischemic heart disease (IHD) risk, and researchers have identified that relatively low alcohol intake may be associated with a reduced risk of ischemic heart disease and stroke [c_4BWPZMN0B6JANV8E5FYPVZEX7K][c_1AKZME72KH9TBK7VM8YB4NZPYV].",
+        "markers": [
+          "c_4BWPZMN0B6JANV8E5FYPVZEX7K",
+          "c_1AKZME72KH9TBK7VM8YB4NZPYV"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 4,
+        "text": "A conservative interpretation of the evidence suggests that drinking alcohol across the average intake range is associated with at least a 4% average decrease in the risk of IHD compared to drinking no alcohol [c_3B5X8GC3PHBVC5F8HSJRMF8PBT].",
+        "markers": [
+          "c_3B5X8GC3PHBVC5F8HSJRMF8PBT"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 5,
+        "text": "Furthermore, short-term randomized controlled trials have identified potentially beneficial effects of alcohol on cardiovascular risk factors [c_27Z07FPVC9PKHGDJBBZANV6X85].",
+        "markers": [
+          "c_27Z07FPVC9PKHGDJBBZANV6X85"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 6,
+        "text": "Conversely, studies investigating genetic polymorphisms have yielded inconclusive results regarding the effect of alcohol on cardiovascular disease, and pooled Mendelian randomization data show no association between alcohol consumption and IHD risk [c_5B510AHY7FZ5J8GYCWVF7YZGAG][c_6S481ZK5HD90S9SCZF9EK6J1TC].",
+        "markers": [
+          "c_5B510AHY7FZ5J8GYCWVF7YZGAG",
+          "c_6S481ZK5HD90S9SCZF9EK6J1TC"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 7,
+        "text": "When considering the full range of health effects, any potential cardiovascular benefits are considered by some to be outweighed by harmful effects, and researchers have found no statistically significant protective effect on overall health at any level of alcohol consumption [c_1JTXBEFCPYTQABRQYN6XBRY9G6][c_007E829T3J2DA543R8M8BKGVJG].",
+        "markers": [
+          "c_1JTXBEFCPYTQABRQYN6XBRY9G6",
+          "c_007E829T3J2DA543R8M8BKGVJG"
+        ],
+        "class": "cited"
+      }
+    ],
+    "appended": [
+      "The sources disagree: 3 of 10 captured claims question it, for example \"When considering the full range of alcohol-related health effects, the potential cardiovascular benefits of moderate alcohol consumption are outweighed by harmful effects\"."
+    ],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": {
+    "conclusion": null,
+    "cited": 7,
+    "uncited": 0,
+    "conflict_sentences": 0,
+    "sentences": 7,
+    "corroboration": {},
+    "single_source": [],
+    "corroborated": [],
+    "conflicted": [],
+    "unresolved": [],
+    "period_flags": [],
+    "quantity_flags": [],
+    "numeric_violations": [],
+    "numeric_repairs": [],
+    "numeric_stripped": [],
+    "numeric_checked": 1,
+    "period_repairs": [],
+    "period_repair_attempted": false,
+    "appended": [
+      "The sources disagree: 3 of 10 captured claims question it, for example \"When considering the full range of alcohol-related health effects, the potential cardiovascular benefits of moderate alcohol consumption are outweighed by harmful effects\"."
+    ]
+  },
+  "fidelity": {
+    "checked_sentences": 7,
+    "checked_numerals": 1,
+    "violations": [],
+    "repairs": [],
+    "stripped": [],
+    "repair_attempted": false
+  },
+  "breadth": {
+    "status": "not_needed",
+    "queries": [],
+    "fetched": 0,
+    "new_claims": 0,
+    "skipped_reason": "",
+    "targets": [],
+    "overflow": 0,
+    "fetch_attempts": 0,
+    "fetch_overflow": 0,
+    "fetch_refused": 0,
+    "fetch_failures": 0,
+    "search_failures": 0,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 0,
+    "target_outcomes": [],
+    "query_records": []
+  },
+  "qualitative": {
+    "status": "judged",
+    "reason": "",
+    "candidates": 1,
+    "judged": 1,
+    "leftovers": 0,
+    "contradictions": 0,
+    "judgements": [
+      {
+        "pair_id": "p_c147f07ce5747d57",
+        "label": "consistent",
+        "reason": "A lack of scientific consensus about moderate alcohol's cardiovascular effects can coexist with a particular study concluding that harms outweigh benefits.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      }
+    ]
+  },
+  "contested": {
+    "shape": {
+      "contested": true,
+      "kind": "verdict",
+      "marker": "reduce",
+      "direction": "reduce",
+      "pole": "helps",
+      "suffix": "no effect",
+      "reason": "asks whether the finding holds (reduce)",
+      "subject": [
+        "moderate",
+        "alcohol",
+        "consumption",
+        "risk",
+        "cardiovascular",
+        "disease"
+      ]
+    },
+    "contrary": {
+      "query": "moderate alcohol consumption cardiovascular disease no effect",
+      "suffix": "no effect",
+      "dropped": false,
+      "fallback": false,
+      "displaced": "moderate drinking CVD mortality cohort study",
+      "planned": false
+    },
+    "sides": {
+      "supports": [
+        "c_05VW6KJA2BZBV3TC1Z3SG76Q48",
+        "c_27Z07FPVC9PKHGDJBBZANV6X85",
+        "c_1AKZME72KH9TBK7VM8YB4NZPYV",
+        "c_4BWPZMN0B6JANV8E5FYPVZEX7K",
+        "c_3B5X8GC3PHBVC5F8HSJRMF8PBT"
+      ],
+      "questions": [
+        "c_1JTXBEFCPYTQABRQYN6XBRY9G6",
+        "c_007E829T3J2DA543R8M8BKGVJG",
+        "c_6S481ZK5HD90S9SCZF9EK6J1TC"
+      ],
+      "unclear": [
+        "c_2WTG42DQWK3E6CGZPNCKF3CCKA",
+        "c_5B510AHY7FZ5J8GYCWVF7YZGAG"
+      ],
+      "contrary_state": "ok",
+      "contrary_pages": 2,
+      "unreadable": [
+        "https://ehnheart.org/wp-content/uploads/2025/06/Alcohol-and-cardiovascular-disease-research-report-final-version.pdf"
+      ],
+      "examples": [
+        "When considering the full range of alcohol-related health effects, the potential cardiovascular benefits of moderate alcohol consumption are outweighed by harmful effects",
+        "The researchers found no statistically significant protective effect on overall health at any level of alcohol consumption"
+      ]
+    }
+  }
+}

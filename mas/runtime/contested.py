@@ -1070,8 +1070,8 @@ class ContestedReport(BaseModel):
         """The CLI's one row: the split, and whether the answer is one-sided."""
         if not self.shape.contested:
             return ""
-        if self.sides is None:
-            return f"contrary query: {self.contrary.query}" if self.contrary.query else ""
+        if self.sides is None or not self.sides.total:
+            return ""
         text = self.sides.split()
         if self.sides.one_sided:
             text += " (one-sided)"

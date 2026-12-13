@@ -1,0 +1,33 @@
+run      run_01M9R39Y1YD559RAZGKA7XZAE8
+question Does moderate alcohol consumption reduce the risk of cardiovascular disease?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD        VALUE
+phase        finish
+status       succeeded
+sources      0 captured, 0 analysed, 4 failed
+claims       0 extracted, 0 reused, 0 rejected
+verdicts     supported 0 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s)
+plan         planned · 3 queries: "moderate alcohol consumption cardiovascular disease risk", "alcohol and heart disease meta-analysis", "moderate alcohol consumption cardiovascular disease no effect"
+search       3 queries, served by duckduckgo-html 3
+sides        0 support, 0 question, 0 unclear
+reserve      180s held for the writer at 20s; released at 20s with 580s left; the phases before the write had 420s of the run's 600s clock
+answer       empty
+cost       unpriced (192 prompt / 32 completion tokens)
+wall       20.4 s
+
+ANSWER   (empty) no source was captured, so there was no evidence to support an answer; the run did not guess
+
+NOTES
+- plan: the planner returned 3 queries: 'moderate alcohol consumption cardiovascular disease risk', 'alcohol and heart disease meta-analysis', 'moderate alcohol consumption cardiovascular disease no effect'
+- plan: the question is contested (asks whether the finding holds (reduce)); the plan asks for the other side too: 'moderate alcohol consumption cardiovascular disease no effect', replacing 'moderate drinking CVD protective effect study' in the three-query cap
+- gather: https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/ was not usable (a browser challenge page, not the document)
+- gather: https://pmc.ncbi.nlm.nih.gov/articles/PMC5440363/ was not usable (a browser challenge page, not the document)
+- gather: https://www.ajconline.org/article/S0002-9149%2825%2900590-9/fulltext was not usable (a browser challenge page, not the document)
+- gather: https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/ was not usable (a browser challenge page, not the document)
+- extract: there was no captured source to extract from
+- validate: there was no claim to validate
+- breadth: no uncorroborated claim worth a second look
+- answer: no source was captured, so there was no evidence to support an answer; the run did not guess

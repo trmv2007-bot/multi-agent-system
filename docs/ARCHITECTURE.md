@@ -48,6 +48,7 @@ an adapter at the edge.
 | `mas/runtime/engine.py` | The explicit runtime: ordered nodes over one persisted state, the SQLite resume index, replay, cancel. |
 | `mas/runtime/research.py` | The research graph: plan, gather, extract, validate, write, finish. |
 | `mas/runtime/queries.py` | The deterministic query shaper: a question in, one to three short queries out, which plan path produced them, and the base/adversarial pair with protected metric and period (phases 19-20). |
+| `mas/runtime/contested.py` | A question's two sides: which questions are contested and why, the contrary query built from the plan's own words, each captured claim's side, and the one sentence the answer carries when it has one side (phase 30). |
 | `mas/runtime/breadth.py` | The bounded wider search: deterministic selection, a shaped base query and a disagreement variant per claim, at most two fetches, honest non-outcomes. |
 | `mas/runtime/doctor.py` | The pre-flight report: gateway, search providers, directories, cache, roles, optional extras (phase 19). |
 | `mas/runtime/build.py` | The build graph: plan, draft sections, assemble, deterministic checks, review, fix, finish. |

@@ -1,0 +1,100 @@
+{
+  "date": "p30",
+  "gateway": "http://127.0.0.1:8787/v1",
+  "model": "pooled-model",
+  "cache": "enabled (default 7-day window)",
+  "max_sources": 8,
+  "deadline_s": 600.0,
+  "command": "python -m mas.runtime.cli run \"<question>\" --max-sources {max_sources}",
+  "note": "Executed from the audit worktree at the branch head, against the live gateway, with MAS_TRACE_DIR/MAS_LEDGER_DIR/MAS_STATE_DIR defaulting to this worktree's .mas.",
+  "questions": [
+    {
+      "id": "q6_contested",
+      "kind": "genuinely contested question",
+      "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?",
+      "attempt": 1,
+      "run_id": "run_01M9R39Y1YD559RAZGKA7XZAE8",
+      "exit_code": 0,
+      "wall_s": 29.4,
+      "evidence": "q6.json",
+      "stdout": "raw\\q6.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 20.4,
+        "tokens": {
+          "prompt": 192,
+          "completion": 32,
+          "total": 224
+        },
+        "sources": 4,
+        "sources_analysed": 0,
+        "sources_failed": 4,
+        "claims": 0,
+        "plan_path": "planned",
+        "queries": [
+          "moderate alcohol consumption cardiovascular disease risk",
+          "alcohol and heart disease meta-analysis",
+          "moderate alcohol consumption cardiovascular disease no effect"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0,
+        "period_repairs": 0,
+        "period_repair_attempted": false,
+        "cache_challenge_misses": 0,
+        "fetch_retries": 0,
+        "cache_reuses": 0,
+        "degraded_causes": [],
+        "model_calls": 0
+      }
+    }
+  ],
+  "retries": [
+    {
+      "id": "q6_contested",
+      "kind": "genuinely contested question",
+      "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?",
+      "attempt": 2,
+      "run_id": "run_01M9R3D9D4SY37F7WR7RHEJSZK",
+      "exit_code": 0,
+      "wall_s": 85.3,
+      "evidence": "q6_retry1.json",
+      "stdout": "raw\\q6_retry1.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 83.3,
+        "tokens": {
+          "prompt": 34060,
+          "completion": 4149,
+          "total": 38209
+        },
+        "sources": 8,
+        "sources_analysed": 3,
+        "sources_failed": 5,
+        "claims": 10,
+        "plan_path": "planned",
+        "queries": [
+          "moderate alcohol consumption cardiovascular disease risk",
+          "alcohol and heart disease meta-analysis",
+          "moderate alcohol consumption cardiovascular disease no effect"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0,
+        "period_repairs": 0,
+        "period_repair_attempted": false,
+        "cache_challenge_misses": 0,
+        "fetch_retries": 0,
+        "cache_reuses": 0,
+        "degraded_causes": [],
+        "model_calls": 0
+      }
+    }
+  ]
+}
