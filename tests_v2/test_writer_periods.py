@@ -411,3 +411,22 @@ def test_the_repair_prompt_names_the_unquoted_period_and_the_dated_claim() -> No
     assert "Keep every citation marker" in system
     assert "make the sentence longer" in system
     assert "release date is not the event date" in system
+
+
+def test_a_single_clause_sentence_dating_an_undated_claim_is_flagged() -> None:
+    claim = _claim_with_quote(
+        "The Committee decided to lower the target range for the federal funds rate "
+        "by 1/4 percentage point to 4-1/4 to 4-1/2 percent.",
+        "In support of its goals, the Committee decided to lower the target range for "
+        "the federal funds rate by 1/4 percentage point to 4-1/4 to 4-1/2 percent.",
+    )
+    answer = finalise_answer(
+        "The Federal Open Market Committee set the target range at 4-1/4 to 4-1/2 "
+        f"percent at its December 2024 meeting. [{claim.claim_id}]",
+        [claim],
+    )
+    flags = find_period_flags(answer, [claim])
+    assert len(flags) == 1
+    assert flags[0].kind == "sentence_period_unclaimed"
+    assert flags[0].periods == ["2024-12"]
+    assert flags[0].sentence.startswith("The Federal Open Market Committee set")

@@ -444,7 +444,53 @@ def find_period_flags(
         cited, by_id, answer.sentences, tokens_by_sentence, quoted_by_sentence,
         text_by_sentence,
     )
+    flags.extend(_undated_sentence_flags(answer, by_id, tokens_by_sentence, flagged))
     flags.extend(_sentence_period_flags(answer, by_id, flagged))
+    return flags
+
+
+def _undated_sentence_flags(
+    answer: Answer,
+    by_id: dict[str, Claim],
+    tokens_by_sentence: dict[int, set[str]],
+    flagged: set[str],
+) -> list[PeriodFlag]:
+    """A sentence states a period that none of its wholly undated claims quotes.
+
+    The clause check below catches a date that bleeds onto an undated claim in
+    a neighbouring clause. This check catches the same defect in one clause:
+    the whole sentence is dated and every claim it cites carries no period at
+    all. A sentence that cites any claim with a period is left to the
+    claim-level check, which names the period the quote lacks.
+    """
+    flags: list[PeriodFlag] = []
+    spans = sentence_spans(answer.text)[: len(answer.sentences)]
+    for record, (start, end) in zip(answer.sentences, spans):
+        markers = [marker for marker in record.markers if marker in by_id]
+        if not markers:
+            continue
+        claims = [by_id[marker] for marker in markers]
+        if any(period_tokens(claim.text) or period_tokens(claim.quote) for claim in claims):
+            continue
+        periods = tokens_by_sentence.get(record.index, set())
+        if not periods:
+            continue
+        sentence_text = answer.text[start:end]
+        for marker in markers:
+            if marker in flagged:
+                continue
+            flags.append(
+                PeriodFlag(
+                    claim_id=marker,
+                    sentence_index=record.index,
+                    kind="sentence_period_unclaimed",
+                    periods=sorted(periods),
+                    claim_text=by_id[marker].text,
+                    quote=by_id[marker].quote,
+                    sentence=sentence_text,
+                )
+            )
+            flagged.add(marker)
     return flags
 
 
