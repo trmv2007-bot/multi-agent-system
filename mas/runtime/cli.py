@@ -214,6 +214,12 @@ def _parser() -> argparse.ArgumentParser:
     prune_parser = cache_commands.add_parser(
         "prune",
         help="delete old unreferenced captures (dry run unless --yes)",
+        description=(
+            "Delete captures older than the cutoff that no claim in any run's ledger "
+            "cites. A real prune is refused while a run is still active, because that "
+            "run may be about to reuse a capture this would delete; --force overrides "
+            "the refusal. A dry run touches nothing and is always allowed."
+        ),
     )
     prune_parser.add_argument(
         "--older-than",
@@ -231,6 +237,11 @@ def _parser() -> argparse.ArgumentParser:
         "--yes",
         action="store_true",
         help="actually delete; without it the command is a dry run",
+    )
+    prune_parser.add_argument(
+        "--force",
+        action="store_true",
+        help="delete even while a run is active (a deliberate override)",
     )
 
     doctor_parser = subparsers.add_parser(
@@ -1046,12 +1057,47 @@ def _cache_stats(settings: Settings, cache: SourceCache, *, max_age_s: float | N
     return 0
 
 
+def _active_run(settings: Settings) -> str | None:
+    """The id of the first run the state index still calls in flight.
+
+    A run is in flight while its state says ``running`` or ``queued``. The trace
+    writer lock is deliberately not the test: a queued API run holds no writer
+    yet and can still reuse a capture the moment its worker starts. A stale
+    ``running`` row (a killed process) also blocks, until ``mas-api`` marks it
+    interrupted; ``--force`` is the deliberate way past that.
+    """
+    if not (settings.state_dir / "runs.db").is_file():
+        return None
+    with RunStore(settings.state_dir) as store:
+        for row in store.list_runs(limit=10_000):
+            if row.status in {"running", "queued"}:
+                return row.run_id
+    return None
+
+
 def _cache_prune(settings: Settings, cache: SourceCache, args: argparse.Namespace) -> int:
     """Prune is a dry run unless ``--yes``: deleting evidence is irreversible."""
     if args.dry_run and args.yes:
         print("--dry-run and --yes disagree; pick one")
         return 2
     dry_run = not args.yes
+    if not dry_run and not args.force:
+        try:
+            active = _active_run(settings)
+        except Exception as exc:
+            print(
+                "prune refused: the run store could not be read "
+                f"({type(exc).__name__}: {exc}); pass --force if you have checked it"
+            )
+            return 1
+        if active is not None:
+            print(
+                f"prune refused: run {active} is still active. It may reuse a capture "
+                "this would delete, so a real prune waits for it to finish. A dry run "
+                "is allowed; pass --force only if you have checked that no live run "
+                "needs this ledger."
+            )
+            return 1
     report = cache.prune(older_than_days=args.older_than, dry_run=dry_run)
     kept = (
         f"kept {report.kept_referenced} object(s) a claim in a ledger cites and "

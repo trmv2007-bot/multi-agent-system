@@ -225,6 +225,63 @@ def test_cache_prune_refuses_two_answers(
     assert "pick one" in capsys.readouterr().out
 
 
+def _active_run(runtime_dirs: Path, status: str = "running") -> str:
+    with RunStore(runtime_dirs / "state") as store:
+        state = RunState.new("a question", mode="research", run_id=RUN)
+        state.status = status
+        store.create_run(state)
+    return RUN
+
+
+@pytest.mark.parametrize("status", ["running", "queued"])
+def test_cache_prune_refuses_while_a_run_is_active(
+    runtime_dirs: Path, capsys: pytest.CaptureFixture[str], status: str
+) -> None:
+    from mas.ledger.snapshots import SnapshotStore
+
+    sha256 = _captured(runtime_dirs / "ledger", "an old capture a live run may reuse", days=40)
+    text_path = SnapshotStore(runtime_dirs / "ledger").text_path(sha256)
+    _active_run(runtime_dirs, status)
+
+    assert cli.main(["cache", "prune", "--older-than", "30", "--yes"]) == 1
+    out = capsys.readouterr().out
+    assert "prune refused" in out
+    assert RUN in out
+    assert "still active" in out
+    assert text_path.is_file(), "a refused prune deleted nothing"
+
+
+def test_cache_prune_dry_run_is_allowed_while_a_run_is_active(
+    runtime_dirs: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from mas.ledger.snapshots import SnapshotStore
+
+    sha256 = _captured(runtime_dirs / "ledger", "an old capture a live run may reuse", days=40)
+    text_path = SnapshotStore(runtime_dirs / "ledger").text_path(sha256)
+    _active_run(runtime_dirs)
+
+    assert cli.main(["cache", "prune", "--older-than", "30", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "would delete 1 object(s)" in out
+    assert "dry run" in out
+    assert text_path.is_file()
+
+
+def test_cache_prune_force_overrides_a_live_run(
+    runtime_dirs: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from mas.ledger.snapshots import SnapshotStore
+
+    sha256 = _captured(runtime_dirs / "ledger", "an old capture a live run may reuse", days=40)
+    text_path = SnapshotStore(runtime_dirs / "ledger").text_path(sha256)
+    _active_run(runtime_dirs)
+
+    assert cli.main(["cache", "prune", "--older-than", "30", "--yes", "--force"]) == 0
+    out = capsys.readouterr().out
+    assert "deleted 1 object(s)" in out
+    assert not text_path.exists(), "--force is the deliberate override"
+
+
 def _write_claim(path: Path, sha256: str) -> None:
     from mas.jsonl import append_json_line
 
