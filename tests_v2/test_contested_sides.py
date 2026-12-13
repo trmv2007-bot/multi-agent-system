@@ -59,7 +59,9 @@ CLAIM_CONTRA = (
 )
 CLAIM_QUIET = "Global wine production fell by three percent in 2022."
 QUOTE_SUPPORT = "associated with a lower risk of coronary heart disease"
-QUOTE_CONTRA = "no significant association between moderate alcohol consumption and cardiovascular risk"
+QUOTE_CONTRA = (
+    "no significant association between moderate alcohol consumption and cardiovascular risk"
+)
 QUOTE_QUIET = "Global wine production fell by three percent in 2022"
 
 SUPPORT_QUERY = "moderate alcohol consumption cardiovascular disease risk"
@@ -73,8 +75,7 @@ def _writer_text(prompt: str) -> str:
     ids = _CLAIM_ID.findall(prompt)
     first = f"[{ids[0]}]" if ids else ""
     return (
-        "Moderate alcohol consumption was associated with a lower risk of heart disease "
-        f"{first}."
+        f"Moderate alcohol consumption was associated with a lower risk of heart disease {first}."
     )
 
 

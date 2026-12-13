@@ -38,8 +38,7 @@ AUDIT_QUESTIONS: tuple[tuple[str, str], ...] = (
         "",
     ),
     (
-        "What were Apple's total net sales and net income in the fourth quarter of "
-        "fiscal 2024?",
+        "What were Apple's total net sales and net income in the fourth quarter of fiscal 2024?",
         "",
     ),
     (
@@ -88,7 +87,9 @@ def test_only_the_contested_question_of_the_audit_set_has_two_sides(
 
 
 def test_a_verdict_question_names_its_own_direction_and_reason() -> None:
-    shape = read_shape("Does moderate alcohol consumption reduce the risk of cardiovascular disease?")
+    shape = read_shape(
+        "Does moderate alcohol consumption reduce the risk of cardiovascular disease?"
+    )
     assert shape.kind == VERDICT
     assert shape.marker == "reduce"
     assert shape.pole == "helps"
@@ -119,7 +120,9 @@ def test_a_named_document_is_not_an_evidence_question() -> None:
 
 
 def test_a_comparison_of_two_figures_is_not_contested() -> None:
-    shape = read_shape("How did Japan's and Germany's nominal gross domestic product compare in 2024?")
+    shape = read_shape(
+        "How did Japan's and Germany's nominal gross domestic product compare in 2024?"
+    )
     assert shape.contested is False
 
 
@@ -200,7 +203,9 @@ QUESTION = "Does moderate alcohol consumption reduce the risk of cardiovascular 
 def test_a_supporting_claim_is_on_the_supporting_side() -> None:
     sides = _sides(
         QUESTION,
-        Claim("c1", "Moderate alcohol consumption was associated with a lower risk of heart disease."),
+        Claim(
+            "c1", "Moderate alcohol consumption was associated with a lower risk of heart disease."
+        ),
     )
     assert sides.supports == ["c1"]
     assert sides.one_sided is True
@@ -209,8 +214,13 @@ def test_a_supporting_claim_is_on_the_supporting_side() -> None:
 def test_a_null_finding_questions_the_answer() -> None:
     sides = _sides(
         QUESTION,
-        Claim("c1", "Moderate alcohol consumption was associated with a lower risk of heart disease."),
-        Claim("c2", "No significant association was found between moderate drinking and cardiovascular risk."),
+        Claim(
+            "c1", "Moderate alcohol consumption was associated with a lower risk of heart disease."
+        ),
+        Claim(
+            "c2",
+            "No significant association was found between moderate drinking and cardiovascular risk.",
+        ),
     )
     assert sides.supports == ["c1"]
     assert sides.questions == ["c2"]
@@ -221,7 +231,9 @@ def test_a_null_finding_questions_the_answer() -> None:
 def test_a_criticism_of_the_finding_questions_it() -> None:
     sides = _sides(
         QUESTION,
-        Claim("c1", "A 2024 review criticised the protective effect as confounded by abstainer bias."),
+        Claim(
+            "c1", "A 2024 review criticised the protective effect as confounded by abstainer bias."
+        ),
     )
     assert sides.questions == ["c1"]
 
@@ -290,7 +302,9 @@ def _report(sides: Sides | None, *, contested: bool = True) -> ContestedReport:
     shape = read_shape(QUESTION) if contested else read_shape("What is the capital of France?")
     return ContestedReport(
         shape=shape,
-        contrary=ContraryPlan(query="moderate alcohol consumption cardiovascular disease no effect"),
+        contrary=ContraryPlan(
+            query="moderate alcohol consumption cardiovascular disease no effect"
+        ),
         sides=sides,
     )
 
@@ -318,7 +332,7 @@ def test_an_answer_with_only_counter_claims_says_every_claim_questions_it() -> N
         contrary_pages=2,
     )
     assert disclosure(_report(sides)) == (
-        'Every captured claim questions it (2 of 2), for example '
+        "Every captured claim questions it (2 of 2), for example "
         '"No significant association was found".'
     )
 
@@ -373,7 +387,9 @@ def test_an_answer_with_no_claims_carries_no_balance_sentence() -> None:
 
 def test_the_one_sided_cause_needs_a_contrary_page_that_could_not_be_read() -> None:
     refused = _report(
-        Sides(supports=["c1"], contrary_state="ok", contrary_pages=2, unreadable=["https://a.test/1"])
+        Sides(
+            supports=["c1"], contrary_state="ok", contrary_pages=2, unreadable=["https://a.test/1"]
+        )
     )
     assert refused.refused() is True
     quiet = _report(Sides(supports=["c1"], contrary_state="ok", contrary_pages=2))

@@ -10,9 +10,7 @@ from __future__ import annotations
 
 from typing import Final
 
-LIVE_SUITES: Final[frozenset[str]] = frozenset(
-    {"research", "verify-live", "extraction"}
-)
+LIVE_SUITES: Final[frozenset[str]] = frozenset({"research", "verify-live", "extraction"})
 
 DESCRIPTIONS: Final[dict[str, str]] = {
     "smoke": "the harness, trace store and fault injector agree",

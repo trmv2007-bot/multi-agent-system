@@ -903,11 +903,7 @@ def _sides(state: RunState, claims: Sequence[Claim]) -> Sides:
     query = report.contrary.query
     record = next((item for item in state.search.queries if item.query == query), None)
     pages = list(record.urls) if record is not None else []
-    read = {
-        source.url
-        for source in state.sources
-        if source.ok and source.analysis == "analysed"
-    }
+    read = {source.url for source in state.sources if source.ok and source.analysis == "analysed"}
     return assess_sides(
         report.shape,
         claims,

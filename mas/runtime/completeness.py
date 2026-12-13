@@ -322,8 +322,7 @@ def assess_corroboration(
     """
     conflicted = {claim_id for record in conflicts for claim_id in record.claim_ids}
     signatures = {
-        claim.claim_id: parse_signature(claim.text, claim_id=claim.claim_id)
-        for claim in claims
+        claim.claim_id: parse_signature(claim.text, claim_id=claim.claim_id) for claim in claims
     }
     sources: dict[tuple[str, str, str, str], set[str]] = {}
     for claim in claims:
@@ -409,8 +408,7 @@ def unresolved_line(groups: Sequence[UnresolvedGroup]) -> str:
     parts = [f"{group.label} ({' vs '.join(group.sides)})" for group in groups]
     if len(parts) == 1:
         return (
-            f"One disagreement is left unresolved: {parts[0]}; neither side is "
-            "picked as correct."
+            f"One disagreement is left unresolved: {parts[0]}; neither side is picked as correct."
         )
     return (
         f"{_number(len(parts))} disagreements are left unresolved: "
@@ -418,9 +416,7 @@ def unresolved_line(groups: Sequence[UnresolvedGroup]) -> str:
     )
 
 
-def _claim_evidence(
-    claim: Claim, headings: Mapping[str, Sequence[str]]
-) -> tuple[str, ...]:
+def _claim_evidence(claim: Claim, headings: Mapping[str, Sequence[str]]) -> tuple[str, ...]:
     """The periods this claim's quote or its source's heading establishes."""
     return claim_periods(
         claim.text, claim.quote, heading=headings.get(claim.source_id, ())
@@ -454,18 +450,23 @@ def find_period_flags(
         sentence_text = answer.text[start:end]
         text_by_sentence[record.index] = sentence_text
         tokens_by_sentence[record.index] = period_tokens(sentence_text)
-        quoted_by_sentence[record.index] = set().union(
-            *(_claim_evidence(by_id[marker], heading_by_source) for marker in markers)
-        ) if markers else set()
+        quoted_by_sentence[record.index] = (
+            set().union(*(_claim_evidence(by_id[marker], heading_by_source) for marker in markers))
+            if markers
+            else set()
+        )
 
     flags, flagged = _claim_period_flags(
-        cited, by_id, answer.sentences, tokens_by_sentence, quoted_by_sentence,
-        text_by_sentence, heading_by_source,
+        cited,
+        by_id,
+        answer.sentences,
+        tokens_by_sentence,
+        quoted_by_sentence,
+        text_by_sentence,
+        heading_by_source,
     )
     flags.extend(
-        _undated_sentence_flags(
-            answer, by_id, tokens_by_sentence, flagged, heading_by_source
-        )
+        _undated_sentence_flags(answer, by_id, tokens_by_sentence, flagged, heading_by_source)
     )
     flags.extend(_sentence_period_flags(answer, by_id, flagged, heading_by_source))
     return flags
@@ -493,10 +494,7 @@ def _undated_sentence_flags(
         if not markers:
             continue
         claims = [by_id[marker] for marker in markers]
-        if any(
-            period_tokens(claim.text) or _claim_evidence(claim, headings)
-            for claim in claims
-        ):
+        if any(period_tokens(claim.text) or _claim_evidence(claim, headings) for claim in claims):
             continue
         periods = tokens_by_sentence.get(record.index, set())
         if not periods:
@@ -550,9 +548,7 @@ def _claim_period_flags(  # noqa: PLR0913, PLR0917 - one argument per sentence f
         claim = by_id[claim_id]
         quoted = set(_claim_evidence(claim, headings))
         missing = sorted(
-            token
-            for token in period_tokens(claim.text)
-            if not period_covered(token, quoted)
+            token for token in period_tokens(claim.text) if not period_covered(token, quoted)
         )
         if not missing:
             continue
@@ -597,9 +593,7 @@ def _sentence_period_flags(
         for clause_start, clause_end in clause_spans(sentence_text):
             clause = sentence_text[clause_start:clause_end]
             markers = [
-                marker
-                for marker in record.markers
-                if f"[{marker}]" in clause and marker in by_id
+                marker for marker in record.markers if f"[{marker}]" in clause and marker in by_id
             ]
             if not markers or period_tokens(clause):
                 continue
@@ -631,9 +625,7 @@ def period_line(count: int) -> str:
     return f"{_number(count)} cited claims carry periods that their quotes do not contain."
 
 
-def find_quantity_flags(
-    answer: Answer, claims: Sequence[Claim]
-) -> list[QuantityFlag]:
+def find_quantity_flags(answer: Answer, claims: Sequence[Claim]) -> list[QuantityFlag]:
     """Every cited sentence figure that none of its cited claims' evidence states.
 
     The check is per sentence, against the union of the cited claims' text and
@@ -704,9 +696,7 @@ def complete_answer(  # noqa: C901, PLR0913 - the run's own records are explicit
     corroboration = assess_corroboration(claims, conflicts)
     cited = list(answer.cited_claim_ids)
     single = [claim_id for claim_id in cited if corroboration.get(claim_id) == "single_source"]
-    corroborated = [
-        claim_id for claim_id in cited if corroboration.get(claim_id) == "corroborated"
-    ]
+    corroborated = [claim_id for claim_id in cited if corroboration.get(claim_id) == "corroborated"]
     conflicted = [claim_id for claim_id in cited if corroboration.get(claim_id) == "conflict"]
     unresolved = unresolved_groups(conflicts, cited, answer.conflicts)
     conclusion = conclusion_of(unresolved, conflicts)

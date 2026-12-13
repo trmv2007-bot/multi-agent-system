@@ -120,13 +120,13 @@ def compute_degraded(  # noqa: C901 - one branch per documented cause
         )
 
     label_failures = state.counters.ambiguity_failures
-    judged_failure = state.qualitative is not None and state.qualitative.status == "judgement_failed"
+    judged_failure = (
+        state.qualitative is not None and state.qualitative.status == "judgement_failed"
+    )
     if label_failures or judged_failure:
         parts = []
         if label_failures:
-            parts.append(
-                f"{label_failures} consistency label call(s) failed and fell back"
-            )
+            parts.append(f"{label_failures} consistency label call(s) failed and fell back")
         if judged_failure:
             parts.append("the qualitative comparison failed and its pairs were not judged")
         causes.append(
@@ -148,7 +148,9 @@ def compute_degraded(  # noqa: C901 - one branch per documented cause
                     if count == 1
                     else f"{count} sentences were rewritten to match their quoted figures"
                 ),
-                detail="; ".join(record.values[0] if record.values else "" for record in fidelity.repairs),
+                detail="; ".join(
+                    record.values[0] if record.values else "" for record in fidelity.repairs
+                ),
             )
         )
     if fidelity is not None and fidelity.stripped:
@@ -177,10 +179,7 @@ def _one_sided_detail(report: ContestedReport) -> str:
     count = len(unreadable)
     noun = "page" if pages == 1 else "pages"
     listed = ", ".join(unreadable[:DETAIL_URLS]) + (" …" if count > DETAIL_URLS else "")
-    return (
-        f"{count} of {pages} {noun} from {report.contrary.query!r} could not be read: "
-        f"{listed}"
-    )
+    return f"{count} of {pages} {noun} from {report.contrary.query!r} could not be read: {listed}"
 
 
 def refresh_degraded(state: RunState) -> bool:
