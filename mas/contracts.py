@@ -611,13 +611,22 @@ class SearchRetryPayload(_Payload):
 
 
 class PlanQueriesPayload(_Payload):
-    """The queries a run will search, and which path produced them (phase 19)."""
+    """The queries a run will search, and which path produced them (phase 19).
+
+    Phase 30 adds the question's shape: whether it has two sides (``contested``),
+    the plan's words for why (``reason``), the query that asks for the other side
+    (``contrary``) and the planned query it replaced (``displaced``).
+    """
 
     question: str
     path: Literal["planned", "shaped_after_plan_failure", "shaped_for_budget"] = "planned"
     queries: list[str] = Field(default_factory=list)
     planned: list[str] = Field(default_factory=list)
     failure: str = ""
+    contested: bool = False
+    reason: str = ""
+    contrary: str = ""
+    displaced: str = ""
 
 
 class SearchShapedRetryPayload(_Payload):

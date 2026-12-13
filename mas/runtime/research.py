@@ -63,6 +63,16 @@ from mas.runtime.consistency import (
     detect_qualitative,
     signatures_of,
 )
+from mas.runtime.contested import (
+    NOT_SEARCHED,
+    ContestedReport,
+    ContraryPlan,
+    Shape,
+    Sides,
+    assess_sides,
+    contrary_query,
+    read_shape,
+)
 from mas.runtime.degraded import refresh_degraded
 from mas.runtime.engine import Graph, Node, NodeResult, RunContext, RunStore
 from mas.runtime.fidelity import enforce_numeric_fidelity, make_numeric_repairer
@@ -382,8 +392,12 @@ class PlanNode:
             payload = result.parsed if isinstance(result.parsed, PlanPayload) else None
             planned = list(payload.queries) if payload is not None else []
         queries, path = plan_queries(state.question, planned)
+        shape = read_shape(state.question)
+        contrary = contrary_query(state.question, queries, shape)
+        queries = contrary.apply(queries)
         state.queries = queries
         state.plan_path = path
+        state.contested = ContestedReport(shape=shape, contrary=contrary)
         ctx.emit(
             "plan.queries",
             {
@@ -392,9 +406,15 @@ class PlanNode:
                 "queries": list(queries),
                 "planned": [item for item in planned if isinstance(item, str)],
                 "failure": failure,
+                "contested": shape.contested,
+                "reason": shape.reason,
+                "contrary": contrary.query,
+                "displaced": contrary.displaced,
             },
         )
         state.note(_plan_note(path, queries, failure=failure))
+        if contrary.query:
+            state.note(_contrary_note(shape, contrary))
         ctx.sync_counters(state)
         return NodeResult(state, label=_plan_label(path, failure))
 
@@ -405,6 +425,21 @@ def _plan_label(path: str, failure: str) -> str:
     if path == SHAPED_AFTER_PLAN_FAILURE:
         return f"shaped query ({failure})" if failure else "shaped query (empty plan)"
     return "planned"
+
+
+def _contrary_note(shape: Shape, contrary: ContraryPlan) -> str:
+    """What the plan did about the other side, in one line a person can read."""
+    if contrary.planned:
+        return (
+            f"plan: the question is contested ({shape.reason}); the plan already asks "
+            f"for the other side: {contrary.query!r}"
+        )
+    text = f"plan: the question is contested ({shape.reason}); the plan asks for the other side too: {contrary.query!r}"
+    if contrary.fallback:
+        text += f" (the shaped suffix did not fit, so it asks for {contrary.suffix!r})"
+    if contrary.displaced:
+        text += f", replacing {contrary.displaced!r} in the three-query cap"
+    return text
 
 
 def _plan_note(path: str, queries: list[str], *, failure: str) -> str:
@@ -535,6 +570,9 @@ class GatherNode:
                     continue
                 seen.add(hit.url)
                 hits.append(hit.url)
+            # Phase 30: the pages belong to the query that returned them, so the
+            # answer can say whether the contrary search was refused or empty.
+            state.search.record_urls(outcome.query, hits)
         if attempted and blocked == attempted and not any(per_query):
             raise SearchUnavailableError(
                 "every search was unavailable for every query "
@@ -852,6 +890,33 @@ class ConsistencyNode:
         return NodeResult(state, label=f"{len(state.conflicts)} conflicts")
 
 
+def _sides(state: RunState, claims: Sequence[Claim]) -> Sides:
+    """Sort the supported claims by side, and read what the contrary search did.
+
+    The pages of the contrary query are the ones that decide whether the missing
+    side was refused or not there: a page the query returned that is not a
+    captured, analysed source was not read, and the answer says so.
+    """
+    report = state.contested
+    if report is None:  # pragma: no cover - the caller checked
+        return Sides()
+    query = report.contrary.query
+    record = next((item for item in state.search.queries if item.query == query), None)
+    pages = list(record.urls) if record is not None else []
+    read = {
+        source.url
+        for source in state.sources
+        if source.ok and source.analysis == "analysed"
+    }
+    return assess_sides(
+        report.shape,
+        claims,
+        contrary_state=record.state if record is not None else NOT_SEARCHED,
+        contrary_pages=len(pages),
+        unreadable=[url for url in pages if url not in read],
+    )
+
+
 class WriteNode:
     """Write from supported claims only, then classify and complete the answer.
 
@@ -905,6 +970,8 @@ class WriteNode:
             ),
             headings=headings,
         )
+        if state.contested is not None:
+            state.contested.sides = _sides(state, supported)
         answer, report = complete_answer(
             repaired,
             supported,
@@ -913,6 +980,7 @@ class WriteNode:
             period_repairs=period_repairs,
             period_repair_attempted=period_repair_attempted,
             headings=headings,
+            contested=state.contested,
         )
         state.answer = answer
         state.completeness = report

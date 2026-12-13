@@ -867,6 +867,9 @@ def _report_rows(  # noqa: C901 - one branch per row
         line = state.breadth.line()
         if line:
             rows.append(("breadth", line))
+    sides_line = state.contested.line() if state.contested is not None else ""
+    if sides_line:
+        rows.append(("sides", sides_line))
     completeness = _completeness_row(state)
     if completeness:
         rows.append(("completeness", completeness))

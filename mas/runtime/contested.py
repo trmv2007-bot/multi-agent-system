@@ -55,7 +55,9 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Final, Literal
 
-from mas.runtime.queries import head_words, shape_pair, shape_query
+from pydantic import BaseModel, ConfigDict, Field
+
+from mas.runtime.queries import MAX_QUERIES, head_words, shape_pair, shape_query
 
 Contested = Literal["verdict", "evidence", "dispute", "comparison"]
 """The four shapes that make a question two-sided; see :func:`read_shape`."""
@@ -742,6 +744,15 @@ class ContraryPlan:
     def added(self) -> bool:
         return bool(self.query) and not self.planned
 
+    def apply(self, queries: Sequence[str]) -> list[str]:
+        """The plan with the contrary query in it, inside the three-query cap."""
+        if not self.added:
+            return list(queries)
+        kept = [query for query in queries if query != self.query]
+        if self.displaced and kept and kept[-1] == self.displaced:
+            kept = kept[:-1]
+        return [*kept, self.query][:MAX_QUERIES]
+
 
 def contrary_query(question: str, queries: Sequence[str], shape: Shape) -> ContraryPlan:
     """The plan's contrary query, built from the plan's own richest query.
@@ -779,14 +790,18 @@ def contrary_query(question: str, queries: Sequence[str], shape: Shape) -> Contr
 def _place(
     queries: Sequence[str], query: str, suffix: str, *, fallback: bool = False
 ) -> ContraryPlan:
-    """Put the contrary query in the plan's last slot, recording the displaced one."""
+    """Put the contrary query in the plan, recording the query it displaced.
+
+    A plan with room keeps everything and the contrary query joins it. A full
+    plan gives up its last query, which is the one the planner listed last and
+    the least costly to lose: the three-query cap is the measured budget of the
+    search chain, and this phase does not raise it.
+    """
     kept = [item for item in queries if item != query]
     displaced = ""
-    if len(kept) >= len(queries):
-        # The query is new to the plan; the last planned query makes room for it.
-        if kept:
-            displaced = kept[-1]
-            kept = kept[:-1]
+    if len(kept) >= MAX_QUERIES:
+        displaced = kept[-1]
+        kept = kept[:-1]
     return ContraryPlan(query=query, suffix=suffix, fallback=fallback, displaced=displaced)
 
 
@@ -1010,12 +1025,133 @@ def _example(text: str) -> str:
     return " ".join(words[:MAX_EXAMPLE_WORDS]).rstrip(_TRIM) + " …"
 
 
+class ContestedReport(BaseModel):
+    """The question's shape, the contrary search, and the side split (phase 30).
+
+    Written in two halves, because the run learns the two halves at different
+    moments: the plan node fills the shape and the contrary query, and the write
+    node fills the split once the claims are supported. A run that never planned
+    (a build, a replay) leaves it ``None``, and a state written before this phase
+    reads it as ``None`` too.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    shape: Shape
+    contrary: ContraryPlan = Field(default_factory=ContraryPlan)
+    sides: Sides | None = None
+
+    @property
+    def contested(self) -> bool:
+        return self.shape.contested
+
+    def one_sided(self) -> bool:
+        """True when the answer has a supporting side and nothing against it."""
+        return self.sides is not None and self.sides.one_sided
+
+    def refused(self) -> bool:
+        """True when the contrary search ran and its pages could not be read.
+
+        This is the one case the run's status records: a step the answer needed
+        (reading the other side) failed, the answer was produced anyway, and it
+        says so. A question whose contrary search found nothing to read is not
+        this case — the literature simply has nothing there.
+        """
+        sides = self.sides
+        return (
+            self.shape.contested
+            and sides is not None
+            and sides.one_sided
+            and sides.contrary_pages > 0
+            and bool(sides.unreadable)
+        )
+
+    def line(self) -> str:
+        """The CLI's one row: the split, and whether the answer is one-sided."""
+        if not self.shape.contested:
+            return ""
+        if self.sides is None:
+            return f"contrary query: {self.contrary.query}" if self.contrary.query else ""
+        text = self.sides.split()
+        if self.sides.one_sided:
+            text += " (one-sided)"
+        return text
+
+
+def disclosure(report: ContestedReport | None) -> str:
+    """The one sentence an answer carries about the other side of its question.
+
+    Empty for a question that is not contested, for one whose split is not
+    known, and for a run with no claims: the sentence is a statement about the
+    evidence, and with no evidence there is nothing to say. That is what keeps a
+    factual answer from growing a balance line it has no use for.
+    """
+    if report is None or not report.shape.contested:
+        return ""
+    sides = report.sides
+    if sides is None or not sides.total:
+        return ""
+    example = f'"{sides.examples[0]}"' if sides.examples else ""
+    if sides.both_sides:
+        sentence = (
+            f"The sources disagree: {len(sides.questions)} of {sides.total} captured "
+            "claims question it"
+        )
+        return f"{sentence}, for example {example}." if example else f"{sentence}."
+    if sides.all_question:
+        sentence = f"Every captured claim questions it ({len(sides.questions)} of {sides.total})"
+        return f"{sentence}, for example {example}." if example else f"{sentence}."
+    if sides.one_sided:
+        return _one_sided(report, sides)
+    return ""
+
+
+def _one_sided(report: ContestedReport, sides: Sides) -> str:
+    """The disclosure for an answer with one side, saying what the search did."""
+    query = report.contrary.query
+    asked = f' ("{query}")' if query else ""
+    if not query or sides.contrary_state == NOT_SEARCHED:
+        return (
+            "No source questioning this was captured: the search for the contrary "
+            "evidence could not be built inside the query budget."
+        )
+    if sides.contrary_state == "search_unavailable":
+        return (
+            "No source questioning this was captured: the search for the contrary "
+            f"evidence{asked} was not served."
+        )
+    pages = sides.contrary_pages
+    if pages == 0:
+        return (
+            "No source questioning this was captured: the search for the contrary "
+            f"evidence{asked} returned no pages."
+        )
+    noun = "page" if pages == 1 else "pages"
+    unreadable = len(sides.unreadable)
+    if unreadable:
+        missed = "one of them" if unreadable == 1 else f"{unreadable} of them"
+        return (
+            "No source questioning this was captured: the search for the contrary "
+            f"evidence{asked} returned {pages} {noun}, {missed} could not be read, "
+            "and none produced a claim against it."
+        )
+    return (
+        "No source questioning this was captured: the search for the contrary "
+        f"evidence{asked} returned {pages} {noun} and none produced a claim against it."
+    )
+
+
+NOT_SEARCHED: Final = "not_searched"
+"""The contrary search never ran: no query, or a plan with no contrary slot."""
+
+
 __all__ = [
     "COMPARISON",
     "DISPUTE",
     "EVIDENCE",
     "MAX_EXAMPLES",
     "MAX_EXAMPLE_WORDS",
+    "NOT_SEARCHED",
     "SUFFIX_COMPARISON",
     "SUFFIX_DISPUTE",
     "SUFFIX_EVIDENCE",
@@ -1023,11 +1159,13 @@ __all__ = [
     "SUFFIX_VERDICT",
     "VERDICT",
     "Contested",
+    "ContestedReport",
     "ContraryPlan",
     "Shape",
     "Side",
     "Sides",
     "assess_sides",
     "contrary_query",
+    "disclosure",
     "read_shape",
 ]

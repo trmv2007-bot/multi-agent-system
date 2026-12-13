@@ -45,6 +45,7 @@ from mas.agents.writer import (
 )
 from mas.ledger.models import Claim, ConflictRecord
 from mas.runtime.consistency import parse_signature
+from mas.runtime.contested import ContestedReport, disclosure
 from mas.runtime.periods import (
     claim_periods,
     clause_spans,
@@ -673,7 +674,7 @@ def quantity_line(count: int) -> str:
     return f"{_number(count)} cited figures do not appear in the quotes behind them."
 
 
-def complete_answer(  # noqa: PLR0913 - the run's own records are explicit
+def complete_answer(  # noqa: C901, PLR0913 - the run's own records are explicit
     answer: Answer,
     claims: Sequence[Claim],
     conflicts: Sequence[ConflictRecord] = (),
@@ -682,6 +683,7 @@ def complete_answer(  # noqa: PLR0913 - the run's own records are explicit
     *,
     period_repair_attempted: bool = False,
     headings: Mapping[str, Sequence[str]] | None = None,
+    contested: ContestedReport | None = None,
 ) -> tuple[Answer, CompletenessReport]:
     """Classify the answer, append the honest lines, and return the record.
 
@@ -694,6 +696,10 @@ def complete_answer(  # noqa: PLR0913 - the run's own records are explicit
     ``fidelity`` is phase 22's enforcement record. It is carried into the report
     and, when a repair failed, adds the one line that says a citation was
     removed. The sentence itself stays in the answer as an uncited sentence.
+
+    ``contested`` is phase 30's record: when the question has two sides, the
+    answer carries one sentence about the side it has. A question that is not
+    contested adds nothing, because there is no other side to report on.
     """
     corroboration = assess_corroboration(claims, conflicts)
     cited = list(answer.cited_claim_ids)
@@ -721,6 +727,9 @@ def complete_answer(  # noqa: PLR0913 - the run's own records are explicit
             lines.append(quantity_line(len(quantities)))
         if fidelity is not None and fidelity.stripped:
             lines.append(fidelity.line)
+        side_line = disclosure(contested)
+        if side_line:
+            lines.append(side_line)
         for line in lines:
             if line in answer.appended or text.rstrip().endswith(line):
                 continue
