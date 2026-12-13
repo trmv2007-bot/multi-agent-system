@@ -82,9 +82,11 @@ Rewrite the sentence so every period it states is in the quote of a claim it
 cites. Keep every citation marker it already has. You may add a marker for one
 of the other claims listed, and only when that claim's quote states the period.
 If no available quote states the period, drop the period from the sentence.
-Keep the sentence's facts and wording otherwise: do not add a date, do not add
-explanation, do not make the sentence longer, and do not change any other
-sentence.
+When more than one claim quotes the period, prefer the one that dates the event
+the sentence is about (the meeting, the filing, the report) over one that dates
+a document's release; a release date is not the event date. Keep the sentence's
+facts and wording otherwise: do not add a date, do not add explanation, do not
+make the sentence longer, and do not change any other sentence.
 
 Return JSON only:
 {"sentences": [{"index": 1, "text": "the rewritten sentence, with its markers"}]}

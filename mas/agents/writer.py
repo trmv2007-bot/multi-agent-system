@@ -136,7 +136,9 @@ Rules, in order of importance:
    claim whose quote only implements or repeats it (a Desk directive, an
    implementation note, a summary). The source title says what a document is;
    prefer the statement, filing or table that carries the measure over a
-   derivative that repeats it.
+   derivative that repeats it. A document's release date is not the date of
+   the event it reports: date a meeting from the claim that says the meeting
+   was held, not from the claim that says a statement was released.
 
 A program checks every marker against the claim list after you answer. A marker
 that names a claim outside the list is removed and counted, so a wrong marker

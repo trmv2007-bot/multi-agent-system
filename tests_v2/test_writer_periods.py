@@ -88,6 +88,7 @@ def test_the_prompt_says_which_quote_carries_the_decision() -> None:
     assert "cite the claim whose quote carries that act" in system
     assert "only implements or repeats it" in system
     assert "prefer the statement, filing or table" in system
+    assert "release date is not the date of" in system
 
 
 def test_the_directive_is_not_the_attachment_for_the_setting() -> None:
@@ -408,4 +409,5 @@ def test_the_repair_prompt_names_the_unquoted_period_and_the_dated_claim() -> No
     assert goodwood.quote in user
     assert minutes.claim_id in user
     assert "Keep every citation marker" in system
-    assert "do not make the sentence longer" in system
+    assert "make the sentence longer" in system
+    assert "release date is not the event date" in system
