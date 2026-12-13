@@ -1,0 +1,897 @@
+{
+  "run_id": "run_01M9QWN8Z72F14WY02G4DAGCJ7",
+  "question": "How did Japan's and Germany's nominal gross domestic product compare in 2024?",
+  "status": "succeeded",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "finish",
+  "started_at": "2026-12-13T14:24:40.950882Z",
+  "completed_at": "2026-12-13T14:33:09.238906Z",
+  "wall_ms": 508335,
+  "wall_s": 508.3,
+  "tokens": {
+    "prompt": 52782,
+    "completion": 12522,
+    "total": 65304
+  },
+  "counters": {
+    "model_calls": 22,
+    "retries": 2,
+    "sources_fetched": 4,
+    "sources_failed": 2,
+    "sources_reused": 0,
+    "claims_requested": 14,
+    "claims_extracted": 14,
+    "claims_reused": 0,
+    "claims_rejected": 0,
+    "extract_failures": 0,
+    "extractions_reused": 0,
+    "extractions_retried": 1,
+    "fetch_refusals": 0,
+    "sources_analysed": 4,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 14,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 0
+    },
+    "signatures": 4,
+    "unsigned_claims": 10,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 3,
+    "qualitative_judged": 3,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0,
+    "ambiguity_failures": 0
+  },
+  "degraded_causes": [],
+  "model_calls": [
+    {
+      "role": "extract",
+      "outcome": "ok",
+      "attempts": 4,
+      "last_kind": "timeout",
+      "links": [
+        {
+          "provider": "gateway",
+          "model": "pooled-model",
+          "kind": "timeout",
+          "attempts": 3,
+          "retried": true,
+          "skipped": false,
+          "served": false,
+          "reason": "gateway did not answer within 90.0s"
+        },
+        {
+          "provider": "gateway",
+          "model": "pooled-deepseek",
+          "kind": "",
+          "attempts": 1,
+          "retried": false,
+          "skipped": false,
+          "served": true,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "role": "extract",
+      "outcome": "ok",
+      "attempts": 1,
+      "last_kind": "timeout",
+      "links": [
+        {
+          "provider": "gateway",
+          "model": "pooled-model",
+          "kind": "timeout",
+          "attempts": 0,
+          "retried": false,
+          "skipped": true,
+          "served": false,
+          "reason": "circuit open for gateway:pooled-model"
+        },
+        {
+          "provider": "gateway",
+          "model": "pooled-deepseek",
+          "kind": "",
+          "attempts": 1,
+          "retried": false,
+          "skipped": false,
+          "served": true,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "role": "extract",
+      "outcome": "ok",
+      "attempts": 1,
+      "last_kind": "timeout",
+      "links": [
+        {
+          "provider": "gateway",
+          "model": "pooled-model",
+          "kind": "timeout",
+          "attempts": 0,
+          "retried": false,
+          "skipped": true,
+          "served": false,
+          "reason": "circuit open for gateway:pooled-model"
+        },
+        {
+          "provider": "gateway",
+          "model": "pooled-deepseek",
+          "kind": "",
+          "attempts": 1,
+          "retried": false,
+          "skipped": false,
+          "served": true,
+          "reason": ""
+        }
+      ]
+    }
+  ],
+  "plan_path": "planned",
+  "queries": [
+    "Japan nominal GDP 2024",
+    "Germany nominal GDP 2024",
+    "Japan Germany GDP comparison 2024"
+  ],
+  "search": {
+    "queries": [
+      {
+        "query": "Japan nominal GDP 2024",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2056
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      },
+      {
+        "query": "Germany nominal GDP 2024",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1781
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      },
+      {
+        "query": "Japan Germany GDP comparison 2024",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1803
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      },
+      {
+        "query": "Germany 2024 GDP minus Japan amount",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2117
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": []
+      },
+      {
+        "query": "Germany 2024 GDP Japan amount different figure",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1926
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": []
+      },
+      {
+        "query": "Japan's GDP 2024 amount",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1785
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": []
+      },
+      {
+        "query": "Japan's GDP 2024 amount different figure",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1542
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": []
+      }
+    ],
+    "providers": [
+      {
+        "provider": "duckduckgo-html",
+        "attempts": 7,
+        "served": 7,
+        "empty": 0,
+        "failures": 0
+      }
+    ],
+    "deferred": [],
+    "attempts": 7,
+    "rotations": 0,
+    "retries": 0,
+    "shaped_retries": 4,
+    "served": 7,
+    "no_results": 0,
+    "unavailable": 0
+  },
+  "notes": [
+    "plan: the planner returned 3 queries: 'Japan nominal GDP 2024', 'Germany nominal GDP 2024', 'Japan Germany GDP comparison 2024'",
+    "gather: https://www.macrotrends.net/global-metrics/countries/jpn/japan/gdp-gross-domestic-product was not usable (a browser challenge page, not the document)",
+    "breadth: 4 shaped from the claim's own words",
+    "breadth: https://data.worldbank.org/?locations=DE-JP was not usable (a browser challenge page, not the document)",
+    "breadth: widened the search: 1 page, 2 new claims",
+    "consistency: 3 qualitative pair(s) judged, 0 left over the cap"
+  ],
+  "fresh": false,
+  "source_events": [],
+  "sources": {
+    "s_01M9QWNM9Z19KR6WNY730HT7VA": {
+      "url": "https://fred.stlouisfed.org/series/NGDPSAXDCJPQ",
+      "final_url": "https://fred.stlouisfed.org/series/NGDPSAXDCJPQ",
+      "status": 200,
+      "sha256": "97ea7c57b35051dc8ee53841c8c162c03a51f95dd34d3b738db6af62f1aa3c03",
+      "chars": 3535,
+      "analysis": "analysed",
+      "analysis_claims": 4,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9QWNNPBCXWF7Z8VNDVB30TG": {
+      "url": "https://fred.stlouisfed.org/series/NGDPSAXDCDEQ",
+      "final_url": "https://fred.stlouisfed.org/series/NGDPSAXDCDEQ",
+      "status": 200,
+      "sha256": "3a5cde1654aa7f41dfca93ffbeac47a649f8c355ab5b9a7df6fb611a67ee2704",
+      "chars": 3637,
+      "analysis": "analysed",
+      "analysis_claims": 4,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9QWNQ5YG10570E4A18SB450": {
+      "url": "https://geodataviewer.com/explore/economy/compare/germany-vs-japan/gdp/",
+      "final_url": "https://geodataviewer.com/explore/economy/compare/germany-vs-japan/gdp/",
+      "status": 200,
+      "sha256": "5303218a3675d77b6c0d65eaa67c02d20273a37a304b6b7aea87997d43f5a70e",
+      "chars": 22911,
+      "analysis": "analysed",
+      "analysis_claims": 4,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9QWNS81B159TPMBXAWF8JKV": {
+      "url": "https://www.macrotrends.net/global-metrics/countries/jpn/japan/gdp-gross-domestic-product",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "a browser challenge page, not the document"
+    },
+    "s_01M9QX1T46ZJ250WDCJX082TYK": {
+      "url": "https://georank.org/economy/germany/japan",
+      "final_url": "https://georank.org/economy/germany/japan",
+      "status": 200,
+      "sha256": "272e7ae6ab13617423f07efb782f6527fe9855f94b36a65763e5c83429a119b7",
+      "chars": 23652,
+      "analysis": "analysed",
+      "analysis_claims": 2,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9QX2BX0YGQQ5MZZ611ESRVF": {
+      "url": "https://data.worldbank.org/?locations=DE-JP",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "a browser challenge page, not the document"
+    }
+  },
+  "claims": [
+    {
+      "claim_id": "c_570YWFZY5X1WZFJJXKSH2ZZE06",
+      "source_id": "s_01M9QWNM9Z19KR6WNY730HT7VA",
+      "source_url": "https://fred.stlouisfed.org/series/NGDPSAXDCJPQ",
+      "source_sha256": "97ea7c57b35051dc8ee53841c8c162c03a51f95dd34d3b738db6af62f1aa3c03",
+      "text": "Japan's nominal GDP in Q2 2026 was 171,929,550 million domestic currency, seasonally adjusted.",
+      "quote": "Q2 2026: 171,929,550 | Millions of Domestic Currency, Seasonally Adjusted | Quarterly",
+      "quote_offset": 301,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:24:57.643211Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly lists Japan's nominal GDP (NGDPSAXDCJPQ) for Q2 2026 as 171,929,550 in millions of domestic currency, seasonally adjusted, matching the claim's quantity, date, entity and units.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Q2 2026: 171,929,550 | Millions of Domestic Currency, Seasonally Adjusted | Quarterly",
+        "evidence_offset": 301
+      },
+      "quote_context": "Google Tag Manager (noscript) End Google Tag Manager (noscript) pingdom_uptime_check=uXCPjTUzTxL7ULra googleoff: snippet Skip to main content googleon: snippet Move content shift styles internal to boost performance scores\n\nNominal Gross Domestic Product (GDP) for Japan (NGDPSAXDCJPQ)\n\nObservations\n\nQ2 2026: 171,929,550 | Millions of Domestic Currency, Seasonally Adjusted | Quarterly\n\nUpdated: Sep 7, 2026 7:28 AM CDT\n\nNext Release Date: Dec 14, 2026\n\nObservations\n\nQ2 2026: 171,929,550\n\nUpdated: Sep 7, 2026 7:28 AM CDT\n\nNext Release Date: Dec 14, 2026\n\nQ2 2026: | 171,929,550\n\nQ1 2026: | 169,942,675\n\nQ4 2025: | 168,741,800\n\nQ3 2025: | 167,204,750\n\nQ2 2025: | 166,744,550\n\nView All\n\nUnits:\n\nMillions of Domestic Currency,\n\nSeasonally Adjusted\n\nFrequency:\n\nQuarterly\n\nFullscreen\n\nData in this graph are copyrighted. Please review the copyright information in the series notes before sharing.\n\nShare Graph\n\nCustom Graph Link\n\nEmbed in Website\n\nGraph Image Link\n\n/share-dropdown\n\nReact component; in"
+    },
+    {
+      "claim_id": "c_78CYS2MBZ065585J6TFC1AQT84",
+      "source_id": "s_01M9QWNM9Z19KR6WNY730HT7VA",
+      "source_url": "https://fred.stlouisfed.org/series/NGDPSAXDCJPQ",
+      "source_sha256": "97ea7c57b35051dc8ee53841c8c162c03a51f95dd34d3b738db6af62f1aa3c03",
+      "text": "Japan's nominal GDP in Q1 2026 was 169,942,675 million domestic currency.",
+      "quote": "Q1 2026: | 169,942,675",
+      "quote_offset": 582,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:24:57.643211Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source, the FRED series 'Nominal Gross Domestic Product (GDP) for Japan' (units: Millions of Domestic Currency, Seasonally Adjusted, quarterly), lists Q1 2026 as 169,942,675, matching the claim's entity, metric, period and quantity.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Q1 2026: | 169,942,675",
+        "evidence_offset": 582
+      },
+      "quote_context": "Google Tag Manager (noscript) End Google Tag Manager (noscript) pingdom_uptime_check=uXCPjTUzTxL7ULra googleoff: snippet Skip to main content googleon: snippet Move content shift styles internal to boost performance scores\n\nNominal Gross Domestic Product (GDP) for Japan (NGDPSAXDCJPQ)\n\nObservations\n\nQ2 2026: 171,929,550 | Millions of Domestic Currency, Seasonally Adjusted | Quarterly\n\nUpdated: Sep 7, 2026 7:28 AM CDT\n\nNext Release Date: Dec 14, 2026\n\nObservations\n\nQ2 2026: 171,929,550\n\nUpdated: Sep 7, 2026 7:28 AM CDT\n\nNext Release Date: Dec 14, 2026\n\nQ2 2026: | 171,929,550\n\nQ1 2026: | 169,942,675\n\nQ4 2025: | 168,741,800\n\nQ3 2025: | 167,204,750\n\nQ2 2025: | 166,744,550\n\nView All\n\nUnits:\n\nMillions of Domestic Currency,\n\nSeasonally Adjusted\n\nFrequency:\n\nQuarterly\n\nFullscreen\n\nData in this graph are copyrighted. Please review the copyright information in the series notes before sharing.\n\nShare Graph\n\nCustom Graph Link\n\nEmbed in Website\n\nGraph Image Link\n\n/share-dropdown\n\nReact component; initialized with JS\n\nAccount Tools\n\nReact component; initialized with JS\n\nReact component; initialized with JS\n\nAdd to Data List\n\nGet Email Notification\n\nReact component; initialized with JS\n\n/share-col-1\n\n&nbsp\n\n/share-col-2\n\n/row\n\n/save-share-tab\n\nNotes\n\nSource: International Mone"
+    },
+    {
+      "claim_id": "c_2X1PZTSR5AQS5QB3NVRZTDACK4",
+      "source_id": "s_01M9QWNM9Z19KR6WNY730HT7VA",
+      "source_url": "https://fred.stlouisfed.org/series/NGDPSAXDCJPQ",
+      "source_sha256": "97ea7c57b35051dc8ee53841c8c162c03a51f95dd34d3b738db6af62f1aa3c03",
+      "text": "Japan's nominal GDP in Q4 2025 was 168,741,800 million domestic currency.",
+      "quote": "Q4 2025: | 168,741,800",
+      "quote_offset": 606,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:24:57.643211Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source states the same metric, entity, period, and quantity: Japan's Nominal GDP for Q4 2025 is 168,741,800 in millions of domestic currency.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Q4 2025: | 168,741,800",
+        "evidence_offset": 606
+      },
+      "quote_context": "Google Tag Manager (noscript) End Google Tag Manager (noscript) pingdom_uptime_check=uXCPjTUzTxL7ULra googleoff: snippet Skip to main content googleon: snippet Move content shift styles internal to boost performance scores\n\nNominal Gross Domestic Product (GDP) for Japan (NGDPSAXDCJPQ)\n\nObservations\n\nQ2 2026: 171,929,550 | Millions of Domestic Currency, Seasonally Adjusted | Quarterly\n\nUpdated: Sep 7, 2026 7:28 AM CDT\n\nNext Release Date: Dec 14, 2026\n\nObservations\n\nQ2 2026: 171,929,550\n\nUpdated: Sep 7, 2026 7:28 AM CDT\n\nNext Release Date: Dec 14, 2026\n\nQ2 2026: | 171,929,550\n\nQ1 2026: | 169,942,675\n\nQ4 2025: | 168,741,800\n\nQ3 2025: | 167,204,750\n\nQ2 2025: | 166,744,550\n\nView All\n\nUnits:\n\nMillions of Domestic Currency,\n\nSeasonally Adjusted\n\nFrequency:\n\nQuarterly\n\nFullscreen\n\nData in this graph are copyrighted. Please review the copyright information in the series notes before sharing.\n\nShare Graph\n\nCustom Graph Link\n\nEmbed in Website\n\nGraph Image Link\n\n/share-dropdown\n\nReact component; initialized with JS\n\nAccount Tools\n\nReact component; initialized with JS\n\nReact component; initialized with JS\n\nAdd to Data List\n\nGet Email Notification\n\nReact component; initialized with JS\n\n/share-col-1\n\n&nbsp\n\n/share-col-2\n\n/row\n\n/save-share-tab\n\nNotes\n\nSource: International Monetary Fund\n\nRelease: Inte"
+    },
+    {
+      "claim_id": "c_0WTPS6ZK7BYGXJFQ6DHWB21J3S",
+      "source_id": "s_01M9QWNM9Z19KR6WNY730HT7VA",
+      "source_url": "https://fred.stlouisfed.org/series/NGDPSAXDCJPQ",
+      "source_sha256": "97ea7c57b35051dc8ee53841c8c162c03a51f95dd34d3b738db6af62f1aa3c03",
+      "text": "The data for Japan's nominal GDP is sourced from the International Monetary Fund's International Financial Statistics.",
+      "quote": "Source: International Monetary Fund\n\nRelease: International Financial Statistics",
+      "quote_offset": 1256,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:24:57.643211Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The series notes state the source as the International Monetary Fund and the release as International Financial Statistics for the Japan Nominal GDP series, matching the claim's entity, scope and attribution.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Source: International Monetary Fund\n\nRelease: International Financial Statistics",
+        "evidence_offset": 1256
+      },
+      "quote_context": "\n\nQ2 2026: | 171,929,550\n\nQ1 2026: | 169,942,675\n\nQ4 2025: | 168,741,800\n\nQ3 2025: | 167,204,750\n\nQ2 2025: | 166,744,550\n\nView All\n\nUnits:\n\nMillions of Domestic Currency,\n\nSeasonally Adjusted\n\nFrequency:\n\nQuarterly\n\nFullscreen\n\nData in this graph are copyrighted. Please review the copyright information in the series notes before sharing.\n\nShare Graph\n\nCustom Graph Link\n\nEmbed in Website\n\nGraph Image Link\n\n/share-dropdown\n\nReact component; initialized with JS\n\nAccount Tools\n\nReact component; initialized with JS\n\nReact component; initialized with JS\n\nAdd to Data List\n\nGet Email Notification\n\nReact component; initialized with JS\n\n/share-col-1\n\n&nbsp\n\n/share-col-2\n\n/row\n\n/save-share-tab\n\nNotes\n\nSource: International Monetary Fund\n\nRelease: International Financial Statistics\n\nUnits: Millions of Domestic Currency, Seasonally Adjusted\n\nFrequency: Quarterly\n\nSuggested Citation:\n\nInternational Monetary Fund, Nominal Gross Domestic Product (GDP) for Japan [NGDPSAXDCJPQ], retrieved from FRED, Federal Reserve Bank of St. Louis; https://fred.stlouisfed.org/series/NGDPSAXDCJPQ, .\n\npanel\n\nRelease Tables\n\n/panel-body\n\n/panel\n\n/relatedcontent\n\nRelated Data and Content\n\nData Suggestions Based On Your Search\n\nGross Domestic Product for Japan\n\nReal Gross Domestic Product (GDP) for Japan\n\nNominal Gross Domestic Product (GDP) for Germany\n\nGross Domestic Product Deflator for Japan\n\nNominal Gross Dome"
+    },
+    {
+      "claim_id": "c_2KZN44V4Q5WJTM458Y7Y0QP996",
+      "source_id": "s_01M9QWNNPBCXWF7Z8VNDVB30TG",
+      "source_url": "https://fred.stlouisfed.org/series/NGDPSAXDCDEQ",
+      "source_sha256": "3a5cde1654aa7f41dfca93ffbeac47a649f8c355ab5b9a7df6fb611a67ee2704",
+      "text": "Germany's nominal gross domestic product was 1,189,127 millions of domestic currency in Q3 2026, seasonally adjusted, quarterly.",
+      "quote": "Q3 2026: 1,189,127 | Millions of Domestic Currency, Seasonally Adjusted | Quarterly",
+      "quote_offset": 303,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-13T14:25:51.872009Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states the same metric, entity, period, quantity, unit, and seasonal adjustment in the Q3 2026 observation line.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Q3 2026: 1,189,127 | Millions of Domestic Currency, Seasonally Adjusted | Quarterly",
+        "evidence_offset": 303
+      },
+      "quote_context": "Google Tag Manager (noscript) End Google Tag Manager (noscript) pingdom_uptime_check=uXCPjTUzTxL7ULra googleoff: snippet Skip to main content googleon: snippet Move content shift styles internal to boost performance scores\n\nNominal Gross Domestic Product (GDP) for Germany (NGDPSAXDCDEQ)\n\nObservations\n\nQ3 2026: 1,189,127 | Millions of Domestic Currency, Seasonally Adjusted | Quarterly\n\nUpdated: Nov 9, 2026 7:56 AM CST\n\nNext Release Date: Dec 14, 2026\n\nObservations\n\nQ3 2026: 1,189,127\n\nUpdated: Nov 9, 2026 7:56 AM CST\n\nNext Release Date: Dec 14, 2026\n\nQ3 2026: | 1,189,127\n\nQ2 2026: | 1,172,785\n\nQ1 2026: | 1,159,713\n\nQ4 2025: | 1,149,224\n\nQ3 2025: | 1,137,192\n\nView All\n\nUnits:\n\nMillions of Domestic Currency,\n\nSeasonally Adjusted\n\nFrequency:\n\nQuarterly\n\nFullscreen\n\nData in this graph are copyrighted. Please review the copyright information in the series notes before sharing.\n\nShare Graph\n\nCustom Graph Link\n\nEmbed in Website\n\nGraph Image Link\n\n/share-dropdown\n\nReact component; initialized with"
+    },
+    {
+      "claim_id": "c_0FAK3APT5TWX132PQEK1NAAEEK",
+      "source_id": "s_01M9QWNNPBCXWF7Z8VNDVB30TG",
+      "source_url": "https://fred.stlouisfed.org/series/NGDPSAXDCDEQ",
+      "source_sha256": "3a5cde1654aa7f41dfca93ffbeac47a649f8c355ab5b9a7df6fb611a67ee2704",
+      "text": "Germany's nominal gross domestic product was 1,172,785 in Q2 2026.",
+      "quote": "Q2 2026: | 1,172,785",
+      "quote_offset": 578,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-13T14:25:51.872009Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source's observation list explicitly states 'Q2 2026: | 1,172,785' for Nominal Gross Domestic Product (GDP) for Germany, matching the claim's entity, measure, period and quantity.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Q2 2026: | 1,172,785",
+        "evidence_offset": 578
+      },
+      "quote_context": "Google Tag Manager (noscript) End Google Tag Manager (noscript) pingdom_uptime_check=uXCPjTUzTxL7ULra googleoff: snippet Skip to main content googleon: snippet Move content shift styles internal to boost performance scores\n\nNominal Gross Domestic Product (GDP) for Germany (NGDPSAXDCDEQ)\n\nObservations\n\nQ3 2026: 1,189,127 | Millions of Domestic Currency, Seasonally Adjusted | Quarterly\n\nUpdated: Nov 9, 2026 7:56 AM CST\n\nNext Release Date: Dec 14, 2026\n\nObservations\n\nQ3 2026: 1,189,127\n\nUpdated: Nov 9, 2026 7:56 AM CST\n\nNext Release Date: Dec 14, 2026\n\nQ3 2026: | 1,189,127\n\nQ2 2026: | 1,172,785\n\nQ1 2026: | 1,159,713\n\nQ4 2025: | 1,149,224\n\nQ3 2025: | 1,137,192\n\nView All\n\nUnits:\n\nMillions of Domestic Currency,\n\nSeasonally Adjusted\n\nFrequency:\n\nQuarterly\n\nFullscreen\n\nData in this graph are copyrighted. Please review the copyright information in the series notes before sharing.\n\nShare Graph\n\nCustom Graph Link\n\nEmbed in Website\n\nGraph Image Link\n\n/share-dropdown\n\nReact component; initialized with JS\n\nAccount Tools\n\nReact component; initialized with JS\n\nReact component; initialized with JS\n\nAdd to Data List\n\nGet Email Notification\n\nReact component; initialized with JS\n\n/share-col-1\n\n&nbsp\n\n/share-col-2\n\n/row\n\n/save-share-tab\n\nNotes\n\nSource: International Monetary Fun"
+    },
+    {
+      "claim_id": "c_600W95F9YXHQNRXVMZGJT25J1N",
+      "source_id": "s_01M9QWNNPBCXWF7Z8VNDVB30TG",
+      "source_url": "https://fred.stlouisfed.org/series/NGDPSAXDCDEQ",
+      "source_sha256": "3a5cde1654aa7f41dfca93ffbeac47a649f8c355ab5b9a7df6fb611a67ee2704",
+      "text": "The source of the German nominal GDP series is the International Monetary Fund.",
+      "quote": "Source: International Monetary Fund",
+      "quote_offset": 1244,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-13T14:25:51.872009Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "Entity and scope check: the excerpt's Notes section explicitly attributes the German nominal GDP series (NGDPSAXDCDEQ) to the stated source.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Source: International Monetary Fund",
+        "evidence_offset": 1244
+      },
+      "quote_context": "c 14, 2026\n\nQ3 2026: | 1,189,127\n\nQ2 2026: | 1,172,785\n\nQ1 2026: | 1,159,713\n\nQ4 2025: | 1,149,224\n\nQ3 2025: | 1,137,192\n\nView All\n\nUnits:\n\nMillions of Domestic Currency,\n\nSeasonally Adjusted\n\nFrequency:\n\nQuarterly\n\nFullscreen\n\nData in this graph are copyrighted. Please review the copyright information in the series notes before sharing.\n\nShare Graph\n\nCustom Graph Link\n\nEmbed in Website\n\nGraph Image Link\n\n/share-dropdown\n\nReact component; initialized with JS\n\nAccount Tools\n\nReact component; initialized with JS\n\nReact component; initialized with JS\n\nAdd to Data List\n\nGet Email Notification\n\nReact component; initialized with JS\n\n/share-col-1\n\n&nbsp\n\n/share-col-2\n\n/row\n\n/save-share-tab\n\nNotes\n\nSource: International Monetary Fund\n\nRelease: International Financial Statistics\n\nUnits: Millions of Domestic Currency, Seasonally Adjusted\n\nFrequency: Quarterly\n\nSuggested Citation:\n\nInternational Monetary Fund, Nominal Gross Domestic Product (GDP) for Germany [NGDPSAXDCDEQ], retrieved from FRED, Federal Reserve Bank of St. Louis; https://fred.stlouisfed.org/series/NGDPSAXDCDEQ, .\n\npanel\n\nRelease Tables\n\n/panel-body\n\n/panel\n\n/relatedcontent\n\nRelated Data and Content\n\nData Suggestions Based On Your Search\n\nGross Domestic Product for Germany\n\nNominal Gross Domestic Product (GDP) for France\n\nNominal Gross Domestic Product (GDP) for Italy\n\nNominal Gross Domestic Product (GDP) for Japan\n\nNominal"
+    },
+    {
+      "claim_id": "c_4AKFEVW0TAYG0TZGVDQSQ6KPY1",
+      "source_id": "s_01M9QWNNPBCXWF7Z8VNDVB30TG",
+      "source_url": "https://fred.stlouisfed.org/series/NGDPSAXDCDEQ",
+      "source_sha256": "3a5cde1654aa7f41dfca93ffbeac47a649f8c355ab5b9a7df6fb611a67ee2704",
+      "text": "The release for the German nominal GDP series is International Financial Statistics.",
+      "quote": "Release: International Financial Statistics",
+      "quote_offset": 1281,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-13T14:25:51.872009Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "Entity and release align: the source's Notes for the German Nominal GDP series (NGDPSAXDCDEQ) list the release as International Financial Statistics, matching the claim exactly; no negation, date, scope or entity mismatch applies.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Release: International Financial Statistics",
+        "evidence_offset": 1281
+      },
+      "quote_context": "2026: | 1,172,785\n\nQ1 2026: | 1,159,713\n\nQ4 2025: | 1,149,224\n\nQ3 2025: | 1,137,192\n\nView All\n\nUnits:\n\nMillions of Domestic Currency,\n\nSeasonally Adjusted\n\nFrequency:\n\nQuarterly\n\nFullscreen\n\nData in this graph are copyrighted. Please review the copyright information in the series notes before sharing.\n\nShare Graph\n\nCustom Graph Link\n\nEmbed in Website\n\nGraph Image Link\n\n/share-dropdown\n\nReact component; initialized with JS\n\nAccount Tools\n\nReact component; initialized with JS\n\nReact component; initialized with JS\n\nAdd to Data List\n\nGet Email Notification\n\nReact component; initialized with JS\n\n/share-col-1\n\n&nbsp\n\n/share-col-2\n\n/row\n\n/save-share-tab\n\nNotes\n\nSource: International Monetary Fund\n\nRelease: International Financial Statistics\n\nUnits: Millions of Domestic Currency, Seasonally Adjusted\n\nFrequency: Quarterly\n\nSuggested Citation:\n\nInternational Monetary Fund, Nominal Gross Domestic Product (GDP) for Germany [NGDPSAXDCDEQ], retrieved from FRED, Federal Reserve Bank of St. Louis; https://fred.stlouisfed.org/series/NGDPSAXDCDEQ, .\n\npanel\n\nRelease Tables\n\n/panel-body\n\n/panel\n\n/relatedcontent\n\nRelated Data and Content\n\nData Suggestions Based On Your Search\n\nGross Domestic Product for Germany\n\nNominal Gross Domestic Product (GDP) for France\n\nNominal Gross Domestic Product (GDP) for Italy\n\nNominal Gross Domestic Product (GDP) for Japan\n\nNominal Gross Domestic Product (GDP) for Uni"
+    },
+    {
+      "claim_id": "c_6QTR9J5S6A6D6J32V7H8YSYHND",
+      "source_id": "s_01M9QWNQ5YG10570E4A18SB450",
+      "source_url": "https://geodataviewer.com/explore/economy/compare/germany-vs-japan/gdp/",
+      "source_sha256": "5303218a3675d77b6c0d65eaa67c02d20273a37a304b6b7aea87997d43f5a70e",
+      "text": "Germany's GDP in 2024 was $4,685,592,577,805 in current US$.",
+      "quote": "\ud83c\udde9\ud83c\uddea Germany | $4,685,592,577,805 | 2024 | 3 / 201",
+      "quote_offset": 414,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-13T14:30:48.422977Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source's 2024 current US$ GDP table states Germany's GDP as exactly $4,685,592,577,805 for 2024, matching the claim's quantity, unit, entity and period (checks 2-5).",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "\ud83c\udde9\ud83c\uddea Germany | $4,685,592,577,805 | 2024 | 3 / 201",
+        "evidence_offset": 414
+      },
+      "quote_context": "Germany vs Japan: GDP Comparison\n\nCompare the same 2024 observation in current US$, then explore both economies' history. Current-dollar GDP reflects price and exchange-rate changes as well as real output. Use constant-dollar GDP or GDP growth to examine changes in real production.\n\nAbout the data \u2197\n\nGDP comparison in 2024, using current US$\n\nEconomy | GDP (current US$) | Year | Rank among reporting economies\n\n\ud83c\udde9\ud83c\uddea Germany | $4,685,592,577,805 | 2024 | 3 / 201\n\n\ud83c\uddef\ud83c\uddf5 Japan | $4,190,008,188,359 | 2024 | 4 / 201\n\nGermany reports $4,685,592,577,805 and Japan reports $4,190,008,188,359 in 2024. The difference (Germany minus Japan) is $495,584,389,446 current US$. Both ranks use the same 201 reporting economies.\n\nGDPReal GDPGDP (PPP)GDP growthGDP per capitaReal GDP per capitaGDP per capita (PPP)GNI (Atlas method)GNI per capita (PPP)PopulationInflationUnemploymentAgriculture share of GDPIndustry share of GDPServices share of GDPGross capital formationFDI net inflowsFDI net outflowsTotal reservesCurrent account balanceCurrent account / GDPExports / GDPImports / GDPCentral government debt\u2193 CSV\u2193 GeoJSON\n\n\u21ba\n\nLoa"
+    },
+    {
+      "claim_id": "c_44KS2DNNW0V572Z5Z8F63Y82AB",
+      "source_id": "s_01M9QWNQ5YG10570E4A18SB450",
+      "source_url": "https://geodataviewer.com/explore/economy/compare/germany-vs-japan/gdp/",
+      "source_sha256": "5303218a3675d77b6c0d65eaa67c02d20273a37a304b6b7aea87997d43f5a70e",
+      "text": "Japan's GDP in 2024 was $4,190,008,188,359 in current US$.",
+      "quote": "\ud83c\uddef\ud83c\uddf5 Japan | $4,190,008,188,359 | 2024 | 4 / 201",
+      "quote_offset": 464,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-13T14:30:48.422977Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source states the same metric (GDP in current US$), entity (Japan) and period (2024) with the identical figure $4,190,008,188,359, so the entity, date and quantity checks all pass.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "\ud83c\uddef\ud83c\uddf5 Japan | $4,190,008,188,359 | 2024 | 4 / 201",
+        "evidence_offset": 464
+      },
+      "quote_context": "Germany vs Japan: GDP Comparison\n\nCompare the same 2024 observation in current US$, then explore both economies' history. Current-dollar GDP reflects price and exchange-rate changes as well as real output. Use constant-dollar GDP or GDP growth to examine changes in real production.\n\nAbout the data \u2197\n\nGDP comparison in 2024, using current US$\n\nEconomy | GDP (current US$) | Year | Rank among reporting economies\n\n\ud83c\udde9\ud83c\uddea Germany | $4,685,592,577,805 | 2024 | 3 / 201\n\n\ud83c\uddef\ud83c\uddf5 Japan | $4,190,008,188,359 | 2024 | 4 / 201\n\nGermany reports $4,685,592,577,805 and Japan reports $4,190,008,188,359 in 2024. The difference (Germany minus Japan) is $495,584,389,446 current US$. Both ranks use the same 201 reporting economies.\n\nGDPReal GDPGDP (PPP)GDP growthGDP per capitaReal GDP per capitaGDP per capita (PPP)GNI (Atlas method)GNI per capita (PPP)PopulationInflationUnemploymentAgriculture share of GDPIndustry share of GDPServices share of GDPGross capital formationFDI net inflowsFDI net outflowsTotal reservesCurrent account balanceCurrent account / GDPExports / GDPImports / GDPCentral government debt\u2193 CSV\u2193 GeoJSON\n\n\u21ba\n\nLoading world map\u2026\n\nGDP \u00b7 current US$\n\n$56.75M$1.52B$"
+    },
+    {
+      "claim_id": "c_2S2Z2TG0V3SSV7YV9GYPQW3TA0",
+      "source_id": "s_01M9QWNQ5YG10570E4A18SB450",
+      "source_url": "https://geodataviewer.com/explore/economy/compare/germany-vs-japan/gdp/",
+      "source_sha256": "5303218a3675d77b6c0d65eaa67c02d20273a37a304b6b7aea87997d43f5a70e",
+      "text": "The difference between Germany's and Japan's 2024 GDP (Germany minus Japan) is $495,584,389,446 in current US$.",
+      "quote": "Germany reports $4,685,592,577,805 and Japan reports $4,190,008,188,359 in 2024. The difference (Germany minus Japan) is $495,584,389,446 current US$.",
+      "quote_offset": 512,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-13T14:30:48.422977Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states the same 2024 current US$ GDP figures for Germany and Japan and gives their difference (Germany minus Japan) as $495,584,389,446, matching the claim's entity, period, unit and quantity.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The difference (Germany minus Japan) is $495,584,389,446 current US$.",
+        "evidence_offset": 593
+      },
+      "quote_context": "Germany vs Japan: GDP Comparison\n\nCompare the same 2024 observation in current US$, then explore both economies' history. Current-dollar GDP reflects price and exchange-rate changes as well as real output. Use constant-dollar GDP or GDP growth to examine changes in real production.\n\nAbout the data \u2197\n\nGDP comparison in 2024, using current US$\n\nEconomy | GDP (current US$) | Year | Rank among reporting economies\n\n\ud83c\udde9\ud83c\uddea Germany | $4,685,592,577,805 | 2024 | 3 / 201\n\n\ud83c\uddef\ud83c\uddf5 Japan | $4,190,008,188,359 | 2024 | 4 / 201\n\nGermany reports $4,685,592,577,805 and Japan reports $4,190,008,188,359 in 2024. The difference (Germany minus Japan) is $495,584,389,446 current US$. Both ranks use the same 201 reporting economies.\n\nGDPReal GDPGDP (PPP)GDP growthGDP per capitaReal GDP per capitaGDP per capita (PPP)GNI (Atlas method)GNI per capita (PPP)PopulationInflationUnemploymentAgriculture share of GDPIndustry share of GDPServices share of GDPGross capital formationFDI net inflowsFDI net outflowsTotal reservesCurrent account balanceCurrent account / GDPExports / GDPImports / GDPCentral government debt\u2193 CSV\u2193 GeoJSON\n\n\u21ba\n\nLoading world map\u2026\n\nGDP \u00b7 current US$\n\n$56.75M$1.52B$40.78B$1.09T$29.3T\n\nNot reported\n\nLogarithmic co"
+    },
+    {
+      "claim_id": "c_3B5Z0081C024RA1SED8TW749J8",
+      "source_id": "s_01M9QWNQ5YG10570E4A18SB450",
+      "source_url": "https://geodataviewer.com/explore/economy/compare/germany-vs-japan/gdp/",
+      "source_sha256": "5303218a3675d77b6c0d65eaa67c02d20273a37a304b6b7aea87997d43f5a70e",
+      "text": "In 2024, Germany ranked 3rd and Japan ranked 4th among the 201 reporting economies for current US$ GDP.",
+      "quote": "\ud83c\udde9\ud83c\uddea Germany | $4,685,592,577,805 | 2024 | 3 / 201\n\n\ud83c\uddef\ud83c\uddf5 Japan | $4,190,008,188,359 | 2024 | 4 / 201",
+      "quote_offset": 414,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-13T14:30:48.422977Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source's 2024 GDP comparison table lists Germany at rank 3 / 201 and Japan at rank 4 / 201 in current US$, matching the claim's year, metric, ranks and 201-economy scope (the excerpt states 'Both ranks use the same 201 reporting economies').",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "\ud83c\udde9\ud83c\uddea Germany | $4,685,592,577,805 | 2024 | 3 / 201",
+        "evidence_offset": 414
+      },
+      "quote_context": "Germany vs Japan: GDP Comparison\n\nCompare the same 2024 observation in current US$, then explore both economies' history. Current-dollar GDP reflects price and exchange-rate changes as well as real output. Use constant-dollar GDP or GDP growth to examine changes in real production.\n\nAbout the data \u2197\n\nGDP comparison in 2024, using current US$\n\nEconomy | GDP (current US$) | Year | Rank among reporting economies\n\n\ud83c\udde9\ud83c\uddea Germany | $4,685,592,577,805 | 2024 | 3 / 201\n\n\ud83c\uddef\ud83c\uddf5 Japan | $4,190,008,188,359 | 2024 | 4 / 201\n\nGermany reports $4,685,592,577,805 and Japan reports $4,190,008,188,359 in 2024. The difference (Germany minus Japan) is $495,584,389,446 current US$. Both ranks use the same 201 reporting economies.\n\nGDPReal GDPGDP (PPP)GDP growthGDP per capitaReal GDP per capitaGDP per capita (PPP)GNI (Atlas method)GNI per capita (PPP)PopulationInflationUnemploymentAgriculture share of GDPIndustry share of GDPServices share of GDPGross capital formationFDI net inflowsFDI net outflowsTotal reservesCurrent account balanceCurrent account / GDPExports / GDPImports / GDPCentral government debt\u2193 CSV\u2193 GeoJSON\n\n\u21ba\n\nLoa"
+    },
+    {
+      "claim_id": "c_1K3SM38ZW1W5VAGPTA63PVDQRF",
+      "source_id": "s_01M9QX1T46ZJ250WDCJX082TYK",
+      "source_url": "https://georank.org/economy/germany/japan",
+      "source_sha256": "272e7ae6ab13617423f07efb782f6527fe9855f94b36a65763e5c83429a119b7",
+      "text": "In 2024, Germany's nominal GDP was $4,685,592,577,805, compared with $4,190,008,188,359 for Japan.",
+      "quote": "2024 | $4,685,592,577,805 | $4,190,008,188,359",
+      "quote_offset": 365,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-13T14:31:31.752704Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The table row for 2024 under the columns Germany and Japan (GDP, current $) gives exactly the two figures in the claim, so the quantity, date, entity and scope all match.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "2024 | $4,685,592,577,805 | $4,190,008,188,359",
+        "evidence_offset": 365
+      },
+      "quote_context": "Germany has a GDP of $5.05T compared to $4.44T for Japan, ranking 3/197 and 4/197 by economy size, respectively.\n\nGermany has $3.16T in government debt (62.7% of GDP), compared to $9.08T (204.8% of GDP) in Japan.\n\nGermany vs Japan GDP by year\n\nChart Table\n\nGermany\n\nJapan\n\n1x\n\nYear | GDP, current $\n\nGermany | Japan\n\n2025 | $5,050,922,925,047 | $4,435,162,999,977\n\n2024 | $4,685,592,577,805 | $4,190,008,188,359\n\n2023 | $4,562,207,532,490 | $4,384,854,269,962\n\n2022 | $4,201,021,706,479 | $4,447,976,207,315\n\n2021 | $4,355,251,953,411 | $5,225,933,520,753\n\n2020 | $3,941,398,957,074 | $5,189,197,543,645\n\n2019 | $3,959,894,794,039 | $5,245,755,000,479\n\n2018 | $4,055,433,215,302 | $5,154,293,721,630\n\n2017 | $3,765,351,626,106 | $5,038,231,631,661\n\n2016 | $3,536,787,895,179 | $5,110,357,383,254\n\n2015 | $3,425,099,578,746 | $4,534,438,580,495\n\n2014 | $3,964,870,735,761 | $4,985,763,289,561\n\n2013 | $3,807,023,797,051 | $5,272,297,037,397\n\n2012 | $3,596,483,233,406 | $6,333,803,928,788\n\n2011 | $3,823,575,803,794 | $6,279,422,550,219\n\n2010 | $3,467,093,769,667 | "
+    },
+    {
+      "claim_id": "c_7925DCPNMFWCERDF8TZZJPQKJJ",
+      "source_id": "s_01M9QX1T46ZJ250WDCJX082TYK",
+      "source_url": "https://georank.org/economy/germany/japan",
+      "source_sha256": "272e7ae6ab13617423f07efb782f6527fe9855f94b36a65763e5c83429a119b7",
+      "text": "Germany has a GDP of $5.05T compared to $4.44T for Japan, ranking 3/197 and 4/197 by economy size, respectively.",
+      "quote": "Germany has a GDP of $5.05T compared to $4.44T for Japan, ranking 3/197 and 4/197 by economy size, respectively.",
+      "quote_offset": 0,
+      "extracted_by": "pooled-deepseek",
+      "extracted_at": "2026-12-13T14:31:31.752704Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The opening sentence of the source states the same GDP figures and rankings for the same two entities (Germany at $5.05T, Japan at $4.44T, ranked 3/197 and 4/197), matching the claim's entity, quantity and scope; the 2025 table rows corroborate the values.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Germany has a GDP of $5.05T compared to $4.44T for Japan, ranking 3/197 and 4/197 by economy size, respectively.",
+        "evidence_offset": 0
+      },
+      "quote_context": "Germany has a GDP of $5.05T compared to $4.44T for Japan, ranking 3/197 and 4/197 by economy size, respectively.\n\nGermany has $3.16T in government debt (62.7% of GDP), compared to $9.08T (204.8% of GDP) in Japan.\n\nGermany vs Japan GDP by year\n\nChart Table\n\nGermany\n\nJapan\n\n1x\n\nYear | GDP, current $\n\nGermany | Japan\n\n2025 | $5,050,922,925,047 | $4,435,162,999,977\n\n2024 | $4,685,592,577,805 | $4,190,008,188,359\n\n2023 | $4,562,207,532,490 | $4,384,854,269,962\n\n2022 | $4,201,021,706,479 | $4,447,976,207,315\n\n2021 | $4,355,251,953,411 | $5,225,933,520,753\n\n2020 | $3,941,398,957,074 | $5,189,197,543,645\n\n2019 | $3,959,894,794,039 | $5,245,755,000,479\n\n2018 | $4,055,433,215,302 | $5,154,293,721,630\n"
+    }
+  ],
+  "answer": {
+    "text": "In 2024, Germany's nominal GDP was $4,685,592,577,805 in current US dollars, compared with $4,190,008,188,359 for Japan [c_1K3SM38ZW1W5VAGPTA63PVDQRF]. Germany's GDP was larger by $495,584,389,446 [c_2S2Z2TG0V3SSV7YV9GYPQW3TA0]. Among 201 reporting economies, Germany ranked 3rd and Japan ranked 4th in current US$ GDP [c_3B5Z0081C024RA1SED8TW749J8].\n\nTwo figures in this answer come from a single source each.",
+    "word_count": 40,
+    "cited_claim_ids": [
+      "c_1K3SM38ZW1W5VAGPTA63PVDQRF",
+      "c_2S2Z2TG0V3SSV7YV9GYPQW3TA0",
+      "c_3B5Z0081C024RA1SED8TW749J8"
+    ],
+    "stripped_citations": 0,
+    "attachment_stripped": [],
+    "sentences": [
+      {
+        "index": 1,
+        "text": "In 2024, Germany's nominal GDP was $4,685,592,577,805 in current US dollars, compared with $4,190,008,188,359 for Japan [c_1K3SM38ZW1W5VAGPTA63PVDQRF].",
+        "markers": [
+          "c_1K3SM38ZW1W5VAGPTA63PVDQRF"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 2,
+        "text": "Germany's GDP was larger by $495,584,389,446 [c_2S2Z2TG0V3SSV7YV9GYPQW3TA0].",
+        "markers": [
+          "c_2S2Z2TG0V3SSV7YV9GYPQW3TA0"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 3,
+        "text": "Among 201 reporting economies, Germany ranked 3rd and Japan ranked 4th in current US$ GDP [c_3B5Z0081C024RA1SED8TW749J8].",
+        "markers": [
+          "c_3B5Z0081C024RA1SED8TW749J8"
+        ],
+        "class": "cited"
+      }
+    ],
+    "appended": [
+      "Two figures in this answer come from a single source each."
+    ],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": {
+    "conclusion": null,
+    "cited": 3,
+    "uncited": 0,
+    "conflict_sentences": 0,
+    "sentences": 3,
+    "corroboration": {
+      "c_6QTR9J5S6A6D6J32V7H8YSYHND": "single_source",
+      "c_44KS2DNNW0V572Z5Z8F63Y82AB": "single_source",
+      "c_2S2Z2TG0V3SSV7YV9GYPQW3TA0": "single_source",
+      "c_1K3SM38ZW1W5VAGPTA63PVDQRF": "single_source"
+    },
+    "single_source": [
+      "c_1K3SM38ZW1W5VAGPTA63PVDQRF",
+      "c_2S2Z2TG0V3SSV7YV9GYPQW3TA0"
+    ],
+    "corroborated": [],
+    "conflicted": [],
+    "unresolved": [],
+    "period_flags": [],
+    "quantity_flags": [],
+    "numeric_violations": [],
+    "numeric_repairs": [],
+    "numeric_stripped": [],
+    "numeric_checked": 4,
+    "period_repairs": [],
+    "period_repair_attempted": false,
+    "appended": [
+      "Two figures in this answer come from a single source each."
+    ]
+  },
+  "fidelity": {
+    "checked_sentences": 3,
+    "checked_numerals": 4,
+    "violations": [],
+    "repairs": [],
+    "stripped": [],
+    "repair_attempted": false
+  },
+  "breadth": {
+    "status": "widened",
+    "queries": [
+      "Germany 2024 GDP minus Japan amount",
+      "Germany 2024 GDP Japan amount different figure",
+      "Japan's GDP 2024 amount",
+      "Japan's GDP 2024 amount different figure"
+    ],
+    "fetched": 1,
+    "new_claims": 2,
+    "skipped_reason": "",
+    "targets": [
+      "c_2S2Z2TG0V3SSV7YV9GYPQW3TA0",
+      "c_44KS2DNNW0V572Z5Z8F63Y82AB"
+    ],
+    "overflow": 1,
+    "fetch_attempts": 2,
+    "fetch_overflow": 8,
+    "fetch_refused": 0,
+    "fetch_failures": 1,
+    "search_failures": 0,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 0,
+    "target_outcomes": [
+      {
+        "claim_id": "c_2S2Z2TG0V3SSV7YV9GYPQW3TA0",
+        "reason": "uncorroborated_numeric",
+        "outcome": "no_new_sources",
+        "corroborating": [],
+        "sources": 1
+      },
+      {
+        "claim_id": "c_44KS2DNNW0V572Z5Z8F63Y82AB",
+        "reason": "uncorroborated_numeric",
+        "outcome": "no_new_sources",
+        "corroborating": [],
+        "sources": 1
+      }
+    ],
+    "query_records": [
+      {
+        "claim_id": "c_2S2Z2TG0V3SSV7YV9GYPQW3TA0",
+        "query": "Germany 2024 GDP minus Japan amount",
+        "kind": "base",
+        "asked": "The difference between Germany's and Japan's 2024 GDP (Germany minus Japan amount 2024",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 6,
+        "chars": 35
+      },
+      {
+        "claim_id": "c_2S2Z2TG0V3SSV7YV9GYPQW3TA0",
+        "query": "Germany 2024 GDP Japan amount different figure",
+        "kind": "adversarial",
+        "asked": "The difference between Germany's and Japan's 2024 GDP (Germany minus Japan amount 2024 different figure",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 46
+      },
+      {
+        "claim_id": "c_44KS2DNNW0V572Z5Z8F63Y82AB",
+        "query": "Japan's GDP 2024 amount",
+        "kind": "base",
+        "asked": "Japan's GDP in 2024 amount 2024",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 4,
+        "chars": 23
+      },
+      {
+        "claim_id": "c_44KS2DNNW0V572Z5Z8F63Y82AB",
+        "query": "Japan's GDP 2024 amount different figure",
+        "kind": "adversarial",
+        "asked": "Japan's GDP in 2024 amount 2024 different figure",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 6,
+        "chars": 40
+      }
+    ]
+  },
+  "qualitative": {
+    "status": "judged",
+    "reason": "",
+    "candidates": 3,
+    "judged": 3,
+    "leftovers": 0,
+    "contradictions": 0,
+    "judgements": [
+      {
+        "pair_id": "p_e02bcb453162847a",
+        "label": "consistent",
+        "reason": "The statements describe Japan's and Germany's nominal GDP data, both sourced from the International Financial Statistics, without conflicting.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      },
+      {
+        "pair_id": "p_cecfa685e9056098",
+        "label": "consistent",
+        "reason": "The statements describe Japan's and Germany's nominal GDP data, both sourced from the International Monetary Fund, without conflicting.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      },
+      {
+        "pair_id": "p_a3887b595f4183c2",
+        "label": "consistent",
+        "reason": "The statements both report Germany's and Japan's 2024 GDP values and rankings in compatible terms.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      }
+    ]
+  }
+}

@@ -1,0 +1,46 @@
+run      run_01M9QXBE93R1SX4XJ3BHJ61EHC
+question What were Apple's total net sales and net income in the fourth quarter of fiscal 2024?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD         VALUE
+phase         finish
+status        succeeded (partial, degraded: one captured source could not be analysed)
+sources       5 captured, 4 analysed, 1 unanalysed (deadline)
+claims        9 extracted, 0 reused, 1 rejected
+verdicts      supported 9 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency   9 signature(s), 0 conflict(s)
+plan          shaped_for_budget · 3 queries: "Apple's total net sales income fiscal 2024", "Apple fourth quarter fiscal 2024 net sales net income", "Apple Q4 2024 earnings revenue net income"
+search        7 queries, served by duckduckgo-html 7, 4 shaped retry
+breadth       widened the search: nothing new
+completeness  0 corroborated, 9 single-source figure(s)
+models        1 call(s) needed more than one attempt, 1 call(s) with no link left
+answer        29 words, 3 cited claims, 2 cited / 0 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+
+MODEL CHAINS
+- extract: gateway:pooled-model failed 1 attempt(s) (timeout); gateway:pooled-deepseek not attempted (timeout) — no link answered
+- write: gateway:pooled-model failed 1 attempt(s) (output_limit); gateway:pooled-deepseek answered
+cost       unpriced (40,517 prompt / 10,621 completion tokens)
+wall       391.7 s
+
+ANSWER
+Apple's total net sales in the fourth quarter of fiscal 2024 were $94,930 million [c_5NPP8BF2B5EBY0S327Z31P38KS][c_3ZK4SBA7ZQ8VZPNCPZTHR8NVRV]. Apple's net income in the fourth quarter of fiscal 2024 was $14,736 million [c_7ZNH8DSTBEAMXVH8XHTBKJ0HVP][c_3ZK4SBA7ZQ8VZPNCPZTHR8NVRV].
+
+Three figures in this answer come from a single source each.
+
+NOTES
+- plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: "Apple's total net sales income fiscal 2024", 'Apple fourth quarter fiscal 2024 net sales net income', 'Apple Q4 2024 earnings revenue net income'
+- breadth: 4 shaped from the claim's own words
+- breadth: extraction failed for https://www.apple.com/newsroom/pdfs/fy2024-q3/FY24_Q3_Consolidated_Financial_Statements.pdf: SupervisorError: role 'extract' exhausted after 1 attempt(s): gateway:pooled-model failed 1 attempt(s) (timeout); gateway:pooled-deepseek not attempted (timeout); last kind timeout: run deadline exhausted
+- breadth: no_new_sources
+- breadth: stopped early (ceiling)
+- breadth: 2 claim(s) targeted and not corroborated (c_2KYKY005TFFBGFSF63GTFBRRFH, c_3M17WVMNVC9773N92WSBP9HNMR); breadth: no_new_sources for these claims
+- answer: 2 sentence(s) stated a period no cited quote contained; the one period repair rewrote them
+- analysis: partial - 5 captured, 4 analysed, 1 unanalysed (deadline); a captured page with no claim in the ledger is said out loud rather than dropped
+- status: degraded because one captured source could not be analysed
+
+STDERR
+Ignoring wrong pointing object 7 0 (offset 0)
+Ignoring wrong pointing object 15 0 (offset 0)
+Ignoring wrong pointing object 30 0 (offset 0)
+Ignoring wrong pointing object 33 0 (offset 0)

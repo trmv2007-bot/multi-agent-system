@@ -25,6 +25,22 @@ from mas.trace import TraceStore
 _MARKER_RE = re.compile(r"\[(c_[0-9A-HJKMNP-TV-Z]{26})\]")
 
 
+# Phase 28 (additive): round 4 grades what phases 25-27 added, and reads it from
+# the run's own trace instead of inferring it. ``source.cache_missed`` carries
+# the reason, so a ``challenge`` miss is a stored interstitial phase 25 refused
+# rather than reused; ``source.fetch_retry`` is the one bounded retry for a
+# timed-out page; ``source.reused`` is a cache hit. Rounds 1-3 recorded none of
+# these in their evidence files, so this only adds fields.
+_SOURCE_EVENT_KINDS = frozenset(
+    {
+        "source.cache_missed",
+        "source.fetch_retry",
+        "source.reused",
+        "cache.bypassed",
+    }
+)
+
+
 def _context(text: str, offset: int, radius: int = 700) -> str:
     start = max(0, offset - radius)
     end = min(len(text), offset + radius)
@@ -45,6 +61,11 @@ def collect(
     try:
         state = store.load_state(run_id)
         summary = trace.summarize(run_id)
+        source_events = [
+            event.model_dump(mode="json")
+            for event in trace.read(run_id)
+            if event.kind in _SOURCE_EVENT_KINDS
+        ]
         sources = {
             source.source_id: {
                 "url": source.url,
@@ -146,6 +167,9 @@ def collect(
             "search": state.search.model_dump(mode="json"),
             "notes": list(state.notes),
             "fresh": state.fresh,
+            # Phase 28 (additive): the cache and fetch events phases 25-27 made
+            # gradeable; each is a record the run itself wrote.
+            "source_events": source_events,
             "sources": sources,
             "claims": claims,
             "answer": {

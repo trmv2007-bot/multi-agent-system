@@ -1,0 +1,35 @@
+run      run_01M9QYPJXNVRRNJQ8SSRJYQ5PX
+question What interest rate decision did the Federal Reserve announce at its December 2026 meeting?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD         VALUE
+phase         finish
+status        succeeded
+sources       5 captured, 5 analysed
+claims        15 extracted, 0 reused, 0 rejected
+verdicts      supported 15 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency   9 signature(s), 0 conflict(s), 5/5 pair(s) judged
+plan          planned · 3 queries: "Federal Reserve December 2026 interest rate decision", "FOMC December 2026 rate announcement", "Fed rate decision December 2026"
+search        7 queries, served by duckduckgo-html 7, 4 shaped retry
+breadth       widened the search: 1 page, 4 new claims
+completeness  0 corroborated, 9 single-source figure(s)
+models        1 call(s) needed more than one attempt
+answer        101 words, 8 cited claims, 5 cited / 0 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+
+MODEL CHAINS
+- extract: gateway:pooled-model answered on attempt 2 after timeout
+cost       unpriced (49,233 prompt / 11,495 completion tokens)
+wall       414.0 s
+
+ANSWER
+At its December 9, 2026 meeting, the Federal Open Market Committee decided to raise the target range for the federal funds rate by 1/4 percentage point to 4 to 4-1/4 percent [c_62F90FG3N97RNVKYBH1GFW8M6E][c_7K3FPR3JYW53RQN6VWDXTEN7N7]. This new target range took effect on December 10, 2026 [c_4TQ5W8M1RVZDFAAAMK5DAWWGD9]. The Board of Governors also voted unanimously to raise the interest rate paid on reserve balances to 4.15 percent and to increase the primary credit rate to 4.25 percent, both effective December 10, 2026 [c_2QYMTY1073EHRE0EYRTEWQJEAW][c_0FWC6NVPQNYG67WWDX95HJGW0F]. The vote on the rate increase was unanimous, 12 to 0 [c_5E90V3EY1NRJYBGXCWJJ9TPC0S][c_1KPPE8Z8W0R8ZS3VDD5MP0MWMM]. This action was the second rate increase in three meetings [c_0870D9D2BM7JB1P9NJ0911TBZY].
+
+Four figures in this answer come from a single source each.
+
+NOTES
+- plan: the planner returned 3 queries: 'Federal Reserve December 2026 interest rate decision', 'FOMC December 2026 rate announcement', 'Fed rate decision December 2026'
+- breadth: 4 shaped from the claim's own words
+- breadth: widened the search: 1 page, 4 new claims
+- breadth: stopped early (ceiling)
+- consistency: 5 qualitative pair(s) judged, 0 left over the cap

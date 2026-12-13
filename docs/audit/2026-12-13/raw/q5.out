@@ -1,0 +1,33 @@
+run      run_01M9QXSN9XSYX91114AY8XZ2JM
+question What does the IPCC Sixth Assessment Report conclude about human influence on global surface temperature?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD        VALUE
+phase        finish
+status       succeeded
+sources      3 captured, 3 analysed, 2 failed
+claims       6 extracted, 0 reused, 1 rejected
+verdicts     supported 6 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s)
+plan         shaped_for_budget · 3 queries: "IPCC Sixth Assessment Report conclude human influence", "IPCC Sixth Assessment Report human influence global surface temperature", "IPCC AR6 human-induced warming conclusion"
+search       5 queries, served by duckduckgo-html 5, 2 shaped retry
+breadth      widened the search: 1 page, 4 new claims
+models       1 call(s) needed more than one attempt
+answer       73 words, 4 cited claims, 4 cited / 0 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+
+MODEL CHAINS
+- write: gateway:pooled-model answered on attempt 2 after timeout
+cost       unpriced (30,488 prompt / 7,791 completion tokens)
+wall       303.0 s
+
+ANSWER
+The IPCC Sixth Assessment Report concludes that human influence has warmed the climate at a rate unprecedented in at least the last 2000 years. [c_16T8177H7ZQR93SZK6XATADWPV] It finds that global surface temperature is 1.1 °C warmer relative to 1850‑1900. [c_3PSR03P237DM7D5T9KS28R8VG6] Emissions of greenhouse gases from human activities are responsible for approximately 1.1 °C of warming since 1850‑1900. [c_4M5ZFF9H9X40TRQ1BT2D3Q0P2Q] The report states that the role of human influence on the climate system is undisputed. [c_1414JF7421QB603R655C5SBV13]
+
+NOTES
+- plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: 'IPCC Sixth Assessment Report conclude human influence', 'IPCC Sixth Assessment Report human influence global surface temperature', 'IPCC AR6 human-induced warming conclusion'
+- gather: https://www.ipcc.ch/assessment-report/ar6/ was not usable (a browser challenge page, not the document)
+- gather: https://www.ipcc.ch/report/ar6/wg1/ was not usable (a browser challenge page, not the document)
+- breadth: 2 shaped from the claim's own words
+- breadth: widened the search: 1 page, 4 new claims
+- breadth: stopped early (ceiling)

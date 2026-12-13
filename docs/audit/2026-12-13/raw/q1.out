@@ -1,0 +1,31 @@
+run      run_01M9QVCZQE873NNB8MY63X4H46
+question What was the federal funds target range set by the Federal Open Market Committee at its December 2024 meeting?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+FAILED   run run_01M9QVCZQE873NNB8MY63X4H46 failed in node 'write': role 'write' exhausted after 1 attempt(s): gateway:pooled-model failed 1 attempt(s) (timeout); gateway:pooled-deepseek not attempted (timeout); last kind timeout: run deadline exhausted
+
+FIELD        VALUE
+phase        write
+status       failed (no link left for write)
+sources      4 captured, 4 analysed
+claims       4 extracted, 0 reused, 0 rejected
+verdicts     supported 4 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  2 signature(s), 0 conflict(s)
+plan         shaped_for_budget · 3 queries: "federal funds Open Market Committee December 2024", "FOMC December 2024 federal funds target range", "Federal Reserve December 2024 meeting interest rate decision"
+search       7 queries, served by duckduckgo-html 7, 4 shaped retry
+breadth      widened the search: skipped (reservation)
+models       2 call(s) needed more than one attempt, 1 call(s) with no link left
+answer       (none)
+
+MODEL CHAINS
+- extract: gateway:pooled-model answered on attempt 2 after timeout (x2)
+- write: gateway:pooled-model failed 1 attempt(s) (timeout); gateway:pooled-deepseek not attempted (timeout) — no link answered
+cost       unpriced (31,166 prompt / 7,408 completion tokens)
+wall       601.9 s
+
+NOTES
+- plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: 'federal funds Open Market Committee December 2024', 'FOMC December 2024 federal funds target range', 'Federal Reserve December 2024 meeting interest rate decision'
+- breadth: 4 shaped from the claim's own words
+- breadth: stopped before fetching https://www.bea.gov/data/personal-consumption-expenditures-price-index (0+1 source(s) x 90s = 90s reserved, 83s left); 13 page(s) not fetched
+- breadth: skipped (reservation)
+- models: write: gateway:pooled-model failed 1 attempt(s) (timeout); gateway:pooled-deepseek not attempted (timeout) — no link answered

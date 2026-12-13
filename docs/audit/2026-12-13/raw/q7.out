@@ -1,0 +1,31 @@
+run      run_01M9QYFEP8XYKWH359EB9TJM19
+question What was the exact number of civilian deaths in the war in Tigray?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD        VALUE
+phase        finish
+status       succeeded
+sources      1 captured, 1 analysed, 3 failed
+claims       4 extracted, 0 reused, 0 rejected
+verdicts     supported 4 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s)
+plan         planned · 3 queries: "Tigray war civilian deaths exact number", "Tigray war civilian casualties estimate", "Tigray conflict death toll civilians"
+search       3 queries, served by duckduckgo-html 3
+models       1 call(s) needed more than one attempt
+answer       79 words, 3 cited claims, 3 cited / 1 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+
+MODEL CHAINS
+- extract: gateway:pooled-model answered on attempt 2 after timeout
+cost       unpriced (8,382 prompt / 3,131 completion tokens)
+wall       176.9 s
+
+ANSWER
+The available estimates give an average of 518,000 civilian deaths, with a lower bound of 311,000 and an upper bound of 808,000 for the period from 4 November 2020 to 31 December 2022. [c_3RZB9T7MW1F2H9137V0YRHDGH6] The estimate excludes civilian victims in the Afar and Amhara regions and does not include battlefield deaths of soldiers. [c_189Z19PTY6BNC6PEMA0F90R2SB] EU High Representative Josep Borrell’s figure of 800,000 deaths is considered plausible. [c_140YABJW2R6XXXN8VF0HWDC2G5] No single exact number is provided; the estimates are ranges and averages.
+
+NOTES
+- plan: the planner returned 3 queries: 'Tigray war civilian deaths exact number', 'Tigray war civilian casualties estimate', 'Tigray conflict death toll civilians'
+- gather: https://en.wikipedia.org/wiki/Casualties_of_the_Tigray_War was not usable (http 403)
+- gather: https://en.wikipedia.org/wiki/Tigray_War was not usable (http 403)
+- gather: https://en.wikipedia.org/wiki/Tigray_Genocide was not usable (http 403)
+- breadth: no uncorroborated claim worth a second look
