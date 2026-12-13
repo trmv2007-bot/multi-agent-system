@@ -124,13 +124,15 @@ Rules, in order of importance:
    "Sources:" footer. At most {max_words} words.
 5. If the claims do not answer the question, say plainly what they do establish
    and what they do not. Never invent the missing part.
-6. Each claim line ends with the periods its quote contains. State a period only
-   when the quote of a claim the sentence cites contains it. A line marked
-   "text adds" names a period the claim's own words carry and the quote does
-   not: use the claim for its content, but never present that period as the
-   quote's. Leave it out, or cite a claim whose quote states it. If the question
-   asks for a period and a claim's quote contains it, state it and cite that
-   claim, at the grain the question used.
+6. Each claim line ends with the periods its quote contains and, when the
+   document's own title or heading states one, the heading period. State a
+   period only when the quote or the recorded heading of a claim the sentence
+   cites contains it. A line marked "text adds" names a period the claim's own
+   words carry and the quote and heading do not: use the claim for its content,
+   but never present that period as the evidence's. Leave it out, or cite a
+   claim whose quote or heading states it. If the question asks for a period
+   and a claim's evidence contains it, state it and cite that claim, at the
+   grain the question used.
 7. When a sentence states a decision, setting or change — set, cut, raise,
    lower, hold, announce — cite the claim whose quote carries that act, not a
    claim whose quote only implements or repeats it (a Desk directive, an
@@ -153,6 +155,7 @@ Supported claims — the only claims you may use:
 Write the answer now. It must end with a citation on every factual sentence."""
 
 _CLAIM_LINE: Final = "- [{claim_id}] {text} (source {source_id}: {url}{title}) [{facts}]"
+_HEADING_PREVIEW_CHARS: Final = 240
 
 _EMPTY_LIST: Final = "- (no claim is supported; say that the evidence did not establish an answer)"
 
@@ -208,7 +211,19 @@ def _claim_line(claim: Claim, source: WriterSource | None) -> str:
     title = ""
     if source is not None and source.title:
         title = f" — {source.title}"
-    facts = claim_periods(claim.text, claim.quote).note
+    heading = ""
+    if source is not None and source.heading_periods and source.heading:
+        snippet = (
+            source.heading
+            if len(source.heading) <= _HEADING_PREVIEW_CHARS
+            else f"{source.heading[:_HEADING_PREVIEW_CHARS]}…"
+        )
+        heading = f' — heading: "{snippet}"'
+    facts = claim_periods(
+        claim.text,
+        claim.quote,
+        heading=source.heading_periods if source is not None else (),
+    ).note
     act = claim_act(claim)
     if act:
         facts = f"{facts}; quote: {act}"
@@ -217,7 +232,7 @@ def _claim_line(claim: Claim, source: WriterSource | None) -> str:
         text=claim.text,
         source_id=claim.source_id,
         url=url or "unknown",
-        title=title,
+        title=title + heading,
         facts=facts,
     )
 
@@ -247,6 +262,10 @@ class WriterSource(BaseModel):
     url: str = ""
     final_url: str = ""
     title: str = ""
+    heading: str = ""
+    """The document's own title or opening heading, quoted from the snapshot."""
+    heading_periods: tuple[str, ...] = ()
+    """The periods that heading states, filtered to the claim's own year."""
 
 
 class ConflictOutcome(BaseModel):

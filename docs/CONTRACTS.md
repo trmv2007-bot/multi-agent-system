@@ -808,13 +808,20 @@ same unit the figure check uses:
 | `sentence_period_unclaimed` | the answer sentence dates a claim whose text and quote carry no period at all |
 
 A sentence's period is supported when a claim the sentence cites quotes it, at
-equal or finer grain (`December 2024` is covered by `2024-12-09`). A claim's
-own paraphrase may add a period its quote lacks; that is a provenance gap in
-the extraction and is not, by itself, an answer overreach. It becomes one only
-when a sentence citing the claim states a period none of that sentence's cited
-quotes contains. This is the same union-of-citations rule the figure check
-uses, and it is why a sentence that never states the date — Q4's `for the
-entire fiscal year` next to a quoted `FY2024` — is not flagged.
+equal or finer grain (`December 2024` is covered by `2024-12-09`), or when the
+cited claim's source states it in the document's own title or opening heading.
+The heading is quoted text, checked against the snapshot: a declared title is
+used only when it appears verbatim in the captured text, and a PDF with no
+usable title may use its opening heading block from that text (an HTML page's
+title must be in its body); a filename or URL is never evidence. Heading periods
+are filtered to years the claim's own text states, so a heading cannot
+introduce a period the claim does not frame. A claim's own paraphrase may add a
+period its quote lacks; that is a provenance gap in the extraction and is not,
+by itself, an answer overreach. It becomes one only when a sentence citing the
+claim states a period none of that sentence's cited quotes or headings
+contains. This is the same union-of-citations rule the figure check uses, and
+it is why a sentence that never states the date — Q4's `for the entire fiscal
+year` next to a quoted `FY2024` — is not flagged.
 
 When either kind fires, code appends one line after the existing lines: `One
 cited claim carries a period that its quote does not contain.` (or the plural
@@ -825,10 +832,12 @@ establishes, and the evidence panel shows the full snapshot.
 
 **The writer is told the period its evidence carries (phase 26, additive).**
 Each claim line in the writer's prompt now ends with the periods its quote
-contains and, when the claim's own text adds one, `text adds <period>`. Rule 6
-of the system prompt says a stated period must come from the quote of a claim
-the sentence cites, and that a `text adds` period must be left out or supplied
-by another cited claim's quote. The prompt also carries the quote's act —
+contains, the periods its source's own title or heading states (`heading
+period: …`, with the quoted heading in the line) and, when the claim's own text
+adds one, `text adds <period>`. Rule 6 of the system prompt says a stated
+period must come from the quote or recorded heading of a claim the sentence
+cites, and that a `text adds` period must be left out or supplied by another
+cited claim's evidence. The prompt also carries the quote's act —
 `quote: decision` or `quote: implementation` — and rule 7 says a sentence that
 states a decision cites the quote that carries the decision, not the directive
 that implements it. `mas/agents/writer.py` enforces the attachment rule
@@ -842,7 +851,8 @@ A draft that still states an unquoted period gets one bounded repair call
 (`mas/runtime/period_repair.py`, the same shape as the phase-22 numeric repair):
 it rewrites only the flagged sentences and is accepted only when it is one
 sentence, keeps every original marker, states no period its citations do not
-quote (it may add a supported claim whose quote carries the period), and does
+quote or whose source heading does not state (it may add a supported claim
+whose quote or heading carries the period), and does
 not make the answer's prose longer. A rejected repair leaves the sentence and
 the disclosure line as they were. `CompletenessReport.period_repairs` records
 the accepted pairs and `period_repair_attempted` says whether the call was made.

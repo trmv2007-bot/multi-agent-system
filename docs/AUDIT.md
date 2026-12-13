@@ -1233,3 +1233,19 @@ were added (`consistency.audit_q1_period_stated`,
 (`audit_q1_unquoted_dates` 2→1 flag with the directive stripped,
 `audit_q4_table_periods` 2→1 flag), 43→47 cases. `docs/CONTRACTS.md` gains
 the period fields and the repair rule.
+
+**The heading rule (follow-up).** Q4's first after-run answered with no period
+at all: the table-row quote carries `$94,930` and not the quarter, so the rule
+as first written stripped the period rather than naming it. A document's own
+framing is checkable evidence, so `source_framing(title, text)` now records it:
+the declared title when it appears verbatim in the snapshot, and for a PDF with
+no usable title its opening heading block from the snapshot; a filename or URL
+is never evidence. Heading periods are kept only when they share a year with a
+period the claim itself states, so a heading cannot introduce an unrelated one.
+The claim line carries `heading period: …` and the quoted heading, and the
+detector, the repair acceptance and the attachment check use the same evidence.
+Q4's PDF is named `FY24_Q4_…` but its text has no title, and its opening heading
+is `Three Months Ended September 28, 2024`; the repaired answer names the
+quarter by that document date, `for the quarter ended September 28, 2024`, not
+by a "Q4" label the document does not print. The five heading tests fail at
+`3e0805f4`; `tests_v2/test_writer_periods.py` now holds 27.

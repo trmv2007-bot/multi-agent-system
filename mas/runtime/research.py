@@ -67,6 +67,7 @@ from mas.runtime.degraded import refresh_degraded
 from mas.runtime.engine import Graph, Node, NodeResult, RunContext, RunStore
 from mas.runtime.fidelity import enforce_numeric_fidelity, make_numeric_repairer
 from mas.runtime.period_repair import make_period_repairer, repair_periods
+from mas.runtime.periods import SourceFraming, source_framing
 from mas.runtime.queries import (
     MAX_QUERY_CHARS,
     MAX_QUERY_WORDS,
@@ -856,16 +857,10 @@ class WriteNode:
 
     async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
         supported = ctx.ledger.supported_claims()
-        sources = [
-            WriterSource(
-                source_id=item.source_id,
-                url=item.url,
-                final_url=item.final_url,
-                title=item.title,
-            )
-            for item in state.sources
-            if item.ok
-        ]
+        snapshots = _snapshot_texts(ctx, supported)
+        frames = _source_frames(state, supported, snapshots)
+        sources = [_writer_source(item, frames) for item in state.sources if item.ok]
+        headings = {source_id: frame.periods for source_id, frame in frames.items()}
         empty_reason = state.search.empty_reason() if not sources else ""
         if not supported and sources and state.counters.claims_extracted == 0:
             empty_reason = (
@@ -890,7 +885,10 @@ class WriteNode:
         repaired, period_repairs, period_repair_attempted = repair_periods(
             repaired,
             supported,
-            repair=make_period_repairer(ctx.agent(), supported, question=state.question),
+            repair=make_period_repairer(
+                ctx.agent(), supported, question=state.question, headings=headings
+            ),
+            headings=headings,
         )
         answer, report = complete_answer(
             repaired,
@@ -899,6 +897,7 @@ class WriteNode:
             fidelity=fidelity,
             period_repairs=period_repairs,
             period_repair_attempted=period_repair_attempted,
+            headings=headings,
         )
         state.answer = answer
         state.completeness = report
@@ -1151,6 +1150,37 @@ def _claims_from_state(state: RunState, ctx: RunContext) -> list[Claim]:
         if record is not None:
             claims.append(record.claim)
     return claims
+
+
+def _source_frames(
+    state: RunState, supported: Sequence[Claim], snapshots: dict[str, str]
+) -> dict[str, SourceFraming]:
+    """Each captured source's own title or heading, quoted from its snapshot."""
+    source_text: dict[str, str] = {}
+    for claim in supported:
+        source_text.setdefault(claim.source_id, snapshots.get(claim.claim_id, ""))
+    frames: dict[str, SourceFraming] = {}
+    for item in state.sources:
+        text = source_text.get(item.source_id, "") if item.ok else ""
+        if not text:
+            continue
+        url = (item.final_url or item.url).lower()
+        frame = source_framing(item.title, text, opening=url.endswith(".pdf"))
+        if frame is not None:
+            frames[item.source_id] = frame
+    return frames
+
+
+def _writer_source(item: SourceRef, frames: dict[str, SourceFraming]) -> WriterSource:
+    frame = frames.get(item.source_id)
+    return WriterSource(
+        source_id=item.source_id,
+        url=item.url,
+        final_url=item.final_url,
+        title=item.title,
+        heading=frame.text if frame is not None else "",
+        heading_periods=frame.periods if frame is not None else (),
+    )
 
 
 def _snapshot_texts(ctx: RunContext, claims: Sequence[Claim]) -> dict[str, str]:

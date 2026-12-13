@@ -17,6 +17,7 @@ claim's period the quote does not contain, and let the reader open the source.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final
 
@@ -59,6 +60,7 @@ _QUARTER_WORD: Final = re.compile(
     r"\b(first|second|third|fourth)\s+quarter(?:\s+of)?\s+(?:fiscal\s+)?(\d{4})\b",
     re.IGNORECASE,
 )
+_FISCAL_QUARTER: Final = re.compile(r"\bFY\s*(\d{2}|\d{4})\s*Q([1-4])\b", re.IGNORECASE)
 _YEAR: Final = re.compile(r"\b((?:19|20)\d{2})\b")
 _TWO_DIGIT_YEAR: Final = 100
 _CENTURY: Final = 2000
@@ -105,6 +107,26 @@ def _year(text: str) -> int:
     return _CENTURY + value if value < _TWO_DIGIT_YEAR else value
 
 
+def _add_quarter_forms(found: list[_Found], text: str) -> None:
+    """The quarter spellings the sources use: Q4 2024, 4Q24, fourth quarter, FY24 Q4."""
+    for match in _QUARTER.finditer(text):
+        quarter = int(match.group(1))
+        year = int(match.group(2))
+        _add(found, match.start(), match.end(), f"{year:04d}-Q{quarter}")
+    for match in _QUARTER_REVERSE.finditer(text):
+        quarter = int(match.group(1))
+        year = _year(match.group(2))
+        _add(found, match.start(), match.end(), f"{year:04d}-Q{quarter}")
+    for match in _QUARTER_WORD.finditer(text):
+        quarter = _QUARTER_ORDINALS[match.group(1).casefold()]
+        year = int(match.group(2))
+        _add(found, match.start(), match.end(), f"{year:04d}-Q{quarter}")
+    for match in _FISCAL_QUARTER.finditer(text):
+        quarter = int(match.group(2))
+        year = _year(match.group(1))
+        _add(found, match.start(), match.end(), f"{year:04d}-Q{quarter}")
+
+
 def period_tokens(text: str) -> set[str]:
     """The normalised periods a piece of text states.
 
@@ -134,18 +156,7 @@ def period_tokens(text: str) -> set[str]:
         year = int(match.group(1))
         month = _month(match.group(2))
         _add(found, match.start(), match.end(), f"{year:04d}-{month:02d}")
-    for match in _QUARTER.finditer(text):
-        quarter = int(match.group(1))
-        year = int(match.group(2))
-        _add(found, match.start(), match.end(), f"{year:04d}-Q{quarter}")
-    for match in _QUARTER_REVERSE.finditer(text):
-        quarter = int(match.group(1))
-        year = _year(match.group(2))
-        _add(found, match.start(), match.end(), f"{year:04d}-Q{quarter}")
-    for match in _QUARTER_WORD.finditer(text):
-        quarter = _QUARTER_ORDINALS[match.group(1).casefold()]
-        year = int(match.group(2))
-        _add(found, match.start(), match.end(), f"{year:04d}-Q{quarter}")
+    _add_quarter_forms(found, text)
     for match in _YEAR.finditer(text):
         _add(found, match.start(), match.end(), match.group(1))
     return {item.token for item in found}
@@ -221,6 +232,50 @@ def period_covered(token: str, quoted: set[str]) -> bool:
 
 
 @dataclass(frozen=True, slots=True)
+class SourceFraming:
+    """The document's own framing: its title or opening heading, verbatim.
+
+    A table row often states a figure and not the period the document's own
+    title or heading names ("Three Months Ended September 28, 2024"). The
+    snippet is taken from the snapshot itself or from the declared title only
+    when that title appears in the snapshot, so what a reader can check is what
+    the claim is allowed to use.
+    """
+
+    text: str
+    """The quoted title or heading text, whitespace-collapsed."""
+    periods: tuple[str, ...] = ()
+
+
+FRAMING_CHARS: Final = 500
+"""How much of the opening text a heading search may use."""
+
+
+def source_framing(
+    title: str, text: str, *, opening: bool = False
+) -> SourceFraming | None:
+    """The periods a source's own title or opening heading states.
+
+    The declared title wins when it appears verbatim in the captured text; a
+    title that only exists in metadata or a filename is not evidence. A document
+    with no usable declared title can offer its opening heading block instead,
+    but the caller must know the format does not separate a title (a PDF does
+    not; an HTML page does), so ``opening`` is opt-in.
+    """
+    flat = " ".join(text.split())
+    declared = " ".join(title.split())
+    snippet = ""
+    if declared and declared.casefold() in flat.casefold():
+        snippet = declared
+    elif opening and flat:
+        snippet = flat[:FRAMING_CHARS]
+    tokens = period_tokens(snippet)
+    if not tokens:
+        return None
+    return SourceFraming(text=snippet, periods=tuple(sorted(tokens)))
+
+
+@dataclass(frozen=True, slots=True)
 class ClaimPeriods:
     """What a claim's quote establishes and what its own words add.
 
@@ -233,6 +288,12 @@ class ClaimPeriods:
 
     quoted: tuple[str, ...] = ()
     unquoted: tuple[str, ...] = ()
+    heading: tuple[str, ...] = ()
+
+    @property
+    def evidence(self) -> tuple[str, ...]:
+        """Every period a cited quote or the document's heading establishes."""
+        return tuple(sorted(set(self.quoted) | set(self.heading)))
 
     @property
     def quoted_label(self) -> str:
@@ -246,16 +307,44 @@ class ClaimPeriods:
     def note(self) -> str:
         """The one fragment the writer's claim line carries."""
         parts = [f"quote period: {self.quoted_label}"]
+        if self.heading:
+            parts.append(f"heading period: {period_labels(self.heading)}")
         if self.unquoted:
             parts.append(f"text adds {self.unquoted_label}")
         return "; ".join(parts)
 
 
-def claim_periods(text: str, quote: str) -> ClaimPeriods:
-    """The quoted and unquoted periods of one claim, normalised."""
+def _year_of(token: str) -> str:
+    return token[:4]
+
+
+def _heading_for(text: str, heading: Sequence[str]) -> tuple[str, ...]:
+    """Heading periods that share a year with a period the claim states.
+
+    A heading can name several periods (a table's current and comparative
+    columns). Only the ones that agree with the claim's own year are kept: the
+    heading may refine or confirm a period the claim already frames, never
+    introduce an unrelated one.
+    """
+    years = {_year_of(token) for token in period_tokens(text)}
+    if not years:
+        return ()
+    return tuple(sorted(token for token in heading if _year_of(token) in years))
+
+
+def claim_periods(
+    text: str, quote: str, *, heading: Sequence[str] = ()
+) -> ClaimPeriods:
+    """The quoted, heading and unquoted periods of one claim, normalised."""
+    heading_tokens = _heading_for(text, heading)
     quoted = period_tokens(quote)
+    evidence = quoted | set(heading_tokens)
     unquoted = tuple(
-        sorted(token for token in period_tokens(text) if not period_covered(token, quoted))
+        sorted(token for token in period_tokens(text) if not period_covered(token, evidence))
     )
-    return ClaimPeriods(quoted=tuple(sorted(quoted)), unquoted=unquoted)
+    return ClaimPeriods(
+        quoted=tuple(sorted(quoted)),
+        unquoted=unquoted,
+        heading=heading_tokens,
+    )
 

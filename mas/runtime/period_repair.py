@@ -39,7 +39,12 @@ from mas.agents.writer import (
 )
 from mas.ledger.models import Claim
 from mas.runtime.completeness import PeriodFlag, PeriodRepair, find_period_flags
-from mas.runtime.periods import period_covered, period_labels, period_tokens
+from mas.runtime.periods import (
+    claim_periods,
+    period_covered,
+    period_labels,
+    period_tokens,
+)
 from mas.supervisor import SupervisorError
 
 REPAIR_MAX_TOKENS: Final = 1200
@@ -109,8 +114,10 @@ def repair_prompt(
     *,
     question: str = "",
     alternatives: Sequence[Claim] = (),
+    headings: Mapping[str, Sequence[str]] | None = None,
 ) -> tuple[str, str]:
     """The system and user messages for one period repair call."""
+    heading_by_source = headings or {}
     lines: list[str] = []
     seen: set[int] = set()
     for flag in flags:
@@ -124,20 +131,34 @@ def repair_prompt(
             claim = claims.get(claim_id)
             if claim is None:
                 continue
-            quoted_label = period_labels(sorted(period_tokens(claim.quote)))
+            periods = claim_periods(
+                claim.text,
+                claim.quote,
+                heading=heading_by_source.get(claim.source_id, ()),
+            )
+            quoted_label = period_labels(periods.quoted)
+            heading_label = period_labels(periods.heading)
             lines.append(f"  [{claim_id}] claim: {claim.text}")
             lines.append(f"  [{claim_id}] quote: {claim.quote}")
             lines.append(
                 f"  [{claim_id}] the quote states: {quoted_label or 'no period'}"
             )
+            if periods.heading:
+                lines.append(
+                    f"  [{claim_id}] the source's title or heading states: "
+                    f"{heading_label}"
+                )
         for claim in alternatives:
-            quoted_tokens = period_tokens(claim.quote)
-            if not any(
-                period_covered(token, quoted_tokens) for token in flag.periods
-            ):
+            available = claim_periods(
+                claim.text,
+                claim.quote,
+                heading=heading_by_source.get(claim.source_id, ()),
+            ).evidence
+            if not any(period_covered(token, set(available)) for token in flag.periods):
                 continue
             lines.append(
-                f"  Other claim whose quote states it: [{claim.claim_id}] {claim.text}"
+                f"  Other claim whose quote or heading states it: "
+                f"[{claim.claim_id}] {claim.text}"
             )
             lines.append(f"  [{claim.claim_id}] quote: {claim.quote}")
         lines.append("")
@@ -152,7 +173,11 @@ def _markers_in(text: str) -> list[str]:
 
 
 def make_period_repairer(
-    ctx: AgentContext, claims: Sequence[Claim], *, question: str = ""
+    ctx: AgentContext,
+    claims: Sequence[Claim],
+    *,
+    question: str = "",
+    headings: Mapping[str, Sequence[str]] | None = None,
 ) -> RepairFn:
     """The one repair call a run may make, as a function the enforcement calls.
 
@@ -165,7 +190,11 @@ def make_period_repairer(
         cited = {marker for flag in flags for marker in _markers_in(flag.sentence)}
         alternatives = [claim for claim in claims if claim.claim_id not in cited]
         system, user = repair_prompt(
-            flags, index, question=question, alternatives=alternatives
+            flags,
+            index,
+            question=question,
+            alternatives=alternatives,
+            headings=headings,
         )
         try:
             result = ctx.supervisor.call(
@@ -202,6 +231,7 @@ def repair_periods(
     *,
     repair: RepairFn | None = None,
     max_words: int = DEFAULT_MAX_WORDS,
+    headings: Mapping[str, Sequence[str]] | None = None,
 ) -> tuple[Answer, list[PeriodRepair], bool]:
     """Check every cited sentence, repair once, and never accept a longer answer.
 
@@ -209,7 +239,7 @@ def repair_periods(
     repair function, or a failed one, the answer stands and the completeness
     pass appends its disclosure line; the sentence is never silently rewritten.
     """
-    flags = find_period_flags(answer, claims)
+    flags = find_period_flags(answer, claims, headings)
     if not flags:
         return answer, [], False
     attempted = repair is not None
@@ -221,7 +251,7 @@ def repair_periods(
             replacements = {}
     if not replacements:
         return answer, [], attempted
-    applied = _apply_replacements(answer, replacements, claims)
+    applied = _apply_replacements(answer, replacements, claims, headings)
     if applied is None:
         return answer, [], attempted
     rewritten, before, after = applied
@@ -230,7 +260,7 @@ def repair_periods(
     )
     if _prose_words(candidate.text) > _prose_words(answer.text):
         return answer, [], attempted
-    remaining = find_period_flags(candidate, claims)
+    remaining = find_period_flags(candidate, claims, headings)
     if len(remaining) >= len(flags):
         return answer, [], attempted
     still = {flag.sentence_index for flag in remaining}
@@ -258,6 +288,7 @@ def _apply_replacements(
     answer: Answer,
     replacements: Mapping[int, str],
     claims: Sequence[Claim],
+    headings: Mapping[str, Sequence[str]] | None = None,
 ) -> tuple[str, dict[int, str], dict[int, str]] | None:
     """Splice the accepted replacements into the answer's own sentences."""
     spans = sentence_spans(answer.text)[: len(answer.sentences)]
@@ -276,7 +307,7 @@ def _apply_replacements(
             continue
         start, end = span
         original = answer.text[start:end]
-        candidate = _valid_replacement(original, replacement, claims)
+        candidate = _valid_replacement(original, replacement, claims, headings)
         if candidate is None:
             continue
         if original[:1].isspace() and not candidate.startswith(" "):
@@ -295,7 +326,10 @@ def _apply_replacements(
 
 
 def _valid_replacement(
-    original: str, replacement: str, claims: Sequence[Claim]
+    original: str,
+    replacement: str,
+    claims: Sequence[Claim],
+    headings: Mapping[str, Sequence[str]] | None = None,
 ) -> str | None:
     """One accepted replacement sentence, or ``None`` when it breaks a rule."""
     cleaned = " ".join(replacement.split())
@@ -308,10 +342,25 @@ def _valid_replacement(
         return None
     if _prose_words(cleaned) > _prose_words(original):
         return None
-    # The replacement's own periods must be quoted by its own citations.
+    # The replacement's own periods must be quoted by its own citations, or by
+    # the source's own title or heading that a citation names.
     by_id = {claim.claim_id: claim for claim in claims}
+    heading_by_source = headings or {}
     cited = [by_id[marker] for marker in _markers_in(cleaned) if marker in by_id]
-    quoted = set().union(*(period_tokens(claim.quote) for claim in cited)) if cited else set()
+    quoted = (
+        set().union(
+            *(
+                claim_periods(
+                    claim.text,
+                    claim.quote,
+                    heading=heading_by_source.get(claim.source_id, ()),
+                ).evidence
+                for claim in cited
+            )
+        )
+        if cited
+        else set()
+    )
     if any(
         not period_covered(token, quoted) for token in period_tokens(cleaned)
     ):

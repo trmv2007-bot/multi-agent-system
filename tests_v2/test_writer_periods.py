@@ -78,8 +78,9 @@ def test_a_claim_line_states_the_period_its_quote_contains() -> None:
     assert "quote period: December 17, 2024, December 18, 2024" in user
     assert "fixture a" in user and "fixture d" in user
     assert goodwood.claim_id in user and minutes.claim_id in user
-    assert "Each claim line ends with the periods its quote contains" in system
-    assert "State a period only" in system
+    flat = " ".join(system.split())
+    assert "Each claim line ends with the periods its quote contains" in flat
+    assert "State a period only when the quote or the recorded heading" in flat
 
 
 def test_the_prompt_says_which_quote_carries_the_decision() -> None:
@@ -457,3 +458,112 @@ def test_a_spliced_replacement_keeps_the_space_between_sentences() -> None:
     assert applied is not None
     joined, _, _ = applied
     assert "]. Apple's net income" in joined
+
+
+PDF_HEADING = "Three Months Ended September 28, 2024"
+
+
+def _pdf_claims() -> tuple[Claim, Claim]:
+    sales = _claim_with_quote(
+        "Apple's total net sales in the fourth quarter of fiscal 2024 were $94,930 million.",
+        "Total net sal es (1) 94,930 89,498 391,035 383,285",
+    )
+    income = _claim_with_quote(
+        "Apple's net income in the fourth quarter of fiscal 2024 was $14,736 million.",
+        "Net income $ 14,736 $ 22,956 $ 93,736 $ 96,995",
+    )
+    return sales, income
+
+
+def test_a_source_heading_is_evidence_for_the_period_it_states() -> None:
+    from mas.runtime.periods import source_framing
+
+    pdf = (
+        "Apple Inc. CONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS (Unaudited) "
+        "Three Months Ended Twelve Months Ended September 28, 2024 September 30, 2023"
+    )
+    frame = source_framing("", pdf, opening=True)
+    assert frame is not None
+    assert "2024-09-28" in frame.periods
+    sales, _ = _pdf_claims()
+    answer = finalise_answer(
+        "Apple's total net sales were $94,930 million for the quarter ended "
+        f"September 28, 2024. [{sales.claim_id}]",
+        [sales],
+    )
+    assert len(find_period_flags(answer, [sales])) == 1
+    headings = {sales.source_id: frame.periods}
+    assert find_period_flags(answer, [sales], headings) == []
+
+
+def test_a_heading_naming_another_period_is_not_evidence() -> None:
+    sales, _ = _pdf_claims()
+    answer = finalise_answer(
+        "Apple's total net sales were $94,930 million in the fourth quarter of "
+        f"fiscal 2024. [{sales.claim_id}]",
+        [sales],
+    )
+    headings = {sales.source_id: ("2024-Q3", "2023-Q3")}
+    flags = find_period_flags(answer, [sales], headings)
+    assert len(flags) == 1
+    assert flags[0].kind == "claim_period_unquoted"
+
+
+def test_a_declared_title_absent_from_the_snapshot_is_not_evidence() -> None:
+    from mas.runtime.periods import source_framing
+
+    assert (
+        source_framing("Apple FY24 Q4 Consolidated Financials", "Net sales $94,930 million")
+        is None
+    )
+
+
+def test_the_writer_line_carries_the_heading_period() -> None:
+    sales, _ = _pdf_claims()
+    source = WriterSource(
+        source_id=sales.source_id,
+        url="https://example.test/q4.pdf",
+        heading=PDF_HEADING,
+        heading_periods=("2024-09-28",),
+    )
+    _, user = writer_prompt("What were Apple's Q4 FY2024 sales?", [sales], [source])
+    assert "heading period: September 28, 2024" in user
+    assert f'heading: "{PDF_HEADING}"' in user
+
+
+def test_the_repair_may_use_a_heading_period_and_refuses_another() -> None:
+    from mas.runtime.period_repair import repair_periods
+
+    sales, _ = _pdf_claims()
+    draft = finalise_answer(
+        "Apple's total net sales in the fourth quarter of fiscal 2024 were "
+        f"$94,930 million. [{sales.claim_id}]",
+        [sales],
+    )
+    replacement = (
+        "Apple's total net sales for the quarter ended September 28, 2024 were "
+        f"$94,930 million. [{sales.claim_id}]"
+    )
+    repaired, repairs, _ = repair_periods(
+        draft,
+        [sales],
+        repair=lambda _flags: {1: replacement},
+        headings={sales.source_id: ("2024-09-28",)},
+    )
+    assert len(repairs) == 1
+    assert "September 28, 2024" in repaired.text
+    refused, none, _ = repair_periods(
+        draft,
+        [sales],
+        repair=lambda _flags: {1: replacement},
+        headings={sales.source_id: ("2024-Q3",)},
+    )
+    assert none == []
+    assert "fourth quarter" in refused.text
+
+def test_an_html_page_without_its_title_in_the_body_has_no_heading() -> None:
+    from mas.runtime.periods import source_framing
+
+    text = "Acme reported revenue of 4.2 billion dollars for the fiscal year 2021."
+    assert source_framing("Acme annual results", text) is None
+

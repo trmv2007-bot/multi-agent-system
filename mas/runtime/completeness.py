@@ -31,7 +31,7 @@ why the appended sentence says *figures* and never *statements*.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -45,7 +45,12 @@ from mas.agents.writer import (
 )
 from mas.ledger.models import Claim, ConflictRecord
 from mas.runtime.consistency import parse_signature
-from mas.runtime.periods import clause_spans, period_covered, period_tokens
+from mas.runtime.periods import (
+    claim_periods,
+    clause_spans,
+    period_covered,
+    period_tokens,
+)
 from mas.runtime.quantities import (
     evidence_values,
     missing_numerals,
@@ -412,8 +417,19 @@ def unresolved_line(groups: Sequence[UnresolvedGroup]) -> str:
     )
 
 
+def _claim_evidence(
+    claim: Claim, headings: Mapping[str, Sequence[str]]
+) -> tuple[str, ...]:
+    """The periods this claim's quote or its source's heading establishes."""
+    return claim_periods(
+        claim.text, claim.quote, heading=headings.get(claim.source_id, ())
+    ).evidence
+
+
 def find_period_flags(
-    answer: Answer, claims: Sequence[Claim]
+    answer: Answer,
+    claims: Sequence[Claim],
+    headings: Mapping[str, Sequence[str]] | None = None,
 ) -> list[PeriodFlag]:
     """Every period the answer states that its cited quotes do not contain.
 
@@ -426,6 +442,7 @@ def find_period_flags(
     the sentence dates a claim whose text and quote carry no period at all.
     """
     by_id = {claim.claim_id: claim for claim in claims}
+    heading_by_source = headings or {}
     cited = [claim_id for claim_id in answer.cited_claim_ids if claim_id in by_id]
     spans = sentence_spans(answer.text)[: len(answer.sentences)]
     tokens_by_sentence: dict[int, set[str]] = {}
@@ -437,15 +454,19 @@ def find_period_flags(
         text_by_sentence[record.index] = sentence_text
         tokens_by_sentence[record.index] = period_tokens(sentence_text)
         quoted_by_sentence[record.index] = set().union(
-            *(period_tokens(by_id[marker].quote) for marker in markers)
+            *(_claim_evidence(by_id[marker], heading_by_source) for marker in markers)
         ) if markers else set()
 
     flags, flagged = _claim_period_flags(
         cited, by_id, answer.sentences, tokens_by_sentence, quoted_by_sentence,
-        text_by_sentence,
+        text_by_sentence, heading_by_source,
     )
-    flags.extend(_undated_sentence_flags(answer, by_id, tokens_by_sentence, flagged))
-    flags.extend(_sentence_period_flags(answer, by_id, flagged))
+    flags.extend(
+        _undated_sentence_flags(
+            answer, by_id, tokens_by_sentence, flagged, heading_by_source
+        )
+    )
+    flags.extend(_sentence_period_flags(answer, by_id, flagged, heading_by_source))
     return flags
 
 
@@ -454,6 +475,7 @@ def _undated_sentence_flags(
     by_id: dict[str, Claim],
     tokens_by_sentence: dict[int, set[str]],
     flagged: set[str],
+    headings: Mapping[str, Sequence[str]],
 ) -> list[PeriodFlag]:
     """A sentence states a period that none of its wholly undated claims quotes.
 
@@ -470,7 +492,10 @@ def _undated_sentence_flags(
         if not markers:
             continue
         claims = [by_id[marker] for marker in markers]
-        if any(period_tokens(claim.text) or period_tokens(claim.quote) for claim in claims):
+        if any(
+            period_tokens(claim.text) or _claim_evidence(claim, headings)
+            for claim in claims
+        ):
             continue
         periods = tokens_by_sentence.get(record.index, set())
         if not periods:
@@ -501,6 +526,7 @@ def _claim_period_flags(  # noqa: PLR0913, PLR0917 - one argument per sentence f
     tokens_by_sentence: dict[int, set[str]],
     quoted_by_sentence: dict[int, set[str]],
     text_by_sentence: dict[int, str],
+    headings: Mapping[str, Sequence[str]],
 ) -> tuple[list[PeriodFlag], set[str]]:
     """The cited claims whose own period the answer states without a quote.
 
@@ -521,7 +547,7 @@ def _claim_period_flags(  # noqa: PLR0913, PLR0917 - one argument per sentence f
                 sentences_of.setdefault(marker, []).append(sentence.index)
     for claim_id in cited:
         claim = by_id[claim_id]
-        quoted = period_tokens(claim.quote)
+        quoted = set(_claim_evidence(claim, headings))
         missing = sorted(
             token
             for token in period_tokens(claim.text)
@@ -557,6 +583,7 @@ def _sentence_period_flags(
     answer: Answer,
     by_id: dict[str, Claim],
     flagged: set[str],
+    headings: Mapping[str, Sequence[str]],
 ) -> list[PeriodFlag]:
     """The cited claims an answer clause dates although their quote has none."""
     flags: list[PeriodFlag] = []
@@ -654,6 +681,7 @@ def complete_answer(  # noqa: PLR0913 - the run's own records are explicit
     period_repairs: Sequence[PeriodRepair] = (),
     *,
     period_repair_attempted: bool = False,
+    headings: Mapping[str, Sequence[str]] | None = None,
 ) -> tuple[Answer, CompletenessReport]:
     """Classify the answer, append the honest lines, and return the record.
 
@@ -676,7 +704,7 @@ def complete_answer(  # noqa: PLR0913 - the run's own records are explicit
     conflicted = [claim_id for claim_id in cited if corroboration.get(claim_id) == "conflict"]
     unresolved = unresolved_groups(conflicts, cited, answer.conflicts)
     conclusion = conclusion_of(unresolved, conflicts)
-    periods = find_period_flags(answer, claims)
+    periods = find_period_flags(answer, claims, headings)
     quantities = find_quantity_flags(answer, claims)
 
     appended: list[str] = []
