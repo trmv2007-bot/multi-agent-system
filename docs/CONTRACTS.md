@@ -79,7 +79,7 @@ for a run no live writer holds and no terminal event closed. Section 15.
 | `search.provider` | `query`, `provider`, `state`, `results`, `rotated`, `attempts` | One query's chain result. `provider` served it (empty when every provider failed), `state` is `ok`, `no_results` or `search_unavailable`, and `attempts` is the full per-provider audit. Additive in phase 18. |
 | `search.unavailable` | `query`, `providers`, `reasons` | Every provider failed for this query. `reasons` names each provider's reason, so a trace reader can tell a block from an empty result set. Additive in phase 18. |
 | `search.retry` | `query`, `backoff_s`, `providers`, `reasons` | The whole chain is about to be tried once more, after a recorded backoff, because the run's budget allowed it. Additive in phase 18. |
-| `plan.queries` | `question`, `path`, `queries`, `planned`, `failure` | What the plan node decided to search, and which path produced it: `planned` (the model's own queries, all inside the budget), `shaped_after_plan_failure` (the call failed or returned nothing) or `shaped_for_budget` (a planned query was too long). Additive in phase 19. |
+| `plan.queries` | `question`, `path`, `queries`, `planned`, `failure`, `contested`, `reason`, `contrary`, `displaced` | What the plan node decided to search, and which path produced it: `planned` (the model's own queries, all inside the budget), `shaped_after_plan_failure` (the call failed or returned nothing) or `shaped_for_budget` (a planned query was too long). Additive in phase 19. Phase 30 adds the question's shape: `contested`, the plan's `reason` for it, the `contrary` query and the planned query it `displaced`. |
 | `search.shaped_retry` | `query`, `shaped_query`, `backoff_s`, `providers`, `reasons` | A blocked planned query is about to be retried as the shaper's short query, which is a different query, not the same sentence twice. Additive in phase 19. |
 | `search.shaped_retry.result` | `query`, `provider`, `state`, `results` | What the shaped retry itself returned. Additive in phase 19. |
 | `answer.delta` | `text` | A streaming chunk of the answer. |
@@ -1331,6 +1331,75 @@ kind). Two distinct links are probed once each (one token, at most
 two identical links, or every link failing is a failed `chains` check, and the
 summary says a research run will fail.
 
+## 13k. The other side of a contested question (phase 30, additive)
+
+Round 4's Q6 asked whether moderate alcohol consumption reduces cardiovascular
+risk. The run answered from one observational review, the answer never said it
+was one-sided, and nothing in the plan had asked for the contrary evidence: the
+three planned queries were three ways of asking the same question. Rounds 2 and
+3 measured the same class. Phase 30 makes the plan ask for the other side and
+makes the answer say which side it has. It changes no policy downstream of the
+claims: the writer, the validator and the conflict rules are untouched.
+
+**The question's shape is read, not guessed.** `mas/runtime/contested.py`
+classifies a question as contested when it says so itself, in one of four
+shapes: a **dispute** question ("is X disputed", "the debate about X"), a
+**verdict** question (a yes/no lead over an effect term — "does X reduce Y"), an
+**evidence** question (a generic evidence noun heading the ask — "what does the
+evidence say about X"), or a **comparison of two answers** to a verdict ("is X vs
+Y better for Z"). Everything else is not contested: a dated number, a filing, a
+document's own conclusion and a bare comparison of two figures each have one
+answer, and a contrary query for them would spend a search slot on noise. The
+vocabulary is the question's shape, never its subject, and `Shape.reason` states
+it in the plan's words ("asks whether the finding holds (reduce)").
+
+**The plan asks for the other side.** `contrary_query` builds one extra query
+through the same `shape_pair` budget filter breadth uses, from the plan's own
+longest query plus one suffix: `no effect` for a verdict or a comparison,
+`criticism` for an evidence or dispute question. It is the plan's own words plus
+a suffix, so it cannot introduce a fact. The three-query cap is unchanged: a
+plan with room gains the query, a full plan gives up its last one, and
+`ContraryPlan.displaced` records what was lost. A plan that already asks for the
+other side (a planned query carrying a null finding or a criticism) is left
+alone and `planned` says the model did it. `RunState.contested` carries the
+shape and the plan; the trace's `plan.queries` gains `contested`, `reason`,
+`contrary` and `displaced`; the run's notes name the reason and the query.
+
+**The answer knows which side it has.** The write node sorts every supported
+claim with `assess_sides`: a claim is `questions` when it carries a null finding
+("no significant association") or a qualifier ("a limitation of this review"),
+`supports` when it asserts the question's own pole ("lower risk" for a question
+about reducing risk) and is about the question at all, and `unclear` otherwise.
+A negation is read where it stands — within six tokens of the effect word it
+denies — so "did not increase mortality" supports a question about harm while
+"did not suggest that one type of drink was more cardioprotective" has no side.
+`ContestedReport.sides` records the three lists and the contrary search's own
+outcome.
+
+**One sentence, and only when it is true.** `complete_answer` appends the
+disclosure line: `The sources disagree: 1 of 5 captured claims question it, for
+example "…".` when both sides were captured, `No source questioning this was
+captured: the search for the contrary evidence ("…") returned 3 pages, 2 of them
+could not be read, and none produced a claim against it.` when only one side was,
+and nothing at all on a question that is not contested. The line is an appended
+line like the single-source and period lines: it is not the model's prose, it is
+not counted in the word budget, and it cannot be dropped by a repair.
+
+**The status word.** `evidence_one_sided` is a degraded cause, and it fires only
+when the contrary search ran, returned pages, and at least one of them could not
+be read: a step the answer needed failed and the answer was produced anyway. A
+contrary search that returned nothing is not a cause — the literature has
+nothing there, which is an answer — and neither is a two-sided answer.
+
+**The record.** `SearchQueryRecord.urls` holds the pages each query returned, so
+the contrary query's refusals can be told from another query's.
+`ContestedReport` is `RunState.contested` and travels in the API's state dump;
+the CLI's report has a `sides` row (`1 support, 1 question, 3 unclear`) and a
+`plan` row that lists every query, the contrary one included.
+
+The offline `contested` suite (`mas/evals/contested.py`) pins the audit's eight
+questions, the plan placement, the split and the three sentences.
+
 ## 14. The explicit runtime: nodes, state, resume, cancel, replay
 
 Phase 3 replaced the graph framework with a list of nodes and one persisted
@@ -1820,13 +1889,15 @@ reads.
 | `consistency_check_failed` | an ambiguity or qualitative label call failed and fell back |
 | `numeric_repaired` | a figure the evidence did not state was repaired |
 | `numeric_citation_stripped` | the repair failed, so the sentence lost its citation |
+| `evidence_one_sided` | a contested question's contrary search ran and its pages could not be read (phase 30) |
 
 A run with an empty answer is never degraded: the answer's `reason` is the honest
 signal, and the definition requires an answer to have been produced.
 
 What is **not** a cause: a period flag, a conflict, a single-source figure, an
 uncited connective sentence, a stripped unsupported marker, a page that refused
-the fetch, a search that legitimately found nothing, and a verdict of
+the fetch, a search that legitimately found nothing, a contested question whose
+contrary search found nothing to read (phase 30), and a verdict of
 `contradicted` or `insufficient_evidence`. Those are findings, and they are
 already on the record and in the answer's own lines. The round-2 audit found the
 word doing both jobs: Q2/Q6/Q7 were degraded for an honest limitation sentence,

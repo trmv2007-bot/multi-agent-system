@@ -212,6 +212,13 @@ def collect(
                 if state.qualitative is not None
                 else None
             ),
+            # Phase 30: the question's shape, the contrary query, and the split
+            # the answer states. ``None`` on a run that never planned.
+            "contested": (
+                state.contested.model_dump(mode="json")
+                if state.contested is not None
+                else None
+            ),
         }
     finally:
         store.close()

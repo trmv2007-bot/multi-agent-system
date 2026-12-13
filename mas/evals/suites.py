@@ -22,6 +22,7 @@ DESCRIPTIONS: Final[dict[str, str]] = {
     "consistency": "cross-claim signatures, conflicts and how the writer handled them",
     "search": "the provider chain, rotation, and blocked-versus-empty on saved pages",
     "queries": "the deterministic query shaper: real questions, the budget and the cap",
+    "contested": "which questions have two sides, and which side the evidence is on",
     "doctor": "the pre-flight report: all green, a blocked search, a missing key",
     "breadth": "the bounded wider search, its caps, its honest non-outcomes",
     "cache": "a second run over the same page costs no request, and knows its age",

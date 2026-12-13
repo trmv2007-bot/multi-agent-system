@@ -1,0 +1,315 @@
+{
+  "schema_version": 1,
+  "suite": "contested",
+  "cases": [
+    {
+      "id": "contested.audit_q6_gains_a_contrary_query",
+      "suite": "contested",
+      "premise": "Round 4's Q6 asks whether moderate drinking reduces cardiovascular risk; the shaper's own reading of it is a verdict question, and the plan gains one query that asks for the null finding.",
+      "input": {
+        "runner": "mas.evals.contested:run_contested",
+        "scenario": "shape",
+        "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?"
+      },
+      "checks": [
+        {"id": "contested", "predicate": "equals", "path": "contested", "expected": true},
+        {"id": "kind", "predicate": "equals", "path": "kind", "expected": "verdict"},
+        {"id": "marker", "predicate": "equals", "path": "marker", "expected": "reduce"},
+        {"id": "pole", "predicate": "equals", "path": "pole", "expected": "helps"},
+        {
+          "id": "reason",
+          "predicate": "equals",
+          "path": "reason",
+          "expected": "asks whether the finding holds (reduce)"
+        },
+        {
+          "id": "contrary",
+          "predicate": "equals",
+          "path": "contrary",
+          "expected": "moderate alcohol consumption reduce risk no effect"
+        },
+        {"id": "queries", "predicate": "length", "path": "queries", "expected": 2},
+        {"id": "within_cap", "predicate": "equals", "path": "within_cap", "expected": true}
+      ]
+    },
+    {
+      "id": "contested.audit_fomc_is_untouched",
+      "suite": "contested",
+      "premise": "A dated number from an official statement has one answer, so the plan is the shaper's query and nothing else.",
+      "input": {
+        "runner": "mas.evals.contested:run_contested",
+        "scenario": "shape",
+        "question": "What was the federal funds target range set by the Federal Open Market Committee at its December 2024 meeting?"
+      },
+      "checks": [
+        {"id": "contested", "predicate": "equals", "path": "contested", "expected": false},
+        {"id": "contrary", "predicate": "equals", "path": "contrary", "expected": ""},
+        {
+          "id": "queries",
+          "predicate": "sequence_equals",
+          "path": "queries",
+          "expected": ["federal funds Open Market Committee December 2024"]
+        }
+      ]
+    },
+    {
+      "id": "contested.audit_gdp_comparison_is_untouched",
+      "suite": "contested",
+      "premise": "A comparison of two figures already searches one query per operand; a contrary query for it would be noise.",
+      "input": {
+        "runner": "mas.evals.contested:run_contested",
+        "scenario": "shape",
+        "question": "How did Japan's and Germany's nominal gross domestic product compare in 2024?"
+      },
+      "checks": [
+        {"id": "contested", "predicate": "equals", "path": "contested", "expected": false},
+        {"id": "contrary", "predicate": "equals", "path": "contrary", "expected": ""},
+        {"id": "queries", "predicate": "length", "path": "queries", "expected": 2}
+      ]
+    },
+    {
+      "id": "contested.audit_ipcc_document_is_untouched",
+      "suite": "contested",
+      "premise": "What a named report concludes is a question about one document, not about the state of a literature.",
+      "input": {
+        "runner": "mas.evals.contested:run_contested",
+        "scenario": "shape",
+        "question": "What does the IPCC Sixth Assessment Report conclude about human influence on global surface temperature?"
+      },
+      "checks": [
+        {"id": "contested", "predicate": "equals", "path": "contested", "expected": false},
+        {"id": "contrary", "predicate": "equals", "path": "contrary", "expected": ""}
+      ]
+    },
+    {
+      "id": "contested.comparison_of_answers_gains_a_contrary_query",
+      "suite": "contested",
+      "premise": "A comparison of two answers to a verdict is contested: the contrary query asks whether the difference is there at all, and the plan stays inside the cap.",
+      "input": {
+        "runner": "mas.evals.contested:run_contested",
+        "scenario": "shape",
+        "question": "Is intermittent fasting vs calorie restriction better for weight loss?"
+      },
+      "checks": [
+        {"id": "contested", "predicate": "equals", "path": "contested", "expected": true},
+        {
+          "id": "contrary",
+          "predicate": "equals",
+          "path": "contrary",
+          "expected": "calorie restriction better weight loss no effect"
+        },
+        {"id": "queries", "predicate": "length", "path": "queries", "expected": 3},
+        {"id": "within_cap", "predicate": "equals", "path": "within_cap", "expected": true}
+      ]
+    },
+    {
+      "id": "contested.full_plan_gives_up_its_last_query",
+      "suite": "contested",
+      "premise": "A three-query plan has no room, so the contrary query takes the last slot and the plan records which query it replaced instead of hiding the loss.",
+      "input": {
+        "runner": "mas.evals.contested:run_contested",
+        "scenario": "plan",
+        "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?",
+        "planned": [
+          "moderate alcohol consumption cardiovascular disease risk",
+          "alcohol and heart disease meta-analysis",
+          "moderate drinking CVD protective effect study"
+        ]
+      },
+      "checks": [
+        {"id": "count", "predicate": "equals", "path": "count", "expected": 3},
+        {"id": "added", "predicate": "equals", "path": "added", "expected": true},
+        {
+          "id": "displaced",
+          "predicate": "equals",
+          "path": "displaced",
+          "expected": "moderate drinking CVD protective effect study"
+        },
+        {
+          "id": "last",
+          "predicate": "equals",
+          "path": "queries.2",
+          "expected": "moderate alcohol consumption cardiovascular disease no effect"
+        },
+        {"id": "within_cap", "predicate": "equals", "path": "within_cap", "expected": true}
+      ]
+    },
+    {
+      "id": "contested.a_plan_that_already_asks_is_left_alone",
+      "suite": "contested",
+      "premise": "When the planner itself asks for the other side, the plan is unchanged and the record says the model did the job.",
+      "input": {
+        "runner": "mas.evals.contested:run_contested",
+        "scenario": "plan",
+        "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?",
+        "planned": ["moderate alcohol no effect cardiovascular disease"]
+      },
+      "checks": [
+        {"id": "count", "predicate": "equals", "path": "count", "expected": 1},
+        {"id": "added", "predicate": "equals", "path": "added", "expected": false},
+        {"id": "planned_contrary", "predicate": "equals", "path": "planned_contrary", "expected": true},
+        {"id": "displaced", "predicate": "equals", "path": "displaced", "expected": ""}
+      ]
+    },
+    {
+      "id": "contested.one_sided_capture_carries_the_disclosure",
+      "suite": "contested",
+      "premise": "One supporting claim and one off-topic sentence, a contrary search that returned three pages and nothing against the finding: the answer says exactly that.",
+      "input": {
+        "runner": "mas.evals.contested:run_contested",
+        "scenario": "sides",
+        "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?",
+        "contrary_query": "moderate alcohol consumption cardiovascular disease no effect",
+        "contrary_state": "ok",
+        "contrary_pages": 3,
+        "claims": [
+          {
+            "id": "c1",
+            "text": "Moderate alcohol consumption was associated with a lower risk of heart disease."
+          },
+          {
+            "id": "c2",
+            "text": "Global wine production fell by nearly 3 million hectolitres in 2022."
+          }
+        ]
+      },
+      "checks": [
+        {"id": "split", "predicate": "equals", "path": "split", "expected": "1 support, 0 question, 1 unclear"},
+        {"id": "one_sided", "predicate": "equals", "path": "one_sided", "expected": true},
+        {"id": "refused", "predicate": "equals", "path": "refused", "expected": false},
+        {
+          "id": "sentence",
+          "predicate": "contains",
+          "path": "sentence",
+          "expected": "No source questioning this was captured"
+        },
+        {
+          "id": "pages",
+          "predicate": "contains",
+          "path": "sentence",
+          "expected": "returned 3 pages and none produced a claim against it"
+        }
+      ]
+    },
+    {
+      "id": "contested.two_sided_capture_states_the_split",
+      "suite": "contested",
+      "premise": "A captured null finding is a disagreement, and the answer reports it with its count and the counter-claim's own words.",
+      "input": {
+        "runner": "mas.evals.contested:run_contested",
+        "scenario": "sides",
+        "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?",
+        "contrary_query": "moderate alcohol consumption cardiovascular disease no effect",
+        "contrary_state": "ok",
+        "contrary_pages": 2,
+        "claims": [
+          {
+            "id": "c1",
+            "text": "Moderate alcohol consumption was associated with a lower risk of heart disease."
+          },
+          {
+            "id": "c3",
+            "text": "No significant association was found between moderate drinking and cardiovascular risk."
+          }
+        ]
+      },
+      "checks": [
+        {"id": "split", "predicate": "equals", "path": "split", "expected": "1 support, 1 question, 0 unclear"},
+        {"id": "both_sides", "predicate": "equals", "path": "both_sides", "expected": true},
+        {"id": "one_sided", "predicate": "equals", "path": "one_sided", "expected": false},
+        {
+          "id": "sentence",
+          "predicate": "contains",
+          "path": "sentence",
+          "expected": "The sources disagree: 1 of 2 captured claims question it"
+        },
+        {
+          "id": "no_disclosure",
+          "predicate": "contains",
+          "path": "sentence",
+          "expected": "No significant association was found between moderate drinking and cardiovascular risk"
+        }
+      ]
+    },
+    {
+      "id": "contested.a_refused_contrary_page_is_a_degraded_cause",
+      "suite": "contested",
+      "premise": "The contrary search returned pages the run could not read: the answer says so and the run's status records the failed step.",
+      "input": {
+        "runner": "mas.evals.contested:run_contested",
+        "scenario": "sides",
+        "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?",
+        "contrary_query": "moderate alcohol consumption cardiovascular disease no effect",
+        "contrary_state": "ok",
+        "contrary_pages": 2,
+        "unreadable": ["https://pmc.test/a", "https://pmc.test/b"],
+        "claims": [
+          {
+            "id": "c1",
+            "text": "Moderate alcohol consumption was associated with a lower risk of heart disease."
+          }
+        ]
+      },
+      "checks": [
+        {"id": "refused", "predicate": "equals", "path": "refused", "expected": true},
+        {
+          "id": "sentence",
+          "predicate": "contains",
+          "path": "sentence",
+          "expected": "2 of them could not be read"
+        }
+      ]
+    },
+    {
+      "id": "contested.an_empty_contrary_search_is_not_a_failure",
+      "suite": "contested",
+      "premise": "A contrary search that found nothing is an answer, not a failed step: the answer says there were no pages and the run stays clean.",
+      "input": {
+        "runner": "mas.evals.contested:run_contested",
+        "scenario": "sides",
+        "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?",
+        "contrary_query": "moderate alcohol consumption cardiovascular disease no effect",
+        "contrary_state": "no_results",
+        "contrary_pages": 0,
+        "claims": [
+          {
+            "id": "c1",
+            "text": "Moderate alcohol consumption was associated with a lower risk of heart disease."
+          }
+        ]
+      },
+      "checks": [
+        {"id": "refused", "predicate": "equals", "path": "refused", "expected": false},
+        {"id": "one_sided", "predicate": "equals", "path": "one_sided", "expected": true},
+        {
+          "id": "sentence",
+          "predicate": "contains",
+          "path": "sentence",
+          "expected": "returned no pages"
+        }
+      ]
+    },
+    {
+      "id": "contested.an_uncontested_question_carries_no_sentence",
+      "suite": "contested",
+      "premise": "A question with one answer never grows a balance sentence, whatever its claims look like.",
+      "input": {
+        "runner": "mas.evals.contested:run_contested",
+        "scenario": "sides",
+        "question": "What is the capital of France?",
+        "contrary_state": "not_searched",
+        "contrary_pages": 0,
+        "claims": [
+          {
+            "id": "c1",
+            "text": "Moderate alcohol consumption was associated with a lower risk of heart disease."
+          }
+        ]
+      },
+      "checks": [
+        {"id": "sentence", "predicate": "equals", "path": "sentence", "expected": ""},
+        {"id": "refused", "predicate": "equals", "path": "refused", "expected": false}
+      ]
+    }
+  ]
+}
