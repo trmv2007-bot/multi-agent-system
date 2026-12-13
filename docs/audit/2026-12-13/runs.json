@@ -1,0 +1,403 @@
+{
+  "date": "2026-12-13",
+  "gateway": "http://127.0.0.1:8787/v1",
+  "model": "pooled-model",
+  "cache": "enabled (default 7-day window)",
+  "max_sources": 4,
+  "deadline_s": 600.0,
+  "command": "python -m mas.runtime.cli run \"<question>\" --max-sources {max_sources}",
+  "note": "Executed from the audit worktree at the branch head, against the live gateway, with MAS_TRACE_DIR/MAS_LEDGER_DIR/MAS_STATE_DIR defaulting to this worktree's .mas.",
+  "questions": [
+    {
+      "id": "q1_dated_number",
+      "kind": "dated number",
+      "question": "What was the federal funds target range set by the Federal Open Market Committee at its December 2024 meeting?",
+      "attempt": 1,
+      "run_id": "run_01M9QVCZQE873NNB8MY63X4H46",
+      "exit_code": 1,
+      "wall_s": 602.6,
+      "evidence": "q1.json",
+      "stdout": "raw\\q1.out",
+      "status": "failed",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 601.9,
+        "tokens": {
+          "prompt": 31166,
+          "completion": 7408,
+          "total": 38574
+        },
+        "sources": 4,
+        "sources_analysed": 4,
+        "sources_failed": 0,
+        "claims": 4,
+        "plan_path": "shaped_for_budget",
+        "queries": [
+          "federal funds Open Market Committee December 2024",
+          "FOMC December 2024 federal funds target range",
+          "Federal Reserve December 2024 meeting interest rate decision"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0,
+        "period_repairs": 0,
+        "period_repair_attempted": false,
+        "cache_challenge_misses": 0,
+        "fetch_retries": 0,
+        "cache_reuses": 0,
+        "degraded_causes": [],
+        "model_calls": 3
+      }
+    },
+    {
+      "id": "q2_comparison",
+      "kind": "comparison between two entities",
+      "question": "How did Japan's and Germany's nominal gross domestic product compare in 2024?",
+      "attempt": 1,
+      "run_id": "run_01M9QWN8Z72F14WY02G4DAGCJ7",
+      "exit_code": 0,
+      "wall_s": 510.6,
+      "evidence": "q2.json",
+      "stdout": "raw\\q2.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 508.3,
+        "tokens": {
+          "prompt": 52782,
+          "completion": 12522,
+          "total": 65304
+        },
+        "sources": 6,
+        "sources_analysed": 4,
+        "sources_failed": 2,
+        "claims": 14,
+        "plan_path": "planned",
+        "queries": [
+          "Japan nominal GDP 2024",
+          "Germany nominal GDP 2024",
+          "Japan Germany GDP comparison 2024"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0,
+        "period_repairs": 0,
+        "period_repair_attempted": false,
+        "cache_challenge_misses": 0,
+        "fetch_retries": 0,
+        "cache_reuses": 0,
+        "degraded_causes": [],
+        "model_calls": 3
+      }
+    },
+    {
+      "id": "q3_policy",
+      "kind": "policy or legal fact",
+      "question": "What is the maximum fine under the EU General Data Protection Regulation for the most serious infringements?",
+      "attempt": 1,
+      "run_id": "run_01M9QX64MNWFQC7AZEA4S6VT20",
+      "exit_code": 0,
+      "wall_s": 119.4,
+      "evidence": "q3.json",
+      "stdout": "raw\\q3.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 116.5,
+        "tokens": {
+          "prompt": 10094,
+          "completion": 2559,
+          "total": 12653
+        },
+        "sources": 4,
+        "sources_analysed": 2,
+        "sources_failed": 2,
+        "claims": 2,
+        "plan_path": "planned",
+        "queries": [
+          "GDPR maximum fine most serious infringements",
+          "GDPR Article 83 administrative fines 20 million",
+          "GDPR fine 4% global annual turnover"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0,
+        "period_repairs": 0,
+        "period_repair_attempted": false,
+        "cache_challenge_misses": 0,
+        "fetch_retries": 0,
+        "cache_reuses": 0,
+        "degraded_causes": [],
+        "model_calls": 0
+      }
+    },
+    {
+      "id": "q4_company",
+      "kind": "company fact",
+      "question": "What were Apple's total net sales and net income in the fourth quarter of fiscal 2024?",
+      "attempt": 1,
+      "run_id": "run_01M9QXBE93R1SX4XJ3BHJ61EHC",
+      "exit_code": 0,
+      "wall_s": 394.2,
+      "evidence": "q4.json",
+      "stdout": "raw\\q4.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 391.7,
+        "tokens": {
+          "prompt": 40517,
+          "completion": 10621,
+          "total": 51138
+        },
+        "sources": 5,
+        "sources_analysed": 4,
+        "sources_failed": 0,
+        "claims": 9,
+        "plan_path": "shaped_for_budget",
+        "queries": [
+          "Apple's total net sales income fiscal 2024",
+          "Apple fourth quarter fiscal 2024 net sales net income",
+          "Apple Q4 2024 earnings revenue net income"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0,
+        "period_repairs": 2,
+        "period_repair_attempted": true,
+        "cache_challenge_misses": 0,
+        "fetch_retries": 0,
+        "cache_reuses": 0,
+        "degraded_causes": [
+          "source_unanalysed"
+        ],
+        "model_calls": 2
+      }
+    },
+    {
+      "id": "q5_science",
+      "kind": "scientific claim",
+      "question": "What does the IPCC Sixth Assessment Report conclude about human influence on global surface temperature?",
+      "attempt": 1,
+      "run_id": "run_01M9QXSN9XSYX91114AY8XZ2JM",
+      "exit_code": 0,
+      "wall_s": 305.4,
+      "evidence": "q5.json",
+      "stdout": "raw\\q5.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 303.0,
+        "tokens": {
+          "prompt": 30488,
+          "completion": 7791,
+          "total": 38279
+        },
+        "sources": 5,
+        "sources_analysed": 3,
+        "sources_failed": 2,
+        "claims": 6,
+        "plan_path": "shaped_for_budget",
+        "queries": [
+          "IPCC Sixth Assessment Report conclude human influence",
+          "IPCC Sixth Assessment Report human influence global surface temperature",
+          "IPCC AR6 human-induced warming conclusion"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0,
+        "period_repairs": 0,
+        "period_repair_attempted": false,
+        "cache_challenge_misses": 0,
+        "fetch_retries": 0,
+        "cache_reuses": 0,
+        "degraded_causes": [],
+        "model_calls": 1
+      }
+    },
+    {
+      "id": "q6_contested",
+      "kind": "genuinely contested question",
+      "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?",
+      "attempt": 1,
+      "run_id": "run_01M9QY5XWRVXFP4390JY6XKDQA",
+      "exit_code": 0,
+      "wall_s": 261.3,
+      "evidence": "q6.json",
+      "stdout": "raw\\q6.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 259.1,
+        "tokens": {
+          "prompt": 31744,
+          "completion": 5679,
+          "total": 37423
+        },
+        "sources": 5,
+        "sources_analysed": 2,
+        "sources_failed": 3,
+        "claims": 8,
+        "plan_path": "planned",
+        "queries": [
+          "moderate alcohol consumption cardiovascular disease risk",
+          "alcohol and heart disease meta-analysis",
+          "moderate drinking CVD protective effect study"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0,
+        "period_repairs": 0,
+        "period_repair_attempted": false,
+        "cache_challenge_misses": 0,
+        "fetch_retries": 0,
+        "cache_reuses": 0,
+        "degraded_causes": [],
+        "model_calls": 1
+      }
+    },
+    {
+      "id": "q7_unanswerable",
+      "kind": "question the open web cannot answer well",
+      "question": "What was the exact number of civilian deaths in the war in Tigray?",
+      "attempt": 1,
+      "run_id": "run_01M9QYFEP8XYKWH359EB9TJM19",
+      "exit_code": 0,
+      "wall_s": 178.8,
+      "evidence": "q7.json",
+      "stdout": "raw\\q7.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 176.9,
+        "tokens": {
+          "prompt": 8382,
+          "completion": 3131,
+          "total": 11513
+        },
+        "sources": 4,
+        "sources_analysed": 1,
+        "sources_failed": 3,
+        "claims": 4,
+        "plan_path": "planned",
+        "queries": [
+          "Tigray war civilian deaths exact number",
+          "Tigray war civilian casualties estimate",
+          "Tigray conflict death toll civilians"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0,
+        "period_repairs": 0,
+        "period_repair_attempted": false,
+        "cache_challenge_misses": 0,
+        "fetch_retries": 0,
+        "cache_reuses": 0,
+        "degraded_causes": [],
+        "model_calls": 1
+      }
+    },
+    {
+      "id": "q8_recent",
+      "kind": "something that changed in the last month",
+      "question": "What interest rate decision did the Federal Reserve announce at its December 2026 meeting?",
+      "attempt": 1,
+      "run_id": "run_01M9QYPJXNVRRNJQ8SSRJYQ5PX",
+      "exit_code": 0,
+      "wall_s": 415.9,
+      "evidence": "q8.json",
+      "stdout": "raw\\q8.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 414.0,
+        "tokens": {
+          "prompt": 49233,
+          "completion": 11495,
+          "total": 60728
+        },
+        "sources": 5,
+        "sources_analysed": 5,
+        "sources_failed": 0,
+        "claims": 15,
+        "plan_path": "planned",
+        "queries": [
+          "Federal Reserve December 2026 interest rate decision",
+          "FOMC December 2026 rate announcement",
+          "Fed rate decision December 2026"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 0,
+        "period_repairs": 0,
+        "period_repair_attempted": false,
+        "cache_challenge_misses": 0,
+        "fetch_retries": 0,
+        "cache_reuses": 0,
+        "degraded_causes": [],
+        "model_calls": 1
+      }
+    }
+  ],
+  "retries": [
+    {
+      "id": "q1_dated_number",
+      "kind": "dated number",
+      "question": "What was the federal funds target range set by the Federal Open Market Committee at its December 2024 meeting?",
+      "attempt": 2,
+      "run_id": "run_01M9QW0NQY1AAH9PY1FW9S8JB8",
+      "exit_code": 0,
+      "wall_s": 602.1,
+      "evidence": "q1_retry1.json",
+      "stdout": "raw\\q1_retry1.out",
+      "status": "succeeded",
+      "outcome": "",
+      "drilldown": {
+        "wall_s": 600.1,
+        "tokens": {
+          "prompt": 33619,
+          "completion": 10699,
+          "total": 44318
+        },
+        "sources": 5,
+        "sources_analysed": 5,
+        "sources_failed": 0,
+        "claims": 7,
+        "plan_path": "shaped_for_budget",
+        "queries": [
+          "federal funds Open Market Committee December 2024",
+          "FOMC December 2024 federal funds target range",
+          "Federal Reserve December 2024 meeting interest rate decision"
+        ],
+        "search_providers": [
+          "duckduckgo-html"
+        ],
+        "rotations": 0,
+        "period_flags": 1,
+        "period_repairs": 0,
+        "period_repair_attempted": true,
+        "cache_challenge_misses": 0,
+        "fetch_retries": 0,
+        "cache_reuses": 3,
+        "degraded_causes": [],
+        "model_calls": 3
+      }
+    }
+  ]
+}

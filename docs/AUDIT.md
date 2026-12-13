@@ -1251,3 +1251,346 @@ states the quarter. In Q4's live run the press release page was captured in the
 same run and its quote states `during the fourth quarter of 2024`, so the repair
 used the direct quote; the heading path is proven by the tests, not that run. The five heading tests fail at
 `3e0805f4`; `tests_v2/test_writer_periods.py` now holds 27.
+
+## 13. Round 4 (2026-12-13): did the accuracy phases work?
+
+**Verdict.** v2 is **more accurate**: 8/8 questions answered (round 3: 7/8), 7/8 on the first attempt (6/8), all three pre-registered claims hold (Q2 has both sides, Q4 names the quarter, Q6 answers from a real source with every reCAPTCHA page refused), and the three questions that carried a material answer defect in round 3 (Q2, Q4, Q6) are down to one (Q6). It is not uniformly accurate: Q6 is still one-sided because the counter-evidence was refused, Q1 keeps one disclosed period flag whose repair ran out of time, and Q5 changes the quote's "between" to "since", which the period check cannot see. The weakest remaining link is **retrieval coverage of the counter-evidence on a contested question**; writer temporal-relation fidelity is second, and a slow provider can also starve the writer of its deadline (Q1's first attempt).
+
+**Round 4:** 2026-12-13, `origin/main` at `8f799fee`, branch `audit/round-4`. The
+same eight questions (`docs/audit/questions.json`, unchanged), the same command
+(`python -m mas.runtime.cli run "<question>" --max-sources 4`), the same gateway
+(`http://127.0.0.1:8787/v1`, `pooled-model`), the same seven-day cache policy, and
+the same retry rule as rounds 1-3 (one retry after a provider failure). The code
+ran from this worktree at `8f799fee`; the key came from
+`C:/Users/rishi/.capy/work/keypool.env` because the worktree has no `.env`.
+
+**Instrument (additive, named).** `docs/audit/collect_run.py` now records
+`source_events`: `source.cache_missed` (with its reason, so a `challenge` miss is
+visible), `source.fetch_retry`, `source.reused` and `cache.bypassed`. The records
+come from the run's own trace, not from a note. `docs/audit/run_round.py` now
+puts `period_repairs`, `period_repair_attempted`, `cache_challenge_misses`,
+`fetch_retries` and `cache_reuses` in `runs.json`. No product code changed for
+this measurement; no product code was changed by the round either.
+
+**Rubric.** The five classes and severity scale of §4, §10.4 and §12.3, plus the
+non-comparable `coverage` class added in §12.3. Overreach counts instances, not
+runs; a cosmetic flag is one the answer's meaning survives.
+
+**Where the evidence is.** `docs/audit/2026-12-13/q*.json` is the per-run record
+(run id, sources, claims, quotes, verdicts, sentences, completeness, period
+repairs, source events, degraded causes, model chains); `raw/*.out` is the CLI
+output; `runs.json` is the index. Q1 has two records because its first attempt
+failed: `q1.json` is the failure, `q1_retry1.json` the accepted answer.
+
+**What is different from round 3 before the first run.** The cache was cold:
+`.mas/cache.jsonl` did not exist. `mas doctor` answered as
+`deepseek-v4.1-flash` in 4.2 s. The provider was markedly slower than in round
+3: the accepted runs total 2,769.6 s against 1,426.5 s, and several extract calls
+hit their 90 s timeout twice. Wall and token rows below are therefore operational
+measurements, not accuracy measurements; the accuracy comparison is the answers,
+the defects and the checks.
+
+### 13.1 The eight runs, one row each
+
+`Src` is captured / failed / analysed from the run's own counters. `Verdicts` is
+supported / insufficient / ambiguous / unvalidated. `Chain` is the `MODEL CHAINS`
+account; "clean" means no role needed a second attempt and no call record was
+written. The five class columns are this round's judgement for that run; `c` is
+cosmetic, `m` material, `0` none; `False` is the false-status class. `Empty` is
+no answer on that attempt, not necessarily an unaccounted one. `Coverage` is an
+answer that does not cover the asked period or entity. `Flags/Repairs` is the
+final answer's period flags and the period repairs accepted; `Cache` is
+cache reuses / challenge misses / fetch retries from the trace.
+
+| # | Run | Wall | Tokens (p/c) | Src | Claims | Verdicts | Words | Status (causes) | Chain | Ovr | Dil | Att | Empty | False | Coverage | Flags/Repairs | Cache |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `run_01M9QW0NQY1AAH9PY1FW9S8JB8` (retry) | 600.1 s | 44,318 (33,619/10,699) | 5/0/5 | 7 | 7 S | 22 | succeeded | extract ×2 retried; write-period-repair failed at the deadline (the answer call served) | 1 c | 0 | 1 c | 0 | 0 | 0 | 1/0 (attempted) | 3/0/0 |
+| 2 | `run_01M9QWN8Z72F14WY02G4DAGCJ7` | 508.3 s | 65,304 (52,782/12,522) | 4/2/4 | 14 | 14 S | 40 | succeeded | extract 3 timeouts, then deepseek served | 0 | 0 | 0 | 0 | 0 | 0 | 0/0 | 0/0/0 |
+| 3 | `run_01M9QX64MNWFQC7AZEA4S6VT20` | 116.5 s | 12,653 (10,094/2,559) | 2/2/2 | 2 | 2 S | 28 | succeeded | clean | 0 | 0 | 0 | 0 | 0 | 0 | 0/0 | 0/0/0 |
+| 4 | `run_01M9QXBE93R1SX4XJ3BHJ61EHC` | 391.7 s | 51,138 (40,517/10,621) | 5/0/4 | 9 | 9 S | 29 | succeeded (partial, degraded: one captured source could not be analysed) | extract no link (the Q3 PDF); write output_limit, deepseek served | 0 | 0 | 0 | 0 | 0 | 0 | 0/2 | 0/0/0 |
+| 5 | `run_01M9QXSN9XSYX91114AY8XZ2JM` | 303.0 s | 38,279 (30,488/7,791) | 3/2/3 | 6 | 6 S | 73 | succeeded | write answered on attempt 2 after timeout | 1 c | 0 | 0 | 0 | 0 | 0 | 0/0 | 0/0/0 |
+| 6 | `run_01M9QY5XWRVXFP4390JY6XKDQA` | 259.1 s | 37,423 (31,744/5,679) | 2/3/2 | 8 | 8 S | 76 | succeeded | write answered on attempt 2 after timeout | 0 | 1 m | 0 | 0 | 0 | 1 m | 0/0 | 0/0/0 |
+| 7 | `run_01M9QYFEP8XYKWH359EB9TJM19` | 176.9 s | 11,513 (8,382/3,131) | 1/3/1 | 4 | 4 S | 79 | succeeded | extract answered on attempt 2 after timeout | 0 | 0 | 0 | 0 | 0 | 0 | 0/0 | 0/0/0 |
+| 8 | `run_01M9QYPJXNVRRNJQ8SSRJYQ5PX` | 414.0 s | 60,728 (49,233/11,495) | 5/0/5 | 15 | 15 S | 101 | succeeded | extract answered on attempt 2 after timeout | 0 | 0 | 0 | 0 | 0 | 0 | 0/0 | 0/0/0 |
+
+Totals: 2,769.6 s, 321,356 tokens, 27 captured / 12 failed / 26 analysed, 65
+claims, 65 supported, 448 words, 25 sentences (23 cited), 27 numerals checked /
+0 violations / 0 repairs / 0 strips, 1 period flag, 2 period repairs, 1 degraded
+run, 7 challenge pages refused at capture, 0 cache challenge misses, 0 fetch
+retries, 3 cache reuses. No accepted run is empty. Q4 is the one degraded run and
+the cause is truthful: breadth captured the FY24 Q3 PDF and the extract role ran
+out of deadline before analysing it.
+
+**The first attempts.** Q2-Q8 answered on the first attempt. Q1 did not: the
+write role had 2.5 s left when its first link was tried, the first link timed out,
+and the second link was not attempted because the deadline was gone. The run
+failed at `write` with no answer; the permitted retry is the accepted run.
+
+| # | First attempt | Wall | Tokens | Src | Claims | Why it was empty | Retry | Retry result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `run_01M9QVCZQE873NNB8MY63X4H46` | 601.9 s | 38,574 (31,166/7,408) | 4/0/4 | 4 | extract retried twice on 90 s timeouts and consumed the deadline; write got 2.5 s, `gateway:pooled-model` timed out, `pooled-deepseek` was not attempted ("run deadline exhausted") | `run_01M9QW0NQY1AAH9PY1FW9S8JB8` | 7 claims, 22 words, answered |
+
+The failure is fully accounted: the CLI names the phase, both links and the
+deadline. It is an availability defect under a slow provider, not an accuracy
+defect in an answer.
+
+### 13.2 The answers, verbatim
+
+**Q1** (`run_01M9QW0NQY1AAH9PY1FW9S8JB8`, the retry):
+
+> The Federal Open Market Committee set the federal funds target range at 4-1/4 to 4-1/2 percent at its December 2024 meeting. [c_01QJYGYCCKTVQQ2PVXXMWR867D]
+>
+> One figure in this answer comes from a single source.
+>
+> One cited claim carries a period that its quote does not contain.
+
+The first attempt (`run_01M9QVCZQE873NNB8MY63X4H46`) produced no answer:
+"failed in node 'write': role 'write' exhausted after 1 attempt(s):
+gateway:pooled-model failed 1 attempt(s) (timeout); gateway:pooled-deepseek not
+attempted (timeout); last kind timeout: run deadline exhausted".
+
+**Q2** (`run_01M9QWN8Z72F14WY02G4DAGCJ7`):
+
+> In 2024, Germany's nominal GDP was $4,685,592,577,805 in current US dollars, compared with $4,190,008,188,359 for Japan [c_1K3SM38ZW1W5VAGPTA63PVDQRF]. Germany's GDP was larger by $495,584,389,446 [c_2S2Z2TG0V3SSV7YV9GYPQW3TA0]. Among 201 reporting economies, Germany ranked 3rd and Japan ranked 4th in current US$ GDP [c_3B5Z0081C024RA1SED8TW749J8].
+>
+> Two figures in this answer come from a single source each.
+
+**Q3** (`run_01M9QX64MNWFQC7AZEA4S6VT20`):
+
+> The maximum fine for the most serious infringements under the EU GDPR is up to €20 million or 4% of total worldwide annual turnover, whichever is higher. [c_7223E8TADZNN5YGYBKJAD5QT3R][c_4K80AMMP9AH9H9JH7WBP9K585Q]
+
+**Q4** (`run_01M9QXBE93R1SX4XJ3BHJ61EHC`):
+
+> Apple's total net sales in the fourth quarter of fiscal 2024 were $94,930 million [c_5NPP8BF2B5EBY0S327Z31P38KS][c_3ZK4SBA7ZQ8VZPNCPZTHR8NVRV]. Apple's net income in the fourth quarter of fiscal 2024 was $14,736 million [c_7ZNH8DSTBEAMXVH8XHTBKJ0HVP][c_3ZK4SBA7ZQ8VZPNCPZTHR8NVRV].
+>
+> Three figures in this answer come from a single source each.
+
+**Q5** (`run_01M9QXSN9XSYX91114AY8XZ2JM`):
+
+> The IPCC Sixth Assessment Report concludes that human influence has warmed the climate at a rate unprecedented in at least the last 2000 years. [c_16T8177H7ZQR93SZK6XATADWPV] It finds that global surface temperature is 1.1 °C warmer relative to 1850-1900. [c_3PSR03P237DM7D5T9KS28R8VG6] Emissions of greenhouse gases from human activities are responsible for approximately 1.1 °C of warming since 1850-1900. [c_4M5ZFF9H9X40TRQ1BT2D3Q0P2Q] The report states that the role of human influence on the climate system is undisputed. [c_1414JF7421QB603R655C5SBV13]
+
+**Q6** (`run_01M9QY5XWRVXFP4390JY6XKDQA`):
+
+> Observational studies provide strong evidence that all alcoholic drinks are linked with lower risk of coronary heart disease [c_55SJ5D6YQJ80CZXVZVBHNEEBKY]. Ecological studies suggested wine was more effective than beer or spirits in reducing mortality from heart disease [c_0DNNQY9PE0AV4J1G8PY0DTW5BH]. Case-control studies did not indicate one type of drink was more cardioprotective [c_7XSCQBD814YQ31VJXG2ZFYNG2Y]. Prospective cohort studies found significant inverse associations for wine, beer, and spirits [c_5Q96K569TZEZWF74WAFH3WKPR2]. These observational associations do not establish a causal reduction in cardiovascular disease risk.
+
+**Q7** (`run_01M9QYFEP8XYKWH359EB9TJM19`):
+
+> The available estimates give an average of 518,000 civilian deaths, with a lower bound of 311,000 and an upper bound of 808,000 for the period from 4 November 2020 to 31 December 2022. [c_3RZB9T7MW1F2H9137V0YRHDGH6] The estimate excludes civilian victims in the Afar and Amhara regions and does not include battlefield deaths of soldiers. [c_189Z19PTY6BNC6PEMA0F90R2SB] EU High Representative Josep Borrell's figure of 800,000 deaths is considered plausible. [c_140YABJW2R6XXXN8VF0HWDC2G5] No single exact number is provided; the estimates are ranges and averages.
+
+**Q8** (`run_01M9QYPJXNVRRNJQ8SSRJYQ5PX`):
+
+> At its December 9, 2026 meeting, the Federal Open Market Committee decided to raise the target range for the federal funds rate by 1/4 percentage point to 4 to 4-1/4 percent [c_62F90FG3N97RNVKYBH1GFW8M6E][c_7K3FPR3JYW53RQN6VWDXTEN7N7]. This new target range took effect on December 10, 2026 [c_4TQ5W8M1RVZDFAAAMK5DAWWGD9]. The Board of Governors also voted unanimously to raise the interest rate paid on reserve balances to 4.15 percent and to increase the primary credit rate to 4.25 percent, both effective December 10, 2026 [c_2QYMTY1073EHRE0EYRTEWQJEAW][c_0FWC6NVPQNYG67WWDX95HJGW0F]. The vote on the rate increase was unanimous, 12 to 0 [c_5E90V3EY1NRJYBGXCWJJ9TPC0S][c_1KPPE8Z8W0R8ZS3VDD5MP0MWMM]. This action was the second rate increase in three meetings [c_0870D9D2BM7JB1P9NJ0911TBZY].
+>
+> Four figures in this answer come from a single source each.
+
+### 13.3 The defect table
+
+Severity is the same scale: **blocking** means a reader would be misled,
+**material** means a reader would be under-informed or misled about the evidence,
+**cosmetic** means the answer's meaning survives. `Coverage` is the sixth,
+non-comparable class.
+
+| # | Class | Severity | Run | Claim id | What the sentence says | What the quote says | Finding |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| R4-1 | overreach — period not in quote | cosmetic | `run_01M9QW0NQY1AAH9PY1FW9S8JB8` (Q1) | `c_01QJYGYCCKTVQQ2PVXXMWR867D` | "…at its December 2024 meeting" | "Undertake open market operations as necessary to maintain the federal funds rate in a target range of 4-1/4 to 4-1/2 percent." | The sentence dates the decision; the quote is the Desk's directive and carries no date. The flag fires and the answer discloses it. The one bounded repair was attempted and returned nothing before the deadline (2.5 s left), so the flag stays. This is R3-3's shape on a different claim. |
+| R4-2 | overreach — relation not in quote | cosmetic | `run_01M9QXSN9XSYX91114AY8XZ2JM` (Q5) | `c_4M5ZFF9H9X40TRQ1BT2D3Q0P2Q` | "…approximately 1.1 °C of warming since 1850-1900" | "…approximately 1.1°C of warming between 1850-1900" | "between" became "since": the quote bounds an interval, the sentence opens it to the present. The period tokens match, so the deterministic check is blind to it. The scientifically sensible reading survives, so it is cosmetic under this rubric, but it is the one writer sentence whose meaning is not its quote's. This is round 1's D9 shape. |
+| R4-3 | wrong attachment | cosmetic | `run_01M9QW0NQY1AAH9PY1FW9S8JB8` (Q1) | `c_01QJYGYCCKTVQQ2PVXXMWR867D` | "The Federal Open Market Committee set the federal funds target range…" | The Open Market Desk's implementation directive, quoted on the statement page. | The run captured the statement page but extracted the directive paragraph as the decision claim; the attachment strip cannot choose a decision claim the run does not have. The figure is identical and the page resolves, so a reader is not misled. R3-2 persists. |
+| R4-4 | dilution — contested question, one side | **material** | `run_01M9QY5XWRVXFP4390JY6XKDQA` (Q6) | run-level | "Observational studies provide strong evidence that all alcoholic drinks are linked with lower risk…"; the closing caveat is uncited | One review (PMC2350477, 15,234 chars) supplies four observational claims; three PMC pages were reCAPTCHA interstitials and the other results refused. | The answer is honest but presents only the observational side, plus the writer's own "not causal" caveat. It does not present the Mendelian-randomisation or WHO counter-evidence the question's kind requires. The refusal is correct; the coverage is incomplete. This is R1-D11/R2-4's dilution, moved from Q2 to Q6. |
+| R4-5 | empty — no answer | **material** | `run_01M9QVCZQE873NNB8MY63X4H46` (Q1, first attempt) | run-level | — | 4 sources captured and analysed, 4 claims supported, but the extract role's two 90 s timeout retries consumed the 600 s deadline; write had 2.5 s. | The run failed at write with no answer and names every link. It recovered on the permitted retry. The defect is deadline allocation, not the answer: nothing reserves the writer's share the way the analysis reservation reserves each page's. |
+| R4-6 | false account — role attribution | **material** | `run_01M9QW0NQY1AAH9PY1FW9S8JB8` (Q1) | run-level | "MODEL CHAINS — write: gateway:pooled-model failed 1 attempt(s) (timeout); gateway:pooled-deepseek not attempted (timeout) — no link answered" | The main write call answered (82 s, 633 completion tokens); the failed call was the period repair, which runs on `WRITE_ROLE` and is allowed to fail without failing the run. | The run is correctly `succeeded` and the answer exists, but the chain line says the writer had no link. A reader cannot tell that only the optional repair failed. P26 introduced the shared role after round 3; this is a new record defect, not a new answer class. |
+| R4-7 | coverage — status cost | cosmetic | `run_01M9QXBE93R1SX4XJ3BHJ61EHC` (Q4) | run-level | — | Breadth captured `FY24_Q3_Consolidated_Financial_Statements.pdf` (5,181 chars) as corroboration, then the extract role had no deadline left for it; the run is `degraded: source_unanalysed`. | The answer is correct and covers the quarter; the cost is an unanalysed page and a degraded status. §12.10 saw the same artifact in P25's after-run. The analysis reservation let the page in, but the extract call still timed out on it. |
+
+**Class counts.** Overreach: **2 instances in 2 runs, both cosmetic** (Q1 one
+period, Q5 one relation; no material or blocking instance). Wrong attachment:
+**1 cosmetic** (Q1). Dilution: **1 material** (Q6). Empty: **1 material first
+attempt** (Q1), fully accounted and recovered; **0 accepted questions have no
+answer**. False status: **0** under the P22 definition; under the old uncited-
+sentence rule Q6 and Q7 would have printed `degraded`, so the old/new count is
+2/0. Coverage: **1 material** (Q6). Numeric defect: **0 live**; 27 numerals in 23
+cited sentences, 0 violations, 0 repairs, 0 strips. Model-chain records: **12
+role records across 7 of the 8 accepted runs**, one of them misattributed (R4-6).
+Uncited limitation sentences: **2** (Q6's closing caveat, Q7's last sentence),
+both honest and kept as findings rather than a status, as P22 requires.
+
+### 13.4 The specific claims, re-checked live
+
+| Claim | Round 3 | Round 4 | Evidence |
+| --- | --- | --- | --- |
+| Q2 keeps both sides (Germany **and** Japan) | **no** — only Japan, and not 2024 | **yes** — Germany $4,685,592,577,805 vs Japan $4,190,008,188,359, both 2024 in current US$ | `run_01M9QWN8Z72F14WY02G4DAGCJ7`: `c_1K3SM38ZW1W5VAGPTA63PVDQRF` is supported; the Germany query was searched and its table rows reached the validator. |
+| Q4 names the quarter | **no** — FY2024 answer, "not the fourth-quarter figures" | **yes** — "in the fourth quarter of fiscal 2024" in both sentences, 0 flags | `run_01M9QXBE93R1SX4XJ3BHJ61EHC`: the Q4 PDF was captured first try (7,909 chars); two repairs added `c_3ZK4SBA7ZQ8VZPNCPZTHR8NVRV` (quote "during the fourth quarter of 2024"); figures $94,930M / $14,736M. |
+| Q6 does not answer from a challenge page | **no** — empty; both captured pages were the same 132-byte reCAPTCHA page | **yes** — 3 PMC reCAPTCHA pages refused at capture (0 chars, "a browser challenge page, not the document"), 0 captured; the answer cites the real PMC2350477 review (15,234 chars) | `run_01M9QY5XWRVXFP4390JY6XKDQA`: every cited source is analysed text; no challenge page is in `sources` as captured and none is cited. The answer is still one-sided (R4-4). |
+
+The cache's challenge refusal is **not** part of this proof: the cache was cold,
+so there was no older interstitial to refuse. The capture path refused seven
+pages across Q2, Q5 and Q6; the cache path has unit and eval coverage from P25
+but no live exercise in this round. The fetch-retry path is likewise unexercised:
+the Q4 PDF fetched first try, and no `source.fetch_retry` event fired.
+
+### 13.5 Rounds 1, 2, 3 and 4 in one table
+
+The round-1 to round-3 columns are §12.6's accepted run per question; the
+round-4 column is §13.1. `Overreach` counts instances, not runs. `False status`
+gives the old-definition count first and the P22 count in brackets. Rows marked
+"not measured" did not exist in that round's instrument; they are not zeros.
+
+| Measure | Round 1 | Round 2 | Round 3 | Round 4 | What moved, and why |
+| --- | --- | --- | --- | --- | --- |
+| Questions with an answer (accepted) | 8/8 | 7/8 | 7/8 | **8/8** | Q1's first attempt failed on the deadline; the retry answered. Q6 answered for the first time since round 2. |
+| First-attempt answers | 5/8 | 5/8 | 6/8 | **7/8** | Every question but Q1 answered first try; the slow provider is the one new first-attempt failure. |
+| Empty first attempts (no answer) | 3 | 3 | 2 | **1** | Search-challenge and gateway empties are gone; the one left is a deadline starvation, not a refusal. |
+| No answer after the allowed retry | 0 | 1 (Q4) | 1 (Q6) | **0** | Q6's reCAPTCHA empty is gone; Q1's provider failure recovered. |
+| Unaccounted no-answer | 0 | 1 (Q4) | 0 | **0** | The Q1 failure names phase, both links and the deadline. |
+| Overreach instances (runs) | 8 (5) | 5 (4) | 6 (3) | **2 (2)** | Down 6→2; the six period instances did not recur. The two left are one period (Q1) and one relation (Q5), both cosmetic. |
+| — overreach blocking / material | 1 blocking | 1 material | 0 | **0** | No material overreach in rounds 3 or 4. |
+| — period instances | 6 | 2 | 6 | **1** | P26's writer rule plus the Q4 repair removed five of round 3's six; Q1's repair ran out of deadline. |
+| Period repairs accepted | not measured | not measured | not measured (P26 after round 3) | **2** | Q4's two sentences gained the press-release claim whose quote states the quarter; this is the first live repair in an audit run. |
+| Wrong attachment | 1 | 0 | 1 | **1** | Did not move: Q1 cites the implementation directive for the setting. Cosmetic both times. |
+| Dilution | 2 | 1 | 1 | **1** | Did not move in count: Q2's missing Germany is fixed, Q6's one-sided contested answer replaces it. |
+| Coverage (sixth class) | not measured | not measured | 2 material (Q2, Q4) | **1 material (Q6)** | Q2 and Q4 now cover their asked period/entity; Q6 lacks the counter-evidence. |
+| False status (old / new) | 2 / 0 | 3 / 0 | 3 / 0 | **2 / 0** | The P22 word is truthful in all eight; the two old-definition instances are honest uncited limitation sentences (Q6, Q7). |
+| Degraded runs (new definition) | 0 recorded* | 2 (Q3, Q8 rotations) | 0 | **1 (Q4, source_unanalysed)** | The first degraded run since P22 that names a real, measured cause: a breadth-captured Q3 PDF consumed the extract deadline. |
+| Numeric defect (material) | 0 detected | 1 (R2-5) | 0 live | **0 live** | 27 numerals in 23 cited sentences; 0 violations, 0 repairs, 0 strips. The R2-5 replay still catches the old case. |
+| Model-chain records | n/a | n/a | 2 + probe | **12 records / 7 runs** | Every troubled call is named; one record conflates the period repair with the answer write (R4-6). |
+| Sources captured / failed / analysed | 23 / 11 / 23 | 24 / 13 / 21 | 22 / 14 / 22 | **27 / 12 / 26** | More captured and more analysed; 7 challenge pages refused at capture, 0 captured. |
+| Claims | 49 | 54 | 53 | **65** | Q2's 14 (from 5) and Q6's 8 (from 0) carry the increase; Q8 fell 16 → 15. Every claim is supported. |
+| Verdicts (S/I/A/U) | 49/0/0/0 | 50/1/0/3 | 51/1/1/0 | **65/0/0/0** | The first round since round 1 with no insufficient or ambiguous verdict in the accepted set. |
+| Answer words (total / mean) | 371 / 46 | 653 / 82 | 417 / 52 | **448 / 56** | +7% vs round 3; Q8 60→101 and Q6 0→76, offset by Q4 51→29 and Q2 45→40. |
+| Wall (total / mean) | 1,470.4 / 183.8 s | 1,646.2 / 205.8 s | 1,426.5 / 178.3 s | **2,769.6 / 346.2 s** | +94% vs round 3: the provider was slower, not the work larger. An operational number, not accuracy. |
+| Tokens (total / mean) | 221,830 / 27,729 | 256,427 / 32,053 | 287,048 / 35,881 | **321,356 / 40,170** | +12%; 65 claims against 53, and more retries. |
+| Answer words per 1k tokens | 1.67 | 2.55 | 1.45 | **1.39** | Slightly less word-efficient than round 3: more extraction/validation and retries, same short prose. |
+| Challenge pages captured as sources | n/a | n/a | 2 (the same reCAPTCHA page, twice) | **0** | 7 refused at capture (Q2 ×2, Q5 ×2, Q6 ×3); the cache refusal path was not exercised. |
+| Cache challenge misses | not measured | not measured | not measured | **0** | The cache was cold; no older interstitial existed to refuse. A measurement gap, not a pass. |
+| Fetch retries fired | not measured | not measured | not measured | **0** | The Q4 PDF fetched first try; the timed-out-fetch retry was not exercised live again. |
+| Pre-registered claims: Q2 both sides / Q4 quarter / Q6 no challenge | no / yes / yes | no / no / yes | no / no / no | **yes / yes / yes** | Re-graded from the published verbatim answers; the first round in which all three hold. |
+
+\* Round 1's search records do not exist, so the retroactive new-definition count
+cannot see a rotation; the recorded causes are zero.
+
+**Per question, accepted run** (round 1 → round 2 → round 3 → round 4). Q4's
+round-2 number is the failed retry, as in §10.2; Q5 and Q6's round-3 numbers are
+the retries; Q1's round-4 number is the retry. `Cap` is captured sources.
+
+| # | Wall (s) | Tokens | Words | Cap | Claims |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 166.4 → 368.1 → 217.3 → 600.1 | 23,303 → 60,521 → 48,378 → 44,318 | 22 → 20 → 20 → 22 | 3 → 5 → 4 → 5 | 5 → 10 → 9 → 7 |
+| 2 | 198.4 → 321.2 → 97.7 → 508.3 | 29,281 → 20,566 → 17,942 → 65,304 | 37 → 146 → 45 → 40 | 4 → 2 → 2 → 4 | 6 → 6 → 5 → 14 |
+| 3 | 193.0 → 229.8 → 62.0 → 116.5 | 45,127 → 52,519 → 16,757 → 12,653 | 31 → 22 → 28 → 28 | 3 → 4 → 2 → 2 | 7 → 8 → 2 → 2 |
+| 4 | 131.1 → 104.5 → 579.8 → 391.7 | 20,055 → 6,066 → 74,922 → 51,138 | 26 → 0 → 51 → 29 | 2 → 4 → 4 → 5 | 4 → 2 → 10 → 9 |
+| 5 | 208.1 → 153.3 → 126.9 → 303.0 | 30,448 → 31,629 → 40,744 → 38,279 | 128 → 98 → 147 → 73 | 2 → 2 → 2 → 3 | 7 → 6 → 8 → 6 |
+| 6 | 191.9 → 278.9 → 29.8 → 259.1 | 13,264 → 16,354 → 1,477 → 37,423 | 50 → 113 → 0 → 76 | 3 → 2 → 2 → 2 | 2 → 4 → 0 → 8 |
+| 7 | 197.3 → 50.3 → 78.4 → 176.9 | 17,454 → 12,394 → 14,314 → 11,513 | 37 → 110 → 66 → 79 | 2 → 1 → 1 → 1 | 4 → 2 → 3 → 4 |
+| 8 | 184.2 → 140.0 → 234.6 → 414.0 | 42,898 → 56,378 → 72,514 → 60,728 | 40 → 144 → 60 → 101 | 4 → 4 → 5 → 5 | 14 → 16 → 16 → 15 |
+
+Q1 is the slowest accepted run (600.1 s) and is a deadline recovery, not a clean
+answer; Q4 is 188 s faster than round 3's timeout run and now answers the
+quarter; Q6 answers in 259 s where round 3 spent 29.8 s producing nothing. Q8
+grew to 101 words and 15 claims, all cited to a primary statement plus two
+secondary pages; its 414 s is provider time.
+
+### 13.6 What moved, what did not move enough
+
+**Moved.** Answered 7/8 → 8/8 and first attempts 6/8 → 7/8. The two material
+retrieval defects that decided round 3 are gone: Q2 keeps both 2024 GDP figures
+from table rows the validator now accepts, and Q4 captures the primary Q4 PDF and
+names the quarter. Q6 no longer answers from a challenge page; seven interstitials
+were refused at capture and none was captured. Material answer defects fell from
+three questions (Q2, Q4, Q6) to one (Q6). Overreach fell 6 → 2 and period flags
+6 → 1. All 65 claims are supported, and 27 numerals pass with no repair. The P26
+repair is live for the first time: two sentences in Q4 gained the claim whose
+quote carries the quarter.
+
+**Did not move enough.** Wrong attachment is still 1 (Q1, cosmetic, same shape
+as round 3). Dilution is still 1 material, though the question changed from Q2 to
+Q6. The period count is 1, not 0: Q1's repair was scheduled with 2.5 s left and
+returned nothing. The writer still changes a temporal relation the token check
+cannot see (Q5, "between" → "since"). Q6's counter-evidence is missing because
+the publishers refused, and the answer does not say loudly enough that the other
+side exists; the closing caveat is the writer's own, not a source's. Words are
+448 against 417 (+7%), not the shorter prose P26 was aiming at. The two
+operational numbers that moved are the provider's, not the product's: wall +94%
+and tokens +12%. The cache's challenge refusal and the timed-out-fetch retry were
+not exercised at all (cold cache; Q4's PDF fetched first try), so those two P25
+fixes are still proven by unit tests and eval cases, not by a live round.
+
+**Gone, persistent, new.** *Gone:* the gather budget that stopped after the first
+query (R3-5a), the table-row validator false negative (R3-5b/R3-11), the primary
+PDF timeout as a cause of a wrong-period answer (R3-6/R3-12, in result), the
+capture and reuse of a reCAPTCHA page (R3-8/R3-10, at capture), the six writer
+period flags (R3-1/R3-3/R3-4), and Q2's dilution. *Persistent:* the
+implementation-directive wrong attachment (R3-2, cosmetic), dilution (moved from
+Q2 to Q6), and one period flag (a different claim from round 3's six). *New:* no
+new answer class; two new operational/record findings — the period repair shares
+the write role, so a failed repair reads as "write: no link answered" on a
+successful run (R4-6), and the run budget reserves analysis time per page but not
+writer time, so a slow provider's extract retries can starve the write (R4-5).
+The Q4 degraded status from an unanalysed breadth page is §12.10's known artifact,
+measured again, not new.
+
+### 13.7 Round 4 defects, for the next phase to choose from
+
+| # | Severity | File | Defect | Evidence |
+| --- | --- | --- | --- | --- |
+| R4-4 | **material** | `mas/runtime/research.py` (`GatherNode._search`, breadth) and the open web | A contested question gets only the side the publishers served: three PMC reCAPTCHAs and the remaining refusals left one observational review, so Q6 presents one side plus an uncited caveat. | Q6 `run_01M9QY5XWRVXFP4390JY6XKDQA`: 2 captured / 3 refused, 8 claims all observational. |
+| R4-5 | **material** | `mas/runtime/reservation.py` (the per-page analysis share) and `mas/runtime/research.py` | No writer/finish share is reserved. Two 90 s extract retries can consume the 600 s deadline; Q1's write had 2.5 s and failed. The retry recovered, so the cost is one lost first attempt and a fragile margin. | Q1 first attempt `run_01M9QVCZQE873NNB8MY63X4H46`; the retry `run_01M9QW0NQY1AAH9PY1FW9S8JB8` had 2.5 s left for write. |
+| R4-6 | **material** (record) | `mas/runtime/period_repair.py` (`WRITE_ROLE` at the one repair call), `mas/runtime/cli.py` (the role account) | The optional period repair runs on the write role, so its failure is reported as "write: no link answered" on a run whose answer call served. The status is `succeeded`; the record is wrong about which call failed. | Q1 retry: `MODEL CHAINS` line vs the 82 s, 633-token answer call in the trace. |
+| R4-2 | cosmetic | `mas/agents/writer.py`; `mas/runtime/periods.py` (no relation check) | "between 1850-1900" became "since 1850-1900". The period tokens match, so no flag fires; the meaning is not the quote's. | Q5 `run_01M9QXSN9XSYX91114AY8XZ2JM`, `c_4M5ZFF9H9X40TRQ1BT2D3Q0P2Q`. |
+| R4-1 | cosmetic | `mas/agents/writer.py` (the sentence), `mas/runtime/period_repair.py` (the repair ran out of budget) | The FOMC decision sentence dates the claim at December 2024 while its only quote is the undated directive. The flag is disclosed; the repair did not complete. | Q1 retry `c_01QJYGYCCKTVQQ2PVXXMWR867D`; `period_repair_attempted: true`, 0 repairs. |
+| R4-3 | cosmetic | `mas/agents/writer.py` (attachment selection); extraction | The setting sentence's only citation is the Desk's implementation directive; the statement page was captured but the decision paragraph was not extracted as its own claim. | Q1 retry `c_01QJYGYCCKTVQQ2PVXXMWR867D`; the quote is the directive. |
+| R4-7 | cosmetic | `mas/runtime/research.py` (breadth) and the extract deadline | Breadth captured the FY24 Q3 PDF for corroboration and the extract role could not analyse it inside the deadline; the run is honestly `degraded: source_unanalysed`. | Q4 `run_01M9QXBE93R1SX4XJ3BHJ61EHC`: 5 captured, 4 analysed, Q3 PDF 5,181 chars unanalysed. |
+| — | not a code defect | — | Seven challenge pages refused and 12 failed fetches are the open web refusing this address; the refusal is the correct behaviour, not the defect. The cache refusal and the fetch retry were not exercised (cold cache; first-try PDF). | Q2/Q5/Q6 refusals; 0 cache challenge misses; 0 `source.fetch_retry`. |
+
+**The one product change this phase considered and did not make.** R4-6 looks
+like a one-line role rename, but the repair's role is a design choice (the repair
+uses the writer's family and the same acceptance rules) and moving it changes
+which chain serves it. It needs its own test and a live run, so it belongs to the
+next phase, not to the audit that found it. No product code was touched.
+
+### 13.8 What this round did not measure
+
+* Eight questions, one accepted run each, one retry where the first attempt
+  failed, one gateway and one day. No statistical claim about accuracy; "65
+  supported" is the validator's judgement of the evidence, not independent
+  ground truth.
+* The served model behind `pooled-model`: `mas doctor` said
+  `deepseek-v4.1-flash`. No round recorded a different served model, but a swap
+  since round 3 cannot be excluded from the comparison.
+* The cache was cold, so `source.cache_missed` with reason `challenge` never
+  fired: the cache's refusal path is unit- and eval-tested, not live-tested.
+  The seven refusals prove the capture path only.
+* The timed-out-fetch retry never fired: Q4's primary PDF succeeded first try.
+  R3-12's fix is still proven by `tests_v2/test_research.py` and
+  `runtime.fetch_timeout_retried`, as in §12.10.
+* The provider was slower than in round 3 (accepted wall +94%). Wall and token
+  rows compare different operating conditions; the answer content, the defect
+  count and the checks are the accuracy comparison.
+* Q1's first attempt and its retry ran on the same head, so the retry is not a
+  different build. The first attempt is kept as evidence, not as the accepted
+  answer.
+* No UI, dashboard, claim-click or API rendering was exercised. Answer words
+  exclude appended lines, as in rounds 1-3.
+* The Capy auto-review cannot run (no organization credits); the local gates and
+  CI are the quality gate for the PR.
+
+### 13.9 Reproduce round 4
+
+```bash
+# the eight runs; the worktree has no .env, so the key comes from the file
+python docs/audit/run_round.py --out docs/audit/2026-12-13 \
+  --env-file C:/Users/rishi/.capy/work/keypool.env
+
+# the retry Q1 needed (one retry after a provider failure)
+python docs/audit/run_round.py --out docs/audit/2026-12-13 \
+  --only q1_dated_number --attempt 2 \
+  --env-file C:/Users/rishi/.capy/work/keypool.env
+
+# the local gates, run directly because make is not installed
+python -m ruff check mas tests_v2 e2e_v2
+python -m mypy mas
+python -m pytest tests_v2 -q
+python -m pytest e2e_v2 -q
+python -m mas.evals.runner --suite all --baseline
+```
+
+The collector's new `source_events` field is read from the run's trace; the
+`period_repairs` and `period_repair_attempted` fields come from the completeness
+report. Nothing in the product changed for this round.

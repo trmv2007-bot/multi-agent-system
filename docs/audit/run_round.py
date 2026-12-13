@@ -36,6 +36,18 @@ _RUN_ID = re.compile(r"^run\s+(run_\S+)\s*$", re.MULTILINE)
 _TABLE_ROW = re.compile(r"^(status|phase|outcome)\s{2,}(.+)$", re.MULTILINE)
 
 
+def _count_events(data: dict[str, Any], kind: str, reason: str | None = None) -> int:
+    """How many source events of ``kind`` the run wrote (phase 28, additive)."""
+    count = 0
+    for item in data.get("source_events") or []:
+        if item.get("kind") != kind:
+            continue
+        if reason is not None and (item.get("payload") or {}).get("reason") != reason:
+            continue
+        count += 1
+    return count
+
+
 def _child_env(env_file: Path | None) -> dict[str, str]:
     env = dict(os.environ)
     env["PYTHONPATH"] = str(ROOT)
@@ -142,6 +154,19 @@ def _run_one(  # noqa: PLR0913 - the run's inputs are explicit
                 ],
                 "rotations": (data.get("search") or {}).get("rotations", 0),
                 "period_flags": len((data.get("completeness") or {}).get("period_flags", [])),
+                # Phase 28 (additive): phase 26's repair outcome, and phase 25's
+                # cache and fetch records, counted from the run's own event log.
+                "period_repairs": len(
+                    (data.get("completeness") or {}).get("period_repairs") or []
+                ),
+                "period_repair_attempted": bool(
+                    (data.get("completeness") or {}).get("period_repair_attempted")
+                ),
+                "cache_challenge_misses": _count_events(
+                    data, "source.cache_missed", reason="challenge"
+                ),
+                "fetch_retries": _count_events(data, "source.fetch_retry"),
+                "cache_reuses": _count_events(data, "source.reused"),
                 "degraded_causes": [
                     item["code"] for item in data.get("degraded_causes", [])
                 ],

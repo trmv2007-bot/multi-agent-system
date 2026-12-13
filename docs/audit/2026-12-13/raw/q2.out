@@ -1,0 +1,37 @@
+run      run_01M9QWN8Z72F14WY02G4DAGCJ7
+question How did Japan's and Germany's nominal gross domestic product compare in 2024?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD         VALUE
+phase         finish
+status        succeeded
+sources       4 captured, 4 analysed, 2 failed
+claims        14 extracted, 0 reused, 0 rejected
+verdicts      supported 14 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency   4 signature(s), 0 conflict(s), 3/3 pair(s) judged
+plan          planned · 3 queries: "Japan nominal GDP 2024", "Germany nominal GDP 2024", "Japan Germany GDP comparison 2024"
+search        7 queries, served by duckduckgo-html 7, 4 shaped retry
+breadth       widened the search: 1 page, 2 new claims
+completeness  0 corroborated, 4 single-source figure(s)
+models        3 call(s) needed more than one attempt
+answer        40 words, 3 cited claims, 3 cited / 0 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+
+MODEL CHAINS
+- extract: gateway:pooled-model failed 3 attempt(s) (timeout), retried; gateway:pooled-deepseek answered
+- extract: gateway:pooled-model skipped (circuit open; last timeout); gateway:pooled-deepseek answered (x2)
+cost       unpriced (52,782 prompt / 12,522 completion tokens)
+wall       508.3 s
+
+ANSWER
+In 2024, Germany's nominal GDP was $4,685,592,577,805 in current US dollars, compared with $4,190,008,188,359 for Japan [c_1K3SM38ZW1W5VAGPTA63PVDQRF]. Germany's GDP was larger by $495,584,389,446 [c_2S2Z2TG0V3SSV7YV9GYPQW3TA0]. Among 201 reporting economies, Germany ranked 3rd and Japan ranked 4th in current US$ GDP [c_3B5Z0081C024RA1SED8TW749J8].
+
+Two figures in this answer come from a single source each.
+
+NOTES
+- plan: the planner returned 3 queries: 'Japan nominal GDP 2024', 'Germany nominal GDP 2024', 'Japan Germany GDP comparison 2024'
+- gather: https://www.macrotrends.net/global-metrics/countries/jpn/japan/gdp-gross-domestic-product was not usable (a browser challenge page, not the document)
+- breadth: 4 shaped from the claim's own words
+- breadth: https://data.worldbank.org/?locations=DE-JP was not usable (a browser challenge page, not the document)
+- breadth: widened the search: 1 page, 2 new claims
+- consistency: 3 qualitative pair(s) judged, 0 left over the cap

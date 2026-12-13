@@ -1,0 +1,43 @@
+run      run_01M9QW0NQY1AAH9PY1FW9S8JB8
+question What was the federal funds target range set by the Federal Open Market Committee at its December 2024 meeting?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD         VALUE
+phase         finish
+status        succeeded
+sources       5 captured, 5 analysed
+claims        7 extracted, 0 reused, 0 rejected
+verdicts      supported 7 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency   4 signature(s), 0 conflict(s), 2/2 pair(s) judged
+plan          shaped_for_budget · 3 queries: "federal funds Open Market Committee December 2024", "FOMC December 2024 federal funds target range", "Federal Reserve December 2024 meeting interest rate decision"
+search        7 queries, served by duckduckgo-html 7, 4 shaped retry
+cache         3 of 5 captured page(s) reused, with their capture age
+breadth       widened the search: 1 page, 1 new claim
+completeness  0 corroborated, 4 single-source figure(s), 1 period flag(s)
+models        2 call(s) needed more than one attempt, 1 call(s) with no link left
+answer        22 words, 1 cited claims, 1 cited / 0 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+
+MODEL CHAINS
+- extract: gateway:pooled-model answered on attempt 2 after timeout (x2)
+- write: gateway:pooled-model failed 1 attempt(s) (timeout); gateway:pooled-deepseek not attempted (timeout) — no link answered
+cost       unpriced (33,619 prompt / 10,699 completion tokens)
+wall       600.1 s
+
+ANSWER
+The Federal Open Market Committee set the federal funds target range at 4-1/4 to 4-1/2 percent at its December 2024 meeting. [c_01QJYGYCCKTVQQ2PVXXMWR867D]
+
+One figure in this answer comes from a single source.
+
+One cited claim carries a period that its quote does not contain.
+
+NOTES
+- plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: 'federal funds Open Market Committee December 2024', 'FOMC December 2024 federal funds target range', 'Federal Reserve December 2024 meeting interest rate decision'
+- gather: reused the capture of https://www.federalreserve.gov/monetarypolicy/files/fomcminutes20241218.pdf from 10 minutes ago
+- gather: reused the capture of https://fred.stlouisfed.org/series/DFEDTARU from 10 minutes ago
+- gather: reused the capture of https://www.federalreserve.gov/monetarypolicy/fomcpresconf20241218.htm from 10 minutes ago
+- breadth: 4 shaped from the claim's own words
+- breadth: widened the search: 1 page, 1 new claim
+- breadth: stopped early (ceiling)
+- consistency: 2 qualitative pair(s) judged, 0 left over the cap
+- answer: a period flag remained and the one period repair did not settle it; the disclosure line stays

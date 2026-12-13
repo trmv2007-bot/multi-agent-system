@@ -1,0 +1,538 @@
+{
+  "run_id": "run_01M9QVCZQE873NNB8MY63X4H46",
+  "question": "What was the federal funds target range set by the Federal Open Market Committee at its December 2024 meeting?",
+  "status": "failed",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "write",
+  "started_at": "2026-12-13T14:02:40.761113Z",
+  "completed_at": "2026-12-13T14:12:42.688847Z",
+  "wall_ms": 601939,
+  "wall_s": 601.9,
+  "tokens": {
+    "prompt": 31166,
+    "completion": 7408,
+    "total": 38574
+  },
+  "counters": {
+    "model_calls": 13,
+    "retries": 2,
+    "sources_fetched": 4,
+    "sources_failed": 0,
+    "sources_reused": 0,
+    "claims_requested": 4,
+    "claims_extracted": 4,
+    "claims_reused": 0,
+    "claims_rejected": 0,
+    "extract_failures": 0,
+    "extractions_reused": 0,
+    "extractions_retried": 4,
+    "fetch_refusals": 13,
+    "sources_analysed": 4,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 4,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 0
+    },
+    "signatures": 2,
+    "unsigned_claims": 2,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 0,
+    "qualitative_judged": 0,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0,
+    "ambiguity_failures": 0
+  },
+  "degraded_causes": [],
+  "model_calls": [
+    {
+      "role": "extract",
+      "outcome": "ok",
+      "attempts": 2,
+      "last_kind": "timeout",
+      "links": [
+        {
+          "provider": "gateway",
+          "model": "pooled-model",
+          "kind": "timeout",
+          "attempts": 2,
+          "retried": true,
+          "skipped": false,
+          "served": true,
+          "reason": "gateway did not answer within 90.0s"
+        }
+      ]
+    },
+    {
+      "role": "extract",
+      "outcome": "ok",
+      "attempts": 2,
+      "last_kind": "timeout",
+      "links": [
+        {
+          "provider": "gateway",
+          "model": "pooled-model",
+          "kind": "timeout",
+          "attempts": 2,
+          "retried": true,
+          "skipped": false,
+          "served": true,
+          "reason": "gateway did not answer within 90.0s"
+        }
+      ]
+    },
+    {
+      "role": "write",
+      "outcome": "failed",
+      "attempts": 1,
+      "last_kind": "timeout",
+      "links": [
+        {
+          "provider": "gateway",
+          "model": "pooled-model",
+          "kind": "timeout",
+          "attempts": 1,
+          "retried": false,
+          "skipped": false,
+          "served": false,
+          "reason": "gateway did not answer within 82.6s"
+        },
+        {
+          "provider": "gateway",
+          "model": "pooled-deepseek",
+          "kind": "timeout",
+          "attempts": 0,
+          "retried": false,
+          "skipped": false,
+          "served": false,
+          "reason": "run deadline exhausted"
+        }
+      ]
+    }
+  ],
+  "plan_path": "shaped_for_budget",
+  "queries": [
+    "federal funds Open Market Committee December 2024",
+    "FOMC December 2024 federal funds target range",
+    "Federal Reserve December 2024 meeting interest rate decision"
+  ],
+  "search": {
+    "queries": [
+      {
+        "query": "federal funds Open Market Committee December 2024",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2318
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      },
+      {
+        "query": "FOMC December 2024 federal funds target range",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 3112
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      },
+      {
+        "query": "Federal Reserve December 2024 meeting interest rate decision",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2781
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      },
+      {
+        "query": "Total consumer price 12-month PCE October 2024",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2837
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": []
+      },
+      {
+        "query": "Total consumer price October 2024 different figure",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1822
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": []
+      },
+      {
+        "query": "unemployment rate ticked November 2024",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 4239
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": []
+      },
+      {
+        "query": "unemployment rate ticked November 2024 different figure",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2177
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": []
+      }
+    ],
+    "providers": [
+      {
+        "provider": "duckduckgo-html",
+        "attempts": 7,
+        "served": 7,
+        "empty": 0,
+        "failures": 0
+      }
+    ],
+    "deferred": [],
+    "attempts": 7,
+    "rotations": 0,
+    "retries": 0,
+    "shaped_retries": 4,
+    "served": 7,
+    "no_results": 0,
+    "unavailable": 0
+  },
+  "notes": [
+    "plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: 'federal funds Open Market Committee December 2024', 'FOMC December 2024 federal funds target range', 'Federal Reserve December 2024 meeting interest rate decision'",
+    "breadth: 4 shaped from the claim's own words",
+    "breadth: stopped before fetching https://www.bea.gov/data/personal-consumption-expenditures-price-index (0+1 source(s) x 90s = 90s reserved, 83s left); 13 page(s) not fetched",
+    "breadth: skipped (reservation)",
+    "models: write: gateway:pooled-model failed 1 attempt(s) (timeout); gateway:pooled-deepseek not attempted (timeout) \u2014 no link answered"
+  ],
+  "fresh": false,
+  "source_events": [],
+  "sources": {
+    "s_01M9QVDGTNK5H7V6RGH1V4DG9T": {
+      "url": "https://www.federalreserve.gov/monetarypolicy/files/fomcminutes20241218.pdf",
+      "final_url": "https://www.federalreserve.gov/monetarypolicy/files/fomcminutes20241218.pdf",
+      "status": 200,
+      "sha256": "e9d85abd0232ccec8aa251933f96c7d509af26d6b164d3e45fb7c87967380de2",
+      "chars": 46507,
+      "analysis": "analysed",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9QVDKD4W557PZDS6NF73FD5": {
+      "url": "https://fred.stlouisfed.org/series/DFEDTARU",
+      "final_url": "https://fred.stlouisfed.org/series/DFEDTARU",
+      "status": 200,
+      "sha256": "d4cb60d92014551e6d0f7929dcc7048083b3d01ee5b0f6d1582d04bb4ffac7c6",
+      "chars": 3827,
+      "analysis": "analysed",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9QVDP7MX7AXRTR0NS7AFTR9": {
+      "url": "https://www.federalreserve.gov/monetarypolicy/fomcminutes20241218.htm",
+      "final_url": "https://www.federalreserve.gov/monetarypolicy/fomcminutes20241218.htm",
+      "status": 200,
+      "sha256": "7036b76debc9e1b1c8a363ae482714bc52c3497816d40175b34ae07fc6a47e07",
+      "chars": 47530,
+      "analysis": "analysed",
+      "analysis_claims": 4,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9QVDQMBP85FZ8A6H6JKAA0H": {
+      "url": "https://www.federalreserve.gov/monetarypolicy/fomcpresconf20241218.htm",
+      "final_url": "https://www.federalreserve.gov/monetarypolicy/fomcpresconf20241218.htm",
+      "status": 200,
+      "sha256": "ec6890d3474473b35e8f592848ebe4f2c6f7038e7828110aab8c24c5dc3e5655",
+      "chars": 2375,
+      "analysis": "analysed",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    }
+  },
+  "claims": [
+    {
+      "claim_id": "c_43AGEEN2NNZ92PHPYBEVZJW38N",
+      "source_id": "s_01M9QVDP7MX7AXRTR0NS7AFTR9",
+      "source_url": "https://www.federalreserve.gov/monetarypolicy/fomcminutes20241218.htm",
+      "source_sha256": "7036b76debc9e1b1c8a363ae482714bc52c3497816d40175b34ae07fc6a47e07",
+      "text": "Markets had almost fully priced in a 25 basis point cut in the target range for the federal funds rate at the December 2024 meeting.",
+      "quote": "Markets had almost fully priced in a 25 basis point cut in the target range for the federal funds rate at this meeting",
+      "quote_offset": 2716,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:05:53.143103Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source states that markets had almost fully priced in a 25 basis point cut in the federal funds target range at 'this meeting,' and the excerpt identifies that meeting as December 17\u201318, 2024.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Markets had almost fully priced in a 25 basis point cut in the target range for the federal funds rate at this meeting",
+        "evidence_offset": 2716
+      },
+      "quote_context": "ly by increases in real yields. Liquidity in Treasury markets deteriorated somewhat following the U.S. election but remained well within the ranges observed over the past three years. With near-term measures of inflation compensation a little higher over the intermeeting period and longer-term measures little changed, the manager noted that there were few signs of concern about persistent inflationary pressures in market prices. Equity prices largely sustained the gains that they had experienced in anticipation of, and immediately following, the U.S. election.\n\nThe manager noted that market expectations for the path of the federal funds rate were little changed over the intermeeting period. Markets had almost fully priced in a 25 basis point cut in the target range for the federal funds rate at this meeting, and all respondents from the Open Market Desk's Survey of Primary Dealers and Survey of Market Participants expected the same. Survey respondents anticipated that the pace of rate cuts would slow considerably in 2025, with the median respondent expecting 75 basis points of cuts for the full year; options and futures prices suggested a somewhat lower level of expected policy easing in 2025. However, in discussing both survey and market expectations, the manager noted that there was considerable uncertainty among market participants about the path of the federal funds rate in"
+    },
+    {
+      "claim_id": "c_1QRTJBES8TK54Y3D5A1MNQBMAV",
+      "source_id": "s_01M9QVDP7MX7AXRTR0NS7AFTR9",
+      "source_url": "https://www.federalreserve.gov/monetarypolicy/fomcminutes20241218.htm",
+      "source_sha256": "7036b76debc9e1b1c8a363ae482714bc52c3497816d40175b34ae07fc6a47e07",
+      "text": "The lowering of the target range for the federal funds rate in November fully passed through to both secured and unsecured reference rates.",
+      "quote": "the lowering of the target range for the federal funds rate in November fully passing through to both secured and unsecured reference rates",
+      "quote_offset": 13388,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:05:53.143103Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states that the November lowering of the target range fully passed through to both secured and unsecured reference rates, matching the claim's metric, period and scope. The wording difference between 'passing' and 'passed' does not change the asserted fact.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "the lowering of the target range for the federal funds rate in November fully passing through to both secured and unsecured reference rates",
+        "evidence_offset": 13388
+      },
+      "quote_context": "formed U.S. equities, in part reflecting investors' expectations of economic growth diverging further between the U.S. and the rest of the world.\n\nMany foreign central banks eased their policy rates during the intermeeting period, including the Bank of Canada, the European Central Bank, and the Swiss National Bank, among the AFEs, and the central banks of Hong Kong, India, Korea, and Mexico, among the emerging market economies. An exception was the Central Bank of Brazil, which increased its policy rate 100 basis points and signaled further hikes in the face of inflationary pressures.\n\nConditions in U.S. short-term funding markets remained generally stable over the intermeeting period, with the lowering of the target range for the federal funds rate in November fully passing through to both secured and unsecured reference rates. Money market funds' (MMFs) usage of the ON RRP facility was lower, on average, than in the previous intermeeting period, reflecting increased holdings of Treasury bills amid sizable net bill issuance. Overall, MMF assets under management stayed near record highs. Spreads of unsecured commercial paper maturing over year-end remained within typical ranges, and global offshore dollar funding markets continued to be stable.\n\nIn domestic markets, borrowing costs for households, businesses, and municipalities remained elevated despite small declines in most c"
+    },
+    {
+      "claim_id": "c_01Q00Y3G5YZ4D4S41R391TT8EH",
+      "source_id": "s_01M9QVDP7MX7AXRTR0NS7AFTR9",
+      "source_url": "https://www.federalreserve.gov/monetarypolicy/fomcminutes20241218.htm",
+      "source_sha256": "7036b76debc9e1b1c8a363ae482714bc52c3497816d40175b34ae07fc6a47e07",
+      "text": "Total consumer price inflation as measured by the 12-month change in the PCE price index was 2.3 percent in October 2024.",
+      "quote": "Total consumer price inflation\u2014as measured by the 12-month change in the price index for personal consumption expenditures (PCE)\u2014was 2.3 percent in October",
+      "quote_offset": 7837,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:05:53.143103Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source states the same metric, quantity, and period: total PCE price inflation was 2.3 percent in October within a 2024 discussion.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Total consumer price inflation\u2014as measured by the 12-month change in the price index for personal consumption expenditures (PCE)\u2014was 2.3 percent in October, below the 3.0 percent rate seen a year earlier.",
+        "evidence_offset": 7837
+      },
+      "quote_context": "ctive policy implementation and market functioning during periods of expected money market pressures.\n\nBy unanimous vote, the Committee ratified the Desk's domestic transactions over the intermeeting period. There were no intervention operations in foreign currencies for the System's account during the intermeeting period.\n\nStaff Review of the Economic Situation\n\nThe information available at the time of the meeting indicated that real gross domestic product (GDP) had continued to expand at a solid pace in 2024. Labor market conditions had eased since early 2024, but the unemployment rate remained low. Consumer price inflation was below its year-earlier rate but was still somewhat elevated.\n\nTotal consumer price inflation\u2014as measured by the 12-month change in the price index for personal consumption expenditures (PCE)\u2014was 2.3 percent in October, below the 3.0 percent rate seen a year earlier. Core PCE price inflation\u2014which excludes changes in consumer energy prices and many consumer food prices\u2014was 2.8 percent in October, lower than its 3.4 percent rate a year earlier. In November, the 12-month change in the consumer price index (CPI) was 2.7 percent, and core CPI inflation was 3.3 percent; both were below their year-earlier rates. Given both the CPI and producer price index data, the staff estimated that total PCE price inflation would be reported as 2.5 percent over the 12 mon"
+    },
+    {
+      "claim_id": "c_4WPYNJZ2HECDJQCGCXNQ6SS6YX",
+      "source_id": "s_01M9QVDP7MX7AXRTR0NS7AFTR9",
+      "source_url": "https://www.federalreserve.gov/monetarypolicy/fomcminutes20241218.htm",
+      "source_sha256": "7036b76debc9e1b1c8a363ae482714bc52c3497816d40175b34ae07fc6a47e07",
+      "text": "The unemployment rate ticked up to 4.2 percent in November 2024.",
+      "quote": "The unemployment rate ticked up to 4.2 percent in November",
+      "quote_offset": 9018,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:05:53.143103Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states the same metric and value, and the surrounding context places the November reference in 2024, matching the claim's date and scope.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The unemployment rate ticked up to 4.2 percent in November",
+        "evidence_offset": 9018
+      },
+      "quote_context": " inflation was 3.3 percent; both were below their year-earlier rates. Given both the CPI and producer price index data, the staff estimated that total PCE price inflation would be reported as 2.5 percent over the 12 months ending in November and that core PCE price inflation would be 2.8 percent.\n\nRecent data suggested that labor market conditions had eased slightly further but remained solid. Average monthly nonfarm payroll gains over October and November were a little below their pace in the third quarter. The staff estimated that job gains were held down by the effects of labor strikes and hurricanes in October and were boosted by a similar amount in November after those effects unwound. The unemployment rate ticked up to 4.2 percent in November, and both the labor force participation rate and the employment-to-population ratio moved down a bit further. The unemployment rates for African Americans and for Hispanics also moved up, and both rates were above those for Asians and for Whites. The ratio of job vacancies to unemployment held steady at 1.1 in November, slightly lower than its level just before the pandemic. Average hourly earnings for all employees rose 4 percent over the 12 months ending in November\u2014the same rate as in the previous month.\n\nReal GDP posted a solid gain in the third quarter that was similar to its second-quarter pace. Real private domestic final purc"
+    }
+  ],
+  "answer": {
+    "text": "",
+    "word_count": 0,
+    "cited_claim_ids": [],
+    "stripped_citations": 0,
+    "attachment_stripped": [],
+    "sentences": [],
+    "appended": [],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": null,
+  "fidelity": null,
+  "breadth": {
+    "status": "skipped",
+    "queries": [
+      "Total consumer price 12-month PCE October 2024",
+      "Total consumer price October 2024 different figure",
+      "unemployment rate ticked November 2024",
+      "unemployment rate ticked November 2024 different figure"
+    ],
+    "fetched": 0,
+    "new_claims": 0,
+    "skipped_reason": "reservation",
+    "targets": [
+      "c_01Q00Y3G5YZ4D4S41R391TT8EH",
+      "c_4WPYNJZ2HECDJQCGCXNQ6SS6YX"
+    ],
+    "overflow": 0,
+    "fetch_attempts": 0,
+    "fetch_overflow": 0,
+    "fetch_refused": 13,
+    "fetch_failures": 0,
+    "search_failures": 0,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 0,
+    "target_outcomes": [
+      {
+        "claim_id": "c_01Q00Y3G5YZ4D4S41R391TT8EH",
+        "reason": "uncorroborated_numeric",
+        "outcome": "no_new_sources",
+        "corroborating": [],
+        "sources": 1
+      },
+      {
+        "claim_id": "c_4WPYNJZ2HECDJQCGCXNQ6SS6YX",
+        "reason": "uncorroborated_numeric",
+        "outcome": "no_new_sources",
+        "corroborating": [],
+        "sources": 1
+      }
+    ],
+    "query_records": [
+      {
+        "claim_id": "c_01Q00Y3G5YZ4D4S41R391TT8EH",
+        "query": "Total consumer price 12-month PCE October 2024",
+        "kind": "base",
+        "asked": "Total consumer price inflation as measured by the 12-month change in the PCE price index October 2024",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 46
+      },
+      {
+        "claim_id": "c_01Q00Y3G5YZ4D4S41R391TT8EH",
+        "query": "Total consumer price October 2024 different figure",
+        "kind": "adversarial",
+        "asked": "Total consumer price inflation as measured by the 12-month change in the PCE price index October 2024 different figure",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 50
+      },
+      {
+        "claim_id": "c_4WPYNJZ2HECDJQCGCXNQ6SS6YX",
+        "query": "unemployment rate ticked November 2024",
+        "kind": "base",
+        "asked": "The unemployment rate ticked November 2024",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 5,
+        "chars": 38
+      },
+      {
+        "claim_id": "c_4WPYNJZ2HECDJQCGCXNQ6SS6YX",
+        "query": "unemployment rate ticked November 2024 different figure",
+        "kind": "adversarial",
+        "asked": "The unemployment rate ticked November 2024 different figure",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 55
+      }
+    ]
+  },
+  "qualitative": {
+    "status": "no candidates",
+    "reason": "",
+    "candidates": 0,
+    "judged": 0,
+    "leftovers": 0,
+    "contradictions": 0,
+    "judgements": []
+  }
+}

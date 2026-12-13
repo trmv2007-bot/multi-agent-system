@@ -1,0 +1,35 @@
+run      run_01M9QY5XWRVXFP4390JY6XKDQA
+question Does moderate alcohol consumption reduce the risk of cardiovascular disease?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD         VALUE
+phase         finish
+status        succeeded
+sources       2 captured, 2 analysed, 3 failed
+claims        8 extracted, 0 reused, 0 rejected
+verdicts      supported 8 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency   1 signature(s), 0 conflict(s)
+plan          planned · 3 queries: "moderate alcohol consumption cardiovascular disease risk", "alcohol and heart disease meta-analysis", "moderate drinking CVD protective effect study"
+search        5 queries, served by duckduckgo-html 5, 2 shaped retry
+breadth       widened the search: 1 page, 4 new claims
+completeness  0 corroborated, 1 single-source figure(s)
+models        1 call(s) needed more than one attempt
+answer        76 words, 4 cited claims, 4 cited / 1 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+
+MODEL CHAINS
+- write: gateway:pooled-model answered on attempt 2 after timeout
+cost       unpriced (31,744 prompt / 5,679 completion tokens)
+wall       259.1 s
+
+ANSWER
+Observational studies provide strong evidence that all alcoholic drinks are linked with lower risk of coronary heart disease [c_55SJ5D6YQJ80CZXVZVBHNEEBKY]. Ecological studies suggested wine was more effective than beer or spirits in reducing mortality from heart disease [c_0DNNQY9PE0AV4J1G8PY0DTW5BH]. Case-control studies did not indicate one type of drink was more cardioprotective [c_7XSCQBD814YQ31VJXG2ZFYNG2Y]. Prospective cohort studies found significant inverse associations for wine, beer, and spirits [c_5Q96K569TZEZWF74WAFH3WKPR2]. These observational associations do not establish a causal reduction in cardiovascular disease risk.
+
+NOTES
+- plan: the planner returned 3 queries: 'moderate alcohol consumption cardiovascular disease risk', 'alcohol and heart disease meta-analysis', 'moderate drinking CVD protective effect study'
+- gather: https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/ was not usable (a browser challenge page, not the document)
+- gather: https://pmc.ncbi.nlm.nih.gov/articles/PMC5440363/ was not usable (a browser challenge page, not the document)
+- gather: https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/ was not usable (a browser challenge page, not the document)
+- breadth: 2 shaped from the claim's own words
+- breadth: widened the search: 1 page, 4 new claims
+- breadth: stopped early (ceiling)

@@ -1,0 +1,545 @@
+{
+  "run_id": "run_01M9QXSN9XSYX91114AY8XZ2JM",
+  "question": "What does the IPCC Sixth Assessment Report conclude about human influence on global surface temperature?",
+  "status": "succeeded",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "finish",
+  "started_at": "2026-12-13T14:44:33.227525Z",
+  "completed_at": "2026-12-13T14:49:36.221622Z",
+  "wall_ms": 303022,
+  "wall_s": 303.0,
+  "tokens": {
+    "prompt": 30488,
+    "completion": 7791,
+    "total": 38279
+  },
+  "counters": {
+    "model_calls": 12,
+    "retries": 1,
+    "sources_fetched": 3,
+    "sources_failed": 2,
+    "sources_reused": 0,
+    "claims_requested": 7,
+    "claims_extracted": 6,
+    "claims_reused": 0,
+    "claims_rejected": 1,
+    "extract_failures": 0,
+    "extractions_reused": 0,
+    "extractions_retried": 1,
+    "fetch_refusals": 0,
+    "sources_analysed": 3,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 6,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 0
+    },
+    "signatures": 0,
+    "unsigned_claims": 6,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 0,
+    "qualitative_judged": 0,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0,
+    "ambiguity_failures": 0
+  },
+  "degraded_causes": [],
+  "model_calls": [
+    {
+      "role": "write",
+      "outcome": "ok",
+      "attempts": 2,
+      "last_kind": "timeout",
+      "links": [
+        {
+          "provider": "gateway",
+          "model": "pooled-model",
+          "kind": "timeout",
+          "attempts": 2,
+          "retried": true,
+          "skipped": false,
+          "served": true,
+          "reason": "gateway did not answer within 90.0s"
+        }
+      ]
+    }
+  ],
+  "plan_path": "shaped_for_budget",
+  "queries": [
+    "IPCC Sixth Assessment Report conclude human influence",
+    "IPCC Sixth Assessment Report human influence global surface temperature",
+    "IPCC AR6 human-induced warming conclusion"
+  ],
+  "search": {
+    "queries": [
+      {
+        "query": "IPCC Sixth Assessment Report conclude human influence",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2987
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      },
+      {
+        "query": "IPCC Sixth Assessment Report human influence global surface temperature",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2056
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      },
+      {
+        "query": "IPCC AR6 human-induced warming conclusion",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2024
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      },
+      {
+        "query": "Human influence warmed climate rate last 2000",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2010
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": []
+      },
+      {
+        "query": "Human influence warmed climate rate 2000 disputed",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1511
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": []
+      }
+    ],
+    "providers": [
+      {
+        "provider": "duckduckgo-html",
+        "attempts": 5,
+        "served": 5,
+        "empty": 0,
+        "failures": 0
+      }
+    ],
+    "deferred": [],
+    "attempts": 5,
+    "rotations": 0,
+    "retries": 0,
+    "shaped_retries": 2,
+    "served": 5,
+    "no_results": 0,
+    "unavailable": 0
+  },
+  "notes": [
+    "plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: 'IPCC Sixth Assessment Report conclude human influence', 'IPCC Sixth Assessment Report human influence global surface temperature', 'IPCC AR6 human-induced warming conclusion'",
+    "gather: https://www.ipcc.ch/assessment-report/ar6/ was not usable (a browser challenge page, not the document)",
+    "gather: https://www.ipcc.ch/report/ar6/wg1/ was not usable (a browser challenge page, not the document)",
+    "breadth: 2 shaped from the claim's own words",
+    "breadth: widened the search: 1 page, 4 new claims",
+    "breadth: stopped early (ceiling)"
+  ],
+  "fresh": false,
+  "source_events": [],
+  "sources": {
+    "s_01M9QXT2967QVK21X19PE8BK6B": {
+      "url": "https://www.ipcc.ch/assessment-report/ar6/",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "a browser challenge page, not the document"
+    },
+    "s_01M9QXTNPE84FCA6GT2GBAR9R1": {
+      "url": "https://unfccc.int/sites/default/files/resource/20230828_ipcc_fida.pdf",
+      "final_url": "https://unfccc.int/sites/default/files/resource/20230828_ipcc_fida.pdf",
+      "status": 200,
+      "sha256": "0395a9894e5e4018dbd653d357eaba60032134336c7dfa6491e4437e347f7ad5",
+      "chars": 5892,
+      "analysis": "analysed",
+      "analysis_claims": 2,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9QXTW08MC8QWBDX03CJQ83H": {
+      "url": "https://www.nature.com/articles/s41558-026-02790-y",
+      "final_url": "https://www.nature.com/articles/s41558-026-02790-y",
+      "status": 200,
+      "sha256": "d4e4e6701c4238c114a3d20b24d901d45317ba62cfb94ad275d5e2e02e545473",
+      "chars": 77364,
+      "analysis": "analysed",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9QXTX35YVHRZCF831GDFCHG": {
+      "url": "https://www.ipcc.ch/report/ar6/wg1/",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "a browser challenge page, not the document"
+    },
+    "s_01M9QXY0M54PCA0Q8Q59MH7RJQ": {
+      "url": "https://www.un.org/en/delegate/global-warming-%E2%80%98unequivocally%E2%80%99-human-driven-ipcc",
+      "final_url": "https://www.un.org/en/delegate/global-warming-%E2%80%98unequivocally%E2%80%99-human-driven-ipcc",
+      "status": 200,
+      "sha256": "4b1b70864f62ecf796e7e024b4c90b9d9283cdd7df0ca7d131544599e42ef5e1",
+      "chars": 7259,
+      "analysis": "analysed",
+      "analysis_claims": 4,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    }
+  },
+  "claims": [
+    {
+      "claim_id": "c_16T8177H7ZQR93SZK6XATADWPV",
+      "source_id": "s_01M9QXTNPE84FCA6GT2GBAR9R1",
+      "source_url": "https://unfccc.int/sites/default/files/resource/20230828_ipcc_fida.pdf",
+      "source_sha256": "0395a9894e5e4018dbd653d357eaba60032134336c7dfa6491e4437e347f7ad5",
+      "text": "Human influence has warmed the climate at a rate that is unprecedented in at least the last 2000 years.",
+      "quote": "Human influence has warmed the climate at a rate that is unprecedented in\nat least the last 2000 years",
+      "quote_offset": 484,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:45:14.001232Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The excerpt explicitly states the claim, including the same entity (human influence), metric (rate of climate warming), and scope (unprecedented in at least the last 2000 years).",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Human influence has warmed the climate at a rate that is unprecedented in\nat least the last 2000 years",
+        "evidence_offset": 484
+      },
+      "quote_context": "Changing by Alisa Singer\n\u201cAs we witness our planet transforming around us we watch, listen, measure \u2026 respond\u201d.\nSixth Assessment Report of the\nIPCC\nErmira Fida\nDeputy Executive Secretary\nIntergovernmental Panel on Climate\nChange ( IPCC)\nBoosting regional coherence on adaptation\nin the Asia Pacific region,\nSongdo, August, 2023\n\nIPCC Reports\nAre Relevant\nSIXTH ASSESSMNET REPORT\nWorking Group I - The Physical Science Basis\nChanges in global surface temperature relative to 1850-1900\nHuman influence has warmed the climate at a rate that is unprecedented in\nat least the last 2000 years\n1.1 \uf0b0C\nwarmer\n\nIPCC Reports\nAre Relevant\nSIXTH ASSESSMNET REPORT\nWorking Group I - The Physical Science Basis\nHighest\nin at least\n2 million years\nCO2\nconcentration\nSea level\nrise\nGlaciers\nretreat\nArctic sea ice\narea\nFastest rates\nin at least\n3000 years\nLowest level\nin at least\n1000 years\nUnprecedented\nin at least\n2000 years\nRecent changes are widespread, rapid and intensifying\n\nSIXTH ASSESSMENT REPORT\n3.3 \u2013 3.6 billion people across ( Africa, South\nAsia, Central and South America, SIDs and\nArctic) live in hotspots of high vulnerability to\nclimate change.\n[Denis Onyodi / KRCS CC BY-NC 2.0]\nS"
+    },
+    {
+      "claim_id": "c_3PSR03P237DM7D5T9KS28R8VG6",
+      "source_id": "s_01M9QXTNPE84FCA6GT2GBAR9R1",
+      "source_url": "https://unfccc.int/sites/default/files/resource/20230828_ipcc_fida.pdf",
+      "source_sha256": "0395a9894e5e4018dbd653d357eaba60032134336c7dfa6491e4437e347f7ad5",
+      "text": "Global surface temperature is 1.1 \u00b0C warmer relative to 1850-1900.",
+      "quote": "1.1 \uf0b0C\nwarmer",
+      "quote_offset": 587,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:45:14.001232Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The slide's heading states the metric and reference period exactly (\"Changes in global surface temperature relative to 1850-1900\") and the immediately following figure \"1.1 C warmer\" gives the value, with no negation, date, unit, scope or entity mismatch.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Changes in global surface temperature relative to 1850-1900",
+        "evidence_offset": 424
+      },
+      "quote_context": "Changing by Alisa Singer\n\u201cAs we witness our planet transforming around us we watch, listen, measure \u2026 respond\u201d.\nSixth Assessment Report of the\nIPCC\nErmira Fida\nDeputy Executive Secretary\nIntergovernmental Panel on Climate\nChange ( IPCC)\nBoosting regional coherence on adaptation\nin the Asia Pacific region,\nSongdo, August, 2023\n\nIPCC Reports\nAre Relevant\nSIXTH ASSESSMNET REPORT\nWorking Group I - The Physical Science Basis\nChanges in global surface temperature relative to 1850-1900\nHuman influence has warmed the climate at a rate that is unprecedented in\nat least the last 2000 years\n1.1 \uf0b0C\nwarmer\n\nIPCC Reports\nAre Relevant\nSIXTH ASSESSMNET REPORT\nWorking Group I - The Physical Science Basis\nHighest\nin at least\n2 million years\nCO2\nconcentration\nSea level\nrise\nGlaciers\nretreat\nArctic sea ice\narea\nFastest rates\nin at least\n3000 years\nLowest level\nin at least\n1000 years\nUnprecedented\nin at least\n2000 years\nRecent changes are widespread, rapid and intensifying\n\nSIXTH ASSESSMENT REPORT\n3.3 \u2013 3.6 billion people across ( Africa, South\nAsia, Central and South America, SIDs and\nArctic) live in hotspots of high vulnerability to\nclimate change.\n[Denis Onyodi / KRCS CC BY-NC 2.0]\nSIXTH ASSESSMNET REPORT\nWorking Group II \u2013 Impacts, Adaptation and Vulnerability\n\nSixth Assessment Repor"
+    },
+    {
+      "claim_id": "c_3947BZHKCVSJK8KN1CVY4FE1M5",
+      "source_id": "s_01M9QXY0M54PCA0Q8Q59MH7RJQ",
+      "source_url": "https://www.un.org/en/delegate/global-warming-%E2%80%98unequivocally%E2%80%99-human-driven-ipcc",
+      "source_sha256": "4b1b70864f62ecf796e7e024b4c90b9d9283cdd7df0ca7d131544599e42ef5e1",
+      "text": "Human influence has warmed the climate at a rate unprecedented in at least the last 2,000 years.",
+      "quote": "human influence has warmed the climate at a rate that is unprecedented in at least the last 2,000 years.",
+      "quote_offset": 3071,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:46:55.904475Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states the claim's metric, scope and time frame: human influence warming the climate at a rate unprecedented in at least the last 2,000 years, matching the claim's quantity and period (check 2 on dates and check 4 on scope).",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "human influence has warmed the climate at a rate that is unprecedented in at least the last 2,000 years.",
+        "evidence_offset": 3071
+      },
+      "quote_context": "led reaction to the report, Guterres said that solutions were clear. \"Inclusive and green economies, prosperity, cleaner air and better health are possible for all, if we respond to this crisis with solidarity and courage,\" he said.\n\nHe added that ahead of the crucial COP26 climate conference in Glasgow in November, all nations - especially the advanced G20 economies - needed to join the net-zero emissions coalition, and reinforce their promises on slowing down and reversing global heating, \"with credible, concrete, and enhanced Nationally Determined Contributions (NDCs)\" that lay out detailed steps.\n\nHuman handiwork\n\nThe report, prepared by 234 scientists from 66 countries, highlights that human influence has warmed the climate at a rate that is unprecedented in at least the last 2,000 years.\n\nIn 2019, atmospheric CO2 concentrations were higher than at any time in at least 2 million years, and concentrations of methane and nitrous oxide were higher than at any time in the last 800,000 years.\n\nGlobal surface temperature has increased faster since 1970 than in any other 50-year period over a least the last 2,000 years. For example, temperatures during the most recent decade (2011\u20132020) exceed those of the most recent multi-century warm period, around 6,500 years ago, the report indicates.\n\nMeanwhile, global mean sea level has risen faster since 1900, than over any preceding cent"
+    },
+    {
+      "claim_id": "c_4M5ZFF9H9X40TRQ1BT2D3Q0P2Q",
+      "source_id": "s_01M9QXY0M54PCA0Q8Q59MH7RJQ",
+      "source_url": "https://www.un.org/en/delegate/global-warming-%E2%80%98unequivocally%E2%80%99-human-driven-ipcc",
+      "source_sha256": "4b1b70864f62ecf796e7e024b4c90b9d9283cdd7df0ca7d131544599e42ef5e1",
+      "text": "Emissions of greenhouse gases from human activities are responsible for approximately 1.1\u00b0C of warming between 1850-1900.",
+      "quote": "emissions of greenhouse gases from human activities are responsible for approximately 1.1\u00b0C of warming between 1850-1900",
+      "quote_offset": 3834,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:46:55.904475Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states that emissions of greenhouse gases from human activities are responsible for approximately 1.1\u00b0C of warming between 1850-1900, matching the claim's entity, quantity, and period.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The document shows that emissions of greenhouse gases from human activities are responsible for approximately 1.1\u00b0C of warming between 1850-1900, and finds that averaged over the next 20 years, global temperature is expected to reach or exceed 1.5\u00b0C of heating.",
+        "evidence_offset": 3810
+      },
+      "quote_context": "edented in at least the last 2,000 years.\n\nIn 2019, atmospheric CO2 concentrations were higher than at any time in at least 2 million years, and concentrations of methane and nitrous oxide were higher than at any time in the last 800,000 years.\n\nGlobal surface temperature has increased faster since 1970 than in any other 50-year period over a least the last 2,000 years. For example, temperatures during the most recent decade (2011\u20132020) exceed those of the most recent multi-century warm period, around 6,500 years ago, the report indicates.\n\nMeanwhile, global mean sea level has risen faster since 1900, than over any preceding century in at least the last 3,000 years.\n\nThe document shows that emissions of greenhouse gases from human activities are responsible for approximately 1.1\u00b0C of warming between 1850-1900, and finds that averaged over the next 20 years, global temperature is expected to reach or exceed 1.5\u00b0C of heating.\n\nTime is running out\n\nThe IPCC scientists warn global warming of 2\u00b0C will be exceeded during the 21st century. Unless rapid and deep reductions in CO2 and other greenhouse gas emissions occur in the coming decades, achieving the goals of the 2015 Paris Agreement \u201cwill be beyond reach\u201d.\n\nThe assessment is based on improved data on historical warming, as well as progress in scientific understanding of the response of the climate system to human-caused emission"
+    },
+    {
+      "claim_id": "c_2R19FP58KQ9MRV1ZTB2CCAV3E6",
+      "source_id": "s_01M9QXY0M54PCA0Q8Q59MH7RJQ",
+      "source_url": "https://www.un.org/en/delegate/global-warming-%E2%80%98unequivocally%E2%80%99-human-driven-ipcc",
+      "source_sha256": "4b1b70864f62ecf796e7e024b4c90b9d9283cdd7df0ca7d131544599e42ef5e1",
+      "text": "Global surface temperature has increased faster since 1970 than in any other 50-year period over at least the last 2,000 years.",
+      "quote": "Global surface temperature has increased faster since 1970 than in any other 50-year period over a least the last 2,000 years.",
+      "quote_offset": 3380,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:46:55.904475Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source directly states the claim, matching entity, metric and period (increase since 1970 faster than any other 50-year period over at least the last 2,000 years); the only difference is an obvious typo ('a least' for 'at least'), which does not change the asserted fact.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Global surface temperature has increased faster since 1970 than in any other 50-year period over a least the last 2,000 years.",
+        "evidence_offset": 3380
+      },
+      "quote_context": "ovember, all nations - especially the advanced G20 economies - needed to join the net-zero emissions coalition, and reinforce their promises on slowing down and reversing global heating, \"with credible, concrete, and enhanced Nationally Determined Contributions (NDCs)\" that lay out detailed steps.\n\nHuman handiwork\n\nThe report, prepared by 234 scientists from 66 countries, highlights that human influence has warmed the climate at a rate that is unprecedented in at least the last 2,000 years.\n\nIn 2019, atmospheric CO2 concentrations were higher than at any time in at least 2 million years, and concentrations of methane and nitrous oxide were higher than at any time in the last 800,000 years.\n\nGlobal surface temperature has increased faster since 1970 than in any other 50-year period over a least the last 2,000 years. For example, temperatures during the most recent decade (2011\u20132020) exceed those of the most recent multi-century warm period, around 6,500 years ago, the report indicates.\n\nMeanwhile, global mean sea level has risen faster since 1900, than over any preceding century in at least the last 3,000 years.\n\nThe document shows that emissions of greenhouse gases from human activities are responsible for approximately 1.1\u00b0C of warming between 1850-1900, and finds that averaged over the next 20 years, global temperature is expected to reach or exceed 1.5\u00b0C of heating.\n\nTime is"
+    },
+    {
+      "claim_id": "c_1414JF7421QB603R655C5SBV13",
+      "source_id": "s_01M9QXY0M54PCA0Q8Q59MH7RJQ",
+      "source_url": "https://www.un.org/en/delegate/global-warming-%E2%80%98unequivocally%E2%80%99-human-driven-ipcc",
+      "source_sha256": "4b1b70864f62ecf796e7e024b4c90b9d9283cdd7df0ca7d131544599e42ef5e1",
+      "text": "The role of human influence on the climate system is undisputed.",
+      "quote": "the role of human influence on the climate system is undisputed",
+      "quote_offset": 4611,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:46:55.904475Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source directly states the claim via an IPCC Working Group I Co-Chair quote, and no negation, date, scope or hedging mismatch applies: 'the role of human influence on the climate system is undisputed.'",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "the role of human influence on the climate system is undisputed",
+        "evidence_offset": 4611
+      },
+      "quote_context": "ximately 1.1\u00b0C of warming between 1850-1900, and finds that averaged over the next 20 years, global temperature is expected to reach or exceed 1.5\u00b0C of heating.\n\nTime is running out\n\nThe IPCC scientists warn global warming of 2\u00b0C will be exceeded during the 21st century. Unless rapid and deep reductions in CO2 and other greenhouse gas emissions occur in the coming decades, achieving the goals of the 2015 Paris Agreement \u201cwill be beyond reach\u201d.\n\nThe assessment is based on improved data on historical warming, as well as progress in scientific understanding of the response of the climate system to human-caused emissions.\n\n\u201cIt has been clear for decades that the Earth\u2019s climate is changing, and the role of human influence on the climate system is undisputed,\u201d said IPCC Working Group I Co-Chair, Val\u00e9rie Masson-Delmotte. \u201cYet the new report also reflects major advances in the science of attribution \u2013 understanding the role of climate change in intensifying specific weather and climate events\u201d.\n\nExtreme changes\n\nThe experts reveal that human activities affect all major climate system components, with some responding over decades and others over centuries.\n\nScientists also point out that evidence of observed changes in extremes such as heatwaves, heavy precipitation, droughts, and tropical cyclones, and their attribution to human influence, has strengthened.\n\nThey add that many changes"
+    }
+  ],
+  "answer": {
+    "text": "The IPCC Sixth Assessment Report concludes that human influence has warmed the climate at a rate unprecedented in at least the last 2000 years. [c_16T8177H7ZQR93SZK6XATADWPV] It finds that global surface temperature is 1.1\u202f\u00b0C warmer relative to 1850\u20111900. [c_3PSR03P237DM7D5T9KS28R8VG6] Emissions of greenhouse gases from human activities are responsible for approximately 1.1\u202f\u00b0C of warming since 1850\u20111900. [c_4M5ZFF9H9X40TRQ1BT2D3Q0P2Q] The report states that the role of human influence on the climate system is undisputed. [c_1414JF7421QB603R655C5SBV13]",
+    "word_count": 73,
+    "cited_claim_ids": [
+      "c_16T8177H7ZQR93SZK6XATADWPV",
+      "c_3PSR03P237DM7D5T9KS28R8VG6",
+      "c_4M5ZFF9H9X40TRQ1BT2D3Q0P2Q",
+      "c_1414JF7421QB603R655C5SBV13"
+    ],
+    "stripped_citations": 0,
+    "attachment_stripped": [],
+    "sentences": [
+      {
+        "index": 1,
+        "text": "The IPCC Sixth Assessment Report concludes that human influence has warmed the climate at a rate unprecedented in at least the last 2000 years. [c_16T8177H7ZQR93SZK6XATADWPV]",
+        "markers": [
+          "c_16T8177H7ZQR93SZK6XATADWPV"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 2,
+        "text": "It finds that global surface temperature is 1.1\u202f\u00b0C warmer relative to 1850\u20111900. [c_3PSR03P237DM7D5T9KS28R8VG6]",
+        "markers": [
+          "c_3PSR03P237DM7D5T9KS28R8VG6"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 3,
+        "text": "Emissions of greenhouse gases from human activities are responsible for approximately 1.1\u202f\u00b0C of warming since 1850\u20111900. [c_4M5ZFF9H9X40TRQ1BT2D3Q0P2Q]",
+        "markers": [
+          "c_4M5ZFF9H9X40TRQ1BT2D3Q0P2Q"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 4,
+        "text": "The report states that the role of human influence on the climate system is undisputed. [c_1414JF7421QB603R655C5SBV13]",
+        "markers": [
+          "c_1414JF7421QB603R655C5SBV13"
+        ],
+        "class": "cited"
+      }
+    ],
+    "appended": [],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": {
+    "conclusion": null,
+    "cited": 4,
+    "uncited": 0,
+    "conflict_sentences": 0,
+    "sentences": 4,
+    "corroboration": {},
+    "single_source": [],
+    "corroborated": [],
+    "conflicted": [],
+    "unresolved": [],
+    "period_flags": [],
+    "quantity_flags": [],
+    "numeric_violations": [],
+    "numeric_repairs": [],
+    "numeric_stripped": [],
+    "numeric_checked": 2,
+    "period_repairs": [],
+    "period_repair_attempted": false,
+    "appended": []
+  },
+  "fidelity": {
+    "checked_sentences": 4,
+    "checked_numerals": 2,
+    "violations": [],
+    "repairs": [],
+    "stripped": [],
+    "repair_attempted": false
+  },
+  "breadth": {
+    "status": "widened",
+    "queries": [
+      "Human influence warmed climate rate last 2000",
+      "Human influence warmed climate rate 2000 disputed"
+    ],
+    "fetched": 1,
+    "new_claims": 4,
+    "skipped_reason": "ceiling",
+    "targets": [
+      "c_16T8177H7ZQR93SZK6XATADWPV"
+    ],
+    "overflow": 0,
+    "fetch_attempts": 1,
+    "fetch_overflow": 0,
+    "fetch_refused": 0,
+    "fetch_failures": 0,
+    "search_failures": 0,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 0,
+    "target_outcomes": [
+      {
+        "claim_id": "c_16T8177H7ZQR93SZK6XATADWPV",
+        "reason": "strong_single_source",
+        "outcome": "corroborated",
+        "corroborating": [
+          "c_3947BZHKCVSJK8KN1CVY4FE1M5"
+        ],
+        "sources": 2
+      }
+    ],
+    "query_records": [
+      {
+        "claim_id": "c_16T8177H7ZQR93SZK6XATADWPV",
+        "query": "Human influence warmed climate rate last 2000",
+        "kind": "base",
+        "asked": "Human influence warmed climate at rate that in at last 2000 years",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 45
+      },
+      {
+        "claim_id": "c_16T8177H7ZQR93SZK6XATADWPV",
+        "query": "Human influence warmed climate rate 2000 disputed",
+        "kind": "adversarial",
+        "asked": "Human influence warmed climate at rate that in at last 2000 years disputed",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 49
+      }
+    ]
+  },
+  "qualitative": {
+    "status": "no candidates",
+    "reason": "",
+    "candidates": 0,
+    "judged": 0,
+    "leftovers": 0,
+    "contradictions": 0,
+    "judgements": []
+  }
+}

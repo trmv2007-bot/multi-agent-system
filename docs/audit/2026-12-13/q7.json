@@ -1,0 +1,410 @@
+{
+  "run_id": "run_01M9QYFEP8XYKWH359EB9TJM19",
+  "question": "What was the exact number of civilian deaths in the war in Tigray?",
+  "status": "succeeded",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "finish",
+  "started_at": "2026-12-13T14:56:27.350836Z",
+  "completed_at": "2026-12-13T14:59:24.174875Z",
+  "wall_ms": 176853,
+  "wall_s": 176.9,
+  "tokens": {
+    "prompt": 8382,
+    "completion": 3131,
+    "total": 11513
+  },
+  "counters": {
+    "model_calls": 7,
+    "retries": 1,
+    "sources_fetched": 1,
+    "sources_failed": 3,
+    "sources_reused": 0,
+    "claims_requested": 4,
+    "claims_extracted": 4,
+    "claims_reused": 0,
+    "claims_rejected": 0,
+    "extract_failures": 0,
+    "extractions_reused": 0,
+    "extractions_retried": 0,
+    "fetch_refusals": 0,
+    "sources_analysed": 1,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 4,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 0
+    },
+    "signatures": 0,
+    "unsigned_claims": 4,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 0,
+    "qualitative_judged": 0,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0,
+    "ambiguity_failures": 0
+  },
+  "degraded_causes": [],
+  "model_calls": [
+    {
+      "role": "extract",
+      "outcome": "ok",
+      "attempts": 2,
+      "last_kind": "timeout",
+      "links": [
+        {
+          "provider": "gateway",
+          "model": "pooled-model",
+          "kind": "timeout",
+          "attempts": 2,
+          "retried": true,
+          "skipped": false,
+          "served": true,
+          "reason": "gateway did not answer within 90.0s"
+        }
+      ]
+    }
+  ],
+  "plan_path": "planned",
+  "queries": [
+    "Tigray war civilian deaths exact number",
+    "Tigray war civilian casualties estimate",
+    "Tigray conflict death toll civilians"
+  ],
+  "search": {
+    "queries": [
+      {
+        "query": "Tigray war civilian deaths exact number",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2320
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      },
+      {
+        "query": "Tigray war civilian casualties estimate",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2062
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      },
+      {
+        "query": "Tigray conflict death toll civilians",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1482
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      }
+    ],
+    "providers": [
+      {
+        "provider": "duckduckgo-html",
+        "attempts": 3,
+        "served": 3,
+        "empty": 0,
+        "failures": 0
+      }
+    ],
+    "deferred": [],
+    "attempts": 3,
+    "rotations": 0,
+    "retries": 0,
+    "shaped_retries": 0,
+    "served": 3,
+    "no_results": 0,
+    "unavailable": 0
+  },
+  "notes": [
+    "plan: the planner returned 3 queries: 'Tigray war civilian deaths exact number', 'Tigray war civilian casualties estimate', 'Tigray conflict death toll civilians'",
+    "gather: https://en.wikipedia.org/wiki/Casualties_of_the_Tigray_War was not usable (http 403)",
+    "gather: https://en.wikipedia.org/wiki/Tigray_War was not usable (http 403)",
+    "gather: https://en.wikipedia.org/wiki/Tigray_Genocide was not usable (http 403)",
+    "breadth: no uncorroborated claim worth a second look"
+  ],
+  "fresh": false,
+  "source_events": [],
+  "sources": {
+    "s_01M9QYFTRCTDNS4YXXH15ZKTGX": {
+      "url": "https://en.wikipedia.org/wiki/Casualties_of_the_Tigray_War",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9QYFWZFZ6J40KNX1Z21W074": {
+      "url": "https://martinplaut.com/2023/01/26/guide-to-the-number-of-deaths-in-the-tigray-war-prof-jan-nyssen-ghent-university/",
+      "final_url": "https://martinplaut.com/2023/01/26/guide-to-the-number-of-deaths-in-the-tigray-war-prof-jan-nyssen-ghent-university/",
+      "status": 200,
+      "sha256": "1029e64e5d912d99256984e7d6461732714a78051173a1f08ab844c641dff7c8",
+      "chars": 2464,
+      "analysis": "analysed",
+      "analysis_claims": 4,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9QYFYDXSSAYKGCA3HA7SM4D": {
+      "url": "https://en.wikipedia.org/wiki/Tigray_War",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9QYFZV067Q80GPHSZ2797JF": {
+      "url": "https://en.wikipedia.org/wiki/Tigray_Genocide",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    }
+  },
+  "claims": [
+    {
+      "claim_id": "c_3RZB9T7MW1F2H9137V0YRHDGH6",
+      "source_id": "s_01M9QYFWZFZ6J40KNX1Z21W074",
+      "source_url": "https://martinplaut.com/2023/01/26/guide-to-the-number-of-deaths-in-the-tigray-war-prof-jan-nyssen-ghent-university/",
+      "source_sha256": "1029e64e5d912d99256984e7d6461732714a78051173a1f08ab844c641dff7c8",
+      "text": "The average estimate of civilian deaths in Tigray is 518,000, with a lower estimate of 311,000 and an upper estimate of 808,000, covering the period from 4 November 2020 to 31 December 2022.",
+      "quote": "We presented our average estimate of a total number of civilian deaths in Tigray of 518k (with a lower estimate of 311k and an upper estimate of 808k) between 4 November 2020 and 31 December 2022.",
+      "quote_offset": 353,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:56:44.941593Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source directly states the same average, lower and upper estimates (518k, 311k, 808k) for civilian deaths in Tigray over the period 4 November 2020 to 31 December 2022, matching all quantities, entity and scope.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "We presented our average estimate of a total number of civilian deaths in Tigray of 518k (with a lower estimate of 311k and an upper estimate of 808k) between 4 November 2020 and 31 December 2022.",
+        "evidence_offset": 353
+      },
+      "quote_context": "Africa, Eritrea, Ethiopia, Horn of Africa\n\nGuide to the number of deaths in the Tigray war \u2013 Prof. Jan Nyssen, Ghent University\n\n/post-header\n\n/post-image\n\nDate: 26/01/2023Author: Martin Plaut 4 Comments\n\n/post-meta\n\nOn 19 January, \u201cEvery Casualty Counts\u201d and the Royal Holloway University of London organised a webinar on casualty recording in Tigray. We presented our average estimate of a total number of civilian deaths in Tigray of 518k (with a lower estimate of 311k and an upper estimate of 808k) between 4 November 2020 and 31 December 2022.\n\nSince the beginning of 2023, there has been further fighting and the civilian deaths need revising upwards. Of these, approximately 10% would be due to massacres, bomb impacts and other killings; 30% due to the total collapse of the healthcare system; and 60% due to famine.\n\nThis is certainly not the final overall figure for the entire war. This estimate, indeed, does not include civilian victims in the Afar or Amhara regions, nor battlefield deaths (Ethiopian, Eritrean, Amhara, Tigray and Somali "
+    },
+    {
+      "claim_id": "c_6MJWA2Z46K58VH1DMR12VABTGS",
+      "source_id": "s_01M9QYFWZFZ6J40KNX1Z21W074",
+      "source_url": "https://martinplaut.com/2023/01/26/guide-to-the-number-of-deaths-in-the-tigray-war-prof-jan-nyssen-ghent-university/",
+      "source_sha256": "1029e64e5d912d99256984e7d6461732714a78051173a1f08ab844c641dff7c8",
+      "text": "Approximately 10% of the estimated civilian deaths are attributed to massacres, bomb impacts and other killings; 30% to the total collapse of the healthcare system; and 60% to famine.",
+      "quote": "Of these, approximately 10% would be due to massacres, bomb impacts and other killings; 30% due to the total collapse of the healthcare system; and 60% due to famine.",
+      "quote_offset": 659,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:56:44.941593Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source states the same percentages for the same causes in the same context (civilian deaths in Tigray), matching quantities and measure; the claim's 'attributed to' faithfully restates the source's attribution.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Of these, approximately 10% would be due to massacres, bomb impacts and other killings; 30% due to the total collapse of the healthcare system; and 60% due to famine.",
+        "evidence_offset": 659
+      },
+      "quote_context": "Africa, Eritrea, Ethiopia, Horn of Africa\n\nGuide to the number of deaths in the Tigray war \u2013 Prof. Jan Nyssen, Ghent University\n\n/post-header\n\n/post-image\n\nDate: 26/01/2023Author: Martin Plaut 4 Comments\n\n/post-meta\n\nOn 19 January, \u201cEvery Casualty Counts\u201d and the Royal Holloway University of London organised a webinar on casualty recording in Tigray. We presented our average estimate of a total number of civilian deaths in Tigray of 518k (with a lower estimate of 311k and an upper estimate of 808k) between 4 November 2020 and 31 December 2022.\n\nSince the beginning of 2023, there has been further fighting and the civilian deaths need revising upwards. Of these, approximately 10% would be due to massacres, bomb impacts and other killings; 30% due to the total collapse of the healthcare system; and 60% due to famine.\n\nThis is certainly not the final overall figure for the entire war. This estimate, indeed, does not include civilian victims in the Afar or Amhara regions, nor battlefield deaths (Ethiopian, Eritrean, Amhara, Tigray and Somali soldiers). For these reasons, several estimates of the death toll are considerably higher than ours. The 800k death toll mentioned by High Representative of the European Union for Foreign Affairs, Josep Borrell, appears plausible.\n\nFurther reading:\n\nS\u00fcddeutsche Zeitung, 12 January 2023: Krieg in Tigray \u2013 "
+    },
+    {
+      "claim_id": "c_189Z19PTY6BNC6PEMA0F90R2SB",
+      "source_id": "s_01M9QYFWZFZ6J40KNX1Z21W074",
+      "source_url": "https://martinplaut.com/2023/01/26/guide-to-the-number-of-deaths-in-the-tigray-war-prof-jan-nyssen-ghent-university/",
+      "source_sha256": "1029e64e5d912d99256984e7d6461732714a78051173a1f08ab844c641dff7c8",
+      "text": "The estimate does not include civilian victims in the Afar or Amhara regions, nor battlefield deaths of Ethiopian, Eritrean, Amhara, Tigray and Somali soldiers.",
+      "quote": "This estimate, indeed, does not include civilian victims in the Afar or Amhara regions, nor battlefield deaths (Ethiopian, Eritrean, Amhara, Tigray and Somali soldiers).",
+      "quote_offset": 894,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:56:44.941593Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source directly asserts, with no negation mismatch or scope difference, that the estimate excludes civilian victims in Afar/Amhara and battlefield deaths of the listed nationalities' soldiers.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "This estimate, indeed, does not include civilian victims in the Afar or Amhara regions, nor battlefield deaths (Ethiopian, Eritrean, Amhara, Tigray and Somali soldiers).",
+        "evidence_offset": 894
+      },
+      "quote_context": " Comments\n\n/post-meta\n\nOn 19 January, \u201cEvery Casualty Counts\u201d and the Royal Holloway University of London organised a webinar on casualty recording in Tigray. We presented our average estimate of a total number of civilian deaths in Tigray of 518k (with a lower estimate of 311k and an upper estimate of 808k) between 4 November 2020 and 31 December 2022.\n\nSince the beginning of 2023, there has been further fighting and the civilian deaths need revising upwards. Of these, approximately 10% would be due to massacres, bomb impacts and other killings; 30% due to the total collapse of the healthcare system; and 60% due to famine.\n\nThis is certainly not the final overall figure for the entire war. This estimate, indeed, does not include civilian victims in the Afar or Amhara regions, nor battlefield deaths (Ethiopian, Eritrean, Amhara, Tigray and Somali soldiers). For these reasons, several estimates of the death toll are considerably higher than ours. The 800k death toll mentioned by High Representative of the European Union for Foreign Affairs, Josep Borrell, appears plausible.\n\nFurther reading:\n\nS\u00fcddeutsche Zeitung, 12 January 2023: Krieg in Tigray \u2013 Das Sterben der anderen [in German] (War in Tigray \u2013 When others die) \u2013 This is just the second non-Tigrayan, independent journalists\u2019 team that managed to report from within Tigray since July 2021 (18 months). The Ethiopian government"
+    },
+    {
+      "claim_id": "c_140YABJW2R6XXXN8VF0HWDC2G5",
+      "source_id": "s_01M9QYFWZFZ6J40KNX1Z21W074",
+      "source_url": "https://martinplaut.com/2023/01/26/guide-to-the-number-of-deaths-in-the-tigray-war-prof-jan-nyssen-ghent-university/",
+      "source_sha256": "1029e64e5d912d99256984e7d6461732714a78051173a1f08ab844c641dff7c8",
+      "text": "The 800,000 death toll mentioned by EU High Representative Josep Borrell appears plausible.",
+      "quote": "The 800k death toll mentioned by High Representative of the European Union for Foreign Affairs, Josep Borrell, appears plausible.",
+      "quote_offset": 1154,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:56:44.941593Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "Entity identity and quantity align: the source directly asserts that Borrell's 800k death toll figure appears plausible, matching the claim's number and attribution.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "The 800k death toll mentioned by High Representative of the European Union for Foreign Affairs, Josep Borrell, appears plausible.",
+        "evidence_offset": 1154
+      },
+      "quote_context": "r estimate of 311k and an upper estimate of 808k) between 4 November 2020 and 31 December 2022.\n\nSince the beginning of 2023, there has been further fighting and the civilian deaths need revising upwards. Of these, approximately 10% would be due to massacres, bomb impacts and other killings; 30% due to the total collapse of the healthcare system; and 60% due to famine.\n\nThis is certainly not the final overall figure for the entire war. This estimate, indeed, does not include civilian victims in the Afar or Amhara regions, nor battlefield deaths (Ethiopian, Eritrean, Amhara, Tigray and Somali soldiers). For these reasons, several estimates of the death toll are considerably higher than ours. The 800k death toll mentioned by High Representative of the European Union for Foreign Affairs, Josep Borrell, appears plausible.\n\nFurther reading:\n\nS\u00fcddeutsche Zeitung, 12 January 2023: Krieg in Tigray \u2013 Das Sterben der anderen [in German] (War in Tigray \u2013 When others die) \u2013 This is just the second non-Tigrayan, independent journalists\u2019 team that managed to report from within Tigray since July 2021 (18 months). The Ethiopian government laid siege on the region and doesn\u2019t allow journalists to travel freely, so both the SZ and the earlier ARTE team had to go there in a clandestine way and at high risk. This twitter thread by journalist Bernd D\u00f6rries brings the summary: https://twitter.com/Te"
+    }
+  ],
+  "answer": {
+    "text": "The available estimates give an average of 518,000 civilian deaths, with a lower bound of 311,000 and an upper bound of 808,000 for the period from 4\u202fNovember\u202f2020 to 31\u202fDecember\u202f2022. [c_3RZB9T7MW1F2H9137V0YRHDGH6] The estimate excludes civilian victims in the Afar and Amhara regions and does not include battlefield deaths of soldiers. [c_189Z19PTY6BNC6PEMA0F90R2SB] EU High Representative Josep Borrell\u2019s figure of 800,000 deaths is considered plausible. [c_140YABJW2R6XXXN8VF0HWDC2G5] No single exact number is provided; the estimates are ranges and averages.",
+    "word_count": 79,
+    "cited_claim_ids": [
+      "c_3RZB9T7MW1F2H9137V0YRHDGH6",
+      "c_189Z19PTY6BNC6PEMA0F90R2SB",
+      "c_140YABJW2R6XXXN8VF0HWDC2G5"
+    ],
+    "stripped_citations": 0,
+    "attachment_stripped": [],
+    "sentences": [
+      {
+        "index": 1,
+        "text": "The available estimates give an average of 518,000 civilian deaths, with a lower bound of 311,000 and an upper bound of 808,000 for the period from 4\u202fNovember\u202f2020 to 31\u202fDecember\u202f2022. [c_3RZB9T7MW1F2H9137V0YRHDGH6]",
+        "markers": [
+          "c_3RZB9T7MW1F2H9137V0YRHDGH6"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 2,
+        "text": "The estimate excludes civilian victims in the Afar and Amhara regions and does not include battlefield deaths of soldiers. [c_189Z19PTY6BNC6PEMA0F90R2SB]",
+        "markers": [
+          "c_189Z19PTY6BNC6PEMA0F90R2SB"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 3,
+        "text": "EU High Representative Josep Borrell\u2019s figure of 800,000 deaths is considered plausible. [c_140YABJW2R6XXXN8VF0HWDC2G5]",
+        "markers": [
+          "c_140YABJW2R6XXXN8VF0HWDC2G5"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 4,
+        "text": "No single exact number is provided; the estimates are ranges and averages.",
+        "markers": [],
+        "class": "uncited"
+      }
+    ],
+    "appended": [],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": {
+    "conclusion": null,
+    "cited": 3,
+    "uncited": 1,
+    "conflict_sentences": 0,
+    "sentences": 4,
+    "corroboration": {},
+    "single_source": [],
+    "corroborated": [],
+    "conflicted": [],
+    "unresolved": [],
+    "period_flags": [],
+    "quantity_flags": [],
+    "numeric_violations": [],
+    "numeric_repairs": [],
+    "numeric_stripped": [],
+    "numeric_checked": 4,
+    "period_repairs": [],
+    "period_repair_attempted": false,
+    "appended": []
+  },
+  "fidelity": {
+    "checked_sentences": 3,
+    "checked_numerals": 4,
+    "violations": [],
+    "repairs": [],
+    "stripped": [],
+    "repair_attempted": false
+  },
+  "breadth": {
+    "status": "not_needed",
+    "queries": [],
+    "fetched": 0,
+    "new_claims": 0,
+    "skipped_reason": "",
+    "targets": [],
+    "overflow": 0,
+    "fetch_attempts": 0,
+    "fetch_overflow": 0,
+    "fetch_refused": 0,
+    "fetch_failures": 0,
+    "search_failures": 0,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 0,
+    "target_outcomes": [],
+    "query_records": []
+  },
+  "qualitative": {
+    "status": "no candidates",
+    "reason": "",
+    "candidates": 0,
+    "judged": 0,
+    "leftovers": 0,
+    "contradictions": 0,
+    "judgements": []
+  }
+}

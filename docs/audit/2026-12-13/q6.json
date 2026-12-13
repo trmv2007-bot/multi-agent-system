@@ -1,0 +1,594 @@
+{
+  "run_id": "run_01M9QY5XWRVXFP4390JY6XKDQA",
+  "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?",
+  "status": "succeeded",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "finish",
+  "started_at": "2026-12-13T14:51:15.238254Z",
+  "completed_at": "2026-12-13T14:55:34.341909Z",
+  "wall_ms": 259133,
+  "wall_s": 259.1,
+  "tokens": {
+    "prompt": 31744,
+    "completion": 5679,
+    "total": 37423
+  },
+  "counters": {
+    "model_calls": 13,
+    "retries": 1,
+    "sources_fetched": 2,
+    "sources_failed": 3,
+    "sources_reused": 0,
+    "claims_requested": 8,
+    "claims_extracted": 8,
+    "claims_reused": 0,
+    "claims_rejected": 0,
+    "extract_failures": 0,
+    "extractions_reused": 0,
+    "extractions_retried": 1,
+    "fetch_refusals": 0,
+    "sources_analysed": 2,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 8,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 0
+    },
+    "signatures": 1,
+    "unsigned_claims": 7,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 0,
+    "qualitative_judged": 0,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0,
+    "ambiguity_failures": 0
+  },
+  "degraded_causes": [],
+  "model_calls": [
+    {
+      "role": "write",
+      "outcome": "ok",
+      "attempts": 2,
+      "last_kind": "timeout",
+      "links": [
+        {
+          "provider": "gateway",
+          "model": "pooled-model",
+          "kind": "timeout",
+          "attempts": 2,
+          "retried": true,
+          "skipped": false,
+          "served": true,
+          "reason": "gateway did not answer within 90.0s"
+        }
+      ]
+    }
+  ],
+  "plan_path": "planned",
+  "queries": [
+    "moderate alcohol consumption cardiovascular disease risk",
+    "alcohol and heart disease meta-analysis",
+    "moderate drinking CVD protective effect study"
+  ],
+  "search": {
+    "queries": [
+      {
+        "query": "moderate alcohol consumption cardiovascular disease risk",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2304
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      },
+      {
+        "query": "alcohol and heart disease meta-analysis",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1488
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      },
+      {
+        "query": "moderate drinking CVD protective effect study",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2165
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": []
+      },
+      {
+        "query": "ecological studies suggested wine more effective reducing",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1875
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": []
+      },
+      {
+        "query": "ecological studies suggested wine more effective disputed",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1917
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": []
+      }
+    ],
+    "providers": [
+      {
+        "provider": "duckduckgo-html",
+        "attempts": 5,
+        "served": 5,
+        "empty": 0,
+        "failures": 0
+      }
+    ],
+    "deferred": [],
+    "attempts": 5,
+    "rotations": 0,
+    "retries": 0,
+    "shaped_retries": 2,
+    "served": 5,
+    "no_results": 0,
+    "unavailable": 0
+  },
+  "notes": [
+    "plan: the planner returned 3 queries: 'moderate alcohol consumption cardiovascular disease risk', 'alcohol and heart disease meta-analysis', 'moderate drinking CVD protective effect study'",
+    "gather: https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/ was not usable (a browser challenge page, not the document)",
+    "gather: https://pmc.ncbi.nlm.nih.gov/articles/PMC5440363/ was not usable (a browser challenge page, not the document)",
+    "gather: https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/ was not usable (a browser challenge page, not the document)",
+    "breadth: 2 shaped from the claim's own words",
+    "breadth: widened the search: 1 page, 4 new claims",
+    "breadth: stopped early (ceiling)"
+  ],
+  "fresh": false,
+  "source_events": [],
+  "sources": {
+    "s_01M9QY6BTD3GNCTTVTV6H133BH": {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/",
+      "final_url": "",
+      "status": 200,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "a browser challenge page, not the document"
+    },
+    "s_01M9QY6DEK3DZKDTE0GCXPYXZK": {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5440363/",
+      "final_url": "",
+      "status": 200,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "a browser challenge page, not the document"
+    },
+    "s_01M9QY6F0N0EGSAJYVSWP2XS3F": {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2350477/",
+      "final_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2350477/",
+      "status": 200,
+      "sha256": "1e1de76f29913c6ca1f554b66ba13e85bb7bc130843cbc77216b5666bbe500ce",
+      "chars": 15234,
+      "analysis": "analysed",
+      "analysis_claims": 4,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9QY6GP2DW13EMGD0QZGS2C8": {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/",
+      "final_url": "",
+      "status": 200,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "a browser challenge page, not the document"
+    },
+    "s_01M9QY88N7F7JQE9G5FPF8S37W": {
+      "url": "https://www.mdpi.com/2071-1050/16/13/5613",
+      "final_url": "https://www.mdpi.com/2071-1050/16/13/5613",
+      "status": 200,
+      "sha256": "6109b1c556be6d3684e50ddfb52e1a553ef89e048bc3107763d222a0085f7be2",
+      "chars": 80195,
+      "analysis": "analysed",
+      "analysis_claims": 4,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    }
+  },
+  "claims": [
+    {
+      "claim_id": "c_0DNNQY9PE0AV4J1G8PY0DTW5BH",
+      "source_id": "s_01M9QY6F0N0EGSAJYVSWP2XS3F",
+      "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2350477/",
+      "source_sha256": "1e1de76f29913c6ca1f554b66ba13e85bb7bc130843cbc77216b5666bbe500ce",
+      "text": "Most ecological studies suggested that wine was more effective in reducing risk of mortality from heart disease than beer or spirits.",
+      "quote": "Most ecological studies suggested that wine was more effective in reducing risk of mortality from heart disease than beer or spirits.",
+      "quote_offset": 1871,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:51:34.506410Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source's Results section states the claim verbatim, asserting that most ecological studies suggested wine was more effective than beer or spirits in reducing heart disease mortality, so entity, scope and measure all match.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Most ecological studies suggested that wine was more effective in reducing risk of mortality from heart disease than beer or spirits.",
+        "evidence_offset": 1871
+      },
+      "quote_context": " that of ethanol.\" in volume 313 on page 365.\n\nSee letter \"Alcohol consumption and risk of coronary heart disease. Association cannot be assumed to be causal.\" in volume 313 on page 365.\n\nAbstract\n\nOBJECTIVES: To review the effect of specific types of alcoholic drink on coronary risk. DESIGN: Systematic review of ecological, case-control, and cohort studies in which specific associations were available for consumption of beer, wine, and spirits and risk of coronary heart disease. SUBJECTS: 12 ecological, three case-control, and 10 separate prospective cohort studies. MAIN OUTCOME MEASURES: Alcohol consumption and relative risk of morbidity and mortality from coronary heart disease. RESULTS: Most ecological studies suggested that wine was more effective in reducing risk of mortality from heart disease than beer or spirits. Taken together, the three case-control studies did not suggest that one type of drink was more cardioprotective than the others. Of the 10 prospective cohort studies, four found a significant inverse association between risk of heart disease and moderate wine drinking, four found an association for beer, and four for spirits. CONCLUSIONS: Results from observational studies, where alcohol consumption can be linked directly to an individual's risk of coronary heart disease, provide strong evidence that all alcoholic drinks are linked with lower risk. Thus, a sub"
+    },
+    {
+      "claim_id": "c_7XSCQBD814YQ31VJXG2ZFYNG2Y",
+      "source_id": "s_01M9QY6F0N0EGSAJYVSWP2XS3F",
+      "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2350477/",
+      "source_sha256": "1e1de76f29913c6ca1f554b66ba13e85bb7bc130843cbc77216b5666bbe500ce",
+      "text": "Taken together, the three case-control studies did not suggest that one type of drink was more cardioprotective than the others.",
+      "quote": "Taken together, the three case-control studies did not suggest that one type of drink was more cardioprotective than the others.",
+      "quote_offset": 2005,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:51:34.506410Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source directly states the claim in its Results section, with the same comparison and scope: the three case-control studies did not suggest one drink was more cardioprotective than the others.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Taken together, the three case-control studies did not suggest that one type of drink was more cardioprotective than the others.",
+        "evidence_offset": 2005
+      },
+      "quote_context": "be assumed to be causal.\" in volume 313 on page 365.\n\nAbstract\n\nOBJECTIVES: To review the effect of specific types of alcoholic drink on coronary risk. DESIGN: Systematic review of ecological, case-control, and cohort studies in which specific associations were available for consumption of beer, wine, and spirits and risk of coronary heart disease. SUBJECTS: 12 ecological, three case-control, and 10 separate prospective cohort studies. MAIN OUTCOME MEASURES: Alcohol consumption and relative risk of morbidity and mortality from coronary heart disease. RESULTS: Most ecological studies suggested that wine was more effective in reducing risk of mortality from heart disease than beer or spirits. Taken together, the three case-control studies did not suggest that one type of drink was more cardioprotective than the others. Of the 10 prospective cohort studies, four found a significant inverse association between risk of heart disease and moderate wine drinking, four found an association for beer, and four for spirits. CONCLUSIONS: Results from observational studies, where alcohol consumption can be linked directly to an individual's risk of coronary heart disease, provide strong evidence that all alcoholic drinks are linked with lower risk. Thus, a substantial portion of the benefit is from alcohol rather than other components of each type of drink.\n\nFull text\n\nPDF\n\nSelected Referenc"
+    },
+    {
+      "claim_id": "c_5Q96K569TZEZWF74WAFH3WKPR2",
+      "source_id": "s_01M9QY6F0N0EGSAJYVSWP2XS3F",
+      "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2350477/",
+      "source_sha256": "1e1de76f29913c6ca1f554b66ba13e85bb7bc130843cbc77216b5666bbe500ce",
+      "text": "Of the 10 prospective cohort studies, four found a significant inverse association between risk of heart disease and moderate wine drinking, four found an association for beer, and four for spirits.",
+      "quote": "Of the 10 prospective cohort studies, four found a significant inverse association between risk of heart disease and moderate wine drinking, four found an association for beer, and four for spirits.",
+      "quote_offset": 2134,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:51:34.506410Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source directly states the claim's figures for the 10 prospective cohort studies: four for wine, four for beer, and four for spirits.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Of the 10 prospective cohort studies, four found a significant inverse association between risk of heart disease and moderate wine drinking, four found an association for beer, and four for spirits.",
+        "evidence_offset": 2134
+      },
+      "quote_context": "rink on coronary risk. DESIGN: Systematic review of ecological, case-control, and cohort studies in which specific associations were available for consumption of beer, wine, and spirits and risk of coronary heart disease. SUBJECTS: 12 ecological, three case-control, and 10 separate prospective cohort studies. MAIN OUTCOME MEASURES: Alcohol consumption and relative risk of morbidity and mortality from coronary heart disease. RESULTS: Most ecological studies suggested that wine was more effective in reducing risk of mortality from heart disease than beer or spirits. Taken together, the three case-control studies did not suggest that one type of drink was more cardioprotective than the others. Of the 10 prospective cohort studies, four found a significant inverse association between risk of heart disease and moderate wine drinking, four found an association for beer, and four for spirits. CONCLUSIONS: Results from observational studies, where alcohol consumption can be linked directly to an individual's risk of coronary heart disease, provide strong evidence that all alcoholic drinks are linked with lower risk. Thus, a substantial portion of the benefit is from alcohol rather than other components of each type of drink.\n\nFull text\n\nPDF\n\nSelected References\n\nThese references are in PubMed. This may not be the complete list of references from this article.\n\nArtaud-Wild S. M., Connor"
+    },
+    {
+      "claim_id": "c_55SJ5D6YQJ80CZXVZVBHNEEBKY",
+      "source_id": "s_01M9QY6F0N0EGSAJYVSWP2XS3F",
+      "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2350477/",
+      "source_sha256": "1e1de76f29913c6ca1f554b66ba13e85bb7bc130843cbc77216b5666bbe500ce",
+      "text": "Results from observational studies provide strong evidence that all alcoholic drinks are linked with lower risk of coronary heart disease.",
+      "quote": "Results from observational studies, where alcohol consumption can be linked directly to an individual's risk of coronary heart disease, provide strong evidence that all alcoholic drinks are linked with lower risk.",
+      "quote_offset": 2346,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:51:34.506410Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source's CONCLUSIONS sentence asserts exactly the claim: observational studies provide strong evidence that all alcoholic drinks are linked with lower risk, and the surrounding context (review of alcohol consumption and coronary heart disease risk) fixes the outcome as coronary heart disease.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Results from observational studies, where alcohol consumption can be linked directly to an individual's risk of coronary heart disease, provide strong evidence that all alcoholic drinks are linked with lower risk.",
+        "evidence_offset": 2346
+      },
+      "quote_context": " disease. SUBJECTS: 12 ecological, three case-control, and 10 separate prospective cohort studies. MAIN OUTCOME MEASURES: Alcohol consumption and relative risk of morbidity and mortality from coronary heart disease. RESULTS: Most ecological studies suggested that wine was more effective in reducing risk of mortality from heart disease than beer or spirits. Taken together, the three case-control studies did not suggest that one type of drink was more cardioprotective than the others. Of the 10 prospective cohort studies, four found a significant inverse association between risk of heart disease and moderate wine drinking, four found an association for beer, and four for spirits. CONCLUSIONS: Results from observational studies, where alcohol consumption can be linked directly to an individual's risk of coronary heart disease, provide strong evidence that all alcoholic drinks are linked with lower risk. Thus, a substantial portion of the benefit is from alcohol rather than other components of each type of drink.\n\nFull text\n\nPDF\n\nSelected References\n\nThese references are in PubMed. This may not be the complete list of references from this article.\n\nArtaud-Wild S. M., Connor S. L., Sexton G., Connor W. E. Differences in coronary mortality can be explained by differences in cholesterol and saturated fat intakes in 40 countries but not in France and Finland. A paradox. Circulation. 19"
+    },
+    {
+      "claim_id": "c_41EHYWQTKG877TV6CFYRANDJRA",
+      "source_id": "s_01M9QY88N7F7JQE9G5FPF8S37W",
+      "source_url": "https://www.mdpi.com/2071-1050/16/13/5613",
+      "source_sha256": "6109b1c556be6d3684e50ddfb52e1a553ef89e048bc3107763d222a0085f7be2",
+      "text": "In 2022, global wine production, excluding juices and musts, is estimated at 258 million hectoliters (mhl), indicating a decrease of nearly 3 mhl (\u22121%) from 2021.",
+      "quote": "In 2022, global wine production, excluding juices and musts, is estimated at 258 million hectoliters (mhl), indicating a decrease of nearly 3 mhl (\u22121%) from 2021.",
+      "quote_offset": 2510,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:52:31.810307Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source states the claim verbatim, including the 2022 period, the 258 mhl figure, and the nearly 3 mhl (\u22121%) decrease from 2021, satisfying the quantity, date and scope checks.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "In 2022, global wine production, excluding juices and musts, is estimated at 258 million hectoliters (mhl), indicating a decrease of nearly 3 mhl (\u22121%) from 2021.",
+        "evidence_offset": 2510
+      },
+      "quote_context": "the challenges of sustainability in the wine industry is imperative for environmental preservation and the wellbeing of future generations.\n\nKeywords:\n\nsustainability; carbon footprint; environment; wine; life cycle assessment; inventory\n\n1. Introduction\n\nFull of symbolic meanings, imbued with religiosity and mysticism, wine has appeared in our literature since early times, becoming a source of legendary stories and a catalyst for myths, while also being an ancient and revered beverage throughout the centuries [1]. Furthermore, it is important to emphasize that the grape, being one of the most cultivated fruits worldwide, plays a fundamental role in the production of this iconic drink [2].\n\nIn 2022, global wine production, excluding juices and musts, is estimated at 258 million hectoliters (mhl), indicating a decrease of nearly 3 mhl (\u22121%) from 2021. This decline can be attributed to higher-than-expected harvest volumes in Europe, despite spring and summer droughts and heat waves, along with average production levels in the Southern Hemisphere. Overall, the 2022 global wine production volume remained slightly below its 20-year average for the fourth consecutive year. As of 2022, there are 85 countries worldwide that produce wine. Italy (19%), France (18%), and Spain (14%) collectively account for more than half of the world\u2019s production. Portugal ranks tenth globally in terms o"
+    },
+    {
+      "claim_id": "c_54KFCRSSDYFCDT24RKAMH2BKW0",
+      "source_id": "s_01M9QY88N7F7JQE9G5FPF8S37W",
+      "source_url": "https://www.mdpi.com/2071-1050/16/13/5613",
+      "source_sha256": "6109b1c556be6d3684e50ddfb52e1a553ef89e048bc3107763d222a0085f7be2",
+      "text": "As of 2022, there are 85 countries worldwide that produce wine.",
+      "quote": "As of 2022, there are 85 countries worldwide that produce wine.",
+      "quote_offset": 2996,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:52:31.810307Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states the same figure, date and scope: 'As of 2022, there are 85 countries worldwide that produce wine.' No negation, date, quantity, scope or entity mismatch applies.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "As of 2022, there are 85 countries worldwide that produce wine.",
+        "evidence_offset": 2996
+      },
+      "quote_context": "rage throughout the centuries [1]. Furthermore, it is important to emphasize that the grape, being one of the most cultivated fruits worldwide, plays a fundamental role in the production of this iconic drink [2].\n\nIn 2022, global wine production, excluding juices and musts, is estimated at 258 million hectoliters (mhl), indicating a decrease of nearly 3 mhl (\u22121%) from 2021. This decline can be attributed to higher-than-expected harvest volumes in Europe, despite spring and summer droughts and heat waves, along with average production levels in the Southern Hemisphere. Overall, the 2022 global wine production volume remained slightly below its 20-year average for the fourth consecutive year. As of 2022, there are 85 countries worldwide that produce wine. Italy (19%), France (18%), and Spain (14%) collectively account for more than half of the world\u2019s production. Portugal ranks tenth globally in terms of wine production volume [3].\n\nThe wine production process is increasingly aligned with the prioritization of sustainability in agriculture, driven by rising concerns about environmental issues and consumer demand for transparency regarding the environmental impact of the products they purchase [4]. Following this trend, farmers are adapting and enhancing their production methods to meet updated standards. Wine producers and vineyard owners are also actively involved in sustainable"
+    },
+    {
+      "claim_id": "c_3HTMW74D4GV04V29GC3DCHERE7",
+      "source_id": "s_01M9QY88N7F7JQE9G5FPF8S37W",
+      "source_url": "https://www.mdpi.com/2071-1050/16/13/5613",
+      "source_sha256": "6109b1c556be6d3684e50ddfb52e1a553ef89e048bc3107763d222a0085f7be2",
+      "text": "Italy (19%), France (18%), and Spain (14%) collectively account for more than half of the world's production.",
+      "quote": "Italy (19%), France (18%), and Spain (14%) collectively account for more than half of the world\u2019s production.",
+      "quote_offset": 3060,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:52:31.810307Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states the same figures and scope: Italy (19%), France (18%), and Spain (14%) collectively account for more than half of the world's wine production, matching the claim's entities, quantities and scope.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Italy (19%), France (18%), and Spain (14%) collectively account for more than half of the world\u2019s production.",
+        "evidence_offset": 3060
+      },
+      "quote_context": "to emphasize that the grape, being one of the most cultivated fruits worldwide, plays a fundamental role in the production of this iconic drink [2].\n\nIn 2022, global wine production, excluding juices and musts, is estimated at 258 million hectoliters (mhl), indicating a decrease of nearly 3 mhl (\u22121%) from 2021. This decline can be attributed to higher-than-expected harvest volumes in Europe, despite spring and summer droughts and heat waves, along with average production levels in the Southern Hemisphere. Overall, the 2022 global wine production volume remained slightly below its 20-year average for the fourth consecutive year. As of 2022, there are 85 countries worldwide that produce wine. Italy (19%), France (18%), and Spain (14%) collectively account for more than half of the world\u2019s production. Portugal ranks tenth globally in terms of wine production volume [3].\n\nThe wine production process is increasingly aligned with the prioritization of sustainability in agriculture, driven by rising concerns about environmental issues and consumer demand for transparency regarding the environmental impact of the products they purchase [4]. Following this trend, farmers are adapting and enhancing their production methods to meet updated standards. Wine producers and vineyard owners are also actively involved in sustainable initiatives driven by environmental considerations [5,6].\n\nDue "
+    },
+    {
+      "claim_id": "c_2YEX8DCN0P08RZR65EV15N6C1Y",
+      "source_id": "s_01M9QY88N7F7JQE9G5FPF8S37W",
+      "source_url": "https://www.mdpi.com/2071-1050/16/13/5613",
+      "source_sha256": "6109b1c556be6d3684e50ddfb52e1a553ef89e048bc3107763d222a0085f7be2",
+      "text": "Data collection for the review took place from February to July 2023.",
+      "quote": "Data collection for the review took place from February to July 2023.",
+      "quote_offset": 18818,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T14:52:31.810307Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states the data collection period for the review, matching the claim's dates and scope exactly (check 2: dates and periods).",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Data collection for the review took place from February to July 2023.",
+        "evidence_offset": 18818
+      },
+      "quote_context": "f them. Furthermore, we are dedicated to understanding whether, in a general sense, the circular economy is a concern addressed in the analyzed studies, seeking to identify its presence within the context of sustainability research.\n\nThe study involved gathering articles from two databases: ScienceDirect and Scopus. Searches in these databases used combinations of keywords: (\u201cLife Cycle Assessment\u201d OR LCA) AND \u201cWine\u201d; (\u201cLife Cycle Assessment\u201d OR LCA) AND \u201cInventory\u201d AND \u201cWine\u201d; (\u201cGlobal Warming Potential\u201d OR GWP) AND \u201cWine\u201d AND \u201cCarbon footprint\u201d and \u201cSustainability\u201d AND (\u201cLife Cycle Assessment\u201d OR LCA) AND \u201cWine\u201d, with the \u201cAND\u201d Boolean operator in the \u201cArticle title, Abstract, Key Terms\u201d. Data collection for the review took place from February to July 2023. As shown in Table 1, during the identification phase, a total of 691 initial items were retrieved, comprising 243 from Scopus and 448 from Science Direct.\n\nTable 1. Sources from the scientific literature and the keywords employed.\n\nAfter the exclusion of duplicate copies, there were a total of 343 items remaining. In the figure below (Figure 3), a bibliometric mapping is depicted, which aims to identify the authors who have significantly contributed to the areas of research interest, highlighting those considered the most influential or prominent within this set of publications. The use of the VOSviewer program allows for "
+    }
+  ],
+  "answer": {
+    "text": "Observational studies provide strong evidence that all alcoholic drinks are linked with lower risk of coronary heart disease [c_55SJ5D6YQJ80CZXVZVBHNEEBKY]. Ecological studies suggested wine was more effective than beer or spirits in reducing mortality from heart disease [c_0DNNQY9PE0AV4J1G8PY0DTW5BH]. Case-control studies did not indicate one type of drink was more cardioprotective [c_7XSCQBD814YQ31VJXG2ZFYNG2Y]. Prospective cohort studies found significant inverse associations for wine, beer, and spirits [c_5Q96K569TZEZWF74WAFH3WKPR2]. These observational associations do not establish a causal reduction in cardiovascular disease risk.",
+    "word_count": 76,
+    "cited_claim_ids": [
+      "c_55SJ5D6YQJ80CZXVZVBHNEEBKY",
+      "c_0DNNQY9PE0AV4J1G8PY0DTW5BH",
+      "c_7XSCQBD814YQ31VJXG2ZFYNG2Y",
+      "c_5Q96K569TZEZWF74WAFH3WKPR2"
+    ],
+    "stripped_citations": 0,
+    "attachment_stripped": [],
+    "sentences": [
+      {
+        "index": 1,
+        "text": "Observational studies provide strong evidence that all alcoholic drinks are linked with lower risk of coronary heart disease [c_55SJ5D6YQJ80CZXVZVBHNEEBKY].",
+        "markers": [
+          "c_55SJ5D6YQJ80CZXVZVBHNEEBKY"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 2,
+        "text": "Ecological studies suggested wine was more effective than beer or spirits in reducing mortality from heart disease [c_0DNNQY9PE0AV4J1G8PY0DTW5BH].",
+        "markers": [
+          "c_0DNNQY9PE0AV4J1G8PY0DTW5BH"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 3,
+        "text": "Case-control studies did not indicate one type of drink was more cardioprotective [c_7XSCQBD814YQ31VJXG2ZFYNG2Y].",
+        "markers": [
+          "c_7XSCQBD814YQ31VJXG2ZFYNG2Y"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 4,
+        "text": "Prospective cohort studies found significant inverse associations for wine, beer, and spirits [c_5Q96K569TZEZWF74WAFH3WKPR2].",
+        "markers": [
+          "c_5Q96K569TZEZWF74WAFH3WKPR2"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 5,
+        "text": "These observational associations do not establish a causal reduction in cardiovascular disease risk.",
+        "markers": [],
+        "class": "uncited"
+      }
+    ],
+    "appended": [],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": {
+    "conclusion": null,
+    "cited": 4,
+    "uncited": 1,
+    "conflict_sentences": 0,
+    "sentences": 5,
+    "corroboration": {
+      "c_41EHYWQTKG877TV6CFYRANDJRA": "single_source"
+    },
+    "single_source": [],
+    "corroborated": [],
+    "conflicted": [],
+    "unresolved": [],
+    "period_flags": [],
+    "quantity_flags": [],
+    "numeric_violations": [],
+    "numeric_repairs": [],
+    "numeric_stripped": [],
+    "numeric_checked": 0,
+    "period_repairs": [],
+    "period_repair_attempted": false,
+    "appended": []
+  },
+  "fidelity": {
+    "checked_sentences": 4,
+    "checked_numerals": 0,
+    "violations": [],
+    "repairs": [],
+    "stripped": [],
+    "repair_attempted": false
+  },
+  "breadth": {
+    "status": "widened",
+    "queries": [
+      "ecological studies suggested wine more effective reducing",
+      "ecological studies suggested wine more effective disputed"
+    ],
+    "fetched": 1,
+    "new_claims": 4,
+    "skipped_reason": "ceiling",
+    "targets": [
+      "c_0DNNQY9PE0AV4J1G8PY0DTW5BH"
+    ],
+    "overflow": 0,
+    "fetch_attempts": 1,
+    "fetch_overflow": 0,
+    "fetch_refused": 0,
+    "fetch_failures": 0,
+    "search_failures": 0,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 0,
+    "target_outcomes": [
+      {
+        "claim_id": "c_0DNNQY9PE0AV4J1G8PY0DTW5BH",
+        "reason": "strong_single_source",
+        "outcome": "no_new_sources",
+        "corroborating": [],
+        "sources": 1
+      }
+    ],
+    "query_records": [
+      {
+        "claim_id": "c_0DNNQY9PE0AV4J1G8PY0DTW5BH",
+        "query": "ecological studies suggested wine more effective reducing",
+        "kind": "base",
+        "asked": "ecological studies suggested that wine more effective in reducing risk of mortality from heart disease than beer or spirits",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 57
+      },
+      {
+        "claim_id": "c_0DNNQY9PE0AV4J1G8PY0DTW5BH",
+        "query": "ecological studies suggested wine more effective disputed",
+        "kind": "adversarial",
+        "asked": "ecological studies suggested that wine more effective in reducing risk of mortality from heart disease than beer or spirits disputed",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 57
+      }
+    ]
+  },
+  "qualitative": {
+    "status": "no candidates",
+    "reason": "",
+    "candidates": 0,
+    "judged": 0,
+    "leftovers": 0,
+    "contradictions": 0,
+    "judgements": []
+  }
+}
