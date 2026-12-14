@@ -30,6 +30,10 @@
       <h2 class="runs__title">Runs</h2>
       <button class="runs__new" id="new-run" type="button">New question</button>
     </div>
+    <div class="runs__group" id="saved-group" hidden>
+      <h3 class="runs__subtitle">Saved</h3>
+      <ol class="runs__list" id="saved-list"></ol>
+    </div>
     <div class="runs__group" id="runs-group">
       <h3 class="runs__subtitle">Research</h3>
       <ol class="runs__list" id="runs-list"></ol>
@@ -130,6 +134,7 @@
       <h2 class="visually-hidden" id="answer-heading">Answer</h2>
       <div class="answer__body" id="answer-body"></div>
       <p class="answer__meta" id="answer-meta"></p>
+      <div class="answer__actions" id="answer-actions" hidden></div>
     </section>
 
     <section class="state" id="state" hidden aria-live="polite"></section>

@@ -80,10 +80,12 @@ from mas.runtime.build import (
     resolve_workspace_file,
 )
 from mas.runtime.computer import COMPUTER_MODE, computer_graph
-from mas.runtime.engine import Graph, RunFailed, RunStore
+from mas.runtime.engine import Graph, RunFailed, RunStore, SavedRun
 from mas.runtime.engine import RunNotFoundError as StateNotFoundError
+from mas.runtime.export import ExportDocument, ExportError, document_for
 from mas.runtime.inheritance import FollowUpError, resolve_follow_up
 from mas.runtime.research import DEFAULT_MAX_SOURCES, research_graph
+from mas.runtime.saved import SavedAnswerError, save_run, unsave_run
 from mas.runtime.state import TERMINAL_STATUSES, RunState, SourceRef, now_ts
 from mas.settings import Settings
 from mas.supervisor import HealthReport, Supervisor
@@ -187,6 +189,12 @@ class RunSummary(BaseModel):
     """The run this one follows up on, empty on every other run (phase 32)."""
     follow_up: dict[str, Any] = Field(default_factory=dict)
     """What the follow-up inherited and refused, with its one-line summary."""
+    saved: bool = False
+    """True when this answer has been named (phase 33); metadata only."""
+    saved_title: str = ""
+    """The name the person gave it, empty on a run that was never saved."""
+    saved_at: str = ""
+    """When it was first named, so a saved list can order by keeping."""
 
 
 def _follow_up_summary(state: RunState) -> dict[str, Any]:
@@ -831,7 +839,14 @@ class RunManager:
         except StateNotFoundError as exc:
             raise UnknownRunError(run_id) from exc
 
-    def summary(self, state: RunState) -> RunSummary:
+    def summary(self, state: RunState, *, saved: SavedRun | None = None) -> RunSummary:
+        """One row about a run. Pure: every lookup it needs is passed in.
+
+        The saved name is an argument rather than a store read inside, so a
+        caller that holds a state and no running manager (a test, a report) can
+        still ask for a summary, and a listing can fetch the saved rows once
+        instead of once per run.
+        """
         records = self._ledger_records(state.run_id)
         counts = _count_verdicts(records)
         end = state.updated_at if state.status in TERMINAL_STATUSES else now_ts()
@@ -868,16 +883,66 @@ class RunManager:
             outcome=state.outcome or state.status,
             follow_up_of=state.follow_up_of,
             follow_up=_follow_up_summary(state),
+            saved=saved is not None,
+            saved_title=saved.title if saved is not None else "",
+            saved_at=saved.saved_at if saved is not None else "",
         )
 
     def list_runs(self, limit: int = 50) -> list[RunSummary]:
         summaries: list[RunSummary] = []
+        saved = self.store.saved_map()
         for row in self.store.list_runs(limit):
             try:
-                summaries.append(self.summary(self.store.load_state(row.run_id)))
+                summaries.append(
+                    self.summary(self.store.load_state(row.run_id), saved=saved.get(row.run_id))
+                )
             except StateNotFoundError:  # pragma: no cover - a row without a state
                 continue
         return summaries
+
+    # -- saved answers (phase 33) ------------------------------------------
+
+    def save(self, run_id: str, title: str = "") -> dict[str, Any]:
+        """Name one finished answer. The run and its ledger are not written."""
+        if self.store.run_row(run_id) is None:
+            raise UnknownRunError(run_id)
+        try:
+            saved = save_run(self.store, run_id, title=title)
+        except SavedAnswerError as exc:
+            raise ApiError(str(exc), kind="invalid_request", status_code=422) from exc
+        return {
+            "run_id": saved.run_id,
+            "saved": True,
+            "title": saved.title,
+            "saved_at": saved.saved_at,
+        }
+
+    def unsave(self, run_id: str) -> dict[str, Any]:
+        """Forget a name; the answer and its evidence stay where they are."""
+        if self.store.run_row(run_id) is None:
+            raise UnknownRunError(run_id)
+        cleared = unsave_run(self.store, run_id)
+        return {"run_id": run_id, "saved": False, "cleared": cleared}
+
+    def saved(self) -> dict[str, Any]:
+        """Every saved answer, newest save first, as the same row ``GET /runs`` serves."""
+        summaries: list[RunSummary] = []
+        for named in self.store.saved_rows():
+            try:
+                state = self.store.load_state(named.run_id)
+            except StateNotFoundError:  # pragma: no cover - a row without a state
+                continue
+            summaries.append(self.summary(state, saved=named))
+        return {"saved": [_json(summary) for summary in summaries], "count": len(summaries)}
+
+    def export_document(self, run_id: str) -> ExportDocument:
+        """One answer as one self-contained HTML file (phase 33)."""
+        if self.store.run_row(run_id) is None:
+            raise UnknownRunError(run_id)
+        try:
+            return document_for(self.store, self._ledger(run_id), run_id)
+        except ExportError as exc:
+            raise ApiError(str(exc), kind="invalid_request", status_code=422) from exc
 
     def sources(self, run_id: str) -> dict[str, Any]:
         """Every source the run tried, with its capture and analysis state.
@@ -938,7 +1003,7 @@ class RunManager:
         return {
             "run_id": state.run_id,
             "state": state.model_dump(mode="json"),
-            "summary": _json(self.summary(state)),
+            "summary": _json(self.summary(state, saved=self.store.saved_row(run_id))),
             "conflicts": self.conflicts(run_id)["conflicts"],
             "completeness": _completeness_summary(state),
         }
