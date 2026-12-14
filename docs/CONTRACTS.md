@@ -1526,6 +1526,83 @@ it is listed in `GET /runs` with `follow_up_of` on its summary. The dashboard
 groups a child under its parent in the runs rail and renders the parent's
 answer above the child's, each with its own citations and status.
 
+## 13n. Saved answers and the one-file export (phase 33, additive)
+
+An answer can be **named** and **handed to someone**. Both are additions around
+the existing run: saving writes metadata and never touches the run's state, its
+ledger or its trace, and the export reads only that state and that ledger.
+
+**Saving is one row.** `mas save <run_id> --title "..."` and
+`POST /runs/{run_id}/save` (body `{"title": "..."}`, optional) write one row in
+the run index's own `saved` table: `run_id`, `title`, `saved_at`. Nothing else
+is written. `mas save` refuses to name what it cannot name, in one sentence: an
+unknown run, a `build`/`computer` run (there is no answer to name), and a run
+that is still `queued`/`running` (its answer may still change). Without a title
+the question becomes the name, collapsed to one line and cut at a word boundary
+at 80 characters; an explicit title is kept as given up to 200 characters, and
+a longer one is refused rather than silently cut. Re-saving renames the answer
+and keeps the original `saved_at`, so a rename does not reorder a list.
+`DELETE /runs/{run_id}/save` and un-starring forget the name; the answer, its
+evidence and its ledger stay exactly as they were.
+
+**The evidence stays because the ledger cites it.** `mas cache prune` deletes
+only an object no claim in any run's ledger cites. Saving adds no second
+protection: a saved answer's cited captures survive a short cutoff because the
+claims that cite them are in the ledger, and un-saving cannot expose them.
+`tests_v2/test_saved_answers.py` proves both halves on a real ledger directory:
+a saved run's forty-day-old cited capture is `kept_referenced` and the run's
+ledger bytes are unchanged, while an uncited capture of the same age is deleted.
+
+**The list.** `mas saved` prints `TITLE`, `RUN`, `STATUS`, `SAVED` (the UTC
+date), `WORDS`, newest save first. `STATUS` is the run's status with `(partial)`
+and `(degraded)` when they apply; the causes stay where the run is opened.
+`GET /saved` serves the same population in the `GET /runs` row shape, and every
+`GET /runs`/`GET /runs/{id}` summary carries `saved`, `saved_title`, `saved_at`.
+Both read the same table after a restart, because it is in the index every
+process opens.
+
+**The export.** `mas export <run_id> --out answer.html`,
+`GET /runs/{run_id}/export.html` (an attachment) and the dashboard's *Export
+this answer* link produce byte-identical documents. One HTML file, built from
+the run's state and its ledger only:
+
+* the saved title (or the question) as the document's name, the question, the
+  status line, the run id, when it was asked and finished, the answer's word and
+  citation counts, and when the export was made;
+* the answer with every `[c_...]` marker replaced by a number assigned by first
+  appearance (the same claim keeps one number everywhere), each number linking
+  to the claim below;
+* the lines code appended to the answer (single-source, period, figure and
+  one-sided lines) as notes, never as citations;
+* one card per cited claim: its text, its latest verdict and reason, the
+  validator's model, version and method, the claim's exact quote and its
+  offset, the validator's quote when it differs, and the source's title,
+  address, capture date and `sha256` (plus its size, and whether the capture was
+  reused or inherited);
+* a disclosure section: every `degraded_cause`, every period, figure and
+  temporal flag, every citation stripped by a failed repair, every unresolved
+  disagreement, the contested question's one-sided sentence, and the count of
+  uncited sentences;
+* one entry per distinct capture, the verdict glossary, and a closing note
+  saying the page itself is not embedded: the `sha256` identifies the evidence
+  rather than reproducing it.
+
+The file is inert by construction: one inline `<style>`, no `<script>`, no
+`<link>`, no `src`, no font, no image, and a CSP meta of `default-src 'none';
+style-src 'unsafe-inline'` so a later edit that added a resource would be
+blocked as well as caught by the tests. Every dynamic value is escaped in its
+own context. The fields are an allowlist, not a dump of the run, so there is no
+path, host name or credential in the output; `tests_v2/test_saved_answers.py`
+scans a produced file for a key shape, `C:\Users`, `/home/` and `Bearer`.
+
+**Refusals.** A run still writing is refused (`... is still running; an answer
+can be exported once it is finished`), a run with no answer (a build, or a run
+that never reached the writer) is refused, and an answer whose marker names a
+claim its ledger does not hold refuses the whole export rather than printing a
+citation that opens nothing. The CLI prints the one sentence and exits 1; the API
+answers 422 `invalid_request`; an unknown run is 404 `not_found`.
+
+
 ## 14. The explicit runtime: nodes, state, resume, cancel, replay
 
 Phase 3 replaced the graph framework with a list of nodes and one persisted
@@ -1697,6 +1774,10 @@ a body.
 | GET | `/runs/{run_id}/files/{path}` | one UTF-8 text file, at most 1 MB, path traversal refused (400) |
 | GET | `/runs/{run_id}/artifacts/page.html` | the built page with a `Content-Security-Policy` header and `nosniff`, for a sandboxed iframe and a download |
 | GET | `/runs/{run_id}/actions` | the computer action audit: requested/completed pairs, captures, budget and stop reason |
+| GET | `/saved` | saved answers, newest save first, in the `GET /runs` row shape |
+| POST | `/runs/{run_id}/save` | `{title?}` -> `{run_id, saved, title, saved_at}`; metadata only |
+| DELETE | `/runs/{run_id}/save` | `{run_id, saved: false, cleared}`; the answer is untouched |
+| GET | `/runs/{run_id}/export.html` | one answer as one self-contained HTML attachment |
 | GET | `/runs/{run_id}/captures/{name}` | one PNG the run captured, served by name after the trace proves the name |
 | POST | `/voice/transcribe` | multipart audio -> `{text, chars, filename}`; 501 `voice_unavailable` without the extra |
 | POST | `/voice/speak` | `{text}` -> `audio/wav`; 501 `voice_unavailable` without the extra |
@@ -1725,6 +1806,14 @@ time, never the run's.
 `follow_up`, the report's counts plus its one-line `line`. Selecting the child
 is an ordinary `GET /runs/{id}`: no endpoint is follow-up-specific, and the
 dashboard loads the parent with that same route.
+
+**A saved answer is visible on the wire (phase 33).** Every run summary carries
+`saved`, `saved_title` and `saved_at`; `GET /saved` returns the same rows for
+the saved answers newest first, from the index's `saved` table rather than from
+the recent-runs window, so a link to an old saved answer still resolves.
+`GET /runs/{id}/export.html` serves the file as `text/html` with
+`Content-Disposition: attachment`, `Cache-Control: no-store` and the same CSP the
+document carries in its own meta.
 
 **Local-first.** The server binds `127.0.0.1:8766` by default. A non-loopback
 host requires `MAS_API_TOKEN` and then a bearer token on every route except
@@ -1781,6 +1870,18 @@ level deeper so the whole chain stays visible. Both the banner and the parent
 block are hidden by their `hidden` attribute, so an ordinary run shows neither.
 This is the existing run view, not a chat: one finished run at a time, and the
 pair is the two runs' recorded answers.
+
+**A saved answer has a star and a file (phase 33).** Under a finished research
+run's answer, a star names it (`window.prompt` with the question as the default,
+so nothing is unnamed by accident) and a link downloads the export. A saved
+answer's row in the rail shows the name it was given under the question it
+answered, and the rail separates saved answers into their own *Saved* group fed
+by `GET /saved` rather than by the thirty recent runs, so an old saved answer
+stays reachable. A whole follow-up chain moves with the answer it stands on, so
+a child is never separated from its parent by a rail heading. The page opens
+any run id in the URL even when that run is not in the rail, which is what makes
+a saved answer a link. Un-starring says the name was removed and leaves the
+answer on screen.
 
 **A reused capture says when it was captured.** A source the run did not fetch
 is rendered as `reused, captured 2 days ago` in the panel's Source section (a

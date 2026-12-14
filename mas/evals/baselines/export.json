@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "suite": "export",
+  "generated_at": "2026-12-14T15:56:52.843828Z",
+  "cases": {
+    "export.cites_every_quote_and_source": {
+      "status": "pass",
+      "checks": {
+        "run_succeeded": "pass",
+        "two_claims_cited": "pass",
+        "one_marker_per_cited_claim": "pass",
+        "every_cited_quote_is_in_the_file": "pass",
+        "every_source_address_is_in_the_file": "pass",
+        "every_capture_hash_is_in_the_file": "pass",
+        "starts_as_a_document": "pass",
+        "no_script": "pass",
+        "no_link": "pass",
+        "no_remote_resource": "pass",
+        "no_local_path": "pass",
+        "the_title_is_the_given_name": "pass",
+        "a_page_not_a_fragment": "pass"
+      }
+    },
+    "export.carries_the_runs_disclosures": {
+      "status": "pass",
+      "checks": {
+        "run_succeeded": "pass",
+        "the_status_line_names_the_degradation": "pass",
+        "the_cause_is_in_the_file": "pass",
+        "the_cause_detail_is_in_the_file": "pass",
+        "the_one_sided_sentence_is_in_the_file": "pass",
+        "it_is_labelled_one_sided": "pass",
+        "the_evidence_is_still_there": "pass",
+        "no_script": "pass"
+      }
+    }
+  }
+}

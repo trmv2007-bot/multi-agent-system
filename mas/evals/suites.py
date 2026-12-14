@@ -25,6 +25,7 @@ DESCRIPTIONS: Final[dict[str, str]] = {
     "breadth": "the bounded wider search, its caps, its honest non-outcomes",
     "cache": "a second run over the same page costs no request, and knows its age",
     "follow_up": "a follow-up reuses captures, fetches what is new, and inherits no claims",
+    "export": "one answer as one file: every cited quote, source and disclosure inside it",
     "reuse": "an extraction is paid for once, reused with provenance, and retried once",
     "runtime": "persistence, resume, cancel, failure and replay",
     "build": "build mode end to end, offline with the scripted model",

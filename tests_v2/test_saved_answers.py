@@ -138,13 +138,9 @@ def _answer_run(  # noqa: PLR0913 - the fixture's knobs, one per fact it sets
                 evidence_quote=quote,
             )
         )
-    sentences = [
-        "Acme reported revenue of 4.2 billion dollars in fiscal 2021. " f"[{pairs[0][0]}]"
-    ]
+    sentences = [f"Acme reported revenue of 4.2 billion dollars in fiscal 2021. [{pairs[0][0]}]"]
     if second:
-        sentences.append(
-            "Its cloud business grew faster than hardware that year. " f"[{pairs[1][0]}]"
-        )
+        sentences.append(f"Its cloud business grew faster than hardware that year. [{pairs[1][0]}]")
     text = " ".join(sentences)
     answer = Answer(
         text=text,
@@ -514,7 +510,6 @@ def test_export_refuses_a_run_with_no_answer(runtime_dirs: Path) -> None:
         with pytest.raises(ExportError) as caught:
             document_for(store, LedgerStore(runtime_dirs / "ledger", BUILD), BUILD)
     assert "has no answer to export" in str(caught.value)
-
 
 
 def test_export_command_writes_the_file_and_names_its_size(

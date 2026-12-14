@@ -236,9 +236,7 @@ def _parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one subcommand per 
         help="the name to file it under (default: the question)",
     )
 
-    saved_parser = subparsers.add_parser(
-        "saved", help="list saved answers, newest save first"
-    )
+    saved_parser = subparsers.add_parser("saved", help="list saved answers, newest save first")
     saved_parser.add_argument("--limit", type=int, default=20)
 
     export_parser = subparsers.add_parser(

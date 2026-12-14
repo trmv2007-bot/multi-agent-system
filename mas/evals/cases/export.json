@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "suite": "export",
+  "cases": [
+    {
+      "id": "export.cites_every_quote_and_source",
+      "suite": "export",
+      "premise": "A scripted research run answers Acme's 2021 revenue question from two captured pages. Its export must number the answer's markers one for one, and carry each cited claim's exact quote, its source's address and the capture's sha256 inside one document with no script, no link and nothing to fetch.",
+      "input": {
+        "runner": "mas.evals.export:run_export",
+        "scenario": "evidence"
+      },
+      "checks": [
+        {"id": "run_succeeded", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {"id": "two_claims_cited", "predicate": "equals", "path": "cited", "expected": 2},
+        {"id": "one_marker_per_cited_claim", "predicate": "equals", "path": "markers", "expected": 2},
+        {"id": "every_cited_quote_is_in_the_file", "predicate": "equals", "path": "carries_quotes", "expected": true},
+        {"id": "every_source_address_is_in_the_file", "predicate": "equals", "path": "carries_urls", "expected": true},
+        {"id": "every_capture_hash_is_in_the_file", "predicate": "equals", "path": "carries_sha", "expected": true},
+        {"id": "starts_as_a_document", "predicate": "equals", "path": "has_doctype", "expected": true},
+        {"id": "no_script", "predicate": "equals", "path": "no_script", "expected": true},
+        {"id": "no_link", "predicate": "equals", "path": "no_link", "expected": true},
+        {"id": "no_remote_resource", "predicate": "equals", "path": "no_src", "expected": true},
+        {"id": "no_local_path", "predicate": "equals", "path": "no_local_path", "expected": true},
+        {"id": "the_title_is_the_given_name", "predicate": "equals", "path": "has_title", "expected": true},
+        {"id": "a_page_not_a_fragment", "predicate": "gte", "path": "size_bytes", "expected": 5000}
+      ]
+    },
+    {
+      "id": "export.carries_the_runs_disclosures",
+      "suite": "export",
+      "premise": "A finished run whose stored state records a failed search step and a one-sided question must export both: the status line names the degradation, the cause appears with its detail, and the one-sided sentence the run would have appended is in the file.",
+      "input": {
+        "runner": "mas.evals.export:run_export",
+        "scenario": "disclosures"
+      },
+      "checks": [
+        {"id": "run_succeeded", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {"id": "the_status_line_names_the_degradation", "predicate": "equals", "path": "has_status_line", "expected": true},
+        {"id": "the_cause_is_in_the_file", "predicate": "equals", "path": "has_cause", "expected": true},
+        {"id": "the_cause_detail_is_in_the_file", "predicate": "equals", "path": "has_cause_detail", "expected": true},
+        {"id": "the_one_sided_sentence_is_in_the_file", "predicate": "equals", "path": "has_one_sided", "expected": true},
+        {"id": "it_is_labelled_one_sided", "predicate": "equals", "path": "one_sided_label", "expected": true},
+        {"id": "the_evidence_is_still_there", "predicate": "equals", "path": "carries_quotes", "expected": true},
+        {"id": "no_script", "predicate": "equals", "path": "no_script", "expected": true}
+      ]
+    }
+  ]
+}

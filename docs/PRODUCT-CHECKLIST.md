@@ -43,6 +43,24 @@ folder. The parent is a real gateway answer, the children are real runs.
 | 14 | The pair survives a restart | stop the API, start it again with the same `MAS_STATE_DIR`, `GET /runs/<child>` | pass — 200, `follow_up_of` intact, the same report line, and the walk above passed again after the restart |
 | 15 | Following up on something that cannot stand refuses in one sentence | `mas run … --follow-up run_missing`; `POST /runs {"follow_up_of": "run_missing"}`; `--follow-up <running>`; `--follow-up … --fresh` | pass — missing parent: CLI exit 2 "cannot follow up: there is no run run_missing in this state directory to follow up on", API 422 `invalid_request` with the same sentence; a parent still writing: 422 "run run_01M9TJ98P5VPFXE3GX2J27BKQS is still running; a follow-up needs the captures a finished run holds" (CLI exit 2, same words); `--fresh` with `--follow-up`: exit 2 "a follow-up cannot bypass the cache: --follow-up reuses its parent's captures only while the cache policy allows it, so --fresh cannot be used" |
 
+## Saved answers and a one-file export (2026-12-14, phase 33)
+
+Run on a throwaway copy of a real `.mas` under
+`C:/Users/rishi/.capy/work/p33-live`, with the checkout's own code
+(`PYTHONPATH` to the worktree, never the editable install), and the copy's own
+`MAS_STATE_DIR` / `MAS_LEDGER_DIR` / `MAS_TRACE_DIR`. The gateway was used for
+none of it: three real runs from 2026-12-08 were already in the copy.
+
+| # | What is checked | How | 2026-12-14 |
+| --- | --- | --- | --- |
+| 16 | A finished answer is named and found again | `mas save run_01M9AN25YCFPGGAEJPWKR7P4QB --title "US EV sales in 2024, checked"`, then `mas saved` (in a second process) | pass — `saved run_01M9AN25YCFPGGAEJPWKR7P4QB as 'US EV sales in 2024, checked'`; the list printed `US EV sales in 2024, checked / run_01M9AN25YCFPGGAEJPWKR7P4QB / succeeded / 2026-12-14 / 119`, identically in the second process. A build run and an unknown run are each refused in one sentence; a run still `running` is refused with `... is still running; an answer can be saved once it is finished` |
+| 17 | One answer exports as one file, and the file opens with no network | `mas export run_01M9AN25YCFPGGAEJPWKR7P4QB --out answer.html`; open `file:///.../answer.html` in headless Chromium and count requests | pass — `wrote answer.html (17.6 KB): 'US EV sales in 2024, checked'`; 18,066 bytes; 5 citation markers, 5 claim cards, 5 quotes; headless render: **0 http(s) requests, 0 failed**, 1 request (the file itself), 0 px horizontal overflow at 390 / 768 / 1280 px; the first claim's quote is in the DOM (`Combined U.S. sales of hybrid vehicles, plug-in hybrid electric vehicles, and battery electric vehicles (BEVs) ...`), and its source block carries the sha256 |
+| 18 | The file carries no key and no local path | scan `answer.html` for the live gateway key, `C:\Users`, `/home/`, `sk-...`, `<script`, `<link`, ` src=` | pass — the key (read from `~/.capy/work/keypool.env`, never printed) appears 0 times, not even its first six characters; 0 hits for `C:\Users`, `/home/`, `sk-[A-Za-z0-9_-]{8,}`, `<script`, `<link`, ` src=`; the 7 `http(s)://` strings are the cited sources' own addresses |
+| 19 | Saving an old answer keeps its evidence; an uncited capture still goes | in the copy: age every object to 40 days, add one uncited capture, `mas cache prune --older-than 1 --yes` | pass — `deleted 1 object(s) ... kept 5 object(s) a claim in a ledger cites and 0 inside the cutoff`; all 5 cited objects still on disk and still hash to their address, the uncited capture gone, and the saved run's `ledger.jsonl` byte-identical (7,911 bytes, same sha256 before and after). `mas saved` still lists it, and a re-export after the prune still carries all 5 quotes |
+| 20 | The prune rule predates the phase | the same fixture (one cited capture, one uncited, both 40 days old) against the **base commit** `3520fa33`'s own code | pass — base prune: `deleted 1 object(s) ... kept 1 object(s) a claim in a ledger cites`; the protection is the ledger's cited set, which is why phase 33 needs no new rule and why un-saving cannot expose the evidence (proved by `tests_v2/test_saved_answers.py`) |
+| 21 | The dashboard star names an answer, the rail keeps it, the link downloads it | `python -m pytest e2e_v2/test_dashboard.py -q -k saved_answer`; and a real browser at `#<run_id>` | pass — 1/1 browser test: the URL opens the run, the star saves `Handed to Sam`, the notice says so, the star becomes *Saved*, the *Saved* rail group shows the row with its name while the ordinary Research list no longer holds it, the export link resolves to `/runs/<id>/export.html` with the quote inside, a reload from the URL shows the same saved answer, and un-starring removes the name and keeps the answer on screen |
+
+
 ## What is still unexercised by hand
 
 - A real PyAutoGUI click, the Tk cursor overlay, and a multi-monitor change.

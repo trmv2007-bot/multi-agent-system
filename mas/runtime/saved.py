@@ -56,8 +56,7 @@ def clean_title(title: str) -> str:
     words = " ".join((title or "").split())
     if len(words) > TITLE_MAX_CHARS:
         raise SavedAnswerError(
-            f"a title is one line of at most {TITLE_MAX_CHARS} characters; "
-            f"that one is {len(words)}"
+            f"a title is one line of at most {TITLE_MAX_CHARS} characters; that one is {len(words)}"
         )
     return words
 
@@ -68,9 +67,7 @@ def save_run(store: RunStore, run_id: str, *, title: str = "") -> SavedRun:
     if row is None:
         raise SavedAnswerError(f"there is no run {run_id} in this state directory to save")
     if row.mode != "research":
-        raise SavedAnswerError(
-            f"{run_id} is a {row.mode} run; only a research answer can be saved"
-        )
+        raise SavedAnswerError(f"{run_id} is a {row.mode} run; only a research answer can be saved")
     state = store.load_state(run_id)
     if state.status not in TERMINAL_STATUSES:
         raise SavedAnswerError(

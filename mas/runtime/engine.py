@@ -471,9 +471,7 @@ class RunStore:
         if not named:
             raise RunStateError("a saved answer needs a title")
         with self._lock:
-            known = self._db.execute(
-                "SELECT 1 FROM runs WHERE run_id = ?", (run_id,)
-            ).fetchone()
+            known = self._db.execute("SELECT 1 FROM runs WHERE run_id = ?", (run_id,)).fetchone()
             if known is None:
                 raise RunNotFoundError(run_id)
             row = self._db.execute(

@@ -150,14 +150,14 @@ def build_export(
     """The whole document for one answer. Pure: a state and a ledger in, HTML out."""
     answer = state.answer
     if answer is None:
-        raise ExportError(
-            f"run {state.run_id} has no answer to export (status {state.status})"
-        )
+        raise ExportError(f"run {state.run_id} has no answer to export (status {state.status})")
     text, notes = _answer_parts(answer.text, answer.appended)
     by_id = {record.claim.claim_id: record for record in records}
     numbers = _citation_numbers(text, by_id, run_id=state.run_id)
     cited = [
-        _Citation(number=number, record=by_id[claim_id], source=_source_of(state, by_id[claim_id].claim))
+        _Citation(
+            number=number, record=by_id[claim_id], source=_source_of(state, by_id[claim_id].claim)
+        )
         for claim_id, number in sorted(numbers.items(), key=lambda item: item[1])
     ]
     uncited = [record for record in records if record.claim.claim_id not in numbers]
@@ -242,15 +242,11 @@ def _answer_section(
     answer = state.answer
     if text.strip():
         body = "".join(
-            f"<p>{_render_paragraph(paragraph, numbers)}</p>"
-            for paragraph in _paragraphs(text)
+            f"<p>{_render_paragraph(paragraph, numbers)}</p>" for paragraph in _paragraphs(text)
         )
     else:
         reason = (answer.reason if answer is not None else "") or "no reason was recorded"
-        body = (
-            '<p class="empty">The run recorded no answer text. '
-            f"{_esc(reason)}</p>"
-        )
+        body = f'<p class="empty">The run recorded no answer text. {_esc(reason)}</p>'
     lines = "".join(f'<p class="aside">{_esc(note)}</p>' for note in notes)
     return (
         '<section class="answer" aria-labelledby="answer-h">'
@@ -266,10 +262,14 @@ def _disclosures_section(state: RunState) -> str:
     if not items:
         body = '<p class="none">The run recorded no disclosures.</p>'
     else:
-        body = "<ul>" + "".join(
-            f'<li><span class="tag">{_esc(label)}</span> {_esc(text)}</li>'
-            for label, text in items
-        ) + "</ul>"
+        body = (
+            "<ul>"
+            + "".join(
+                f'<li><span class="tag">{_esc(label)}</span> {_esc(text)}</li>'
+                for label, text in items
+            )
+            + "</ul>"
+        )
     return (
         '<section class="disclosures" aria-labelledby="disclosures-h">'
         '<h2 id="disclosures-h">What this answer does not establish</h2>'
@@ -318,7 +318,7 @@ def _completeness_disclosures(state: RunState) -> list[tuple[str, str]]:
                 (
                     "period not in its quote",
                     f"Sentence {period.sentence_index + 1} dates the claim to {periods}, and "
-                    f'the quoted evidence does not state it: “{period.sentence}”',
+                    f"the quoted evidence does not state it: “{period.sentence}”",
                 )
             )
         for quantity in completeness.quantity_flags:
@@ -326,7 +326,7 @@ def _completeness_disclosures(state: RunState) -> list[tuple[str, str]]:
             items.append(
                 (
                     "figure not in its quote",
-                    f'The sentence states {quantity.value or "a figure"} and the quoted evidence '
+                    f"The sentence states {quantity.value or 'a figure'} and the quoted evidence "
                     f"says {evidence}: “{quantity.sentence}”",
                 )
             )
@@ -337,7 +337,7 @@ def _completeness_disclosures(state: RunState) -> list[tuple[str, str]]:
                     "time span not in its quote",
                     'The sentence puts the claim in a "'
                     f'{relation.relation_label or relation.relation}" relation and the quoted '
-                    f'evidence says {evidence}: “{relation.sentence}”',
+                    f"evidence says {evidence}: “{relation.sentence}”",
                 )
             )
         for numeric in completeness.numeric_stripped:
@@ -439,9 +439,7 @@ def _claim_card(state: RunState, citation: _Citation) -> str:
     else:
         source_rows.append(("source", "the run's state has no metadata for this capture"))
     source_rows.append(("sha256", claim.source_sha256))
-    rows = "".join(
-        f"<dt>{_esc(name)}</dt><dd>{_esc(value)}</dd>" for name, value in source_rows
-    )
+    rows = "".join(f"<dt>{_esc(name)}</dt><dd>{_esc(value)}</dd>" for name, value in source_rows)
     return (
         f'<li class="claim" id="c{citation.number}">'
         '<div class="claim__head">'
@@ -572,9 +570,7 @@ def _render_paragraph(paragraph: str, numbers: dict[str, int]) -> str:
     return "".join(out).replace("\n", "<br>")
 
 
-def _citation_numbers(
-    text: str, by_id: dict[str, ClaimRecord], *, run_id: str
-) -> dict[str, int]:
+def _citation_numbers(text: str, by_id: dict[str, ClaimRecord], *, run_id: str) -> dict[str, int]:
     """First appearance wins: the same claim keeps one number everywhere.
 
     A marker that names no claim in the ledger is a broken record, not something
