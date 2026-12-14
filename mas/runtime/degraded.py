@@ -12,15 +12,18 @@ This module is the one definition, checked in code:
 * **Degraded.** The run produced an answer, and at least one step it needed
   failed and was worked around: a search provider was challenged and another
   served the query; a planned search no provider could serve; a captured source
-  could not be analysed; a claim validation call failed and the claim was
-  dropped; a consistency label call failed and fell back; the numeric check
-  found a figure the evidence did not state, and a repair fixed it or removed
-  the citation; a contested question's contrary search ran and the pages it
-  returned could not be read, so the answer has one side and says so.
+  the answer needed could not be analysed; a claim validation call failed and
+  the claim was dropped; a consistency label call failed and fell back; the
+  numeric or temporal check found a value the evidence did not state, and a
+  repair fixed it or removed the citation; a contested question's contrary
+  search ran and the pages it returned could not be read, so the answer has one
+  side and says so.
 * **Not degraded.** Every step that ran succeeded. A period flag, a conflict, a
   single-source figure, an uncited connective sentence and a stripped marker are
   findings about the answer; they are already on the record and in the answer's
-  own lines. They do not make a run degraded. A contested question whose
+  own lines. They do not make a run degraded. A capture no claim was drawn from
+  is an *unused capture*: it was not read, and nothing the answer needed went
+  missing, so it is not a failed step (phase 31). A contested question whose
   contrary search ran and found nothing is not degraded either: the literature
   has nothing there, which is an answer, not a failure. The distinction is the
   one this module exists for, so it is a test, not a comment: the cause fires on
@@ -40,7 +43,7 @@ DETAIL_URLS = 3
 """How many of the unread pages the cause's detail names before eliding."""
 
 
-def compute_degraded(  # noqa: C901 - one branch per documented cause
+def compute_degraded(  # noqa: C901, PLR0912 - one branch per documented cause
     state: RunState,
 ) -> tuple[bool, list[DegradedCause]]:
     """The run's status word and the causes behind it, from the final state."""
@@ -90,17 +93,19 @@ def compute_degraded(  # noqa: C901 - one branch per documented cause
             )
         )
 
-    unanalysed = state.counters.sources_unanalysed or sum(
-        1 for source in state.sources if source.ok and source.analysis == "unanalysed"
+    unanalysed = sum(
+        1
+        for source in state.sources
+        if source.ok and source.analysis == "unanalysed" and not source.unused
     )
     if unanalysed:
         causes.append(
             DegradedCause(
                 code="source_unanalysed",
                 label=(
-                    "one captured source could not be analysed"
+                    "one captured source the answer needed could not be analysed"
                     if unanalysed == 1
-                    else f"{unanalysed} captured sources could not be analysed"
+                    else f"{unanalysed} captured sources the answer needed could not be analysed"
                 ),
                 detail=state.analysis_line(),
             )
@@ -164,6 +169,34 @@ def compute_degraded(  # noqa: C901 - one branch per documented cause
                     else f"{count} sentences lost their citations because their figures could not be matched to the quotes"
                 ),
                 detail="; ".join(record.value for record in fidelity.stripped),
+            )
+        )
+    if fidelity is not None and fidelity.relation_repairs:
+        count = len(fidelity.relation_repairs)
+        causes.append(
+            DegradedCause(
+                code="relation_repaired",
+                label=(
+                    "one sentence was rewritten to match the time span its evidence states"
+                    if count == 1
+                    else f"{count} sentences were rewritten to match the time spans their evidence states"
+                ),
+                detail="; ".join(
+                    ", ".join(record.relations) for record in fidelity.relation_repairs
+                ),
+            )
+        )
+    if fidelity is not None and fidelity.relation_stripped:
+        count = len(fidelity.relation_stripped)
+        causes.append(
+            DegradedCause(
+                code="relation_citation_stripped",
+                label=(
+                    "one sentence lost its citation because its time span could not be matched to the quote"
+                    if count == 1
+                    else f"{count} sentences lost their citations because their time spans could not be matched to the quotes"
+                ),
+                detail="; ".join(record.relation for record in fidelity.relation_stripped),
             )
         )
     return bool(causes), causes

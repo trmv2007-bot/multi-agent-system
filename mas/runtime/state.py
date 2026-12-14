@@ -116,6 +116,14 @@ class SourceRef(BaseModel):
     """The capture's own timestamp: for a reused page, not this run's clock."""
     requested_url: str = ""
     """The URL the run asked for, when the capture landed somewhere else."""
+    unused: bool = False
+    """True when this capture was not analysed and no claim was drawn from it.
+
+    Phase 31: a capture the answer never needed is an unused capture, not a
+    degraded run. The flag is recomputed by ``refresh_analysis`` from the
+    claims the run actually has, so it is a statement about the evidence, not
+    about which node fetched the page.
+    """
 
     @property
     def ok(self) -> bool:
@@ -307,6 +315,8 @@ class Counters(BaseModel):
     """Pages a reservation kept the run from fetching; counted, never captured."""
     sources_analysed: int = Field(default=0, ge=0)
     sources_unanalysed: int = Field(default=0, ge=0)
+    sources_unused: int = Field(default=0, ge=0)
+    """Captures no claim was drawn from; they did not thin the answer (phase 31)."""
     validations_failed: int = Field(default=0, ge=0)
     verdicts: dict[str, int] = Field(default_factory=dict)
     # Cross-claim consistency (additive; a run with fewer than two supported
@@ -650,6 +660,15 @@ class RunState(BaseModel):
     status: RunStatus = "running"
     sources: list[SourceRef] = Field(default_factory=list)
     claims: list[str] = Field(default_factory=list)
+    claim_sources: dict[str, str] = Field(default_factory=dict)
+    """Which source each claim was drawn from, for the claims this run recorded.
+
+    Additive in phase 31. It answers one question without opening the ledger:
+    did any claim the run holds come from this capture? A capture no claim came
+    from is an unused capture, not a degraded run. A state written by an older
+    build leaves this empty; the source's own ``analysis_claims`` is the
+    fallback for that case.
+    """
     answer: Answer | None = None
     error: str | None = None
     counters: Counters = Field(default_factory=Counters)
@@ -768,10 +787,13 @@ class RunState(BaseModel):
         else:
             self.counters.sources_failed += 1
 
-    def add_claims(self, claim_ids: list[str]) -> None:
+    def add_claims(self, claim_ids: list[str], *, source_id: str = "") -> None:
+        """Record claims this run holds, and the source each was drawn from."""
         for claim_id in claim_ids:
             if claim_id not in self.claims:
                 self.claims.append(claim_id)
+            if source_id:
+                self.claim_sources[claim_id] = source_id
 
     def source(self, source_id: str) -> SourceRef | None:
         for item in self.sources:
@@ -789,36 +811,55 @@ class RunState(BaseModel):
         """The one source line the CLI and the API summary show.
 
         ``3 captured, 2 analysed, 1 unanalysed (deadline)`` is the shape; the
-        reasons are the distinct short words the sources recorded. A failed
-        fetch is appended separately: it is not an unanalysed capture.
+        reasons are the distinct short words the sources recorded. A capture no
+        claim was drawn from is an **unused** capture, named separately: it was
+        not read, but nothing the answer needed went missing (phase 31). A
+        failed fetch is appended separately: it is not a captured source.
         """
-        captured, analysed, unanalysed = self.analysis_counts()
+        captured, analysed, _ = self.analysis_counts()
         line = f"{captured} captured, {analysed} analysed"
+        unanalysed = [
+            source
+            for source in self.sources
+            if source.ok and source.analysis != "analysed" and not source.unused
+        ]
+        unused = [
+            source
+            for source in self.sources
+            if source.ok and source.analysis != "analysed" and source.unused
+        ]
         if unanalysed:
-            reasons = sorted(
-                {
-                    source.analysis_reason
-                    for source in self.sources
-                    if source.ok and source.analysis == "unanalysed" and source.analysis_reason
-                }
-            )
-            suffix = f" ({', '.join(reasons)})" if reasons else ""
-            line += f", {unanalysed} unanalysed{suffix}"
+            line += f", {len(unanalysed)} unanalysed{_reason_suffix(unanalysed)}"
+        if unused:
+            line += f", {len(unused)} unused{_reason_suffix(unused)}"
         failed = sum(1 for source in self.sources if not source.ok)
         if failed:
             line += f", {failed} failed"
         return line
 
     def refresh_analysis(self) -> None:
-        """Recompute the analysis counters and ``partial`` from the sources."""
+        """Recompute the analysis counters, the unused flag and ``partial``."""
         captured, analysed, unanalysed = self.analysis_counts()
+        sources = [source for source in self.sources if source.ok]
+        needed = set(self.claim_sources.values()) | {
+            source.source_id for source in sources if source.analysis_claims > 0
+        }
+        for source in sources:
+            source.unused = source.analysis == "unanalysed" and source.source_id not in needed
         self.counters.sources_fetched = captured
         self.counters.sources_analysed = analysed
         self.counters.sources_unanalysed = unanalysed
+        self.counters.sources_unused = sum(1 for source in sources if source.unused)
         self.counters.sources_reused = sum(
             1 for source in self.sources if source.ok and source.reused
         )
         self.partial = unanalysed > 0
+
+
+def _reason_suffix(sources: Sequence[SourceRef]) -> str:
+    """The distinct analysis reasons in one parenthesised suffix, or empty."""
+    reasons = sorted({source.analysis_reason for source in sources if source.analysis_reason})
+    return f" ({', '.join(reasons)})" if reasons else ""
 
 
 __all__ = [

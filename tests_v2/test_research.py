@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import re
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
@@ -112,8 +114,7 @@ def test_a_planner_model_failure_is_a_shaped_plan(tmp_path: Path) -> None:
 def test_a_planner_query_over_the_budget_is_shaped_and_tried_first(tmp_path: Path) -> None:
     settings = fixture_settings(tmp_path)
     long_query = (
-        "How did US electric vehicle sales change in 2024 and what drove the growth "
-        "in that market?"
+        "How did US electric vehicle sales change in 2024 and what drove the growth in that market?"
     )
     provider = ScriptedProvider(
         [
@@ -272,11 +273,7 @@ def test_an_extraction_with_no_claims_names_the_extractor_not_the_validator(
 def test_no_captured_source_still_blames_search(tmp_path: Path) -> None:
     settings = fixture_settings(tmp_path)
     provider = ScriptedProvider(
-        [
-            ScriptedStep(
-                match="Return the JSON object", payload={"queries": ["acme revenue 2021"]}
-            )
-        ]
+        [ScriptedStep(match="Return the JSON object", payload={"queries": ["acme revenue 2021"]})]
     )
     final, _ = run_graph(
         settings,
@@ -511,3 +508,211 @@ def test_gather_moves_past_a_challenge_page_to_the_next_candidate(tmp_path: Path
     assert fetches == [challenge_url, URL_A]
     assert final.counters.sources_fetched == 1
     assert [source.url for source in final.sources if source.ok] == [URL_A]
+
+
+RELATION_QUESTION = "How much warming did the report find?"
+RELATION_QUERY = "report warming 1850-1900"
+RELATION_URL = "https://fixture.test/report"
+RELATION_PAGE = (
+    "The report states approximately 1.1 C of warming between 1850-1900, according "
+    "to the assessment's own summary of the findings."
+)
+RELATION_CLAIM = "The report states approximately 1.1C of warming between 1850-1900."
+RELATION_QUOTE = "approximately 1.1 C of warming between 1850-1900"
+
+NO_RELATION_URL = "https://fixture.test/statement"
+NO_RELATION_QUERY = "rate held 2024"
+NO_RELATION_PAGE = (
+    "The statement says the rate was held at 5 percent in 2024, unchanged from the prior meeting."
+)
+NO_RELATION_CLAIM = "The rate was held at 5 percent in 2024."
+NO_RELATION_QUOTE = "the rate was held at 5 percent in 2024"
+
+ATTACHMENT_FIXTURE = json.loads(
+    (Path(__file__).parent / "fixtures" / "p31" / "q1_attachment.json").read_text(encoding="utf-8")
+)
+ATTACHMENT_QUERY = "federal funds target range December 2024"
+DIRECTIVE_URL = ATTACHMENT_FIXTURE["directive"]["url"]
+STATEMENT_URL = ATTACHMENT_FIXTURE["statement"]["url"]
+ATTACHMENT_CLAIM = ATTACHMENT_FIXTURE["claim_text"]
+ATTACHMENT_DIRECTIVE_QUOTE = ATTACHMENT_FIXTURE["directive"]["quote"]
+ATTACHMENT_DECISION_QUOTE = ATTACHMENT_FIXTURE["statement"]["quote"]
+ATTACHMENT_DIRECTIVE_PAGE = ATTACHMENT_FIXTURE["directive"]["text"]
+ATTACHMENT_STATEMENT_PAGE = ATTACHMENT_FIXTURE["statement"]["text"]
+
+_MARKER = re.compile(r"\[(c_[0-9A-HJKMNP-TV-Z]{26})\]")
+
+
+def _cite(prompt: str, sentence: str) -> str:
+    """The sentence, its final punctuation, then the first marker the prompt lists."""
+    ids = _MARKER.findall(prompt)
+    marker = f"[{ids[0]}]" if ids else ""
+    return f"{sentence}. {marker}"
+
+
+def _supported(claim_text: str, quote: str) -> ScriptedStep:
+    return ScriptedStep(
+        match=claim_text,
+        payload={
+            "verdict": "supported",
+            "reason": "The quote states the claim.",
+            "evidence_quote": quote,
+        },
+    )
+
+
+def test_a_changed_temporal_relation_is_rewritten_to_the_quoted_one(tmp_path: Path) -> None:
+    """Q5's shape: the quote says ``between``, the answer says ``since``."""
+    settings = fixture_settings(tmp_path, deadline_s=600.0)
+    registry = scripted_registry(
+        pages={RELATION_URL: RELATION_PAGE},
+        results={RELATION_QUERY: [RELATION_URL]},
+    )
+    provider = ScriptedProvider(
+        [
+            ScriptedStep(match="Return the JSON object", payload={"queries": [RELATION_QUERY]}),
+            ScriptedStep(
+                match=RELATION_PAGE,
+                text=json.dumps({"claims": [{"text": RELATION_CLAIM, "quote": RELATION_QUOTE}]}),
+            ),
+            ScriptedStep(
+                match="Write the answer now",
+                text_for=lambda prompt: _cite(
+                    prompt,
+                    "The report states approximately 1.1 C of warming since 1850-1900",
+                ),
+            ),
+            ScriptedStep(
+                match="You correct sentences",
+                text_for=lambda prompt: json.dumps(
+                    {
+                        "sentences": [
+                            {
+                                "index": 1,
+                                "text": (
+                                    "The report states approximately 1.1 C of warming "
+                                    "between 1850-1900 "
+                                    f"[{_MARKER.findall(prompt)[0]}]"
+                                ),
+                            }
+                        ]
+                    }
+                ),
+            ),
+            _supported(RELATION_CLAIM, RELATION_QUOTE),
+        ]
+    )
+    final, _ = run_graph(
+        settings,
+        nodes=research_nodes(),
+        provider=provider,
+        registry=registry,
+        question=RELATION_QUESTION,
+    )
+    text = final.answer.text if final.answer is not None else ""
+    assert "since 1850-1900" not in text
+    assert "between 1850-1900" in text
+    assert final.fidelity is not None
+    assert [flag.relation for flag in final.fidelity.relation_violations] == ["since"]
+    assert [record.relations for record in final.fidelity.relation_repairs] == [["since"]]
+    assert final.fidelity.checked_relations == 1
+    assert "relation_repaired" in [cause.code for cause in final.degraded_causes]
+
+
+def test_a_quote_without_a_relation_leaves_the_writer_free(tmp_path: Path) -> None:
+    """The guard: the quote's period is bare, so ``since`` is not contradicted."""
+    settings = fixture_settings(tmp_path, deadline_s=600.0)
+    registry = scripted_registry(
+        pages={NO_RELATION_URL: NO_RELATION_PAGE},
+        results={NO_RELATION_QUERY: [NO_RELATION_URL]},
+    )
+    provider = ScriptedProvider(
+        [
+            ScriptedStep(match="Return the JSON object", payload={"queries": [NO_RELATION_QUERY]}),
+            ScriptedStep(
+                match=NO_RELATION_PAGE,
+                text=json.dumps(
+                    {"claims": [{"text": NO_RELATION_CLAIM, "quote": NO_RELATION_QUOTE}]}
+                ),
+            ),
+            ScriptedStep(
+                match="Write the answer now",
+                text_for=lambda prompt: _cite(prompt, "The rate was held at 5 percent since 2024"),
+            ),
+            _supported(NO_RELATION_CLAIM, NO_RELATION_QUOTE),
+        ]
+    )
+    final, _ = run_graph(
+        settings,
+        nodes=research_nodes(),
+        provider=provider,
+        registry=registry,
+        question="At what level was the rate held in 2024?",
+    )
+    assert final.answer is not None
+    assert final.answer.cited_claim_ids == [final.claims[0]]
+    assert final.fidelity is not None and final.fidelity.clean
+    assert final.degraded is False
+
+
+def test_the_answer_cites_the_page_that_decided_the_range(tmp_path: Path) -> None:
+    """Q1's shape: extraction drew the setting from the Desk directive."""
+    settings = fixture_settings(tmp_path, deadline_s=600.0)
+    registry = scripted_registry(
+        pages={
+            DIRECTIVE_URL: ATTACHMENT_DIRECTIVE_PAGE,
+            STATEMENT_URL: ATTACHMENT_STATEMENT_PAGE,
+        },
+        results={ATTACHMENT_QUERY: [DIRECTIVE_URL, STATEMENT_URL]},
+    )
+    provider = ScriptedProvider(
+        [
+            ScriptedStep(match="Return the JSON object", payload={"queries": [ATTACHMENT_QUERY]}),
+            ScriptedStep(
+                match=ATTACHMENT_DIRECTIVE_PAGE,
+                text=json.dumps(
+                    {
+                        "claims": [
+                            {
+                                "text": ATTACHMENT_CLAIM,
+                                "quote": ATTACHMENT_DIRECTIVE_QUOTE,
+                            }
+                        ]
+                    }
+                ),
+            ),
+            ScriptedStep(
+                match=ATTACHMENT_STATEMENT_PAGE,
+                text=json.dumps({"claims": []}),
+            ),
+            ScriptedStep(
+                match=ATTACHMENT_STATEMENT_PAGE,
+                text=json.dumps({"claims": []}),
+            ),
+            ScriptedStep(
+                match="Write the answer now",
+                text_for=lambda prompt: _cite(
+                    prompt,
+                    "The Federal Open Market Committee set the federal funds target "
+                    "range at 4-1/4 to 4-1/2 percent",
+                ),
+            ),
+            _supported(ATTACHMENT_CLAIM, ATTACHMENT_DECISION_QUOTE),
+        ]
+    )
+    final, _ = run_graph(
+        settings,
+        nodes=research_nodes(),
+        provider=provider,
+        registry=registry,
+        question=ATTACHMENT_FIXTURE["question"],
+    )
+    assert any(note.startswith("attachment: 1 claim(s)") for note in final.notes)
+    assert final.answer is not None
+    cited = final.answer.cited_claim_ids
+    assert len(cited) == 1
+    statement = next(source for source in final.sources if source.url == STATEMENT_URL)
+    directive = next(source for source in final.sources if source.url == DIRECTIVE_URL)
+    assert final.claim_sources[cited[0]] == statement.source_id
+    assert final.claim_sources[cited[0]] != directive.source_id
+    assert cited[0] in final.claims

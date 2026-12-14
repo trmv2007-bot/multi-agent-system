@@ -1,0 +1,30 @@
+run      run_01M9T214TMHRD5Y5YCMAA2J7T4
+question What was the federal funds target range set by the Federal Open Market Committee at its December 2024 meeting?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD        VALUE
+phase        finish
+status       succeeded
+sources      4 captured, 4 analysed
+claims       12 extracted, 0 reused, 0 rejected
+verdicts     supported 12 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s), 1/1 pair(s) judged
+plan         shaped_for_budget · 3 queries: "federal funds Open Market Committee December 2024", "FOMC December 2024 federal funds target range", "Federal Reserve December 2024 meeting interest rate decision"
+search       3 queries, served by duckduckgo-html 3
+reserve      180s held for the writer at 17s; released at 328s with 272s left; the phases before the write had 420s of the run's 600s clock
+models       1 call(s) needed more than one attempt
+answer       108 words, 7 cited claims, 3 cited / 1 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+
+MODEL CHAINS
+- write: gateway:pooled-model answered on attempt 3 after timeout
+cost       unpriced (47,096 prompt / 14,349 completion tokens)
+wall       534.5 s
+
+ANSWER
+The claims confirm that the Federal Open Market Committee met on December 17–18, 2024 [c_402VJHPZKRREBK49H39856D6J3], that its meeting statement was released on December 18, 2024 at 2:00 p.m. [c_1913Q02J7J3PRQZC22J5B5XXYE], that an implementation note was issued the same day [c_1SK4ND9A63859J323JBKVAW1RR], and that the minutes were published on January 8, 2025 [c_4SD9MGW0ZH87V0FFXGVC91PJFX]. They also report economic data such as PCE inflation at 2.3 percent in October [c_72AAZ4HRWTH8XP1A4W17XZ88AA], the unemployment rate at 4.2 percent in November [c_5K1SK1TH2BS7N4PXS81ZV2WG04], and average hourly earnings growth of 4 percent over the year ending in November [c_55R0HPTYTDN8KB3ZD5CFYKFKB4]. However, none of the provided claims state the federal funds target range that the Committee set at that meeting.
+
+NOTES
+- plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: 'federal funds Open Market Committee December 2024', 'FOMC December 2024 federal funds target range', 'Federal Reserve December 2024 meeting interest rate decision'
+- breadth: no uncorroborated claim worth a second look
+- consistency: 1 qualitative pair(s) judged, 0 left over the cap

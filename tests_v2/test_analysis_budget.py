@@ -132,9 +132,7 @@ def test_the_reservation_covers_every_pending_source_and_the_incoming_one() -> N
 def test_an_unfetched_or_unanalysed_source_does_not_hold_a_share() -> None:
     state = RunState.new("q", run_id="run_test")
     state.add_source(SourceRef(source_id="s_1", url="https://a", sha256="a" * 64))
-    state.add_source(
-        SourceRef(source_id="s_2", url="https://b", error="http 403")
-    )
+    state.add_source(SourceRef(source_id="s_2", url="https://b", error="http 403"))
     state.add_source(
         SourceRef(
             source_id="s_3",
@@ -158,7 +156,13 @@ def test_an_unfetched_or_unanalysed_source_does_not_hold_a_share() -> None:
 def test_a_finished_run_with_an_unread_page_is_partial_but_keeps_its_outcome() -> None:
     state = RunState.new("q", run_id="run_test")
     state.add_source(
-        SourceRef(source_id="s_1", url="https://a", sha256="a" * 64, analysis="analysed", analysis_claims=2)
+        SourceRef(
+            source_id="s_1",
+            url="https://a",
+            sha256="a" * 64,
+            analysis="analysed",
+            analysis_claims=2,
+        )
     )
     state.add_source(
         SourceRef(
@@ -175,7 +179,8 @@ def test_a_finished_run_with_an_unread_page_is_partial_but_keeps_its_outcome() -
     assert state.outcome == "succeeded (conflicted)"
     assert state.counters.sources_analysed == 1
     assert state.counters.sources_unanalysed == 1
-    assert state.analysis_line() == "2 captured, 1 analysed, 1 unanalysed (deadline)"
+    assert state.counters.sources_unused == 1
+    assert state.analysis_line() == "2 captured, 1 analysed, 1 unused (deadline)"
 
 
 def test_every_source_analysed_is_not_partial() -> None:
@@ -222,7 +227,9 @@ def test_gather_stops_before_a_fetch_that_would_break_the_reservation(
     urls = [f"https://fixture.test/page-{index}" for index in range(4)]
     fetches: list[str] = []
     registry = scripted_registry(
-        pages={url: f"Page {index} says something worth reading." for index, url in enumerate(urls)},
+        pages={
+            url: f"Page {index} says something worth reading." for index, url in enumerate(urls)
+        },
         results={"q": urls},
         fetch_log=fetches,
     )
@@ -259,7 +266,13 @@ def test_the_sources_endpoint_carries_the_analysis_state(tmp_path: Path) -> None
     settings = _settings(tmp_path)
     state = RunState.new("q", mode="research", run_id="run_analysis_api")
     state.add_source(
-        SourceRef(source_id="s_1", url="https://a", sha256="a" * 64, analysis="analysed", analysis_claims=3)
+        SourceRef(
+            source_id="s_1",
+            url="https://a",
+            sha256="a" * 64,
+            analysis="analysed",
+            analysis_claims=3,
+        )
     )
     state.add_source(
         SourceRef(
@@ -292,7 +305,7 @@ def test_the_sources_endpoint_carries_the_analysis_state(tmp_path: Path) -> None
     ]
     assert document["analysed"] == 1
     assert document["unanalysed"] == 1
-    assert document["line"] == "2 captured, 1 analysed, 1 unanalysed (deadline), 1 failed"
+    assert document["line"] == "2 captured, 1 analysed, 1 unused (deadline), 1 failed"
     assert document["partial"] is True
     assert summary.partial is True
     assert summary.analysis_line == document["line"]
@@ -304,7 +317,13 @@ def test_a_complete_run_summary_is_not_partial(tmp_path: Path) -> None:
     settings = fixture_settings(tmp_path)
     state = RunState.new("q", mode="research", run_id="run_complete_api")
     state.add_source(
-        SourceRef(source_id="s_1", url="https://a", sha256="a" * 64, analysis="analysed", analysis_claims=1)
+        SourceRef(
+            source_id="s_1",
+            url="https://a",
+            sha256="a" * 64,
+            analysis="analysed",
+            analysis_claims=1,
+        )
     )
     state.refresh_analysis()
     manager = RunManager(settings)

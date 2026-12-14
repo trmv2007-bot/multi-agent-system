@@ -1,0 +1,30 @@
+run      run_01M9T10J6JSWCRGNZ7WD2GZPJN
+question What does the IPCC Sixth Assessment Report conclude about human influence on global surface temperature?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD        VALUE
+phase        finish
+status       succeeded
+sources      1 captured, 1 analysed, 3 failed
+claims       0 extracted, 0 reused, 1 rejected
+verdicts     supported 0 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s)
+plan         shaped_for_budget · 3 queries: "IPCC Sixth Assessment Report conclude human influence", "IPCC Sixth Assessment Report human influence global surface temperature", "IPCC AR6 human influence global warming conclusion"
+search       3 queries, served by duckduckgo-html 3
+cache        1 of 1 captured page(s) reused, with their capture age
+reserve      180s held for the writer at 13s; released at 56s with 544s left; the phases before the write had 420s of the run's 600s clock
+answer       empty
+cost       unpriced (10,725 prompt / 1,269 completion tokens)
+wall       55.5 s
+
+ANSWER   (empty) the extractor produced no claim from the 1 captured source(s), so there was no evidence to support an answer; the run did not guess
+
+NOTES
+- plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: 'IPCC Sixth Assessment Report conclude human influence', 'IPCC Sixth Assessment Report human influence global surface temperature', 'IPCC AR6 human influence global warming conclusion'
+- gather: https://www.ipcc.ch/assessment-report/ar6/ was not usable (a browser challenge page, not the document)
+- gather: https://www.ipcc.ch/report/ar6/wg1/ was not usable (a browser challenge page, not the document)
+- gather: reused the capture of https://www.nature.com/articles/s41558-026-02790-y from 4 minutes ago
+- gather: https://www.ipcc.ch/report/ar6/wg2/?+IPCC+Working+Group+2+report was not usable (a browser challenge page, not the document)
+- validate: there was no claim to validate
+- answer: the extractor produced no claim from the 1 captured source(s), so there was no evidence to support an answer; the run did not guess

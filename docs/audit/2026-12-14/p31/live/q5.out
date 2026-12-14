@@ -1,0 +1,29 @@
+run      run_01M9T0Q81G2NAK3ZWT7K6V08NS
+question What does the IPCC Sixth Assessment Report conclude about human influence on global surface temperature?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD        VALUE
+phase        finish
+status       succeeded
+sources      4 captured, 4 analysed, 2 failed
+claims       8 extracted, 0 reused, 1 rejected
+verdicts     supported 8 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s)
+plan         shaped_for_budget · 3 queries: "IPCC Sixth Assessment Report conclude human influence", "IPCC Sixth Assessment Report human influence global surface temperature", "AR6 human-induced warming global surface temperature conclusion"
+search       5 queries, served by duckduckgo-html 5, 2 shaped retry
+breadth      widened the search: 2 pages, 6 new claims
+reserve      180s held for the writer at 24s; released at 184s with 416s left; the phases before the write had 420s of the run's 600s clock
+answer       96 words, 8 cited claims, 5 cited / 0 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+cost       unpriced (34,929 prompt / 9,446 completion tokens)
+wall       244.1 s
+
+ANSWER
+The IPCC Sixth Assessment Report concludes that human influence has warmed the climate at a rate unprecedented in at least the last 2,000 years. [c_3S0PW08RS1ER2EBT3P8SK4HX23][c_0W7KKNAK0RXQM2ANW20ZBNZDC2][c_4PT1JND3QQ6G2S0MVJE9KGJAWK] Global surface temperature is about 1.1 °C warmer than the 1850‑1900 baseline. [c_56HS8Y04C2PFCK3BNSMTMKSYZT] Emissions of greenhouse gases from human activities account for roughly 1.1 °C of that warming since 1850‑1900. [c_5VCSES821T79WY0KYQEJ071V5N][c_7678EGF4GFPTCYCYWXPYAQV5Z2] The report states that the role of human influence on the climate system is undisputed. [c_3QP52XEN4QMZVVZ5XWTWX7BWPP] It also notes that warming since 1970 has been faster than in any other 50‑year period over at least the last 2,000 years. [c_58QDRA69CSGYEPS6DD6CH2TGMX]
+
+NOTES
+- plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: 'IPCC Sixth Assessment Report conclude human influence', 'IPCC Sixth Assessment Report human influence global surface temperature', 'AR6 human-induced warming global surface temperature conclusion'
+- gather: https://www.ipcc.ch/assessment-report/ar6/ was not usable (a browser challenge page, not the document)
+- gather: https://www.ipcc.ch/report/ar6/wg2/?+IPCC+Working+Group+2+report was not usable (a browser challenge page, not the document)
+- breadth: 2 shaped from the claim's own words
+- breadth: widened the search: 2 pages, 6 new claims

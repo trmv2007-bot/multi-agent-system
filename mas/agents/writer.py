@@ -204,6 +204,16 @@ def claim_act(claim: Claim) -> Act:
     return quote_act(claim.quote)
 
 
+def implementation_context(text: str) -> bool:
+    """True when the words describe implementing a decision, not making it.
+
+    The implementation note is written in this vocabulary — the Desk, an
+    effective date, open market operations — so a decision sentence that also
+    talks about implementation is not the document that made the decision.
+    """
+    return bool(_IMPLEMENTATION_CONTEXT_RE.search(text))
+
+
 def _claim_line(claim: Claim, source: WriterSource | None) -> str:
     from mas.runtime.periods import claim_periods
 
@@ -235,6 +245,7 @@ def _claim_line(claim: Claim, source: WriterSource | None) -> str:
         title=title + heading,
         facts=facts,
     )
+
 
 _CONFLICT_SYSTEM_RULES: Final = """
 
@@ -434,7 +445,9 @@ def write_answer(  # noqa: PLR0913 - the writer's inputs are deliberately explic
     if not claims:
         return Answer(text="", reason=_no_claims_reason(sources, empty_reason=empty_reason))
 
-    system, user = writer_prompt(question, claims, sources, conflicts=conflicts, max_words=max_words)
+    system, user = writer_prompt(
+        question, claims, sources, conflicts=conflicts, max_words=max_words
+    )
     messages: list[dict[str, str]] = [
         {"role": "system", "content": system},
         {"role": "user", "content": user},
@@ -535,9 +548,7 @@ def _remove_markers(text: str, claim_ids: set[str]) -> str:
     return re.sub(r"[ \t]{2,}", " ", cleaned).strip()
 
 
-def conflict_section(
-    conflicts: Sequence[ConflictRecord], sources: Sequence[WriterSource]
-) -> str:
+def conflict_section(conflicts: Sequence[ConflictRecord], sources: Sequence[WriterSource]) -> str:
     """The disagreement block the writer sees, with both sides and both sources."""
     urls = {source.source_id: (source.final_url or source.url) for source in sources}
     qualitative = any(conflict.kind == "qualitative_contradiction" for conflict in conflicts)
@@ -658,13 +669,14 @@ def _finish_after_failed_retry(
         else outcome
         for outcome in outcomes
     ]
-    return answer.model_copy(
-        update={"conflicts": finished, "conflict_violations": len(partial)}
-    )
+    return answer.model_copy(update={"conflicts": finished, "conflict_violations": len(partial)})
 
 
 def _outcome(
-    conflict: ConflictRecord, handling: Literal["presented", "omitted", "violated"], *, reason: str | None = None
+    conflict: ConflictRecord,
+    handling: Literal["presented", "omitted", "violated"],
+    *,
+    reason: str | None = None,
 ) -> ConflictOutcome:
     return ConflictOutcome(
         group_id=conflict.group_id,
@@ -741,9 +753,7 @@ def finalise_answer(
     )
 
 
-def _strip_redundant_attachments(
-    text: str, supported: dict[str, Claim]
-) -> tuple[str, list[str]]:
+def _strip_redundant_attachments(text: str, supported: dict[str, Claim]) -> tuple[str, list[str]]:
     """Remove an implementation citation a decision sentence does not need.
 
     The rule is one sentence at a time, and it only removes a marker when all of
@@ -770,7 +780,8 @@ def _strip_redundant_attachments(
             continue
         markers = list(
             dict.fromkeys(
-                match.group(1) for match in _MARKER_RE.finditer(sentence)
+                match.group(1)
+                for match in _MARKER_RE.finditer(sentence)
                 if match.group(1) in supported
             )
         )
@@ -797,9 +808,7 @@ def conflict_claim_ids(conflicts: Sequence[ConflictRecord]) -> set[str]:
     return {item.claim_id for conflict in conflicts for item in conflict.values}
 
 
-def classify_sentences(
-    text: str, *, conflict_claims: Collection[str] = ()
-) -> list[SentenceRecord]:
+def classify_sentences(text: str, *, conflict_claims: Collection[str] = ()) -> list[SentenceRecord]:
     """Classify every sentence of ``text`` deterministically.
 
     A sentence is a ``conflict`` sentence when at least one of its markers names
@@ -940,6 +949,7 @@ __all__ = [
     "conflict_claim_ids",
     "factual_sentence_count",
     "finalise_answer",
+    "implementation_context",
     "quote_act",
     "sentence_spans",
     "write_answer",

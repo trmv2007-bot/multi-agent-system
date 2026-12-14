@@ -38,11 +38,12 @@ from typing import Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from mas.agents.attachment import prefer_attachment
 from mas.agents.context import AgentContext
 from mas.agents.extractor import extract_claims
 from mas.agents.validator import validate_claim
 from mas.agents.writer import WriterSource, write_answer
-from mas.contracts import digest
+from mas.contracts import derived_claim_id, digest
 from mas.ledger.models import Claim, SnapshotText
 from mas.ledger.snapshots import SnapshotError, SnapshotStore
 from mas.ledger.store import LedgerError, LedgerStore
@@ -75,7 +76,10 @@ from mas.runtime.contested import (
 )
 from mas.runtime.degraded import refresh_degraded
 from mas.runtime.engine import Graph, Node, NodeResult, RunContext, RunStore
-from mas.runtime.fidelity import enforce_numeric_fidelity, make_numeric_repairer
+from mas.runtime.fidelity import (
+    enforce_fidelity,
+    make_fidelity_repairer,
+)
 from mas.runtime.period_repair import make_period_repairer, repair_periods
 from mas.runtime.periods import SourceFraming, source_framing
 from mas.runtime.queries import (
@@ -713,7 +717,7 @@ class ExtractNode:
                 source.analysis_claims = len(ids)
                 source.analysis_reason = ""
                 source.analysis_error = ""
-                state.add_claims(ids)
+                state.add_claims(ids, source_id=source.source_id)
                 already += 1
         if already:
             state.note(
@@ -755,13 +759,21 @@ class ExtractNode:
                 claims=len(outcome.claims),
                 seconds=ctx.clock() - started,
             )
-            state.add_claims([claim.claim_id for claim in outcome.claims])
+            state.add_claims(
+                [claim.claim_id for claim in outcome.claims], source_id=source.source_id
+            )
             state.counters.count_extraction(
                 requested=outcome.requested,
                 kept=outcome.kept,
                 rejected=outcome.rejected_count,
                 reused=outcome.reused,
                 retried=outcome.retried,
+            )
+        reattached = _reattach_derivative_claims(state, ctx)
+        if reattached:
+            state.note(
+                f"attachment: {reattached} claim(s) were drawn from a document that only "
+                "repeats the decision; attached to the captured sentence that states it"
             )
         state.refresh_analysis()
         ctx.sync_counters(state)
@@ -952,10 +964,10 @@ class WriteNode:
             conflicts=state.conflicts,
             empty_reason=empty_reason,
         )
-        repaired, fidelity = enforce_numeric_fidelity(
+        repaired, fidelity = enforce_fidelity(
             draft,
             supported,
-            repair=make_numeric_repairer(ctx.agent(), supported, question=state.question),
+            repair=make_fidelity_repairer(ctx.agent(), supported, question=state.question),
         )
         state.fidelity = fidelity
         repaired, period_repairs, period_repair_attempted = repair_periods(
@@ -999,6 +1011,14 @@ class WriteNode:
                 f"sentence(s) were repaired and {len(report.numeric_stripped)} lost their "
                 "citations after the repair did not settle the figure"
             )
+        if report.relation_violations:
+            state.note(
+                f"answer: {len(report.relation_violations)} cited time span(s) did not "
+                f"appear in the evidence behind their sentences; "
+                f"{len(report.relation_repairs)} sentence(s) were repaired and "
+                f"{len(report.relation_stripped)} lost their citations after the repair "
+                "did not settle the relation"
+            )
         cited = set(answer.cited_claim_ids)
         ctx.emit(
             "answer.final",
@@ -1024,6 +1044,10 @@ class WriteNode:
                 "numeric_violations": [flag.value for flag in report.numeric_violations],
                 "numeric_repairs": len(report.numeric_repairs),
                 "numeric_stripped": len(report.numeric_stripped),
+                "relation_checked": report.relation_checked,
+                "relation_violations": [flag.relation for flag in report.relation_violations],
+                "relation_repairs": len(report.relation_repairs),
+                "relation_stripped": len(report.relation_stripped),
                 "period_repairs": len(report.period_repairs),
                 "period_flag_count": len(report.period_flags),
                 "period_repair_attempted": report.period_repair_attempted,
@@ -1056,6 +1080,12 @@ class FinishNode:
                 )
         state.refresh_analysis()
         refresh_degraded(state)
+        if state.counters.sources_unused:
+            count = state.counters.sources_unused
+            state.note(
+                f"analysis: {count} captured page(s) had no claim and the answer did not "
+                f"need them; recorded as unused, not as a failed step - {state.analysis_line()}"
+            )
         if state.partial:
             state.note(
                 f"analysis: partial - {state.analysis_line()}; a captured page with "
@@ -1220,6 +1250,69 @@ async def run_research(
 
 def _snapshot(source: SourceRef, text: str) -> SnapshotText:
     return SnapshotText(source_id=source.source_id, sha256=source.sha256, text=text)
+
+
+def _reattach_derivative_claims(state: RunState, ctx: RunContext) -> int:
+    """Move a claim off a directive that repeats a decision onto the document stating it.
+
+    Round 4's Q1 shape: extract drew the FOMC setting from the Implementation
+    Note and nothing cited the minutes page, which states the decision itself.
+    The pass reads every captured snapshot the run holds, asks the deterministic
+    ranker for a better sentence, and records a new claim against that source.
+    The original claim stays in the ledger as history but leaves ``state.claims``
+    unvalidated, so it can never be cited: the writer only sees supported claims.
+    """
+    snapshots: list[SnapshotText] = []
+    texts: dict[str, str] = {}
+    for source in state.sources:
+        if not source.ok:
+            continue
+        try:
+            text = ctx.snapshots.get(source.sha256)
+        except (OSError, SnapshotError):
+            continue
+        texts[source.source_id] = text
+        snapshots.append(_snapshot(source, text))
+    moved = 0
+    for claim_id in list(state.claims):
+        record = ctx.ledger.record(claim_id)
+        if record is None:
+            continue
+        claim = record.claim
+        others = [item for item in snapshots if item.source_id != claim.source_id]
+        better = prefer_attachment(claim.text, claim.quote, others)
+        if better is None:
+            continue
+        new_id = derived_claim_id(better.source_id, claim.text)
+        if ctx.ledger.record(new_id) is not None:
+            continue
+        replacement = claim.model_copy(
+            update={
+                "claim_id": new_id,
+                "source_id": better.source_id,
+                "source_sha256": better.sha256,
+                "quote": better.quote,
+                "quote_offset": better.offset,
+            }
+        )
+        ctx.ledger.add_claim(replacement, snapshot_text=texts[better.source_id], reuse=True)
+        state.claims.remove(claim_id)
+        state.claim_sources.pop(claim_id, None)
+        state.add_claims([new_id], source_id=better.source_id)
+        ctx.emit(
+            "claim.reattached",
+            {
+                "claim_id": new_id,
+                "replaced": claim_id,
+                "from_source": claim.source_id,
+                "to_source": better.source_id,
+                "quote": better.quote,
+                "score": better.score,
+                "shared_terms": list(better.shared_terms),
+            },
+        )
+        moved += 1
+    return moved
 
 
 def _claims_from_state(state: RunState, ctx: RunContext) -> list[Claim]:

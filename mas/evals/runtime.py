@@ -965,9 +965,7 @@ def _answer_claim(text: str, source_id: str) -> Claim:
 
 
 @scenario("answer_sentences")
-def _scene_answer_sentences(
-    spec: Mapping[str, Any], workdir: Path
-) -> Mapping[str, Any]:
+def _scene_answer_sentences(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
     """Every sentence is classified, with its position, hash and markers."""
     del spec, workdir
     claim = _answer_claim(CLAIM_A, new_source_id())
@@ -992,9 +990,7 @@ def _scene_answer_sentences(
 
 
 @scenario("answer_baseline")
-def _scene_answer_baseline(
-    spec: Mapping[str, Any], workdir: Path
-) -> Mapping[str, Any]:
+def _scene_answer_baseline(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
     """No single-source figure and no conflict: the answer is exactly as written."""
     del spec, workdir
     first = _answer_claim(SINGLE_SOURCE_TEXT, new_source_id())
@@ -1072,7 +1068,6 @@ def _add_claim(  # noqa: PLR0913, PLR0917 - the arguments are the record's field
     return ledger.add_claim(claim, snapshot_text=text_all, reuse=True)
 
 
-
 # ---------------------------------------------------------------------------
 # Phase 13: the analysis reservation, the honest partial run, and resume
 # ---------------------------------------------------------------------------
@@ -1085,14 +1080,12 @@ EV_TEXTS: Final = (
     "quarter of 2024 in the first survey of registrations.",
     "A second survey put the electric vehicle share at 7.4 percent in the second "
     "quarter of 2024 after a revision.",
-    "A third survey counted 1.3 million electric vehicle sales in the United "
-    "States during 2024.",
+    "A third survey counted 1.3 million electric vehicle sales in the United States during 2024.",
     "A fourth survey said electric vehicle registrations rose by twelve percent "
     "across the United States in 2024.",
 )
 EV_CLAIMS: Final = tuple(
-    f"Survey {index} reported its electric vehicle figure for 2024."
-    for index in range(1, 5)
+    f"Survey {index} reported its electric vehicle figure for 2024." for index in range(1, 5)
 )
 
 
@@ -1102,18 +1095,12 @@ def ev_quote(index: int) -> str:
 
 def ev_script() -> list[ScriptedStep]:
     """Four pages, one claim each, every claim unsupported: no writer call."""
-    steps = [
-        ScriptedStep(
-            match="Return the JSON object", payload={"queries": list(EV_QUERIES)}
-        )
-    ]
+    steps = [ScriptedStep(match="Return the JSON object", payload={"queries": list(EV_QUERIES)})]
     for index, text in enumerate(EV_TEXTS):
         steps.append(
             ScriptedStep(
                 match=text[:40],
-                text=json.dumps(
-                    {"claims": [{"text": EV_CLAIMS[index], "quote": ev_quote(index)}]}
-                ),
+                text=json.dumps({"claims": [{"text": EV_CLAIMS[index], "quote": ev_quote(index)}]}),
             )
         )
     for index, claim in enumerate(EV_CLAIMS):
@@ -1201,7 +1188,7 @@ def _degraded_status(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any
                 evidence_quote=QUOTE_A,
             )
         )
-        state.add_claims([claim.claim_id])
+        state.add_claims([claim.claim_id], source_id=snapshot.source_id)
         state.sources.append(
             SourceRef(
                 source_id=snapshot.source_id,
@@ -1261,9 +1248,7 @@ def _degraded_status(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any
             )
         else:
             text = f"Acme reported revenue of 4.2 billion dollars in fiscal 2021 {marker}."
-        provider = ScriptedProvider(
-            [ScriptedStep(match="Write the answer now", text=text)]
-        )
+        provider = ScriptedProvider([ScriptedStep(match="Write the answer now", text=text)])
         supervisor = Supervisor(
             settings, providers={"gateway": provider}, trace=trace, run_id=run_id
         )
@@ -1442,9 +1427,7 @@ def _expiring_script(holder: dict[str, Any]) -> list[ScriptedStep]:
         budget.started_at = budget.clock() - budget.deadline_s - 0.5
 
     return [
-        ScriptedStep(
-            match="Return the JSON object", payload={"queries": ["acme revenue 2021"]}
-        ),
+        ScriptedStep(match="Return the JSON object", payload={"queries": ["acme revenue 2021"]}),
         ScriptedStep(
             match="Acme Corporation reported revenue",
             text=json.dumps({"claims": []}),
@@ -1454,9 +1437,7 @@ def _expiring_script(holder: dict[str, Any]) -> list[ScriptedStep]:
 
 
 @scenario("deadline_leaves_one_unanalysed")
-def _deadline_leaves_one_unanalysed(
-    spec: Mapping[str, Any], workdir: Path
-) -> Mapping[str, Any]:
+def _deadline_leaves_one_unanalysed(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
     """Case 2: the second source's analysis hits the deadline and is recorded.
 
     The first extract answers with zero claims and then expires the run budget,
@@ -1521,9 +1502,7 @@ def _all_sources_analysed(spec: Mapping[str, Any], workdir: Path) -> Mapping[str
 
 
 @scenario("gateway_base_url_shapes")
-def _gateway_base_url_shapes(
-    spec: Mapping[str, Any], workdir: Path
-) -> Mapping[str, Any]:
+def _gateway_base_url_shapes(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
     """Case 4: bare, /v1 and trailing-slash base URLs hit the same request path."""
     del spec
     from mas.evals.fixture_server import FixtureServer

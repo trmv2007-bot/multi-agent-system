@@ -442,6 +442,24 @@ class ClaimExtractedPayload(_Payload):
     """True when this run read the claim from an extraction record (phase 16)."""
 
 
+class ClaimReattachedPayload(_Payload):
+    """One claim moved from a directive that repeats a decision to the page stating it.
+
+    Phase 31: the text, the replaced claim id, the source it came from and the
+    source it now cites. ``quote`` is the captured decision sentence the claim
+    was reattached to; ``shared_terms`` are the claim's own terms the ranker
+    found in it, so the choice is checkable after the run.
+    """
+
+    claim_id: str
+    replaced: str
+    from_source: str
+    to_source: str
+    quote: str
+    score: int = Field(default=0, ge=0)
+    shared_terms: list[str] = Field(default_factory=list)
+
+
 class ClaimsReusedPayload(_Payload):
     """A source whose claim set this run read instead of asking the model (phase 16).
 
@@ -681,6 +699,13 @@ class AnswerCompletenessPayload(_Payload):
     numeric_violations: list[str] = Field(default_factory=list)
     numeric_repairs: int = Field(default=0, ge=0)
     numeric_stripped: int = Field(default=0, ge=0)
+    # Phase 31 (additive): the temporal-relation check, same shape as the numeric
+    # one. ``relation_violations`` are the vocabulary codes the sentence used and
+    # the quote did not; the counts are the denominator and the outcome.
+    relation_checked: int = Field(default=0, ge=0)
+    relation_violations: list[str] = Field(default_factory=list)
+    relation_repairs: int = Field(default=0, ge=0)
+    relation_stripped: int = Field(default=0, ge=0)
     # Phase 26 (additive): the period repair's outcome. ``period_flag_count`` is
     # the final answer's flags, so zero after a successful repair is on the
     # record; ``period_repairs`` is how many sentences the one call rewrote.
@@ -1056,6 +1081,11 @@ class ClaimExtractedEvent(RunEvent):
     payload: ClaimExtractedPayload
 
 
+class ClaimReattachedEvent(RunEvent):
+    kind: Literal["claim.reattached"] = "claim.reattached"
+    payload: ClaimReattachedPayload
+
+
 class ClaimsReusedEvent(RunEvent):
     kind: Literal["claims.reused"] = "claims.reused"
     payload: ClaimsReusedPayload
@@ -1233,6 +1263,7 @@ KnownEvent = Annotated[
     | SourceFetchRetryEvent
     | CacheBypassedEvent
     | ClaimExtractedEvent
+    | ClaimReattachedEvent
     | ClaimsReusedEvent
     | ExtractionRetriedEvent
     | ClaimVerdictEvent

@@ -1,0 +1,49 @@
+Ignoring wrong pointing object 7 0 (offset 0)
+Ignoring wrong pointing object 15 0 (offset 0)
+Ignoring wrong pointing object 30 0 (offset 0)
+Ignoring wrong pointing object 33 0 (offset 0)
+run      run_01M9T1S4Y6R4YSR0QVGQJXKGY1
+question What were Apple's total net sales and net income in the fourth quarter of fiscal 2024?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    bypassed (--fresh): every page is fetched
+
+FIELD         VALUE
+phase         finish
+status        succeeded (partial)
+sources       6 captured, 5 analysed, 1 unused (deadline)
+claims        2 extracted, 7 reused, 2 rejected
+verdicts      supported 9 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency   9 signature(s), 0 conflict(s)
+plan          shaped_for_budget · 3 queries: "Apple's total net sales income fiscal 2024", "Apple Q4 fiscal 2024 net sales net income", "Apple fourth quarter fiscal 2024 results"
+search        7 queries, served by duckduckgo-html 7, 4 shaped retry
+cache         bypassed (--fresh): every page fetched from the network
+breadth       widened the search: nothing new
+completeness  0 corroborated, 9 single-source figure(s), 2 period flag(s)
+reserve       100s held for the writer at 27s; released at 141s with 159s left; the phases before the write had 200s of the run's 300s clock
+models        1 call(s) with no link left
+answer        29 words, 2 cited claims, 2 cited / 0 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+
+MODEL CHAINS
+- extract: gateway:pooled-model failed 1 attempt(s) (timeout); gateway:pooled-deepseek not attempted (timeout) — no link answered
+cost       unpriced (37,605 prompt / 7,034 completion tokens)
+wall       190.0 s
+
+ANSWER
+Apple's total net sales in the fourth quarter of fiscal 2024 were $94,930 million. [c_6MJPXC3TFK255Z7CKDJFN5VCDE] Apple's net income in the fourth quarter of fiscal 2024 was $14,736 million. [c_38GB5FNHRK2MQM2W8CRXBW8P52]
+
+Two figures in this answer come from a single source each.
+
+Two cited claims carry periods that their quotes do not contain.
+
+NOTES
+- plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: "Apple's total net sales income fiscal 2024", 'Apple Q4 fiscal 2024 net sales net income', 'Apple fourth quarter fiscal 2024 results'
+- gather: cache bypassed for this run (--fresh); every page is fetched from the network even if this ledger captured it within 604800s
+- gather: stopped fetching (5+1 source(s) x 50s = 300s reserved, 273s left); 1 page(s) not fetched, so every captured source keeps room to be analysed
+- breadth: 4 shaped from the claim's own words
+- breadth: extraction failed for https://www.apple.com/newsroom/pdfs/fy2025-q2/FY25_Q2_Consolidated_Financial_Statements.pdf: SupervisorError: role 'extract' exhausted after 1 attempt(s): gateway:pooled-model failed 1 attempt(s) (timeout); gateway:pooled-deepseek not attempted (timeout); last kind timeout: run deadline exhausted
+- breadth: no_new_sources
+- breadth: stopped early (ceiling)
+- breadth: 2 claim(s) targeted and not corroborated (c_1WY9KR2HZ1QDYE6HPDM0E5JK50, c_38GB5FNHRK2MQM2W8CRXBW8P52); breadth: no_new_sources for these claims
+- answer: a period flag remained and the one period repair did not settle it; the disclosure line stays
+- analysis: 1 captured page(s) had no claim and the answer did not need them; recorded as unused, not as a failed step - 6 captured, 5 analysed, 1 unused (deadline)
+- analysis: partial - 6 captured, 5 analysed, 1 unused (deadline); a captured page with no claim in the ledger is said out loud rather than dropped

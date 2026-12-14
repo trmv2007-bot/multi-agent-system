@@ -1,0 +1,80 @@
+# Phase 31 before-tests at 3d93bea7
+
+python -m pytest tests_v2/test_degraded.py::test_a_capture_no_claim_came_from_is_unused_not_degraded tests_v2/test_degraded.py::test_a_captured_source_that_was_not_analysed_is_degraded -q
+platform win32 -- Python 3.13.15, pytest-9.1.1, pluggy-1.6.0
+rootdir: C:\Users\rishi\.capy\work\p31-before
+configfile: pyproject.toml
+plugins: anyio-4.15.1, langsmith-0.16.0, asyncio-1.4.0, cov-7.1.0, mock-3.17.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 2 items
+
+tests_v2\test_degraded.py F.                                             [100%]
+
+================================== FAILURES ===================================
+__________ test_a_capture_no_claim_came_from_is_unused_not_degraded ___________
+tests_v2\test_degraded.py:200: in test_a_capture_no_claim_came_from_is_unused_not_degraded
+    assert _codes(state) == []
+E   AssertionError: assert ['source_unanalysed'] == []
+E     
+E     Left contains one more item: 'source_unanalysed'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED tests_v2/test_degraded.py::test_a_capture_no_claim_came_from_is_unused_not_degraded
+========================= 1 failed, 1 passed in 0.52s =========================
+
+python -m pytest tests_v2/test_research.py::test_a_changed_temporal_relation_is_rewritten_to_the_quoted_one tests_v2/test_research.py::test_the_answer_cites_the_page_that_decided_the_range tests_v2/test_research.py::test_a_quote_without_a_relation_leaves_the_writer_free -q
+============================= test session starts =============================
+platform win32 -- Python 3.13.15, pytest-9.1.1, pluggy-1.6.0
+rootdir: C:\Users\rishi\.capy\work\p31-before
+configfile: pyproject.toml
+plugins: anyio-4.15.1, langsmith-0.16.0, asyncio-1.4.0, cov-7.1.0, mock-3.17.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 3 items
+
+tests_v2\test_research.py FF.                                            [100%]
+
+================================== FAILURES ===================================
+_______ test_a_changed_temporal_relation_is_rewritten_to_the_quoted_one _______
+tests_v2\test_research.py:613: in test_a_changed_temporal_relation_is_rewritten_to_the_quoted_one
+    assert "since 1850-1900" not in text
+E   AssertionError: assert 'since 1850-1900' not in 'The report ...QN5MA26HCXM]'
+E     
+E     'since 1850-1900' is contained here:
+E       f warming since 1850-1900. [c_1F14P5T6VXDZ6TBQN5MA26HCXM]
+E     ?           +++++++++++++++
+____________ test_the_answer_cites_the_page_that_decided_the_range ____________
+tests_v2\test_research.py:710: in test_the_answer_cites_the_page_that_decided_the_range
+    assert any(note.startswith("attachment: 1 claim(s)") for note in final.notes)
+E   assert False
+E    +  where False = any(<generator object test_the_answer_cites_the_page_that_decided_the_range.<locals>.<genexpr> at 0x000002402B8DACF0>)
+=========================== short test summary info ===========================
+FAILED tests_v2/test_research.py::test_a_changed_temporal_relation_is_rewritten_to_the_quoted_one
+FAILED tests_v2/test_research.py::test_the_answer_cites_the_page_that_decided_the_range
+========================= 2 failed, 1 passed in 3.00s =========================
+
+python -m pytest tests_v2/test_relations.py tests_v2/test_attachment.py -q
+_________________ ERROR collecting tests_v2/test_relations.py _________________
+ImportError while importing test module 'C:\Users\rishi\.capy\work\p31-before\tests_v2\test_relations.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+..\..\..\AppData\Local\Programs\Python\Python313\Lib\importlib\__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests_v2\test_relations.py:14: in <module>
+    from mas.runtime.fidelity import enforce_fidelity
+E   ImportError: cannot import name 'enforce_fidelity' from 'mas.runtime.fidelity' (C:\Users\rishi\.capy\work\p31-before\mas\runtime\fidelity.py)
+________________ ERROR collecting tests_v2/test_attachment.py _________________
+ImportError while importing test module 'C:\Users\rishi\.capy\work\p31-before\tests_v2\test_attachment.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+..\..\..\AppData\Local\Programs\Python\Python313\Lib\importlib\__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests_v2\test_attachment.py:14: in <module>
+    from mas.agents.attachment import prefer_attachment, rank_attachments
+E   ModuleNotFoundError: No module named 'mas.agents.attachment'
+=========================== short test summary info ===========================
+ERROR tests_v2/test_relations.py
+ERROR tests_v2/test_attachment.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 2 errors during collection !!!!!!!!!!!!!!!!!!!
+============================== 2 errors in 0.64s ==============================

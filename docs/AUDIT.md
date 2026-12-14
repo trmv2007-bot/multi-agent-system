@@ -1900,3 +1900,140 @@ words. No balance sentence, no softened finding.
   with the counter-evidence only in the appended line and the evidence panel.
 * No dashboard work: `state.contested` travels in the API's state dump and the
   CLI has a `sides` row, but the dashboard does not render the split yet.
+
+### 13.12 Phase 31: the relation word, the derivative page, and the unused capture
+
+Round 4's defect list had four cosmetic entries left and every material entry
+closed by phases 25-30. The brief numbers the three it asks for R4-13, R4-14 and
+R4-15; in this document's table they are R4-2 (a changed temporal relation),
+R4-3 (a derivative document cited for the decision) and R4-7 (a breadcrumb
+capture marked `degraded`). One branch, `p31/last-three`, from `3d93bea7`.
+
+**R4-13 — a temporal relation its quote does not state.** Q5's quote said the
+warming happened *between* 1850-1900 and the answer said *since*. The period
+tokens matched and no numeral differed, so neither the period check nor the
+figure check could see it. `mas/runtime/temporal.py` reads the closed vocabulary
+of relation words — between ... and, from ... to, since, until, by, through,
+before, after, as of — and a word only counts when it governs a period the text
+states, so `by the Committee` is not a relation and `by 2024` is. `between` and
+`from ... to` are one `range` relation: a writer paraphrasing one as the other
+has not changed the claim. A sentence that states a relation none of its cited
+quotes states is a violation of phase 22's class, with the same one repair call:
+the prompt names the quoted relation, the repaired sentence is re-checked by the
+same comparator, and a failed repair keeps the words but removes the citation,
+sets `SentenceRecord.reason = "uncited_relation_violation"` and appends
+`One sentence's citation was removed because its time span does not appear in
+the quoted evidence.` A quote that states no relation is silent evidence: the
+sentence may use any, and no flag fires. `enforce_fidelity` runs both classes in
+one call and records `checked_relations`, `relation_violations`,
+`relation_repairs` and `relation_stripped` beside the numeric fields; a repair
+or a strip is a degraded cause (`relation_repaired`,
+`relation_citation_stripped`), exactly as the numeric pair is.
+
+**R4-14 — a derivative document cited for the decision it repeats.** Q1's
+setting claim came from the Implementation Note's directive, although the run
+also captured the minutes page, which states the decision. `mas/agents/attachment.py`
+ranks captured sentences for a claim whose quote only *implements* a decision. A
+candidate must state every non-period numeral the claim states, carry a decision
+verb and no implementation context, and share at least one adjacent pair of the
+claim's own content terms; candidates are ranked by the claim's terms and pairs
+they contain, with the decision verbs weighted. The replacement quote is a
+verbatim sentence from a snapshot the run already holds, located by the same
+`find_quote` the extractor uses. The extract node runs the pass after the
+planned sources are extracted and before validation: the new claim is recorded
+against the better source, the original stays in the ledger as history but
+leaves `state.claims` without a verdict, so it can never be cited, and a
+`claim.reattached` event records the old and new source, the quote, the score
+and the shared terms. The fixture is two excerpts of round 4's own captures
+(`tests_v2/fixtures/p31/q1_attachment.json`): the directive page and the
+minutes page, plus the 2026 statement from the same run whose numerals differ.
+A claim whose only captured source is the directive is left alone, and a page
+whose numerals differ is never a candidate however many object terms it shares.
+
+**R4-15 — an unused capture marked a good answer degraded.** Q4's breadth pass
+captured the FY24 Q3 PDF, the extract role ran out of deadline, and the run was
+`degraded: source_unanalysed` although the answer never used that page. Phase 31
+records which source each claim was drawn from (`RunState.claim_sources`) and
+marks an unanalysed capture `unused` when no claim came from it. `compute_degraded`
+counts only the unanalysed captures a claim came from; the source line says
+`5 captured, 4 analysed, 1 unused (deadline)` and the run notes the unused page.
+`partial` keeps its meaning (a capture was not read), so the page is still
+visible; it is no longer a failed step. A capture a claim came from still
+degrades the run, which is the case the old cause existed for.
+
+**Tests that fail on `3d93bea7`.** Three tests fail by assertion on the old
+head and the two new unit modules do not collect (`enforce_fidelity` and
+`mas.agents.attachment` do not exist there); the neighbouring cases (a quote
+with no relation, a claim whose only source is the directive, a capture a claim
+came from) pass on both heads. Evidence:
+`docs/audit/2026-12-14/p31/before-tests.txt`.
+
+```text
+FAILED tests_v2/test_degraded.py::test_a_capture_no_claim_came_from_is_unused_not_degraded
+E   AssertionError: assert ['source_unanalysed'] == []
+E     Left contains one more item: 'source_unanalysed'
+
+FAILED tests_v2/test_research.py::test_a_changed_temporal_relation_is_rewritten_to_the_quoted_one
+E   AssertionError: assert 'since 1850-1900' not in 'The report ...QN5MA26HCXM]'
+E     'since 1850-1900' is contained here:
+E       f warming since 1850-1900. [c_1F14P5T6VXDZ6TBQN5MA26HCXM]
+
+FAILED tests_v2/test_research.py::test_the_answer_cites_the_page_that_decided_the_range
+E   assert False
+E    +  where False = any(<generator object ...>)
+
+ERROR collecting tests_v2/test_relations.py
+E   ImportError: cannot import name 'enforce_fidelity' from 'mas.runtime.fidelity'
+ERROR collecting tests_v2/test_attachment.py
+E   ModuleNotFoundError: No module named 'mas.agents.attachment'
+```
+
+**Live: Q5, the relation change.** `run_01M9T0Q81G2NAK3ZWT7K6V08NS`, 244.1 s, answered in 96 words.
+The run captured both spellings on different pages — the un.org page said
+`between 1850-1900`, the climateaction.org page said `since 1850-1900` — and the
+answer's sentence `Emissions ... account for roughly 1.1 °C of that warming
+since 1850-1900.` cites both claims. `relation_checked: 2`, 0 violations, 0
+repairs, 0 strips: the union rule supported the sentence because one cited quote
+states `since`. The check is live on this run's own text; the violation path is
+proven by the graph test and the Q5 fixture, not by a live answer that chose the
+other spelling. A second Q5 run with breadth disabled took the other branch —
+one capturable page, zero claims, an empty answer — so it could not exercise the
+relation check at all (`run_01M9T10J6JSWCRGNZ7WD2GZPJN`, 55.5 s).
+
+**Live: Q4, the degraded flag.** `run_01M9T1S4Y6R4YSR0QVGQJXKGY1`, 190.0 s,
+`--max-sources 6 --deadline-s 300 --fresh`. The breadth pass captured the FY25
+Q2 consolidated financial statements PDF; its extract call exhausted the
+deadline and the source was recorded `unanalysed (deadline)`, with no claim from
+it. The answer was produced (29 words, 2 cited claims) and the run's record is:
+
+```text
+status       succeeded (partial)
+sources      6 captured, 5 analysed, 1 unused (deadline)
+degraded     []  (no cause)
+notes        analysis: 1 captured page(s) had no claim and the answer did not
+             need them; recorded as unused, not as a failed step
+```
+
+That is R4-7's shape with the flag now correct. Two earlier Q4 runs
+(`run_01M9T139TQEZSVTGZZ0N0XE71C`, 4 captured / 4 analysed;
+`run_01M9T1G6BSZ68DD1ST4FBGZ8QY`, 6 captured / 6 analysed) analysed every
+capture — the phase-25 reservation refused the extra fetch in the first — so
+the rule had nothing to decide; only the tight run produced the unanalysed
+breadcrumb. A capture a claim came from is still degraded, proven by
+`test_a_captured_source_that_was_not_analysed_is_degraded` on both heads.
+
+**Round 4's defect list is now empty.** R4-4/R4-5/R4-6 were closed in phases
+28-30; R4-1 was closed by phase 26's period rule and phase 29's repair role, and
+its live Q1 re-run in §13.10 had 0 period flags; R4-13/R4-14/R4-15 close here.
+No round-4 entry remains open.
+
+**What stays open from this phase.** The relation detector is lexical: a source
+that sets a span without one of the vocabulary words (`starting in 1850`,
+`1850 onward`) is not seen, and the conservative direction is deliberate — it
+can miss a changed span, never invent one. The attachment ranker runs on the
+planned sources' claims in the extract node; a breadth claim is validated inside
+the breadth node and is not re-ranked there. The unused rule is claim-based: a
+capture whose extraction produced no claim cannot be "needed" by the answer by
+construction, which is the definition the brief asked for; a capture that fails
+and leaves no answer at all is still reported by the empty answer's reason, not
+by `degraded`.
