@@ -54,7 +54,9 @@ an adapter at the edge.
 | `mas/runtime/doctor.py` | The pre-flight report: gateway, search providers, directories, cache, roles, optional extras (phase 19). |
 | `mas/runtime/build.py` | The build graph: plan, draft sections, assemble, deterministic checks, review, fix, finish. |
 | `mas/runtime/computer.py` | The computer graph: observe, decide, act, repeat, with the budget and the typed refusals. |
-| `mas/runtime/cli.py` | `mas`: run, build, resume, replay, cancel, runs, doctor. |
+| `mas/runtime/saved.py` | A name for one finished answer: what can be saved, the default title, and the refusals (phase 33). |
+| `mas/runtime/export.py` | One answer as one self-contained HTML file: numbered citations, each cited claim's quote, verdict and source, and the run's disclosures, built from the run's state and ledger only (phase 33). |
+| `mas/runtime/cli.py` | `mas`: run, build, resume, replay, cancel, runs, save, saved, export, cache, doctor. |
 | `mas/api/app.py` | The FastAPI app: runs, claims, evidence, trace, SSE, files, actions, voice, the static dashboard. |
 | `mas/api/manager.py` | The one process that runs at most one run at a time, queues, cancels and serves summaries. |
 | `mas/api/sse.py` | SSE framing and inclusive `Last-Event-ID` replay. |
