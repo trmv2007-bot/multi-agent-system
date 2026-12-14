@@ -595,6 +595,8 @@ class ComputerNode:
             "computer.capture",
             ComputerCapturePayload(
                 name=capture.name,
+                left=capture.left,
+                top=capture.top,
                 width=capture.width,
                 height=capture.height,
                 bytes=capture.bytes,

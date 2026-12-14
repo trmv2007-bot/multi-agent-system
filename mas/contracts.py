@@ -818,9 +818,16 @@ class ComputerCapturePayload(_Payload):
     ``name`` is a file name inside ``<capture_dir>/<run_id>/`` and never a path.
     The digest addresses the PNG bytes, so the API can serve a capture and a
     reader can tell two captures of the same name apart.
+
+    ``left``/``top`` are the virtual desktop's origin for this capture. The
+    image covers every monitor, so a reader mapping a normalised action point
+    back to pixels needs the origin as well as the size: on a layout with a
+    screen left of the primary, 0.25 is -960 px, not 0.25 of the primary.
     """
 
     name: str
+    left: int = 0
+    top: int = 0
     width: int = Field(ge=1)
     height: int = Field(ge=1)
     bytes: int = Field(ge=0)

@@ -1214,6 +1214,8 @@ class RunManager:
                 captures.append(
                     {
                         "name": name,
+                        "left": int(getattr(payload, "left", 0)),
+                        "top": int(getattr(payload, "top", 0)),
                         "width": int(getattr(payload, "width", 0)),
                         "height": int(getattr(payload, "height", 0)),
                         "bytes": int(getattr(payload, "bytes", 0)),

@@ -2,24 +2,38 @@
 
 The overlay is a full-screen topmost window. Its key colour makes it invisible,
 but invisible is not the same as non-interactive: if the layered root is not
-``WS_EX_TRANSPARENT`` it can swallow the click it is drawing beside. This test
-opens the real window for about a second on an interactive Windows session and
-reads the extended style bit. It skips where no desktop is attached, which is
-every CI runner.
+``WS_EX_TRANSPARENT`` it can swallow the click it is drawing beside. It also must
+not keep the foreground.
+
+This opens a real window on an interactive Windows session, so it is **opt-in**:
+a plain ``pytest`` run never flashes a full-screen window on a working desktop.
+Run it deliberately with::
+
+    MAS_LIVE_DESKTOP=1 python -m pytest tests_v2/test_overlay_live.py -q
+
+It is skipped on other platforms and whenever the variable is not exactly ``1``.
 """
 
 from __future__ import annotations
 
 import ctypes
+import os
 import sys
 import time
 
 import pytest
 
-pytestmark = pytest.mark.skipif(
-    sys.platform != "win32",
-    reason="the layered-window styles are a Windows property",
-)
+pytestmark = [
+    pytest.mark.live_desktop,
+    pytest.mark.skipif(
+        sys.platform != "win32",
+        reason="the layered-window styles are a Windows property",
+    ),
+    pytest.mark.skipif(
+        os.environ.get("MAS_LIVE_DESKTOP") != "1",
+        reason="set MAS_LIVE_DESKTOP=1 to open a real full-screen overlay",
+    ),
+]
 
 WS_EX_TRANSPARENT = 0x20
 WS_EX_LAYERED = 0x80000

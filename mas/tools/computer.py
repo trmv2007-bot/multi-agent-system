@@ -96,6 +96,11 @@ def is_overlay_window(title: str) -> bool:
     accessibility tree is also pathological (a layered, always-on-top Tk window
     with no controls), which is what made ``window.list`` time out when the
     overlay was active.
+
+    The title is a small, fragile key: pywinauto exposes no cheaper identity
+    that is safe here, and a process-id filter would also hide an in-process
+    target a test may be driving. If the overlay's title changes, this filter
+    has to change with it.
     """
     return title.strip().casefold() == OVERLAY_WINDOW_TITLE.casefold()
 

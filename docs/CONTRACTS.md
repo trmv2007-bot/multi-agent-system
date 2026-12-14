@@ -94,7 +94,7 @@ for a run no live writer holds and no terminal event closed. Section 15.
 | `build.fix` | `round`, `section`, `issue`, `ok`, `detail?` | The fix node applied (or refused) one blocking finding. |
 | `build.finish` | `rounds`, `remaining`, `checks_ok`, `not_checked?` | The last round's unresolved blocking findings and whether the checks all ran and passed. `not_checked` (additive, phase 35) names the checks that were skipped; a non-empty list means `checks_ok=false`. Emitted before the terminal event. |
 | `progress` | `phase`, `done`, `total`, `label` | Coarse progress for a UI. Never the source of truth for a verdict. |
-| `computer.capture` | `name`, `width`, `height`, `bytes`, `sha256?`, `focused?`, `windows?` | A screenshot was taken. `name` is a file name inside `<capture_dir>/<run_id>/`, never a path. |
+| `computer.capture` | `name`, `left?`, `top?`, `width`, `height`, `bytes`, `sha256?`, `focused?`, `windows?` | A screenshot was taken. `name` is a file name inside `<capture_dir>/<run_id>/`, never a path. `left`/`top` (additive, default 0) are the virtual desktop's origin: `left + round(x*(width-1))` maps an `action.requested` point back to its pixel. |
 | `computer.decision` | `observation`, `done`, `summary?`, `actions`, `ok?`, `reason?` | One model decision. `ok=false` means code refused it before any action; `reason` is the typed refusal. |
 | `action.requested` | `index`, `action`, `target?`, `x?`, `y?`, `capture_width?`, `capture_height?` | One desktop action is about to run. `index` is 1-based across the run. |
 | `action.completed` | `index`, `action`, `target?`, `ok`, `outcome`, `error?`, `duration_ms?` | Its outcome: `ok`, `refused`, `unsupported` or `failed`. |
@@ -2067,10 +2067,13 @@ Before converting, the tool asks for the current bounds and compares them with
 the bounds the capture recorded; if the size *or the origin* differs, the result
 is ``status="refused"`` with ``reason="resolution_changed"`` and no click, move
 or scroll is sent to the backend. Clamping the point into the new space would
-turn a safe refusal into a click on an unknown control.
+turn a safe refusal into a click on an unknown control. ``computer.capture``
+records the same origin (`left`/`top`, additive) so a reader can map an
+`action.requested` point back to its monitor without guessing.
 ``tests_v2/test_computer_tools.py`` maps a fake ``(-1920, 0, 3840, 1080)``
 layout, including a monitor added on the right that leaves the primary's size
-unchanged.
+unchanged; `test_computer_runtime.py` round-trips a click through the recorded
+event.
 
 **The model never invents a coordinate it did not see.** The decision is one
 typed call: ``{done, summary, elements:[{name,x,y}], actions:[...]}``. Code
