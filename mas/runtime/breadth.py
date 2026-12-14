@@ -82,6 +82,7 @@ from mas.runtime.state import (
     BreadthTargetOutcome,
     RunState,
     SourceRef,
+    in_run_order,
 )
 from mas.supervisor import SupervisorError
 from mas.tools import ToolError
@@ -792,7 +793,7 @@ class BreadthNode:
             return NodeResult(state, label="skipped (reservation)")
         ceiling = min(ctx.breadth_max_seconds, spare)
 
-        supported = ctx.ledger.supported_claims()
+        supported = in_run_order(ctx.ledger.supported_claims(), state)
         selection = select_breadth_targets(supported, question=state.question)
         report.targets = [target.claim.claim_id for target in selection.targets]
         report.overflow = selection.overflow
@@ -878,7 +879,9 @@ class BreadthNode:
         ``not_reached`` and says nothing about the figure either way.
         """
         report.target_outcomes = target_outcomes(
-            targets, ctx.ledger.supported_claims(), searched=bool(report.queries)
+            targets,
+            in_run_order(ctx.ledger.supported_claims(), state),
+            searched=bool(report.queries),
         )
         searched_for = [
             item.claim_id for item in report.target_outcomes if item.outcome == "no_new_sources"

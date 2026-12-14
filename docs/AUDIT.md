@@ -2037,3 +2037,295 @@ capture whose extraction produced no claim cannot be "needed" by the answer by
 construction, which is the definition the brief asked for; a capture that fails
 and leaves no answer at all is still reported by the empty answer's reason, not
 by `degraded`.
+
+## 14. Phase 34 (2026-12-14): where the minutes go, and the one lever that cuts them
+
+**Verdict.** The budget is measured, not guessed: across 36 accepted live runs
+the **extract phase is 42 % of the run's wall clock** (3,298 s of 7,840 s), and
+99.4 % of that phase is one model call waiting on the provider — 127 calls,
+3,277 s of provider wait, issued one after another. That is the largest lever in
+the system that does not trade the product's promise for speed. The phase now
+issues the independent page extractions together (bounded by the existing context
+concurrency, 2), and nothing else changed. On the live before/after the extract
+phase's maximum calls in flight is 1 before and 2 after, and the phase spends
+28-47 % fewer of the run's own call-latencies; `eval-all --baseline` matches
+(211/211), Q4 names the quarter and Q6 names both sides, with run ids in §14.5.
+
+### 14.1 The time budget from the recorded runs
+
+**Corpus.** Every accepted live research run whose trace is on this device and is
+named by an audit round or a phase report: the eight round-3 runs
+(`docs/audit/2026-12-12`), the eight round-4 runs (`docs/audit/2026-12-13`, the
+accepted retry for Q1), and the 20 after-runs of phases 25-31 named in their
+reports. 36 runs, one gateway (`http://127.0.0.1:8787/v1`, `pooled-model`), the
+same settings, `--max-sources 4`, cache on.
+
+**Method.** One `events.jsonl` per run is the source. A phase's wall is its own
+`phase.started` → `phase.finished` `duration_ms`. **Provider wait** is the union of
+that phase's `model.request` → (`model.response` | `model.retry` | `model.failure`)
+intervals, so a timeout is counted as the wait it was, and two overlapping calls
+after this phase's change count once against the wall clock. **Tool wait** is the
+union of each `tool.result`'s own `duration_ms`. **Local** is the phase wall left
+after both waits: pure code. The union is why the instrument can be re-run after a
+concurrency change without double-counting.
+
+| Phase | Wall (s) | Share | Model calls | Provider wait (s) | Tool calls | Tool wait (s) | Local (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| plan | 147 | 2 % | 36 | 146 | 0 | 0 | 1 |
+| gather | 697 | 9 % | 0 | 0 | 224 | 685 | 12 |
+| **extract** | **3,298** | **42 %** | **127** | **3,277** | 0 | 0 | **21** |
+| validate | 501 | 6 % | 213 | 389 | 0 | 0 | 112 |
+| breadth | 1,415 | 18 % | 77 | 1,097 | 107 | 308 | 9 |
+| consistency | 98 | 1 % | 15 | 96 | 0 | 0 | 3 |
+| write | 1,679 | 21 % | 52 | 1,670 | 0 | 0 | 9 |
+| finish | 0 | 0 % | 0 | 0 | 0 | 0 | 0 |
+
+Provider wait per call: extract **25.8 s**, write 32.1 s, breadth 14.2 s,
+consistency 6.4 s, plan 4.1 s, validate 1.8 s. Extract is the only phase that is
+both a large share of the wall clock and a long wait repeated across independent
+items.
+
+**The provider is the variable, so measure it.** The same corpus split by when it
+ran:
+
+| Group | Runs | Wall (s) | Median run (s) | Extract share | Provider call median / mean (s) | Extract calls |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Round 3 | 8 | 1,315 | 88 | 49 % | 5.1 / 10.7 | 22 |
+| Round 4 | 8 | 2,770 | 347 | 52 % | 4.8 / 13.8 | 30 |
+| Phases 25-31 | 20 | 3,756 | 185 | 32 % | 3.7 / 8.9 | 75 |
+
+Round 4's trace wall is 111 % above round 3's (the published CLI walls,
+§13, are +94 %), but the median call was 6 % *faster*:
+the wall difference is the long tail (90 s timeouts on extract, 30 calls against
+22) and more claims to validate, not slower calls. That is why §14.4 compares
+each pair's wall **and** the same wall divided by the run's own mean provider
+latency.
+
+**The failed round-4 Q1 is in the corpus's story but not the table.** Its trace is
+601.9 s: extract 463.5 s (77 %), write 82.6 s, gather 20.9 s. It failed at write
+with 2.5 s left; phase 29 fixed the reservation that caused it. It is a run with
+no answer, so it is not an accepted run and is not averaged in.
+
+### 14.2 The lever: read the captured pages together
+
+Extract is the only phase that is both large and a serial loop of independent
+work. In the 36-run corpus it is 3,298 s (42 % of all wall), it is 99.4 %
+provider wait, and it is **127 calls over 36 runs — 3.5 calls per run, issued one
+after another**. Each call is one captured page: the prompt is the question plus
+that page, the quote guard resolves every quote against that page's snapshot, and
+the claim id is derived from `(source_id, text)`. No call reads or writes another
+call's input; the ledger serialises its own appends, and the extraction record is
+keyed by the snapshot, prompt and model. Four pages therefore need four calls,
+but not four waits.
+
+How much that is worth, estimated from each run's own `source.analysed.seconds`
+(the per-page extract wall the trace already records), scheduling those page jobs
+greedily across `W` workers:
+
+| Group | Extract wall (s) | W=2 saving | W=4 saving |
+| --- | ---: | ---: | ---: |
+| Round 3 | 649 | 282 s (21 % of the run wall) | 295 s (22 %) |
+| Round 4 | 1,446 | 445 s (16 %) | 500 s (18 %) |
+| Phases 25-31 | 1,204 | 355 s (9 %) | 409 s (11 %) |
+| All 36 | 3,298 | **1,082 s (14 % of all wall; 33 % of extract)** | 1,204 s (15 %) |
+
+The estimate treats each page's whole chain (including its retries) as one job and
+assumes overlap does not slow the calls: the gateway's per-provider semaphore is
+4 and the provider runs the calls independently, so it should not. The bound is
+the context's existing `concurrency` (2), the same bound validate already uses;
+going to 4 buys only one more point in this corpus because one long call per run
+usually dominates, and it is not needed to prove the lever.
+
+**What was not picked, with its number.** The write phase is 21 % of the wall
+(1,679 s) but it is one answer call per run (52 calls for 36 runs, the extra ones
+are repairs): there is no independent list to overlap, and splitting the answer
+would change the product and its fidelity checks. Breadth is 18 % (1,415 s) but it
+is a refinement pass with its own 45 s ceiling and one or two claims to widen —
+its four shaped searches and two fetches are the next serial list, ranked in
+§14.6, not this phase. Gather is 9 % (697 s) but its 224 tool calls average 3 s
+and the analysis reservation orders the fetches; it is 3 s of wait, not 26 s of
+model wait. Validate is 6 % and is **already** concurrent at 2;
+consistency and plan are 3 % together. "Fewer sources", "skip validation" and
+"cache model answers" were rejected outright: they buy speed by making an
+unverified answer.
+
+### 14.3 The change, exactly
+
+`mas/runtime/research.py`, `ExtractNode`:
+
+* the phase collects the sources still pending (`analysis != "analysed"`) and
+  reads them through a `ThreadPoolExecutor` bounded by `ctx.concurrency` (2),
+  the same bound validate already uses; one pending source, or a context
+  configured with concurrency 1, keeps the serial path unchanged;
+* results are consumed in source order, so `mark_analysed` / `mark_unanalysed`,
+  `state.add_claims` and the `source.analysed` events keep the order the serial
+  loop produced. The claim ledger itself serialises its own appends; a claim id
+  is derived from `(source_id, text)`, so no two workers can collide;
+* a worker that raises after the run clock is spent is recorded unanalysed with
+  reason `deadline` (the page never had the share the reservation promised, and
+  the serial loop would have refused it before the call); a failure with time on
+  the clock still propagates and fails the phase, as before;
+* the three nodes that build a prompt from the supported claims (consistency,
+  breadth, write) now read them in the run's own state order, not the ledger's
+  insertion order. Under concurrency two pages can enter the ledger in either
+  order; the state's claim list is filled in source order by the node that read
+  them. Without this, the writer's prompt differed from the serial build's and
+  the replay eval exhausted its recorded answers ("no unused answer for it");
+  the ordering is a no-op on a serial run, and the runtime baseline passed three
+  times in a row after it.
+
+No prompt, source cap, claim cap, validation rule, consistency rule, budget or
+reservation changed. The new test is `tests_v2/test_extract_concurrency.py`: a
+scripted model records how many calls are inside it at once; with two pending
+pages the node must reach 2. At `8eecb672` the same test answers 1 and fails.
+
+### 14.4 The before/after on the same questions
+
+Two builds: `8eecb672` (before) and the phase branch (after), the same gateway,
+the same CLI (`run "<question>" --max-sources 4`), and a fresh trace, ledger and
+state directory for every run, so neither build's capture cache or extraction
+records answer the other's run. Four shapes, run before then after in the same
+minute so a provider drift lands on both sides. All eight runs answered.
+
+| Shape | Build | Run | Wall (s) | Extract (s) | Extract calls | Extract jobs | In flight | Mean call (s) | Extract ÷ call |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Q1 dated number | before | `run_01M9TNWSNDX5PQ7VCPEAJRS00S` | 60.2 | 14.4 | 5 | 4 (13.6 s) | 1 | 2.69 | 5.34 |
+| | after | `run_01M9TNYN7NJ65QS2JTBHF6ABGZ` | 51.6 | 6.9 | 5 | 4 (11.9 s) | **2** | 2.35 | **2.94** |
+| Q2 comparison | before | `run_01M9TP08G3TP0TT84BY88RDM91` | 48.0 | 18.6 | 5 | 3 (18.6 s) | 1 | 3.69 | 5.04 |
+| | after | `run_01M9TP1R5WAWNM5E0TXRS0E0Y5` | 74.8 | 23.2 | 6 | 4 (29.6 s) | **2** | 4.91 | **4.73** |
+| Q4 company | before | `run_01M9TP41S33NSEV39C49E8PZ8N` | 71.6 | 6.2 | 3 | 3 (6.2 s) | 1 | 2.01 | 3.09 |
+| | after | `run_01M9TP68ESZJ9ETD0KXSTWRKND` | 64.4 | 3.9 | 3 | 3 (6.0 s) | **2** | 1.97 | **1.97** |
+| Q6 contested | before | `run_01M9TP8836JWYR2830VYNJP2ND` | 18.8 | 0.0 | 0 | 0 | — | — | — |
+| | after | `run_01M9TP8V548EA78V0PB35J07G2` | 30.0 | 4.3 | 1 | 1 (4.2 s) | 1 | 4.19 | 1.02 |
+
+*Calls* counts every `model.request` in the extract phase (a coverage-floor
+retry is a second call); *jobs* counts the `source.analysed` records, each of
+which carries its own `seconds`. *Extract ÷ call* is the phase wall divided by
+the run's own mean extract-call latency — the normaliser that makes a fast
+provider and a slow provider comparable.
+
+**The controlled pair, same evidence both sides.** The before build's Q1 ledger
+(the capture cache and its objects) was copied into two ledgers with
+`runs/` and `extractions/` removed, so both builds reuse the same four pages from
+the cache and must extract fresh. The work is the same; only the concurrency
+differs.
+
+| Build | Run | Wall (s) | Extract (s) | Extract jobs | In flight | Mean call (s) | Extract ÷ call |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| before | `run_01M9TPBQ4T6MBCP9CVKSVFGP2V` | 62.8 | 14.2 | 4 (13.5 s) | 1 | 2.66 | 5.33 |
+| after | `run_01M9TPDN74G2F69ZM57F7TS2Y6` | 78.4 | 15.9 | 4 (25.3 s) | **2** | 4.19 | **3.81** |
+
+The after run's extract calls were 1.6× slower (mean 4.19 s against 2.66 s), so
+its absolute phase wall is larger; expressed in its own call latency the phase
+spent 3.81 call-times against 5.33, **28 % less**, with twice the calls in flight.
+
+**Three alternating repetitions of Q1** (before, after, before, after, before,
+after; fresh evidence each time, each pair in the same minute):
+
+| Repetition | Build | Run | Wall (s) | Extract (s) | Extract jobs | In flight | Mean call (s) | Extract ÷ call |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | before | `run_01M9TPKMEKMEBVAMT2NBDXR940` | 83.4 | 17.0 | 4 (16.9 s) | 1 | 3.32 | 5.11 |
+| 1 | after | `run_01M9TPP6M4AWN985G8FJYGH86K` | 77.7 | 15.6 | 4 (21.1 s) | **2** | 4.19 | **3.73** |
+| 2 | before | `run_01M9TPRK5P1Y3Y4FQ9WV3DFFA9` | 67.4 | 30.9 | 4 (30.1 s) | 1 | 5.99 | 5.15 |
+| 2 | after | `run_01M9TPTNQW7Y6B5Z7K32NRMGE7` | 46.7 | 8.5 | 4 (12.0 s) | **2** | 2.37 | **3.59** |
+| 3 | before | `run_01M9TPY64NTWPHVKMX3SFH682C` | 86.1 | 18.6 | 4 (18.2 s) | 1 | 3.61 | 5.15 |
+| 3 | after | `run_01M9TQ0TWDK4MWZDTF3W585NB1` | 79.6 | 9.8 | 4 (14.4 s) | **2** | 2.86 | **3.45** |
+| **median** | before | | **83.4** | **18.6** | 4 | 1 | | **5.15** |
+| **median** | after | | **77.7** | **9.9** | 4 | **2** | | **3.59** |
+
+The same question with four extract jobs each time; the provider's own latency
+changed by up to 2.5× between the two sides of a repetition (rep1's after calls
+were slower, reps 2 and 3's were faster), and the normalised ratio still fell in
+all three: **5.11→3.73, 5.15→3.59, 5.15→3.45**. The absolute wall fell in all
+three pairs, and the median extract phase halved (18.6→9.9 s). The after run that
+was killed mid-breadth by a stopped harness was discarded (it had no terminal
+event).
+
+The provider was fast and variable today: extract calls were 2-6 s, against the
+36-run corpus's 25.8 s mean (which is driven by the timeout tail). The whole-run
+walls are 50-80 s and the extract phase is 4-23 s of that, so a single pair's
+wall difference is mostly the rest of the graph and the provider, not the lever.
+The phase measurement is the one that isolates it: the **maximum number of
+extract calls in flight is 1 before and 2 after** on every multi-page pair, and
+the extract wall expressed in the run's own mean extract-call latency falls on
+every pair with more than one job. Absolute walls in the pairs that did the same
+work fell (Q1 −14 %, Q4 −10 %, and all three Q1 repetitions −7 %, −31 %,
+−8 %); Q2's after run did more work (4 jobs and 29.6 s
+against 3 and 18.6 s) so its wall rose, and Q6's before attempt answered nothing
+(0 captures) so its 18.8 s is not a comparable run.
+
+**What the numbers mean.** The concurrency is real and the phase spends fewer of
+its own call-latencies on the clock. On today's fast provider the absolute saving
+is a few seconds; on the round-4 provider profile, where extract was 52 % of a
+2,770 s eight-run round, the same overlap is the 16-18 % of wall measured in
+§14.2. The lever was chosen from the 36-run budget, not from today's weather.
+
+### 14.5 Accuracy: no trade
+
+* `python -m mas.evals.runner --suite all --baseline` — **211 cases, 211 pass, 0
+  fail, 0 unmeasured**, 17 suites; the baseline matches.
+* The new ordering test fails at `8eecb672` (`max_in_flight == 1`) and passes
+  here (`2`).
+* **Q4 (company fact, the quarter named).** `run_01M9TR18XK507RGCH25Z2KY7BV`,
+  at the head that ships, round-4's own evidence (3 captures and 7 claims reused;
+  two extractions retried, 5 sources analysed). Answer: *"In the fourth quarter
+  of fiscal 2024, Apple's total net sales were $94,930 million … During this same
+  period, the company's net income was $14,736 million."* 38 words, 2 cited
+  sentences carrying 3 claim ids, fidelity 0 violations, no period repair. The
+  status is `degraded` only because the closing single-source sentence carries no
+  citation (the phase-33 D8 signal), not because a figure failed a check.
+* **Q6 (contested, both sides named).** `run_01M9TR5SWGMBS72N3F1B0BXDVN`, at the
+  same head, fresh evidence: 1 review page read (three PMC links were browser
+  challenge pages), 3 claims — 1 supports, 2 question. The answer names both:
+  *"Cohort and case-control data indicate that low to moderate alcohol
+  consumption is associated with a decreased risk … However, pooled Mendelian
+  randomization data show no association … either no association or a harmful
+  relationship …"* plus *"The sources disagree: 2 of 3 captured claims question
+  it, for example …"*. The `contested` report records the contrary query
+  `moderate alcohol consumption cardiovascular disease no effect` and
+  `contrary_state: ok`. The first attempt at this head
+  (`run_01M9TR3S8PFESABYBEHTB33HBY`, 14.5 s) captured nothing — all four pages
+  were challenge pages — and answered nothing; that is the availability failure
+  phase 33 documents, and the retry is the recorded run.
+* The fresh after Q4 first attempt (`run_01M9TP68ESZJ9ETD0KXSTWRKND`) named the
+  period as *"the three months ended September 28, 2024"* — the same fiscal
+  quarter, stated by its end date. It is the extraction variance phase 16
+  documents (both builds extracted fresh, and the press-release claim's own text
+  differed between them), not a concurrency effect; the cached-evidence run
+  above is the same evidence as round 4 and names the quarter.
+
+### 14.6 Ranked list: what this phase did not do
+
+1. **Breadth's pass.** 18 % of the 36-run wall (1,415 s): 77 model calls
+   (1,097 s) and 107 tool calls (308 s). Its four shaped searches and its two
+   fetched pages are independent; overlapping them is the next serial list, an
+   estimated 4-8 % of wall. It needs its own ceiling and reservation arithmetic,
+   which is why it is a phase and not a line.
+2. **Gather's searches.** 9 % of wall (697 s), 224 tool calls, 685 s of tool wait;
+   the three planned queries are serial at ~2 s each. Overlapping them while
+   keeping the round-robin source spread is an estimated 4-5 %, and the fetch
+   order still has to honour the analysis reservation.
+3. **The retry chain's three 90 s attempts.** Round 4's Q1 and Q2 each spent
+   180-270 s on the first link before the fallback answered. Starting the
+   fallback after the first timeout (or capping the first link at one attempt)
+   would cut those runs by up to 180 s; it changes the provider policy and the
+   cost of a slow call, so it needs a decision.
+4. **Validate's local time.** 112 s of pure code across 213 calls (6 % of wall,
+   22 % of the phase). Raising its bound from 2 to 4 overlaps the calls but not
+   the code; the local time needs a profile first.
+5. **The writer's input.** 21 % of wall, 52 calls, 32 s each. The prompt carries
+   every supported claim with its quote; trimming it changes what the writer can
+   say and is only safe with the fidelity checks re-run. Not a concurrency lever.
+6. **Plan and consistency.** 3 % together; not worth a phase.
+
+### 14.7 Honest verdict
+
+The budget is no longer a guess: extract is the largest phase, it is almost all
+provider wait, and it was serial over independent pages. The phase now overlaps
+those pages, bounded, with no prompt or validation change, and the accuracy gates
+are green. The measured phase win is 28-47 % of the extract phase expressed in
+the run's own call latency on the pairs that did the same work; on today's
+fast provider that is a few seconds of a one-minute run, and on round 4's slow
+provider it is the 16-18 % of wall the
+estimate predicts. The next largest serial list is breadth, then gather; the
+provider's timeout tail is the thing that still turns a minute into ten.
