@@ -283,8 +283,7 @@ def select_breadth_targets(
     """
     ordered = sorted(claims, key=lambda claim: claim.claim_id)
     signatures: dict[str, Signature | None] = {
-        claim.claim_id: parse_signature(claim.text, claim_id=claim.claim_id)
-        for claim in ordered
+        claim.claim_id: parse_signature(claim.text, claim_id=claim.claim_id) for claim in ordered
     }
     group_counts: dict[tuple[str, str, str, str], int] = {}
     for signature in signatures.values():
@@ -298,9 +297,7 @@ def select_breadth_targets(
         signature = signatures.get(claim.claim_id)
         if signature is not None and group_counts.get(signature.group_key, 0) == 1:
             numeric.append(
-                BreadthTarget(
-                    claim=claim, signature=signature, reason="uncorroborated_numeric"
-                )
+                BreadthTarget(claim=claim, signature=signature, reason="uncorroborated_numeric")
             )
         elif _is_strong(claim.text) and _single_source(claim, ordered, signatures):
             strong.append(
@@ -336,8 +333,7 @@ def target_outcomes(
     ``not_reached``, which says nothing about the figure either way.
     """
     signatures = {
-        claim.claim_id: parse_signature(claim.text, claim_id=claim.claim_id)
-        for claim in supported
+        claim.claim_id: parse_signature(claim.text, claim_id=claim.claim_id) for claim in supported
     }
     outcomes: list[BreadthTargetOutcome] = []
     for target in targets:
@@ -432,9 +428,7 @@ def _relevance(target: BreadthTarget, question: str) -> int:
 
 def _content_tokens(text: str) -> set[str]:
     return {
-        token
-        for token in re.findall(r"[a-z]{5,}", text.casefold())
-        if token not in _STOP_WORDS
+        token for token in re.findall(r"[a-z]{5,}", text.casefold()) if token not in _STOP_WORDS
     }
 
 
@@ -612,11 +606,7 @@ def capture_page(
         state.add_source(source)
         state.note(f"{prefix}: {url} was not usable ({reason})")
         return source, reason
-    if (
-        result.status >= HTTP_ERROR_THRESHOLD
-        or not result.text.strip()
-        or not result.extractor_ok
-    ):
+    if result.status >= HTTP_ERROR_THRESHOLD or not result.text.strip() or not result.extractor_ok:
         reason = (
             f"http {result.status}"
             if result.status >= HTTP_ERROR_THRESHOLD
@@ -624,9 +614,7 @@ def capture_page(
             if not result.extractor_ok
             else "the page had no text"
         )
-        source = SourceRef(
-            source_id=new_source_id(), url=url, status=result.status, error=reason
-        )
+        source = SourceRef(source_id=new_source_id(), url=url, status=result.status, error=reason)
         state.add_source(source)
         state.note(f"{prefix}: {url} was not usable ({reason})")
         return source, reason
@@ -892,7 +880,9 @@ class BreadthNode:
         report.target_outcomes = target_outcomes(
             targets, ctx.ledger.supported_claims(), searched=bool(report.queries)
         )
-        searched_for = [item.claim_id for item in report.target_outcomes if item.outcome == "no_new_sources"]
+        searched_for = [
+            item.claim_id for item in report.target_outcomes if item.outcome == "no_new_sources"
+        ]
         if report.status == "no_new_sources" and searched_for:
             state.note(
                 f"breadth: {len(searched_for)} claim(s) targeted and not corroborated "
@@ -1044,9 +1034,7 @@ class BreadthNode:
                 if source.final_url or source.url
             }
             if normalise_url(url) in current:
-                state.note(
-                    f"breadth: {url} was captured while the pass ran; not fetched again"
-                )
+                state.note(f"breadth: {url} was captured while the pass ran; not fetched again")
                 continue
             # The page this fetch would add keeps its analysis share before the
             # request is made. A fetch that would leave it unreadable is never
@@ -1157,8 +1145,7 @@ class BreadthNode:
             state.note(f"breadth: validation failed for {failed} claim(s) from {url}")
         if skipped:
             state.note(
-                f"breadth: {skipped} claim(s) from {url} left unvalidated "
-                f"({reason or 'ceiling'})"
+                f"breadth: {skipped} claim(s) from {url} left unvalidated ({reason or 'ceiling'})"
             )
 
     @staticmethod
@@ -1203,7 +1190,7 @@ class BreadthNode:
             SnapshotText(source_id=source.source_id, sha256=source.sha256, text=text),
             max_claims=ctx.max_claims_per_source,
         )
-        state.add_claims([claim.claim_id for claim in outcome.claims])
+        state.add_claims([claim.claim_id for claim in outcome.claims], source_id=source.source_id)
         state.counters.count_extraction(
             requested=outcome.requested,
             kept=outcome.kept,
@@ -1298,8 +1285,7 @@ def _note_shaping(state: RunState, plan: Sequence[BreadthQueryRecord]) -> None:
         parts.append(f"{shaped} shaped from the claim's own words")
     if dropped:
         parts.append(
-            f"{len(dropped)} dropped for the {MAX_QUERY_WORDS}-word/"
-            f"{MAX_QUERY_CHARS}-char budget"
+            f"{len(dropped)} dropped for the {MAX_QUERY_WORDS}-word/{MAX_QUERY_CHARS}-char budget"
         )
     if parts:
         state.note("breadth: " + ", ".join(parts))

@@ -1,0 +1,26 @@
+{
+  "note": "Excerpts of two captures from round 4 (docs/AUDIT.md section 13, Q1 retry run_01M9QW0NQY1AAH9PY1FW9S8JB8): the Implementation Note the run extracted from, and the minutes page it also captured. The 2026 statement is a third capture from the same run whose numerals differ.",
+  "run_id": "run_01M9QW0NQY1AAH9PY1FW9S8JB8",
+  "question": "What was the federal funds target range set by the Federal Open Market Committee at its December 2024 meeting?",
+  "claim_text": "The Federal Open Market Committee set the federal funds target range at 4-1/4 to 4-1/2 percent.",
+  "directive": {
+    "source_id": "s_01M9QW12P73CDAWN0PQ7RY909V",
+    "url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20241218a1.htm",
+    "sha256": "eef8b381599f5e9784cfaa33841a0466e542c10e7e51e24a200d84830c62f8da",
+    "quote": "Undertake open market operations as necessary to maintain the federal funds rate in a target range of 4-1/4 to 4-1/2 percent.",
+    "text": "The Federal Reserve has made the following decisions to implement the monetary policy stance announced by the Federal Open Market Committee in its statement on December 18, 2024:\n\nThe Board of Governors of the Federal Reserve System voted unanimously to lower the interest rate paid on reserve balances to 4.4 percent, effective December 19, 2024.\n\nAs part of its policy decision, the Federal Open Market Committee voted to direct the Open Market Desk at the Federal Reserve Bank of New York, until instructed otherwise, to execute transactions in the System Open Market Account in accordance with the following domestic policy directive:\n\n\"Effective December 19, 2024, the Federal Open Market Committee directs the Desk to:\n\nUndertake open market operations as necessary to maintain the federal funds rate in a target range of 4-1/4 to 4-1/2 percent.\n\nConduct standing overnight repurchase agreement"
+  },
+  "statement": {
+    "source_id": "s_01M9QVDP7MX7AXRTR0NS7AFTR9",
+    "url": "https://www.federalreserve.gov/monetarypolicy/fomcminutes20241218.htm",
+    "sha256": "7036b76debc9e1b1c8a363ae482714bc52c3497816d40175b34ae07fc6a47e07",
+    "quote": "In support of its goals, the Committee decided to lower the target range for the federal funds rate by 1/4 percentage point to 4-1/4 to 4-1/2 percent.",
+    "text": "In support of its goals, the Committee decided to lower the target range for the federal funds rate by 1/4 percentage point to 4-1/4 to 4-1/2 percent. In considering the extent and timing of additional adjustments to the target range for the federal funds rate, the Committee will carefully assess incoming data, the evolving outlook, and the balance of risks. The Committee will continue reducing its holdings of Treasury securities and agency debt and agency mortgage‑backed securities. The Committee is strongly committed to supporting maximum employment and returning inflation to its 2 percent objective.\n\nIn assessing the appropriate stance of monetary policy, the Committee will continue to mo"
+  },
+  "other_decision": {
+    "source_id": "s_01M9QWDHDFAE8CFRQX15YX9K4C",
+    "url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm?v=2",
+    "sha256": "fd15abc060f3ff8a040867ca4962591d9d0f47ac5df80d101f7dd2ccd1976a17",
+    "text": "The Committee decided to raise the target range for the federal funds rate by 1/4 percentage point to 4 to 4-1/4 percent, in support of the Federal Reserve's dual mandate. The Committee is continuing its policy of maintaining ample reserves in the banking system.\n\nEconomic activity is expanding at a strong pace. While uncertainty remains"
+  }
+}

@@ -24,6 +24,7 @@ from mas.runtime.state import RunState, SearchAttempt, SearchQueryRecord, Search
 
 SOURCE_A = "s_01M90RM4WMNRYCF223PDCRZDGA"
 SOURCE_B = "s_01M90RM4WMNRYCF223PDCRZDGB"
+CLAIM_A = "c_01M90RM4WMNRYCF223PDCRZDKG"
 Q2_RUN = "run_01M9FK1FT28FXEZK1TWJP5FMRZ"
 Q3_RUN = "run_01M9FJBYC2N5JD9E6HNSHX9TXC"
 Q7_RUN = "run_01M9FKMNMXAZP1HGBBT1GZNDX3"
@@ -60,9 +61,13 @@ def _codes(state: RunState) -> list[str]:
     return [cause.code for cause in causes]
 
 
-def _search(
-    *, rotations: int = 0, unavailable: int = 0, served: int = 1
-) -> SearchReport:
+def _with_claim_source(state: RunState, mapping: dict[str, str]) -> RunState:
+    """The state with ``claim_sources`` set, through validation so an old build
+    (which does not know the field) still constructs it as an extra."""
+    return RunState.model_validate({**state.model_dump(), "claim_sources": mapping})
+
+
+def _search(*, rotations: int = 0, unavailable: int = 0, served: int = 1) -> SearchReport:
     """The shape Q3 and Q8's search reports had: attempts, blocks, rotations."""
     queries: list[SearchQueryRecord] = []
     for index in range(served):
@@ -147,9 +152,7 @@ def test_an_honest_meta_sentence_does_not_make_a_run_degraded() -> None:
 
 def test_an_empty_answer_is_not_degraded_even_when_a_source_was_missed() -> None:
     state = _state("")
-    state.sources = [
-        SourceRef(source_id=SOURCE_A, url="https://fixture.test/a", sha256="a" * 64)
-    ]
+    state.sources = [SourceRef(source_id=SOURCE_A, url="https://fixture.test/a", sha256="a" * 64)]
     state.sources[0].analysis = "unanalysed"
     state.sources[0].analysis_reason = "deadline"
     state.refresh_analysis()
@@ -171,14 +174,35 @@ def test_a_query_no_provider_could_serve_is_degraded() -> None:
 
 
 def test_a_captured_source_that_was_not_analysed_is_degraded() -> None:
-    state = _state()
-    state.sources = [
-        SourceRef(source_id=SOURCE_A, url="https://fixture.test/a", sha256="a" * 64)
-    ]
+    """A capture a claim was drawn from is a step the answer needed."""
+    state = _with_claim_source(_state(), {CLAIM_A: SOURCE_A})
+    state.claims = [CLAIM_A]
+    state.sources = [SourceRef(source_id=SOURCE_A, url="https://fixture.test/a", sha256="a" * 64)]
     state.sources[0].analysis = "unanalysed"
     state.sources[0].analysis_reason = "deadline"
     state.refresh_analysis()
     assert _codes(state) == ["source_unanalysed"]
+
+
+def test_a_capture_no_claim_came_from_is_unused_not_degraded() -> None:
+    """Round 4's Q4: a breadth capture the answer never needed is not a cause."""
+    state = _with_claim_source(_state(), {CLAIM_A: SOURCE_A})
+    state.claims = [CLAIM_A]
+    state.sources = [
+        SourceRef(source_id=SOURCE_A, url="https://fixture.test/a", sha256="a" * 64),
+        SourceRef(source_id=SOURCE_B, url="https://fixture.test/b", sha256="b" * 64),
+    ]
+    state.sources[0].analysis = "analysed"
+    state.sources[0].analysis_claims = 1
+    state.sources[1].analysis = "unanalysed"
+    state.sources[1].analysis_reason = "deadline"
+    state.refresh_analysis()
+    assert _codes(state) == []
+    assert state.sources[1].unused is True
+    assert state.counters.sources_unused == 1
+    assert state.counters.sources_unanalysed == 1
+    assert "1 unused (deadline)" in state.analysis_line()
+    assert "unanalysed" not in state.analysis_line()
 
 
 def test_a_failed_validation_is_degraded() -> None:

@@ -50,6 +50,7 @@ EXPECTED_KINDS = [
     "source.fetch_retry",
     "cache.bypassed",
     "claim.extracted",
+    "claim.reattached",
     "claims.reused",
     "extraction.retried",
     "claim.verdict",
@@ -314,6 +315,15 @@ SAMPLE_PAYLOADS = {
         "reason": "timeout",
     },
     "cache.bypassed": {"reason": "fresh", "max_age_s": 604_800.0},
+    "claim.reattached": {
+        "claim_id": "c_01M90RM4WMNRYCF223PDCRZDKG",
+        "replaced": "c_01M90RM4WMNRYCF223PDCRZDKH",
+        "from_source": "s_01M90RM4WMNRYCF223PDCRZDGA",
+        "to_source": "s_01M90RM4WMNRYCF223PDCRZDGB",
+        "quote": "The Committee decided to lower the target range to 4-1/4 to 4-1/2 percent.",
+        "score": 12,
+        "shared_terms": ["funds", "target"],
+    },
     "claims.reused": {
         "source_id": "s_01M90RM4WMNRYCF223PDCRZDKG",
         "sha256": "0" * 64,

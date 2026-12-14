@@ -57,6 +57,11 @@ from mas.runtime.quantities import (
     missing_numerals,
     quantity_tokens,
 )
+from mas.runtime.temporal import (
+    RelationFlag,
+    find_relation_flags,
+    relation_line,
+)
 
 Corroboration = Literal["corroborated", "single_source", "conflict"]
 """How many independent sources stand behind one figure.
@@ -188,6 +193,40 @@ class NumericStrip(BaseModel):
     reason: str = "uncited_numeric_violation"
 
 
+class RelationRepair(BaseModel):
+    """One sentence the relation repair rewrote, before and after.
+
+    The pair is kept so a reader can see what changed without re-running the
+    model. ``relations`` are the sentence's relations the quotes did not state.
+    The record is not a verdict: a repaired sentence is a valid answer, but a
+    run that needed the repair is a writer that changed the span its evidence
+    set.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    sentence_index: int = Field(ge=1)
+    before: str = ""
+    after: str = ""
+    relations: list[str] = Field(default_factory=list)
+
+
+class RelationStrip(BaseModel):
+    """One sentence whose citations code removed after the relation repair failed.
+
+    ``reason`` is the fixed string ``uncited_relation_violation``: a sentence
+    whose time span still cannot be matched to its quote keeps its words and
+    loses the citation, and the answer says so.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    sentence_index: int = Field(ge=1)
+    relation: str = ""
+    sentence: str = ""
+    reason: str = "uncited_relation_violation"
+
+
 class PeriodRepair(BaseModel):
     """One sentence the period pass rewrote, before and after.
 
@@ -207,42 +246,61 @@ class PeriodRepair(BaseModel):
 
 
 class FidelityReport(BaseModel):
-    """What the numeric check found and what the run did about it.
+    """What the numeric and relation checks found and what the run did about it.
 
     ``violations`` is the first draft's record. ``repairs`` are the sentences
     the one repair call fixed, and ``stripped`` are the ones it did not: those
-    keep their words and lose their citations. ``checked_sentences`` and
-    ``checked_numerals`` are the denominators, so a zero-violation run says how
-    much was actually checked instead of claiming silence as a pass.
+    keep their words and lose their citations. ``checked_sentences``,
+    ``checked_numerals`` and ``checked_relations`` are the denominators, so a
+    zero-violation run says how much was actually checked instead of claiming
+    silence as a pass. The ``relation_*`` fields are the same record for the
+    temporal-relation class (phase 31).
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     checked_sentences: int = Field(default=0, ge=0)
     checked_numerals: int = Field(default=0, ge=0)
+    checked_relations: int = Field(default=0, ge=0)
     violations: list[QuantityFlag] = Field(default_factory=list)
     repairs: list[NumericRepair] = Field(default_factory=list)
     stripped: list[NumericStrip] = Field(default_factory=list)
     repair_attempted: bool = False
+    relation_violations: list[RelationFlag] = Field(default_factory=list)
+    relation_repairs: list[RelationRepair] = Field(default_factory=list)
+    relation_stripped: list[RelationStrip] = Field(default_factory=list)
 
     @property
     def clean(self) -> bool:
-        return not self.violations
+        return not self.violations and not self.relation_violations
 
     @property
     def line(self) -> str:
         """The one sentence a reader needs when a citation was removed."""
-        if not self.stripped:
-            return ""
-        if len(self.stripped) == 1:
-            return (
-                "One sentence's citation was removed because its figure does not "
-                "appear in the quoted evidence."
-            )
-        return (
-            f"{len(self.stripped)} sentences' citations were removed because their "
-            "figures do not appear in the quoted evidence."
-        )
+        lines = []
+        if self.stripped:
+            if len(self.stripped) == 1:
+                lines.append(
+                    "One sentence's citation was removed because its figure does not "
+                    "appear in the quoted evidence."
+                )
+            else:
+                lines.append(
+                    f"{len(self.stripped)} sentences' citations were removed because "
+                    "their figures do not appear in the quoted evidence."
+                )
+        if self.relation_stripped:
+            if len(self.relation_stripped) == 1:
+                lines.append(
+                    "One sentence's citation was removed because its time span does "
+                    "not appear in the quoted evidence."
+                )
+            else:
+                lines.append(
+                    f"{len(self.relation_stripped)} sentences' citations were removed "
+                    "because their time spans do not appear in the quoted evidence."
+                )
+        return "\n\n".join(lines)
 
 
 class CompletenessReport(BaseModel):
@@ -275,6 +333,8 @@ class CompletenessReport(BaseModel):
     """Periods the answer attributes to a claim that its quote does not state."""
     quantity_flags: list[QuantityFlag] = Field(default_factory=list)
     """Figures the answer states that its cited claims' evidence does not state."""
+    relation_flags: list[RelationFlag] = Field(default_factory=list)
+    """Temporal relations the answer states that the cited quotes do not state."""
     numeric_violations: list[QuantityFlag] = Field(default_factory=list)
     """The first draft's figures the evidence did not state (phase 22)."""
     numeric_repairs: list[NumericRepair] = Field(default_factory=list)
@@ -283,6 +343,14 @@ class CompletenessReport(BaseModel):
     """Sentences whose citations were removed after the repair failed."""
     numeric_checked: int = Field(default=0, ge=0)
     """Numerals compared against their evidence, zero-violation runs included."""
+    relation_violations: list[RelationFlag] = Field(default_factory=list)
+    """The first draft's temporal relations the quotes did not state (phase 31)."""
+    relation_repairs: list[RelationRepair] = Field(default_factory=list)
+    """Sentences the one repair call fixed of a changed temporal relation."""
+    relation_stripped: list[RelationStrip] = Field(default_factory=list)
+    """Sentences whose citations were removed after the relation repair failed."""
+    relation_checked: int = Field(default=0, ge=0)
+    """Cited sentences whose temporal relation was compared (phase 31)."""
     period_repairs: list[PeriodRepair] = Field(default_factory=list)
     """Sentences the one period repair call fixed."""
     period_repair_attempted: bool = False
@@ -702,6 +770,7 @@ def complete_answer(  # noqa: C901, PLR0913 - the run's own records are explicit
     conclusion = conclusion_of(unresolved, conflicts)
     periods = find_period_flags(answer, claims, headings)
     quantities = find_quantity_flags(answer, claims)
+    relations = find_relation_flags(answer, claims)
 
     appended: list[str] = []
     text = answer.text
@@ -715,7 +784,9 @@ def complete_answer(  # noqa: C901, PLR0913 - the run's own records are explicit
             lines.append(period_line(len(periods)))
         if quantities:
             lines.append(quantity_line(len(quantities)))
-        if fidelity is not None and fidelity.stripped:
+        if relations:
+            lines.append(relation_line(len(relations)))
+        if fidelity is not None and fidelity.line:
             lines.append(fidelity.line)
         side_line = disclosure(contested)
         if side_line:
@@ -740,10 +811,15 @@ def complete_answer(  # noqa: C901, PLR0913 - the run's own records are explicit
         unresolved=unresolved,
         period_flags=periods,
         quantity_flags=quantities,
+        relation_flags=relations,
         numeric_violations=list(fidelity.violations) if fidelity else [],
         numeric_repairs=list(fidelity.repairs) if fidelity else [],
         numeric_stripped=list(fidelity.stripped) if fidelity else [],
         numeric_checked=fidelity.checked_numerals if fidelity else 0,
+        relation_violations=list(fidelity.relation_violations) if fidelity else [],
+        relation_repairs=list(fidelity.relation_repairs) if fidelity else [],
+        relation_stripped=list(fidelity.relation_stripped) if fidelity else [],
+        relation_checked=fidelity.checked_relations if fidelity else 0,
         period_repairs=list(period_repairs),
         period_repair_attempted=period_repair_attempted,
         appended=appended,
@@ -796,6 +872,9 @@ __all__ = [
     "PeriodFlag",
     "PeriodRepair",
     "QuantityFlag",
+    "RelationFlag",
+    "RelationRepair",
+    "RelationStrip",
     "UnresolvedGroup",
     "assess_corroboration",
     "complete_answer",
@@ -803,8 +882,10 @@ __all__ = [
     "corroborating_claim_ids",
     "find_period_flags",
     "find_quantity_flags",
+    "find_relation_flags",
     "period_line",
     "quantity_line",
+    "relation_line",
     "sentence_counts",
     "single_source_line",
     "unresolved_groups",

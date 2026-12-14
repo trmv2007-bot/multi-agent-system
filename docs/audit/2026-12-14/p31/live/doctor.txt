@@ -1,0 +1,36 @@
+
+mas doctor  provider=gateway  gateway=http://127.0.0.1:8787/v1 (key configured)
+
+CHECK       VERDICT  DETAIL                                                                                                    FIX
+gateway     ok       answered as deepseek-v4.1-flash in 3534 ms
+search      ok       duckduckgo-html ok (6 result(s)); duckduckgo-lite ok (6 result(s)); mojeek challenged
+trace dir   ok       writable: .mas\traces
+ledger dir  ok       writable: .mas\ledger
+state dir   ok       writable: .mas\state
+cache       ok       empty: cache.jsonl does not exist yet, which is what a first run sees
+roles       ok       8 role(s) resolved, required ones present
+chains      ok       8 role(s), 16 link(s), 2 distinct link(s); every role has a second distinct link and every link answered
+voice       ok       speech-to-text and speech are installed
+desktop     ok       the desktop backends are installed
+
+ROLES
+  analyze   gateway:pooled-model, gateway:pooled-deepseek
+  classify  gateway:pooled-deepseek, gateway:pooled-model
+  computer  gateway:pooled-model, gateway:pooled-deepseek
+  extract   gateway:pooled-model, gateway:pooled-deepseek
+  repair    gateway:pooled-deepseek, gateway:pooled-model
+  research  gateway:pooled-model, gateway:pooled-deepseek
+  validate  gateway:pooled-deepseek, gateway:pooled-model
+  write     gateway:pooled-model, gateway:pooled-deepseek
+
+CHAINS
+  analyze   2 link(s)  gateway:pooled-model ok -> gateway:pooled-deepseek ok
+  classify  2 link(s)  gateway:pooled-deepseek ok -> gateway:pooled-model ok
+  computer  2 link(s)  gateway:pooled-model ok -> gateway:pooled-deepseek ok
+  extract   2 link(s)  gateway:pooled-model ok -> gateway:pooled-deepseek ok
+  repair    2 link(s)  gateway:pooled-deepseek ok -> gateway:pooled-model ok
+  research  2 link(s)  gateway:pooled-model ok -> gateway:pooled-deepseek ok
+  validate  2 link(s)  gateway:pooled-deepseek ok -> gateway:pooled-model ok
+  write     2 link(s)  gateway:pooled-model ok -> gateway:pooled-deepseek ok
+
+SUMMARY  everything a research run needs works

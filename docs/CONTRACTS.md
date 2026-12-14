@@ -84,7 +84,7 @@ for a run no live writer holds and no terminal event closed. Section 15.
 | `search.shaped_retry.result` | `query`, `provider`, `state`, `results` | What the shaped retry itself returned. Additive in phase 19. |
 | `answer.delta` | `text` | A streaming chunk of the answer. |
 | `answer.final` | `text`, `claims`, `sources` | The answer, with the IDs of the claims and sources it uses. |
-| `answer.completeness` | `conclusion`, `cited`, `uncited`, `conflict_sentences`, `single_source`, `unresolved`, `appended`, `numeric_checked`, `numeric_violations`, `numeric_repairs`, `numeric_stripped`, `period_repairs`, `period_flag_count`, `period_repair_attempted` | How complete the answer is, decided in code (phase 14). `conclusion` is `resolved`, `unresolved` or empty when no disagreement was detected; `single_source` and `unresolved` carry claim and group IDs, and `appended` carries the lines code added verbatim. The numeric fields are phase 22's; the period fields are phase 26's: flags left in the final answer, sentences the one repair rewrote, and whether it was called. |
+| `answer.completeness` | `conclusion`, `cited`, `uncited`, `conflict_sentences`, `single_source`, `unresolved`, `appended`, `numeric_checked`, `numeric_violations`, `numeric_repairs`, `numeric_stripped`, `relation_checked`, `relation_violations`, `relation_repairs`, `relation_stripped`, `period_repairs`, `period_flag_count`, `period_repair_attempted` | How complete the answer is, decided in code (phase 14). `conclusion` is `resolved`, `unresolved` or empty when no disagreement was detected; `single_source` and `unresolved` carry claim and group IDs, and `appended` carries the lines code added verbatim. The numeric fields are phase 22's, the relation fields phase 31's, and the period fields phase 26's: flags left in the final answer, sentences the one repair rewrote, and whether it was called. |
 | `build.file` | `path`, `change`, `bytes` | A file was written by build mode. `change` is `created` or `modified`. |
 | `build.check` | `name`, `ok`, `excerpt?`, `status?`, `reason?` | A deterministic check ran over a build. `status` is `passed`, `failed` or `skipped` (additive; absent means pass/fail by `ok`). A skipped check never counts as a pass. |
 | `build.plan` | `title`, `sections` | The planned page. Each section is `{name, heading, brief}`, ordered, at most eight. |
@@ -1400,6 +1400,64 @@ the CLI's report has a `sides` row (`1 support, 1 question, 3 unclear`) and a
 The offline `contested` suite (`mas/evals/contested.py`) pins the audit's eight
 questions, the plan placement, the split and the three sentences.
 
+## 13l. Relations, attachment choice and unused captures (phase 31, additive)
+
+Round 4 left three cosmetic defects and every one was a failure of a check that
+compared the wrong thing. Phase 31 adds the three checks without a new feature:
+one is the numeric class extended to a relation word, one is a tie-break between
+captured documents, one is a narrower definition of a failed step.
+
+**A temporal relation is part of what a claim asserts.** `mas/runtime/temporal.py`
+reads the words that set a time span - `between ... and`, `from ... to`,
+`since`, `until`, `by`, `through`, `before`, `after`, `as of` - and normalises
+them into a closed vocabulary. A word only counts when it governs a period the
+text states, so `by the Committee` is not a relation and `by 2024` is;
+`between X and Y` and `from X to Y` are one `range` relation because a writer
+paraphrasing between the two spellings has not changed the claim. A sentence
+that states a relation none of its cited quotes states is a violation of phase
+22's class (round 4's Q5 quote said `between 1850-1900`; the answer said
+`since`). The one repair call names the quoted relation, the repaired sentence
+is re-checked by the same comparator, and a repair that fails costs the sentence
+its citation with `SentenceRecord.reason = "uncited_relation_violation"` and the
+appended line `One sentence's citation was removed because its time span does
+not appear in the quoted evidence.` A quote that states no relation leaves the
+sentence free: no flag, no repair, no strip.
+
+`FidelityReport` carries `checked_relations`, `relation_violations`,
+`relation_repairs` and `relation_stripped`; `CompletenessReport` carries the
+same minus the denominator; the `answer.completeness` event carries the counts.
+`relation_repaired` and `relation_citation_stripped` are degraded causes, the
+same way the numeric repair and strip are. `enforce_numeric_fidelity` remains
+the numeric-only entry point; `enforce_fidelity` runs both checks in the one
+call.
+
+**A derivative document is never chosen when the decision is captured.**
+`mas/agents/attachment.py` reattaches a claim whose quote only *implements* a
+decision (round 4's Q1: the Implementation Note, not the minutes) to the
+captured sentence that states it. A candidate sentence must state every
+non-period numeral the claim states, carry a decision verb and no implementation
+context (the Desk, an effective date, open market operations), and share at least
+one adjacent content-term pair with the claim; candidates are ranked by the
+claim's own terms and pairs they contain, with the decision verbs weighted. The
+replacement quote is a verbatim, offset-proved sentence from a snapshot the run
+already holds. The extract node runs the pass after the planned sources are
+extracted and before validation: the new claim is recorded against the better
+source, the original stays in the ledger as history but leaves `state.claims`
+without a verdict, so it can never be cited. A `claim.reattached` event records
+the old and new source, the quote and the shared terms. A claim whose only
+captured source is the directive is left exactly as it was, and a page whose
+numerals differ is never a candidate however many object terms it shares.
+
+**An unused capture is not a degraded run.** `RunState.claim_sources` records
+which source each claim was drawn from. `refresh_analysis` marks an unanalysed
+capture `unused` when no claim came from it, and `compute_degraded` counts only
+the unanalysed captures a claim came from. The source line says
+`3 captured, 2 analysed, 1 unused (deadline)` for the unused one and keeps
+`unanalysed` for a needed one; `Counters.sources_unused` and the API's
+`RunSummary.sources_unused` carry the count, and the per-source API record has
+`unused`. `partial` keeps its phase-13 meaning (a capture was not read), so an
+unused capture is still visible there; it is no longer a cause of `degraded`.
+
 ## 14. The explicit runtime: nodes, state, resume, cancel, replay
 
 Phase 3 replaced the graph framework with a list of nodes and one persisted
@@ -1884,11 +1942,13 @@ reads.
 | --- | --- |
 | `search_rotated` | a search provider was challenged and another served the query |
 | `search_unavailable` | a planned search no provider could serve |
-| `source_unanalysed` | a captured source could not be analysed |
+| `source_unanalysed` | a captured source the answer needed could not be analysed |
 | `validation_failed` | a claim validation call failed and the claim was dropped |
 | `consistency_check_failed` | an ambiguity or qualitative label call failed and fell back |
 | `numeric_repaired` | a figure the evidence did not state was repaired |
 | `numeric_citation_stripped` | the repair failed, so the sentence lost its citation |
+| `relation_repaired` | a temporal relation the quote did not state was repaired (phase 31) |
+| `relation_citation_stripped` | the relation repair failed, so the sentence lost its citation (phase 31) |
 | `evidence_one_sided` | a contested question's contrary search ran and its pages could not be read (phase 30) |
 
 A run with an empty answer is never degraded: the answer's `reason` is the honest
@@ -1897,9 +1957,10 @@ signal, and the definition requires an answer to have been produced.
 What is **not** a cause: a period flag, a conflict, a single-source figure, an
 uncited connective sentence, a stripped unsupported marker, a page that refused
 the fetch, a search that legitimately found nothing, a contested question whose
-contrary search found nothing to read (phase 30), and a verdict of
-`contradicted` or `insufficient_evidence`. Those are findings, and they are
-already on the record and in the answer's own lines. The round-2 audit found the
+contrary search found nothing to read (phase 30), a capture no claim was drawn
+from (an *unused capture*, phase 31), and a verdict of `contradicted` or
+`insufficient_evidence`. Those are findings, and they are already on the record
+and in the answer's own lines. The round-2 audit found the
 word doing both jobs: Q2/Q6/Q7 were degraded for an honest limitation sentence,
 while Q3/Q8 were not degraded although a provider was challenged and another
 served. Phase 22 inverts both.

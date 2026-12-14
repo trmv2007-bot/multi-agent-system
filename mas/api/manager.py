@@ -153,8 +153,10 @@ class RunSummary(BaseModel):
     sources_captured: int = Field(default=0, ge=0)
     sources_analysed: int = Field(default=0, ge=0)
     sources_unanalysed: int = Field(default=0, ge=0)
+    sources_unused: int = Field(default=0, ge=0)
+    """Captures no claim was drawn from; they did not thin the answer (phase 31)."""
     analysis_line: str = ""
-    """``3 captured, 2 analysed, 1 unanalysed (deadline)`` (phase 13)."""
+    """``3 captured, 2 analysed, 1 unused (deadline)`` (phase 13, phase 31)."""
     partial: bool = False
     """True when a captured source was not analysed; ``outcome`` stays compatible."""
     sources_reused: int = Field(default=0, ge=0)
@@ -297,9 +299,7 @@ def _completeness_summary(state: RunState) -> dict[str, Any]:
         "conflicted": list(report.conflicted),
         "unresolved": [group.model_dump(mode="json") for group in report.unresolved],
         "period_flags": [flag.model_dump(mode="json") for flag in report.period_flags],
-        "period_repairs": [
-            record.model_dump(mode="json") for record in report.period_repairs
-        ],
+        "period_repairs": [record.model_dump(mode="json") for record in report.period_repairs],
         "period_repair_attempted": report.period_repair_attempted,
         "quantity_flags": [flag.model_dump(mode="json") for flag in report.quantity_flags],
         "appended": list(report.appended),
@@ -806,6 +806,7 @@ class RunManager:
             sources_captured=state.analysis_counts()[0],
             sources_analysed=state.counters.sources_analysed,
             sources_unanalysed=state.counters.sources_unanalysed,
+            sources_unused=state.counters.sources_unused,
             analysis_line=state.analysis_line(),
             partial=state.partial,
             sources_reused=sum(1 for source in state.sources if source.ok and source.reused),
@@ -861,6 +862,7 @@ class RunManager:
                     "analysis_claims": ref.analysis_claims if ref.ok else 0,
                     "analysis_reason": ref.analysis_reason if ref.ok else "",
                     "analysis_error": ref.analysis_error if ref.ok else "",
+                    "unused": ref.unused if ref.ok else False,
                     "reused": ref.reused,
                     "age_s": ref.age_s,
                     "captured_ago": ref.captured_ago,
@@ -874,6 +876,7 @@ class RunManager:
             "captured": captured,
             "analysed": analysed,
             "unanalysed": unanalysed,
+            "unused": state.counters.sources_unused,
             "line": state.analysis_line(),
             "partial": state.partial,
         }
@@ -1388,9 +1391,7 @@ class RunManager:
             ),
             "chars": ref.chars if ref is not None else 0,
             "fetched_at": (
-                meta.fetched_at
-                if meta is not None
-                else (ref.fetched_at if ref is not None else "")
+                meta.fetched_at if meta is not None else (ref.fetched_at if ref is not None else "")
             ),
             "content_type": meta.content_type if meta is not None else "",
             "extractor_ok": meta.extractor_ok if meta is not None else None,

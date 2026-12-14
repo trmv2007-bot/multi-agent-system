@@ -234,7 +234,7 @@
     {
       "id": "runtime.analysis_deadline_leaves_one_unanalysed",
       "suite": "runtime",
-      "premise": "The second source's extract hits the run deadline: the source is recorded unanalysed with reason 'deadline', the run still finishes, and the summary says partial while the outcome string stays backward compatible.",
+      "premise": "The second source's extract hits the run deadline: the source is recorded unanalysed with reason 'deadline' and no claim drawn from it, so the summary records it as an unused capture rather than a failed step, while the partial flag and the outcome string stay backward compatible.",
       "input": {
         "runner": "mas.evals.runtime:run_runtime",
         "scenario": "deadline_leaves_one_unanalysed"
@@ -256,7 +256,7 @@
           "id": "line",
           "predicate": "equals",
           "path": "analysis_line",
-          "expected": "2 captured, 1 analysed, 1 unanalysed (deadline)"
+          "expected": "2 captured, 1 analysed, 1 unused (deadline)"
         },
         {
           "id": "captured",
@@ -700,7 +700,7 @@
 {
   "id": "runtime.degraded_unanalysed_source",
   "suite": "runtime",
-  "premise": "A captured source the run could not analyse is a step that failed and was worked around, so the run is degraded and the summary names the source cause.",
+  "premise": "A captured source a claim was drawn from is a step the answer needed even when the answer was produced, so the run is degraded and the summary names the source cause.",
   "input": {
     "runner": "mas.evals.runtime:run_runtime",
     "scenario": "degraded_status",
@@ -725,7 +725,7 @@
       "id": "summary_names_cause",
       "predicate": "contains",
       "path": "status_line",
-      "expected": "captured source could not be analysed"
+      "expected": "captured source the answer needed could not be analysed"
     },
     {
       "id": "trace_names_cause",

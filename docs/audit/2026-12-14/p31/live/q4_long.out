@@ -1,0 +1,39 @@
+Ignoring wrong pointing object 7 0 (offset 0)
+Ignoring wrong pointing object 15 0 (offset 0)
+Ignoring wrong pointing object 30 0 (offset 0)
+Ignoring wrong pointing object 33 0 (offset 0)
+run      run_01M9T1G6BSZ68DD1ST4FBGZ8QY
+question What were Apple's total net sales and net income in the fourth quarter of fiscal 2024?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    bypassed (--fresh): every page is fetched
+
+FIELD         VALUE
+phase         finish
+status        succeeded
+sources       6 captured, 6 analysed, 2 failed
+claims        5 extracted, 5 reused, 2 rejected
+verdicts      supported 9 · contradicted 0 · insufficient_evidence 1 · ambiguous 0
+consistency   8 signature(s), 0 conflict(s)
+plan          shaped_for_budget · 3 queries: "Apple's total net sales income fiscal 2024", "Apple fourth quarter fiscal 2024 net sales net income", "Apple Q4 2024 earnings results"
+search        7 queries, served by duckduckgo-html 7, 4 shaped retry
+cache         bypassed (--fresh): every page fetched from the network
+breadth       widened the search: 1 page, 1 new claim
+completeness  0 corroborated, 8 single-source figure(s)
+reserve       180s held for the writer at 23s; released at 146s with 754s left; the phases before the write had 720s of the run's 900s clock
+answer        29 words, 3 cited claims, 2 cited / 0 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+cost       unpriced (39,816 prompt / 7,749 completion tokens)
+wall       184.1 s
+
+ANSWER
+Apple's total net sales in the fourth quarter of fiscal 2024 were $94,930 million. [c_6H6D3Y0MAWR6A98VMEQJ1R9TVT][c_4CWW31MNSBZC52C375M1JH2J1E] Apple's net income in the fourth quarter of fiscal 2024 was $14,736 million. [c_561DVPH0K4NEA0A8WKZF377RE7][c_4CWW31MNSBZC52C375M1JH2J1E]
+
+Two figures in this answer come from a single source each.
+
+NOTES
+- plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: "Apple's total net sales income fiscal 2024", 'Apple fourth quarter fiscal 2024 net sales net income', 'Apple Q4 2024 earnings results'
+- gather: cache bypassed for this run (--fresh); every page is fetched from the network even if this ledger captured it within 604800s
+- gather: https://www.businesswire.com/news/home/20241031454158/en/Apple-reports-fourth-quarter-results was not usable (http 403)
+- breadth: 4 shaped from the claim's own words
+- breadth: https://www.macrotrends.net/stocks/charts/AAPL/apple/net-income was not usable (a browser challenge page, not the document)
+- breadth: widened the search: 1 page, 1 new claim
+- answer: 2 sentence(s) stated a period no cited quote contained; the one period repair rewrote them
