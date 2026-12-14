@@ -151,6 +151,9 @@ python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 addopts = "-v --tb=short"
+markers = [
+    "live_desktop: opens a real full-screen Tk window; set MAS_LIVE_DESKTOP=1 to run",
+]
 
 [tool.coverage.run]
 source = ["mas"]

@@ -79,6 +79,12 @@ from mas.trace import TraceStore
 COMPUTER_MODE: Final = "computer"
 """The mode word the trace, the state, the API and the dashboard use."""
 
+COMPUTER_NOT_ALLOWED_MESSAGE: Final = (
+    "computer use is off: this run needs explicit permission "
+    "(--allow-computer on the command line, or allow_computer: true on POST /runs)"
+)
+"""The one sentence every surface refuses with when the permission is absent."""
+
 DECIDE_ROLE: Final = "computer"
 MAX_ACTIONS_PER_DECISION: Final = 3
 MAX_ACTIONS_HARD_CAP: Final = 50
@@ -111,7 +117,7 @@ class ComputerNotAllowed(Exception):
     and is recorded in the state and in ``run.started``.
     """
 
-    def __init__(self, message: str = "computer use was not allowed for this run") -> None:
+    def __init__(self, message: str = COMPUTER_NOT_ALLOWED_MESSAGE) -> None:
         super().__init__(message)
         self.error_kind = "computer_not_allowed"
 
@@ -407,6 +413,15 @@ class ComputerPermissions:
     def allow(self, tool: Tool, payload: Any) -> bool:
         return self.allow_computer and tool.effect in {"read", "external"}
 
+    def deny_reason(self, tool: Tool, payload: Any) -> str:
+        """The run-level sentence, so a refused action says why permission is off.
+
+        The registry's default wording names the effect class; that is useful
+        for a general policy but wrong for this gate, which is one run's
+        explicit permission. Every desktop tool refused here says this sentence.
+        """
+        return COMPUTER_NOT_ALLOWED_MESSAGE
+
 
 # ---------------------------------------------------------------------------
 # The node
@@ -580,6 +595,8 @@ class ComputerNode:
             "computer.capture",
             ComputerCapturePayload(
                 name=capture.name,
+                left=capture.left,
+                top=capture.top,
                 width=capture.width,
                 height=capture.height,
                 bytes=capture.bytes,
@@ -856,9 +873,7 @@ async def run_computer(  # noqa: PLR0913 - one keyword per knob
 ) -> RunState:
     """Start a trace run and execute the computer graph to completion."""
     if not allow_computer:
-        raise ComputerNotAllowed(
-            "a computer run requires explicit permission (--allow-computer or allow_computer: true)"
-        )
+        raise ComputerNotAllowed()
     if not task.strip():
         raise ValueError("a computer run needs a task")
     cap = _clamp_actions(settings.computer.max_actions if max_actions is None else max_actions)
@@ -885,6 +900,7 @@ async def run_computer(  # noqa: PLR0913 - one keyword per knob
 
 __all__ = [
     "COMPUTER_MODE",
+    "COMPUTER_NOT_ALLOWED_MESSAGE",
     "DEFAULT_MAX_ACTIONS",
     "MAX_ACTIONS_HARD_CAP",
     "ComputerAction",

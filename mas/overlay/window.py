@@ -36,6 +36,7 @@ from mas.overlay.geometry import (
     Sample,
     clamp,
     label_placement,
+    local_point,
     rounded_rect,
 )
 
@@ -48,6 +49,15 @@ VISIBLE_ALPHA: Final = 0.005
 RING_PANEL_ALPHA: Final = 0.72
 CHIP_HEIGHT: Final = 34
 
+# The virtual desktop, in GetSystemMetrics indices, and window placement flags.
+SM_XVIRTUALSCREEN: Final = 76
+SM_YVIRTUALSCREEN: Final = 77
+SM_CXVIRTUALSCREEN: Final = 78
+SM_CYVIRTUALSCREEN: Final = 79
+GA_ROOT: Final = 2
+SWP_NOACTIVATE: Final = 0x0010
+SWP_NOZORDER: Final = 0x0004
+
 BACKGROUND: Final = "#12151C"
 TEXT: Final = "#F2F4F8"
 MUTED: Final = "#9AA4B2"
@@ -55,16 +65,51 @@ CHIP_EDGE: Final = "#2A3240"
 POINTER_COLOR: Final = "#5B8DEF"
 
 
+def virtual_screen_bounds(
+    screen: tuple[int, int],
+    metrics: Callable[[int], int] | None = None,
+) -> tuple[int, int, int, int]:
+    """The whole desktop as ``(left, top, width, height)``.
+
+    ``winfo_screenwidth``/``height`` answer for the primary monitor only. A
+    screen to the left moves the origin negative; a screen to the right makes
+    the desktop wider. ``metrics`` is injectable so the arithmetic is testable
+    with a fake layout on a one-screen machine.
+    """
+    reader = metrics
+    if reader is None:
+        try:
+            reader = ctypes.windll.user32.GetSystemMetrics
+        except Exception:
+            reader = None
+    if reader is not None:
+        try:
+            left = int(reader(SM_XVIRTUALSCREEN))
+            top = int(reader(SM_YVIRTUALSCREEN))
+            width = int(reader(SM_CXVIRTUALSCREEN))
+            height = int(reader(SM_CYVIRTUALSCREEN))
+            if width > 0 and height > 0:
+                return (left, top, width, height)
+        except Exception:
+            pass
+    return (0, 0, int(screen[0]), int(screen[1]))
+
+
 class Panel:
     """A small click-through window whose contents fade as one.
 
     Tk cannot fade a single canvas item but it can fade a whole window, so the
     ring and the action chip each get their own window, positioned once per
-    action and only ever changed by alpha afterwards.
+    action and only ever changed by alpha afterwards. The panel's rectangle is
+    canvas-local; ``origin`` is the virtual desktop's top-left, because on a
+    layout with a screen left of the primary a canvas point can be negative in
+    desktop coordinates and Tk's ``+x+y`` geometry cannot express that.
     """
 
-    def __init__(self, tk: Any, root: Any) -> None:
+    def __init__(self, tk: Any, root: Any, origin: tuple[int, int] = (0, 0)) -> None:
+        previous = _foreground_window()
         self.window = tk.Toplevel(root)
+        _make_non_activating(self.window)
         self.window.overrideredirect(True)
         self.window.configure(bg=TRANSPARENT_KEY)
         self.window.attributes("-topmost", True)
@@ -75,6 +120,8 @@ class Panel:
         self.window.attributes("-alpha", 0.0)
         self.canvas = tk.Canvas(self.window, bg=TRANSPARENT_KEY, highlightthickness=0, bd=0)
         self.canvas.pack(fill="both", expand=True)
+        self._origin = origin
+        self._previous_foreground = previous
         self._shown = False
         self._alpha = 0.0
         self._rect: tuple[int, int, int, int] | None = None
@@ -86,7 +133,21 @@ class Panel:
             return
         self._rect = (x, y, width, height)
         self.canvas.configure(width=width, height=height)
-        self.window.geometry(f"{width}x{height}+{x}+{y}")
+        self.window.geometry(f"{width}x{height}+0+0")
+        self._position()
+
+    def _position(self) -> None:
+        """Put the panel at its canvas point plus the virtual desktop origin."""
+        if self._rect is None:
+            return
+        x, y, width, height = self._rect
+        _move_window(
+            self.window,
+            self._origin[0] + x,
+            self._origin[1] + y,
+            width,
+            height,
+        )
 
     def paint(self, key: Any, draw: Callable[[Any], None]) -> None:
         """Redraw the contents only when they change; fading is just alpha."""
@@ -111,6 +172,9 @@ class Panel:
         if not self._shown:
             self.window.deiconify()
             self.window.update_idletasks()
+            if _foreground_window() == _toplevel_hwnd(self.window):
+                _restore_foreground(self._previous_foreground)
+            self._position()
             # A layered window stops compositing if WS_EX_TRANSPARENT is
             # written before the window is on screen, so this waits until it is
             # shown. (The old overlay learned this the hard way: the pointer
@@ -149,8 +213,14 @@ class CursorOverlay:
         self._chip_panel: Panel | None = None
         self._ring_key: Any = None
         self._chip_key: Any = None
+        self._screen_left = 0
+        self._screen_top = 0
         self._screen_w = 0
         self._screen_h = 0
+        self._placed = False
+        self._root_through = False
+        self._previous_foreground = 0
+        self._root_hwnd = 0
         self._frame = 0
         self._armed = False
         self._escaped = False
@@ -205,8 +275,14 @@ class CursorOverlay:
     def _build(self) -> None:
         import tkinter as tk
 
+        previous_foreground = _foreground_window()
         root = tk.Tk()
         root.title("mas computer use")
+        # The overlay is a full-screen topmost window; it must never keep focus
+        # from the app it is drawing over. Tk makes the root active as it is
+        # created, before any style written after that point can matter, so the
+        # foreground is put back at once and again on every frame if it returns.
+        _make_non_activating(root)
         root.overrideredirect(True)
         root.attributes("-topmost", True)
         root.attributes("-alpha", 0.96)
@@ -217,6 +293,7 @@ class CursorOverlay:
 
         width = root.winfo_screenwidth()
         height = root.winfo_screenheight()
+        left, top, width, height = virtual_screen_bounds((width, height))
         root.geometry(f"{width}x{height}+0+0")
         root.configure(bg=TRANSPARENT_KEY)
 
@@ -233,8 +310,13 @@ class CursorOverlay:
         self._root = root
         self._canvas = canvas
         self._tk = tk
+        self._screen_left = left
+        self._screen_top = top
         self._screen_w = width
         self._screen_h = height
+        self._previous_foreground = previous_foreground
+        self._root_hwnd = _toplevel_hwnd(root)
+        _restore_foreground(previous_foreground)
         root.after(FRAME_MS, self._tick)
 
     def _drain(self, now: float) -> None:
@@ -251,10 +333,7 @@ class CursorOverlay:
                 self._label = str(event.get("text") or "Agent")
                 point = (float(event.get("x", 0.0)), float(event.get("y", 0.0)))
                 self._pointer.aim(
-                    (
-                        point[0] * max(1, self._screen_w - 1),
-                        point[1] * max(1, self._screen_h - 1),
-                    ),
+                    local_point(point, (float(self._screen_w), float(self._screen_h))),
                     self._label,
                     now,
                     screen=(float(self._screen_w), float(self._screen_h)),
@@ -269,6 +348,18 @@ class CursorOverlay:
         if self._stop.is_set():
             self._close()
             return
+        if not self._placed:
+            self._place_root()
+        if not self._root_through and self._root is not None and self._root.winfo_ismapped():
+            # The full-screen root is invisible (its key colour is transparent)
+            # but it is still a topmost window over every pixel. Click-through
+            # is written after the first map: before it, the layered window
+            # stops compositing at all.
+            self._root_hwnd = _toplevel_hwnd(self._root)
+            _make_click_through(self._root)
+            self._root_through = True
+        if self._root_through and _foreground_window() == self._root_hwnd:
+            _restore_foreground(self._previous_foreground)
         now = time.monotonic() * 1000.0
         self._drain(now)
         self._frame += 1
@@ -277,6 +368,27 @@ class CursorOverlay:
         self._draw(now)
         if self._root is not None:
             self._root.after(FRAME_MS, self._tick)
+
+    def _place_root(self) -> None:
+        """Move the full-screen canvas to the virtual desktop's origin.
+
+        ``root.geometry`` cannot say a negative absolute position (Tk reads a
+        leading minus as an offset from the right edge), so the placement is a
+        Win32 move after the window exists.
+        """
+        if self._root is None:
+            return
+        try:
+            _move_window(
+                self._root,
+                self._screen_left,
+                self._screen_top,
+                self._screen_w,
+                self._screen_h,
+            )
+            self._placed = True
+        except Exception as error:  # pragma: no cover - depends on the session
+            print(f"cursor overlay could not be placed: {error}")
 
     def _escape(self) -> None:
         """Hide the overlay and request cancellation once it is armed."""
@@ -393,7 +505,11 @@ class CursorOverlay:
         canvas.create_text(21, 17, text=text, anchor="nw", fill=TEXT, font=("Segoe UI", 9, "bold"))
 
     def _new_panel(self, kind: str) -> Panel:
-        panel = Panel(self._tk, self._root)
+        panel = Panel(
+            self._tk,
+            self._root,
+            origin=(self._screen_left, self._screen_top),
+        )
         if kind == "ring":
             self._ring_panel = panel
         else:
@@ -432,10 +548,83 @@ def build_overlay(
     return CursorOverlay(timing=timing, on_escape=on_escape)
 
 
+def _toplevel_hwnd(window: Any) -> int:
+    """The top-level Win32 handle for a Tk widget.
+
+    A Tk toplevel is two handles: the TkChild canvas widget and the TkTopLevel
+    wrapper that carries the window's style. Styles written to the child do
+    nothing, so resolve the root window explicitly.
+    """
+    handle = int(window.winfo_id())
+    try:
+        root = int(ctypes.windll.user32.GetAncestor(handle, GA_ROOT))
+        return root or handle
+    except Exception:
+        return handle
+
+
+def _move_window(window: Any, x: int, y: int, width: int, height: int) -> None:
+    """Place a Tk window at an absolute desktop point, negative origins included."""
+    hwnd = _toplevel_hwnd(window)
+    try:
+        placed = ctypes.windll.user32.SetWindowPos(
+            hwnd,
+            0,
+            int(x),
+            int(y),
+            int(width),
+            int(height),
+            SWP_NOACTIVATE | SWP_NOZORDER,
+        )
+        if placed:
+            return
+    except Exception:
+        pass
+    # A session without Win32 (or a refused handle) can still place a window
+    # whose origin is inside the primary screen.
+    if x >= 0 and y >= 0:
+        window.geometry(f"{int(width)}x{int(height)}+{int(x)}+{int(y)}")
+
+
+def _foreground_window() -> int:
+    """The handle of the window that would receive the next key press."""
+    try:
+        return int(ctypes.windll.user32.GetForegroundWindow())
+    except Exception:
+        return 0
+
+
+def _restore_foreground(previous: int) -> None:
+    """Put the foreground back on the app the overlay covered, if we took it."""
+    if not previous:
+        return
+    try:
+        if int(ctypes.windll.user32.GetForegroundWindow()) != previous:
+            ctypes.windll.user32.SetForegroundWindow(previous)
+    except Exception as error:  # pragma: no cover - depends on the session
+        print(f"cursor overlay could not restore the foreground: {error}")
+
+
+def _make_non_activating(window: Any) -> None:
+    """Keep the overlay out of the foreground without touching its layering.
+
+    ``WS_EX_TRANSPARENT`` is written only after the window maps (it stops a
+    layered window compositing if written before). ``WS_EX_NOACTIVATE`` is the
+    opposite: it must be there before the map, or the map steals focus.
+    """
+    try:
+        hwnd = _toplevel_hwnd(window)
+        extended = ctypes.windll.user32.GetWindowLongW(hwnd, -20)
+        # WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+        ctypes.windll.user32.SetWindowLongW(hwnd, -20, extended | 0x08000000 | 0x80)
+    except Exception as error:
+        print(f"cursor overlay could take focus: {error}")
+
+
 def _make_click_through(window: Any) -> None:
     """Let every click pass through the overlay, and never take focus."""
     try:
-        hwnd = ctypes.windll.user32.GetParent(window.winfo_id()) or window.winfo_id()
+        hwnd = _toplevel_hwnd(window)
         extended = ctypes.windll.user32.GetWindowLongW(hwnd, -20)
         # WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
         flags = extended | 0x80000 | 0x20 | 0x08000000 | 0x80
@@ -457,4 +646,5 @@ __all__ = [
     "CursorOverlay",
     "Panel",
     "build_overlay",
+    "virtual_screen_bounds",
 ]

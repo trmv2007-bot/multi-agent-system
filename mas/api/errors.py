@@ -19,6 +19,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from mas.runtime.computer import COMPUTER_NOT_ALLOWED_MESSAGE
+
 
 class ApiError(Exception):
     """A failure the API can describe to a client without leaking internals."""
@@ -250,7 +252,4 @@ class ComputerNotAllowedError(ApiError):
     kind = "computer_not_allowed"
 
     def __init__(self) -> None:
-        super().__init__(
-            "computer use is off for this API request: send "
-            '{"mode": "computer", "task": ..., "allow_computer": true} explicitly'
-        )
+        super().__init__(COMPUTER_NOT_ALLOWED_MESSAGE)

@@ -281,3 +281,39 @@ def test_run_computer_refuses_without_the_flag(tmp_path: Path) -> None:
                 )
             )
         assert store.list_runs() == []
+
+
+def test_a_click_round_trips_through_a_two_screen_capture(tmp_path: Path) -> None:
+    """The capture carries the virtual desktop's origin, not just its size.
+
+    A reader replaying this run has to be able to turn the action's normalised
+    point back into the pixel on the screen left of the primary. The event's
+    left/top plus width/height is the whole mapping.
+    """
+    settings = eval_settings(tmp_path)
+    backend = FakeBackend(width=3840, height=1080, bounds=(-1920, 0, 3840, 1080))
+    decisions = [
+        {
+            "done": False,
+            "summary": "click Save on the second screen",
+            "elements": [{"name": "Save button", "x": 0.25, "y": 0.5}],
+            "actions": [{"action": "click", "target": "Save button"}],
+        },
+        {"done": True, "summary": "done", "elements": [], "actions": []},
+    ]
+    final, run_id, backend = run_with(settings, max_actions=2, backend=backend, decide=decisions)
+    trace_events = events(settings, run_id)
+    capture = next(event for event in trace_events if event.kind == "computer.capture")
+    requested = next(event for event in trace_events if event.kind == "action.requested")
+    record = capture.payload
+    assert (record.left, record.top) == (-1920, 0)
+    assert (record.width, record.height) == (3840, 1080)
+    pixel = (
+        record.left + round(requested.payload.x * (record.width - 1)),
+        record.top + round(requested.payload.y * (record.height - 1)),
+    )
+    assert pixel == (-960, 540)
+    assert ("click", (-960, 540), {"button": "left", "clicks": 1}) in backend.calls, (
+        "the click must land on the screen the capture's origin describes"
+    )
+    assert final.computer_actions == 1

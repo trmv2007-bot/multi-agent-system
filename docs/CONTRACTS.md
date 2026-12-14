@@ -94,7 +94,7 @@ for a run no live writer holds and no terminal event closed. Section 15.
 | `build.fix` | `round`, `section`, `issue`, `ok`, `detail?` | The fix node applied (or refused) one blocking finding. |
 | `build.finish` | `rounds`, `remaining`, `checks_ok`, `not_checked?` | The last round's unresolved blocking findings and whether the checks all ran and passed. `not_checked` (additive, phase 35) names the checks that were skipped; a non-empty list means `checks_ok=false`. Emitted before the terminal event. |
 | `progress` | `phase`, `done`, `total`, `label` | Coarse progress for a UI. Never the source of truth for a verdict. |
-| `computer.capture` | `name`, `width`, `height`, `bytes`, `sha256?`, `focused?`, `windows?` | A screenshot was taken. `name` is a file name inside `<capture_dir>/<run_id>/`, never a path. |
+| `computer.capture` | `name`, `left?`, `top?`, `width`, `height`, `bytes`, `sha256?`, `focused?`, `windows?` | A screenshot was taken. `name` is a file name inside `<capture_dir>/<run_id>/`, never a path. `left`/`top` (additive, default 0) are the virtual desktop's origin: `left + round(x*(width-1))` maps an `action.requested` point back to its pixel. |
 | `computer.decision` | `observation`, `done`, `summary?`, `actions`, `ok?`, `reason?` | One model decision. `ok=false` means code refused it before any action; `reason` is the typed refusal. |
 | `action.requested` | `index`, `action`, `target?`, `x?`, `y?`, `capture_width?`, `capture_height?` | One desktop action is about to run. `index` is 1-based across the run. |
 | `action.completed` | `index`, `action`, `target?`, `ok`, `outcome`, `error?`, `duration_ms?` | Its outcome: `ok`, `refused`, `unsupported` or `failed`. |
@@ -2029,16 +2029,21 @@ from a fetch: a fetched page can be wrong, a click on a person's PC can do
 something that cannot be undone by deleting a file. The design is therefore
 permission first, an event for every action, and a stated reason for every stop.
 
-**The permission is the run's, recorded twice.** Every computer tool is
-``effect="external"``, so the registry's default policy refuses it before
-validation and leaves no event. A run may only use them when it was created with
-computer use allowed: ``--allow-computer`` on the CLI, ``allow_computer: true``
-on ``POST /runs``. Both are off by default, and the permission is written to
-``run.started.allow_computer`` and to ``state.allow_computer``; a graph built
-without it raises ``ComputerNotAllowed`` before the first observation. The
-registry's ``Permissions`` policy is the enforcement point (phase 7 uses
+**The permission is the run's, recorded twice, and says one sentence.** Every
+computer tool is ``effect="external"``, so the registry's default policy refuses
+it before validation and leaves no event. A run may only use them when it was
+created with computer use allowed: ``--allow-computer`` on the CLI,
+``allow_computer: true`` on ``POST /runs``. Both are off by default, and the
+permission is written to ``run.started.allow_computer`` and to
+``state.allow_computer``; a graph built without it raises
+``ComputerNotAllowed`` before the first observation. The registry's
+``Permissions`` policy is the enforcement point (phase 7 uses
 ``ComputerPermissions``, which allows ``external`` only when the flag is set);
-the node does not carry a second policy of its own.
+the node does not carry a second policy of its own. The refusal is one sentence
+defined once (``COMPUTER_NOT_ALLOWED_MESSAGE``): the API's 403, the manager, the
+CLI's exit 2, ``run_computer`` and every one of the eight tools (through the
+policy's ``deny_reason``) say the same words, and a denied tool leaves the
+backend untouched.
 
 **Every action is an audit pair.** ``action.requested`` is written immediately
 before the callable runs, ``action.completed`` immediately after, with
@@ -2049,13 +2054,26 @@ requested event with no completion is visibly an interrupted run rather than a
 silent gap. The event never carries a key or a document, only the action, the
 target label and the normalised point.
 
-**Coordinates are normalised and a resolution change is a refusal.** A
-coordinate-bearing tool takes ``x``/``y`` in 0..1 plus the ``capture_width`` and
-``capture_height`` the pair was computed against. The tool asks the backend for
-the current screen size *before* converting; if it differs, the result is
-``status="refused"`` with ``reason="resolution_changed"`` and no click, move or
-scroll is sent to the backend. Clamping the point into the new space would turn
-a safe refusal into a click on an unknown control.
+**Coordinates are normalised over the whole desktop and a resolution change is
+a refusal.** A coordinate-bearing tool takes ``x``/``y`` in 0..1 plus the
+``capture_width`` and ``capture_height`` the pair was computed against. The
+capture is the virtual desktop - every monitor, via
+``ImageGrab.grab(all_screens=True)`` - and its origin is part of the mapping:
+on a layout with a screen left of the primary, 0.25 is -960 px from the primary,
+not 0.25 of it. ``PyAutoGuiBackend.screen_bounds()`` answers
+``GetSystemMetrics(76..79)``; a backend without it keeps the old single-screen
+answer. The focused window's controls are normalised against the same rectangle.
+Before converting, the tool asks for the current bounds and compares them with
+the bounds the capture recorded; if the size *or the origin* differs, the result
+is ``status="refused"`` with ``reason="resolution_changed"`` and no click, move
+or scroll is sent to the backend. Clamping the point into the new space would
+turn a safe refusal into a click on an unknown control. ``computer.capture``
+records the same origin (`left`/`top`, additive) so a reader can map an
+`action.requested` point back to its monitor without guessing.
+``tests_v2/test_computer_tools.py`` maps a fake ``(-1920, 0, 3840, 1080)``
+layout, including a monitor added on the right that leaves the primary's size
+unchanged; `test_computer_runtime.py` round-trips a click through the recorded
+event.
 
 **The model never invents a coordinate it did not see.** The decision is one
 typed call: ``{done, summary, elements:[{name,x,y}], actions:[...]}``. Code
@@ -2095,8 +2113,16 @@ the settle and glide durations from settings, and "a disabled overlay constructs
 nothing" are all testable without a display. The Windows layered-window ordering
 is kept from the old overlay: ``WS_EX_TRANSPARENT`` is written **after** the
 window is mapped, because writing it first stops a layered window from
-compositing at all. ``--no-cursor`` / ``MAS_CURSOR=0`` builds no window, no
-thread and no Tk interpreter.
+compositing at all. The same root must not keep the foreground: Tk activates a
+new root as it is created, so the overlay records the window that had focus and
+puts it back at once and on every frame it is stolen
+(``tests_v2/test_overlay_live.py``); its own window is filtered out of every
+observation, because reading a layered, always-on-top Tk window's accessibility
+tree is what made ``window.list`` time out. The canvas covers the virtual
+desktop and its panels are placed at canvas point plus the desktop origin, since
+Tk's ``+x+y`` geometry cannot express a negative absolute position.
+``--no-cursor`` / ``MAS_CURSOR=0`` builds no window, no thread and no Tk
+interpreter.
 
 **One node, because a desktop is not resumable.** The engine's resume contract
 re-runs the first node with no completed row. Re-running an observe/act node

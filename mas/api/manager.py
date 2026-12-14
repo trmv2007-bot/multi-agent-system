@@ -79,7 +79,7 @@ from mas.runtime.build import (
     build_workspace,
     resolve_workspace_file,
 )
-from mas.runtime.computer import COMPUTER_MODE, computer_graph
+from mas.runtime.computer import COMPUTER_MODE, COMPUTER_NOT_ALLOWED_MESSAGE, computer_graph
 from mas.runtime.engine import Graph, RunFailed, RunStore, SavedRun
 from mas.runtime.engine import RunNotFoundError as StateNotFoundError
 from mas.runtime.export import ExportDocument, ExportError, document_for
@@ -550,7 +550,7 @@ class RunManager:
         parent_id = self._follow_up_parent(follow_up_of, mode=mode, fresh=fresh)
         if mode == COMPUTER_MODE and not allow_computer:
             raise ApiError(
-                "computer use is off: a computer run needs allow_computer=true",
+                COMPUTER_NOT_ALLOWED_MESSAGE,
                 kind="computer_not_allowed",
                 status_code=403,
             )
@@ -1214,6 +1214,8 @@ class RunManager:
                 captures.append(
                     {
                         "name": name,
+                        "left": int(getattr(payload, "left", 0)),
+                        "top": int(getattr(payload, "top", 0)),
                         "width": int(getattr(payload, "width", 0)),
                         "height": int(getattr(payload, "height", 0)),
                         "bytes": int(getattr(payload, "bytes", 0)),

@@ -34,6 +34,7 @@ from mas.runtime.build import (
 )
 from mas.runtime.computer import (
     COMPUTER_MODE,
+    COMPUTER_NOT_ALLOWED_MESSAGE,
     DEFAULT_MAX_ACTIONS,
     MAX_ACTIONS_HARD_CAP,
     computer_graph,
@@ -436,10 +437,7 @@ def _run_computer(
 ) -> int:
     """A computer run, with the overlay observing the trace it writes."""
     if not allow_computer:
-        print(
-            "computer use is off: pass --allow-computer to let this run drive the "
-            "desktop. It is off by default on purpose."
-        )
+        print(COMPUTER_NOT_ALLOWED_MESSAGE)
         return 2
     cap = max(1, min(int(max_actions or settings.computer.max_actions), MAX_ACTIONS_HARD_CAP))
     trace = TraceStore(settings.trace_dir)

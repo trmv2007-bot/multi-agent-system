@@ -241,3 +241,117 @@ def test_fake_backend_never_imports_a_desktop_library() -> None:
     assert finished.returncode == 0, finished.stderr
     payload = json.loads(finished.stdout.strip().splitlines()[-1])
     assert payload == {"ok": "ok", "pyautogui": False, "pywinauto": False, "pyperclip": False}
+
+
+# ---------------------------------------------------------------------------
+# Multi-monitor: the mapping owns the desktop's origin, not just its size
+# ---------------------------------------------------------------------------
+
+
+def test_a_normalised_point_maps_through_the_virtual_desktops_origin() -> None:
+    from mas.tools.computer import normalise_centre, pixels_from_normalised
+
+    bounds = (-1920, 0, 3840, 1080)
+    assert pixels_from_normalised((0.0, 0.0), bounds) == (-1920, 0)
+    assert pixels_from_normalised((0.25, 0.5), bounds) == (-960, 540)
+    assert pixels_from_normalised((1.0, 1.0), bounds) == (1919, 1079)
+    assert normalise_centre((-960, 540), bounds) == pytest.approx((0.25, 0.5))
+    # A point beyond the capture is clamped inside it, not wrapped.
+    assert pixels_from_normalised((1.4, -0.2), bounds) == (1919, 0)
+
+
+def test_a_click_reaches_the_screen_left_of_the_primary(tmp_path: Path) -> None:
+    backend = FakeBackend(
+        width=3840,
+        height=1080,
+        bounds=(-1920, 0, 3840, 1080),
+    )
+    session = ComputerSession(backend=backend, capture_dir=tmp_path, run_id="run_screens")
+    capture = session.capture()
+    assert (capture.left, capture.top) == (-1920, 0)
+    assert (capture.width, capture.height) == (3840, 1080)
+    result = session.click(
+        x=0.25,
+        y=0.5,
+        capture_width=3840,
+        capture_height=1080,
+        target="Save button",
+    )
+    assert result.ok is True
+    assert result.point == (-960, 540)
+    assert backend.calls[-1] == (
+        "click",
+        (-960, 540),
+        {"button": "left", "clicks": 1},
+    )
+
+
+def test_a_new_monitor_on_the_right_is_a_resolution_change_even_when_the_primary_is_same(
+    tmp_path: Path,
+) -> None:
+    backend = FakeBackend(width=1920, height=1080, bounds=(0, 0, 1920, 1080))
+    session = ComputerSession(backend=backend, capture_dir=tmp_path, run_id="run_screens")
+    session.capture()
+    # The second monitor widens the desktop without changing the primary's
+    # size. A size-only check would accept a click whose 0.5 now means a point
+    # 960 px further right than the observation's.
+    backend.bounds = (0, 0, 3840, 1080)
+    result = session.click(
+        x=0.5,
+        y=0.5,
+        capture_width=1920,
+        capture_height=1080,
+        target="Save button",
+    )
+    assert result.ok is False
+    assert result.status == "refused"
+    assert result.reason == "resolution_changed"
+    assert "3840x1080" in result.detail
+    assert [call[0] for call in backend.calls] == ["capture", "list_windows"]
+
+
+# ---------------------------------------------------------------------------
+# The permission gate says one sentence, whatever the action
+# ---------------------------------------------------------------------------
+
+DESKTOP_ACTIONS = [
+    ("screen.capture", {}),
+    ("window.list", {}),
+    ("window.focus", {"title": "Fixture Editor"}),
+    ("mouse.move", {"x": 0.5, "y": 0.5, "capture_width": 1280, "capture_height": 720}),
+    ("mouse.click", {"x": 0.5, "y": 0.5, "capture_width": 1280, "capture_height": 720}),
+    ("keyboard.type", {"text": "Save"}),
+    ("keyboard.key", {"key": "enter"}),
+    ("scroll", {"x": 0.5, "y": 0.5, "capture_width": 1280, "capture_height": 720}),
+]
+
+
+@pytest.mark.parametrize(("name", "payload"), DESKTOP_ACTIONS)
+def test_every_desktop_action_is_refused_with_the_one_permission_sentence(
+    tmp_path: Path,
+    name: str,
+    payload: dict[str, object],
+) -> None:
+    from mas.runtime.computer import COMPUTER_NOT_ALLOWED_MESSAGE, ComputerPermissions
+
+    backend = FakeBackend()
+    registry = computer_registry(
+        capture_dir=tmp_path,
+        run_id="run_test",
+        backend=backend,
+        permissions=ComputerPermissions(allow_computer=False),
+    )
+    with pytest.raises(ToolDeniedError) as caught:
+        registry.call(name, payload)
+    assert str(caught.value) == COMPUTER_NOT_ALLOWED_MESSAGE
+    assert caught.value.kind == "denied"
+    assert backend.calls == []
+
+
+def test_the_one_sentence_is_what_the_runtime_and_the_api_error_carry() -> None:
+    from mas.api.errors import ComputerNotAllowedError
+    from mas.runtime.computer import COMPUTER_NOT_ALLOWED_MESSAGE, ComputerNotAllowed
+
+    assert str(ComputerNotAllowed()) == COMPUTER_NOT_ALLOWED_MESSAGE
+    assert str(ComputerNotAllowedError()) == COMPUTER_NOT_ALLOWED_MESSAGE
+    assert "allow_computer" in COMPUTER_NOT_ALLOWED_MESSAGE
