@@ -29,6 +29,7 @@ by name after checking the trace recorded that name for that run.
 
 from __future__ import annotations
 
+import ctypes
 import struct
 import zlib
 from dataclasses import dataclass, field
@@ -47,8 +48,74 @@ CAPTURE_TIMEOUT_S: Final = 30.0
 ACTION_TIMEOUT_S: Final = 10.0
 MAX_TYPE_CHARS: Final = 2_000
 MAX_TARGET_CHARS: Final = 120
+OVERLAY_WINDOW_TITLE: Final = "mas computer use"
+"""The cursor overlay's own window; it is never part of an observation."""
+
+# GetSystemMetrics indices for the desktop that spans every monitor: left, top,
+# width, height. A second monitor is often at a negative left (left of the
+# primary) or beyond its right edge, so the origin travels with the size.
+SM_XVIRTUALSCREEN: Final = 76
+SM_YVIRTUALSCREEN: Final = 77
+SM_CXVIRTUALSCREEN: Final = 78
+SM_CYVIRTUALSCREEN: Final = 79
+
+ScreenBounds = tuple[int, int, int, int]  # left, top, width, height
+"""The pixel rectangle every screen coordinate lives in."""
 
 ToolStatus = Literal["ok", "refused", "unsupported"]
+
+
+def virtual_screen_bounds(fallback: tuple[int, int] | None = None) -> ScreenBounds:
+    """The rectangle of the whole desktop, or the fallback as a single screen.
+
+    ``pyautogui.size()`` (and ``GetSystemMetrics(0/1)``) answer for the primary
+    monitor only. A second monitor makes the useful space larger and moves its
+    origin, so a coordinate mapping that assumes ``(0, 0)`` can never reach the
+    other screen and normalises its controls past 1.0.
+    """
+    try:
+        user32 = ctypes.windll.user32
+        left = int(user32.GetSystemMetrics(SM_XVIRTUALSCREEN))
+        top = int(user32.GetSystemMetrics(SM_YVIRTUALSCREEN))
+        width = int(user32.GetSystemMetrics(SM_CXVIRTUALSCREEN))
+        height = int(user32.GetSystemMetrics(SM_CYVIRTUALSCREEN))
+        if width > 0 and height > 0:
+            return (left, top, width, height)
+    except Exception:
+        pass
+    if fallback is None:
+        return (0, 0, 0, 0)
+    return (0, 0, int(fallback[0]), int(fallback[1]))
+
+
+def is_overlay_window(title: str) -> bool:
+    """Whether a window title is the cursor overlay's own window.
+
+    The overlay is topmost and covers the desktop, so it must never be listed
+    as an observation target or chosen as the focused window. Enumerating its
+    accessibility tree is also pathological (a layered, always-on-top Tk window
+    with no controls), which is what made ``window.list`` time out when the
+    overlay was active.
+    """
+    return title.strip().casefold() == OVERLAY_WINDOW_TITLE.casefold()
+
+
+def normalise_centre(centre: tuple[float, float], bounds: ScreenBounds) -> tuple[float, float]:
+    """A pixel centre as 0..1 of the desktop rectangle, keeping its origin."""
+    left, top, width, height = bounds
+    x = (float(centre[0]) - left) / max(1, width)
+    y = (float(centre[1]) - top) / max(1, height)
+    return (min(1.0, max(0.0, x)), min(1.0, max(0.0, y)))
+
+
+def pixels_from_normalised(point: tuple[float, float], bounds: ScreenBounds) -> tuple[int, int]:
+    """A normalised point as a pixel on the desktop, including a negative origin."""
+    left, top, width, height = bounds
+    span_x = max(0, width - 1)
+    span_y = max(0, height - 1)
+    x = min(span_x, max(0, round(float(point[0]) * span_x)))
+    y = min(span_y, max(0, round(float(point[1]) * span_y)))
+    return (left + x, top + y)
 
 
 class _Input(BaseModel):
@@ -84,6 +151,8 @@ class ScreenCapture(BaseModel):
     detail: str = ""
     name: str = ""
     path: str = ""
+    left: int = 0
+    top: int = 0
     width: int = 0
     height: int = 0
     bytes: int = 0
@@ -182,6 +251,10 @@ class PyAutoGuiBackend:
         size = pyautogui.size()
         return int(size.width), int(size.height)
 
+    def screen_bounds(self) -> ScreenBounds:
+        """The whole desktop, including monitors left of or beyond the primary."""
+        return virtual_screen_bounds(self.screen_size())
+
     def cursor_position(self) -> tuple[int, int] | None:
         try:
             import pyautogui
@@ -192,9 +265,12 @@ class PyAutoGuiBackend:
             return None
 
     def capture(self, path: Path) -> tuple[int, int]:
-        import pyautogui
+        from PIL import ImageGrab
 
-        image = pyautogui.screenshot()
+        # pyautogui.screenshot() captures the primary monitor only. The image
+        # has to cover the same rectangle the coordinates are normalised into,
+        # or a click on the second screen is a click on the first one's edge.
+        image = ImageGrab.grab(all_screens=True)
         image.save(path)
         width, height = image.size
         return int(width), int(height)
@@ -214,7 +290,7 @@ class PyAutoGuiBackend:
                     focused = bool(window.is_active())
                 except Exception:
                     continue
-                if not title or rect is None:
+                if not title or is_overlay_window(title) or rect is None:
                     continue
                 rows.append(
                     WindowInfo(
@@ -241,6 +317,9 @@ class PyAutoGuiBackend:
         focused = None
         for candidate in windows:
             try:
+                label = candidate.window_text()
+                if not label.strip() or is_overlay_window(label):
+                    continue
                 if candidate.is_active():
                     focused = candidate
                     break
@@ -249,7 +328,7 @@ class PyAutoGuiBackend:
         if focused is None:
             return "", []
 
-        width, height = self.screen_size()
+        bounds = self.screen_bounds()
         rows: list[ControlInfo] = []
         try:
             title = focused.window_text().strip()
@@ -262,12 +341,16 @@ class PyAutoGuiBackend:
                     continue
                 if not name:
                     continue
+                x, y = normalise_centre(
+                    ((rect.left + rect.right) / 2.0, (rect.top + rect.bottom) / 2.0),
+                    bounds,
+                )
                 rows.append(
                     ControlInfo(
                         name=name[:80],
                         role=role[:40],
-                        x=min(1.0, max(0.0, ((rect.left + rect.right) / 2.0) / max(1, width))),
-                        y=min(1.0, max(0.0, ((rect.top + rect.bottom) / 2.0) / max(1, height))),
+                        x=x,
+                        y=y,
                     )
                 )
                 if len(rows) >= limit:
@@ -281,7 +364,10 @@ class PyAutoGuiBackend:
         try:
             for window in self._desktop().windows():
                 try:
-                    if needle and needle in window.window_text().strip().lower():
+                    title = window.window_text().strip()
+                    if not needle or is_overlay_window(title):
+                        continue
+                    if needle in title.lower():
                         window.set_focus()
                         return True
                 except Exception:
@@ -345,11 +431,13 @@ class FakeBackend:
         *,
         width: int = 1280,
         height: int = 720,
+        bounds: ScreenBounds | None = None,
         windows: list[WindowInfo] | None = None,
         controls: list[ControlInfo] | None = None,
     ) -> None:
         self.width = width
         self.height = height
+        self.bounds = bounds
         self.windows = windows or [
             WindowInfo(
                 title="Fixture Editor",
@@ -375,6 +463,9 @@ class FakeBackend:
 
     def screen_size(self) -> tuple[int, int]:
         return self.width, self.height
+
+    def screen_bounds(self) -> ScreenBounds:
+        return self.bounds or (0, 0, self.width, self.height)
 
     def cursor_position(self) -> tuple[int, int] | None:
         return self.cursor
@@ -447,10 +538,29 @@ class ComputerSession:
     capture_dir: Path
     run_id: str = ""
     _captures: int = field(default=0, init=False)
+    _capture_bounds: ScreenBounds | None = field(default=None, init=False)
 
     @property
     def directory(self) -> Path:
         return self.capture_dir / self.run_id if self.run_id else self.capture_dir
+
+    def bounds(self) -> ScreenBounds:
+        """The rectangle every coordinate on this desktop lives in.
+
+        A backend that knows about several monitors answers with the virtual
+        desktop. One that does not gets the old single-screen answer, so a
+        custom backend keeps working unchanged.
+        """
+        getter = getattr(self.backend, "screen_bounds", None)
+        if callable(getter):
+            try:
+                left, top, width, height = getter()
+                if int(width) > 0 and int(height) > 0:
+                    return (int(left), int(top), int(width), int(height))
+            except Exception:
+                pass
+        width, height = self.backend.screen_size()
+        return (0, 0, int(width), int(height))
 
     def _next_name(self) -> str:
         self._captures += 1
@@ -466,12 +576,21 @@ class ComputerSession:
         directory.mkdir(parents=True, exist_ok=True)
         name = self._next_name()
         path = directory / name
+        bounds = self.bounds()
         width, height = self.backend.capture(path)
+        if (int(width), int(height)) == (bounds[2], bounds[3]):
+            self._capture_bounds = bounds
+        else:
+            # The image is its own coordinate space; a backend that captures
+            # less than it reports is not given an origin it did not cover.
+            self._capture_bounds = (0, 0, int(width), int(height))
         data = path.read_bytes()
         focused = next((row.title for row in self.backend.list_windows() if row.focused), "")
         return ScreenCapture(
             name=name,
             path=str(path),
+            left=self._capture_bounds[0],
+            top=self._capture_bounds[1],
             width=int(width),
             height=int(height),
             bytes=len(data),
@@ -523,7 +642,14 @@ class ComputerSession:
         capture_height: int,
         target: str,
     ) -> tuple[tuple[int, int], tuple[int, int]] | ActionResult:
-        """Convert a normalised point, or refuse when the screen changed."""
+        """Convert a normalised point, or refuse when the screen changed.
+
+        The capture is normalised into the whole desktop, so its origin is part
+        of the mapping: on a layout with a screen left of the primary, 0.25 is
+        not 25% of the primary, it is 25% of the virtual desktop from its left
+        edge. ``screen_size()`` alone cannot say that, which is why the backend
+        is asked for bounds and the capture records the bounds it covered.
+        """
         if not self.backend.available():
             return ActionResult(
                 ok=False,
@@ -533,9 +659,26 @@ class ComputerSession:
                 reason="unsupported",
                 detail="no desktop backend is available (pyautogui is not installed)",
             )
-        screen = self.backend.screen_size()
+        screen = self.bounds()
         capture = (int(capture_width), int(capture_height))
-        if screen != capture:
+        known = self._capture_bounds
+        if known is not None and known != screen:
+            return ActionResult(
+                ok=False,
+                action=action,
+                target=target,
+                status="refused",
+                reason="resolution_changed",
+                detail=(
+                    f"resolution changed: the capture was {known[2]}x{known[3]} at "
+                    f"({known[0]},{known[1]}) but the screen is now {screen[2]}x{screen[3]} "
+                    f"at ({screen[0]},{screen[1]}); observe again instead of clicking "
+                    "a guessed point"
+                ),
+                capture=capture,
+            )
+        space = known if known is not None else screen
+        if (space[2], space[3]) != capture:
             return ActionResult(
                 ok=False,
                 action=action,
@@ -544,14 +687,13 @@ class ComputerSession:
                 reason="resolution_changed",
                 detail=(
                     f"resolution changed: the capture is {capture[0]}x{capture[1]} "
-                    f"but the screen is now {screen[0]}x{screen[1]}; "
+                    f"but the screen is now {space[2]}x{space[3]}; "
                     "observe again instead of clicking a guessed point"
                 ),
                 capture=capture,
             )
-        px = min(capture[0] - 1, max(0, round(x * (capture[0] - 1))))
-        py = min(capture[1] - 1, max(0, round(y * (capture[1] - 1))))
-        return (px, py), capture
+        point = pixels_from_normalised((x, y), space)
+        return point, capture
 
     def point_action(  # noqa: PLR0913 - one keyword per part of an action
         self,
@@ -896,6 +1038,7 @@ __all__ = [
     "KeyInput",
     "PointInput",
     "PyAutoGuiBackend",
+    "ScreenBounds",
     "ScreenCapture",
     "ScrollInput",
     "TypeInput",
@@ -903,5 +1046,9 @@ __all__ = [
     "WindowInfo",
     "WindowList",
     "computer_registry",
+    "is_overlay_window",
+    "normalise_centre",
+    "pixels_from_normalised",
     "resolve_backend",
+    "virtual_screen_bounds",
 ]

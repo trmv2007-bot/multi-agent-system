@@ -50,6 +50,7 @@ from mas.api.errors import ApiError, ManagerClosedError, error_body
 from mas.api.manager import DEFAULT_MAX_QUEUED, RunManager
 from mas.api.sse import parse_last_event_id
 from mas.dashboard import STATIC_DIR
+from mas.runtime.computer import COMPUTER_NOT_ALLOWED_MESSAGE
 from mas.runtime.research import DEFAULT_MAX_SOURCES
 from mas.settings import Settings, load_settings
 from mas.voice import VoiceUnavailable, synthesize, transcribe
@@ -540,8 +541,7 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
                 )
             if not payload.allow_computer:
                 raise ApiError(
-                    "computer use is off for this API request: add "
-                    '"allow_computer": true to allow this run to drive the desktop',
+                    COMPUTER_NOT_ALLOWED_MESSAGE,
                     kind="computer_not_allowed",
                     status_code=403,
                 )

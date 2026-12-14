@@ -114,13 +114,16 @@ class ToolInputError(ToolError):
 class ToolDeniedError(ToolError):
     """The permissions policy refused the call before it ran."""
 
-    def __init__(self, tool: str, effect: ToolEffect) -> None:
+    def __init__(self, tool: str, effect: ToolEffect, *, reason: str | None = None) -> None:
+        message = reason or (
+            f"tool {tool!r} has effect {effect!r}, which the current permissions "
+            "policy does not allow"
+        )
         super().__init__(
             "denied",
-            f"tool {tool!r} has effect {effect!r}, which the current permissions "
-            "policy does not allow",
+            message,
             tool=tool,
-            detail=f"effect {effect!r} is not allowed",
+            detail=reason or f"effect {effect!r} is not allowed",
         )
         self.effect = effect
 
@@ -284,7 +287,12 @@ class Registry:
         tool = self.get(name)
         policy = permissions if permissions is not None else self._permissions
         if not policy.allow(tool, payload if isinstance(payload, Mapping) else {}):
-            raise ToolDeniedError(tool.name, tool.effect)
+            explain = getattr(policy, "deny_reason", None)
+            reason: str | None = None
+            if callable(explain):
+                explained = explain(tool, payload if isinstance(payload, Mapping) else {})
+                reason = str(explained) if explained else None
+            raise ToolDeniedError(tool.name, tool.effect, reason=reason)
         args = self._validated(tool, payload)
         emit_event(
             trace,

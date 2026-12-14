@@ -95,11 +95,35 @@ tests, the build eval suite went 11 -> 14 cases (`build.change_diff`,
 degraded finish), with the baseline updated for the same cases and every old case
 still passing.
 
+## The cursor overlay, a real click and voice (2026-12-14, phase 36)
+
+Walked on this PC itself (one 1920x1080 screen, interactive session 1), with the
+checkout's own code (`PYTHONPATH` to the worktree, never the editable install)
+and Tk windows this phase created. No click landed outside such a window. The
+artefacts named below are in the captain drive under `renders/HOME-412/`; the
+JSON beside each is the measured record, not a transcript.
+
+| # | What is checked | How | 2026-12-14 |
+| --- | --- | --- | --- |
+| 31 | The cursor overlay draws, and its ring is on the target | `python live_desktop.py` (scratch harness, Tk button at a known rect; wait for the ring; read both windows' rectangles with `GetWindowRect`) | pass — button rect `(448, 391, 122, 55)`, centre `(509.0, 418.5)`; ring window rect `(498, 408, 520, 430)`, 22x22, centre `(509.0, 419.0)`, **delta (0.0, 0.5) px**; chip rect `(532, 441, 681, 475)`, alpha 0.95; the captured frame has blue ring pixels on all four edges (21/33/25/24 samples in ±1 px bands). `overlay_ring_crop.png` (231x115), `live_desktop.json` |
+| 32 | A click lands where it was aimed, and a miss reports the position it hit | same harness: `ComputerSession.click` through the real `PyAutoGuiBackend` at the button centre, then at `(cx+60, cy+40)`; the Tk handler records `x_root/y_root` | pass — aimed click reported `point (509, 418)`, handler fired `(509, 418, 61, 27)`, cursor measured `(509, 418)`; off-target click reported `point (569, 458)`, handler stayed empty, cursor measured `(569, 458)`; a stale `1280x720` capture was refused with `resolution_changed` and no click. `live_desktop.json` |
+| 33 | Speech speaks: a real WAV and a measured playback | `python live_speech.py` (`mas.voice.synthesize`, then `wave` header, then `winsound.PlaySound` synchronously) | pass — 177,802-byte RIFF WAV, 22,050 Hz mono 16-bit, 4.031 s; playback on this PC's output device took 4.281 s; `speech.wav`, `live_speech.json` |
+| 34 | Multi-monitor mapping is correct, or the one-screen case is stated | live: `GetSystemMetrics(76..79)`; unit: `tests_v2/test_computer_tools.py::test_a_normalised_point_maps_through_the_virtual_desktops_origin`, `::test_a_click_reaches_the_screen_left_of_the_primary`, `::test_a_new_monitor_on_the_right_is_a_resolution_change_even_when_the_primary_is_same`; overlay: `tests_v2/test_overlay.py::test_a_two_screen_layout_maps_into_one_virtual_canvas` | pass, with the live half stated — **this PC has one screen**, `(0, 0, 1920, 1080)`. The fake `(-1920, 0, 3840, 1080)` layout maps 0.25 to **-960 px** (the screen left of the primary) and 0.75 to **2879.25 px** (past the primary's edge); controls normalise against the virtual rectangle; a same-size desktop whose origin moved is refused as a resolution change. A real second screen was not available. `live_desktop.json` |
+| 35 | The permission gate holds: every action says the same sentence, and an allowed run records what it did | `python live_permission.py` (CLI, API `POST /runs`, manager, graph, all eight tools with `ComputerPermissions(allow_computer=False)`), then the allowed run from `live_run.py` | pass — the same sentence from all five surfaces: *computer use is off: this run needs explicit permission (--allow-computer on the command line, or allow_computer: true on POST /runs)*; API 403 `computer_not_allowed`, CLI exit 2, **8/8 tools refused, 0 backend calls**. Enabled: `run_01M9TTMGQKYNC2AKS3GJKV19Q0` succeeded, one `mouse.click` with a `requested`/`completed` pair, target `P36 run target`, point `(0.265, 0.388)`, handler fired at `(509, 418)`, two captures, `computer.finish{reason: done}`. `live_permission.json`, `live_run.json`, `run_overlay.png` |
+| 36 | The dashboard's computer tab shows the actions and their targets | `python live_dashboard.py` (throwaway stub API, real Chromium via Playwright, fresh page at `/#<run_id>`) | pass — `run_01M9TTNGAK90DKWRZ9FTZXNZEZ`: `#computer-view` visible, four rows: `click Save button (0.82, 0.12)`, `click Search field (0.35, 0.08)`, `type Search field`, `key`; budget `4 of 12 actions used · 8 left`; stop *The model said the task was finished.*; latest capture renders at 1280x720; the driving banner is gone after the terminal event. `dashboard_computer.png`, `live_dashboard.json` |
+
+The two overlay honesty properties (the root is click-through and never keeps
+the foreground, so the next observation does not read the overlay) are also a
+test: `tests_v2/test_overlay_live.py`, skipped where no desktop is attached.
+
 ## What is still unexercised by hand
 
-- A real PyAutoGUI click, the Tk cursor overlay, and a multi-monitor change.
-  Stub mode's fake backend covers the run, but no test here moves the mouse.
-- SAPI speech through a speaker (the WAV was generated and transcribed, not
-  listened to).
+- A second physical screen, and any DPI scaling other than 100%. The mapping is
+  tested with a fake virtual rectangle; the live walk had one 1920x1080 screen at
+  100%. A mixed-DPI layout is the smallest change a future phase would need to
+  test (Tk and Win32 can disagree on logical vs physical pixels).
+- Speech was spoken once through this PC's output device. The audio was not
+  captured back and transcribed, so "audible" is a measured playback duration,
+  not a recording.
 - A prune racing a live run. The prune protects claim-cited objects and recent
   captures, not a capture an in-flight run is about to reuse.

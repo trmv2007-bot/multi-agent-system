@@ -61,6 +61,19 @@ def lerp(start: Point, end: Point, t: float) -> Point:
     )
 
 
+def local_point(point: Point, screen: Screen) -> Point:
+    """A normalised point as a canvas point on a screen of this size.
+
+    On a multi-monitor layout the canvas covers the virtual desktop, so its
+    size is the union of the monitors and the point is local to that canvas;
+    the window's own origin is added when the canvas is put on the desktop.
+    """
+    return (
+        point[0] * max(1.0, screen[0] - 1),
+        point[1] * max(1.0, screen[1] - 1),
+    )
+
+
 def clamp_point(point: Point, screen: Screen, margin: float = 1.0) -> Point:
     """Keep a target inside the screen, one pixel from the edge."""
     return (

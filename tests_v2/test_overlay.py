@@ -236,3 +236,37 @@ def test_action_label_names_the_action_in_words() -> None:
     )
     assert action_label(SimpleNamespace(action="keyboard.key", target="")) == "Press"
     assert action_label(SimpleNamespace(action="scroll", target="the page")) == 'Scroll "the page"'
+
+
+def test_a_two_screen_layout_maps_into_one_virtual_canvas() -> None:
+    """A fake layout proves the mapping without a second monitor attached."""
+    from mas.overlay.geometry import local_point
+    from mas.overlay.window import virtual_screen_bounds
+
+    left_of_primary = {76: -1920, 77: 0, 78: 3840, 79: 1080}
+    rect = virtual_screen_bounds((1920, 1080), left_of_primary.__getitem__)
+    assert rect == (-1920, 0, 3840, 1080)
+    local = local_point((0.25, 0.5), (3840.0, 1080.0))
+    assert local == pytest.approx((959.75, 539.5))
+    # The canvas point plus the desktop origin is where the control really is:
+    # 960 px into the screen that sits left of the primary.
+    assert (rect[0] + local[0], rect[1] + local[1]) == pytest.approx((-960.25, 539.5))
+
+    right_of_primary = {76: 0, 77: 0, 78: 3840, 79: 1080}
+    assert virtual_screen_bounds((1920, 1080), right_of_primary.__getitem__) == (
+        0,
+        0,
+        3840,
+        1080,
+    )
+    right = local_point((0.75, 0.5), (3840.0, 1080.0))
+    assert right == pytest.approx((2879.25, 539.5))
+    assert right[0] > 1920  # the second screen, past the primary's edge
+
+    # One screen, or metrics that report nothing usable, keeps the old answer.
+    assert virtual_screen_bounds((1920, 1080), lambda index: 0) == (0, 0, 1920, 1080)
+
+    def unusable(index: int) -> int:
+        raise OSError("no display metrics")
+
+    assert virtual_screen_bounds((1280, 720), unusable) == (0, 0, 1280, 720)
