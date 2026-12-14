@@ -1140,6 +1140,7 @@ def _print_build_report(
     findings = sum(len(event.payload.findings) for event in reviews)
     remaining = len(finish.payload.remaining) if finish is not None else 0
     rows = [
+        ("run", run_id),
         ("title", state.build_title or "(none)"),
         ("phase", state.phase),
         ("status", state.status + (" (degraded)" if state.degraded else "")),

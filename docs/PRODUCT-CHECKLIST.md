@@ -3,7 +3,9 @@
 What a person does with this product, in order, with the command or HTTP call
 behind each step. Run it on a **throwaway copy** of a real `.mas`, never the live
 one, and never with the live server's port. Written 2026-12-13 against `main`
-`3e0805f4`; the run ids below are from that day's copy.
+`3e0805f4`; the build-mode section (rows 22-30) was added 2026-12-14 against
+`main` `92d77729` and walked again on that phase's branch. The run ids below are
+from those days' copies.
 
 ```bash
 # 1. One copy of a real ledger, and the checkout's code (not the editable install)
@@ -60,6 +62,38 @@ none of it: three real runs from 2026-12-08 were already in the copy.
 | 20 | The prune rule predates the phase | the same fixture (one cited capture, one uncited, both 40 days old) against the **base commit** `3520fa33`'s own code | pass — base prune: `deleted 1 object(s) ... kept 1 object(s) a claim in a ledger cites`; the protection is the ledger's cited set, which is why phase 33 needs no new rule and why un-saving cannot expose the evidence (proved by `tests_v2/test_saved_answers.py`) |
 | 21 | The dashboard star names an answer, the rail keeps it, the link downloads it | `python -m pytest e2e_v2/test_dashboard.py -q -k saved_answer`; and a real browser at `#<run_id>` | pass — 1/1 browser test: the URL opens the run, the star saves `Handed to Sam`, the notice says so, the star becomes *Saved*, the *Saved* rail group shows the row with its name while the ordinary Research list no longer holds it, the export link resolves to `/runs/<id>/export.html` with the quote inside, a reload from the URL shows the same saved answer, and un-starring removes the name and keeps the answer on screen |
 
+
+## Build mode, end to end (2026-12-14, phase 35)
+
+Walked on throwaway stores under `C:/Users/rishi/.capy/work/p35-live` (the
+`92d77729` walks) and `C:/Users/rishi/.capy/work/p35-after` (the same walks after
+the fixes), with the checkout's own code (`PYTHONPATH` to the worktree, never the
+editable install), a throwaway API on `127.0.0.1:8796`, and the gateway key from
+`~/.capy/work/keypool.env` — never Rishi's live `.mas`. **Real** rows used
+`pooled-model`/`pooled-deepseek` through the gateway; **scripted** rows used
+`MAS_PROVIDER=stub` and the build eval suite's bracket flags (`[empty-plan]`,
+`[bad-plan]`, `[break-page]`, `[review]`), which a real brief never contains.
+Every row names its command and its run id; `base` is `92d77729`.
+
+| # | What is checked | How | 2026-12-14 |
+| --- | --- | --- | --- |
+| 22 | A CLI build writes a new page and records exactly the files it wrote | `mas build "Write a concise page ... on how to audit a build run: three sections ..."`, then `find builds/<id> -type f` and the trace's `build.file` events | pass — real `run_01M9TSAGP6RE2C7G354QTF1CAK`: 3 fragments + `page.html`, 6/6 checks passed, `diff (none)` because nothing was replaced. The four `build.file` events are exactly the four files on disk (`created`), and the report now prints the run id. At base `run_01M9TRKVNQY7NH5397D8G4N3T4` recorded the same four, each `created` |
+| 23 | A build starts from the dashboard and its artifact opens there | browser: `mode=build`, brief, *Ask*; open the build tab | pass — real `run_01M9TSDHEH0WXGHSCBE2FX603B`: tab *The Build Change Receipt*, 2 sections, 6/6 checks, iframe `<h1>` and both `<h2>`s render, the download link is `/runs/<id>/artifacts/page.html` (200, 4,530 bytes, CSP `default-src 'none'`). At base `run_01M9TRVPXDWY68SFZ2ZZ9PB75E` |
+| 24 | A change to an existing file is recorded with its before/after | a review fix inside a run: read the `build.file` events and `changes.diff` | pass — at base `run_01M9TRQ8WWY5CWF1KA12K4C8YZ` round 1 found a blocking missing `--filter` and recorded `sections/commands.html` and `page.html` as `modified`. On the fixed code the same event names a receipt: scripted `[review]` `run_01M9TSG6BWFWW9PB2SPTBJQJZ4` writes `changes.diff` with `--- a/sections/details.html`, the removed `[review-me]` placeholder and the added rewrite, and the same two hunks for `page.html`; the CLI report's `diff` row points at it. The real-model half is row 25 |
+| 25 | A section rebuild changes one existing file, checks the new page first, and keeps the diff | `mas build --run-id run_01M9TSAGP6RE2C7G354QTF1CAK --section checks` | pass — real: 6/6 checks passed on the rebuilt page, `other sections unchanged yes`, only `page.html` and `sections/checks.html` sha256 changed, `changes.diff` holds both before/after hunks and the dashboard opens it. At base the same command wrote `other sections unchanged yes` but kept no diff and did not re-check the page |
+| 26 | A deliberately failing build writes nothing, and the dashboard says why | scripted `mas build "Write a page... [empty-plan]"`; `curl /runs/<id>`; open the tab | pass — `run_01M9TSBR8DMZ95C9E69D13DSF6`: exit 1, terminal `run.failed`, no workspace and no page. Dashboard: `failed · planning sections`, the reason *the planner returned no sections; there is no page to build* visible, Download and Cancel hidden, frame hidden. At base `run_01M9TRRMW9YCCJ7XQ4XGX6V7J9` failed the same way but the tab showed no reason and a visible Download link that returned 404 |
+| 27 | A malformed planner answer says the answer was not the JSON, not that the plan was empty | scripted `mas build "Write a page. [bad-plan]"` | pass — `run_01M9TSBS4WGSSXKV0MSZF9JZC8`: exit 1, *the planner's answer was not the agreed JSON, and the repair produced no plan sections; there is no page to build*, no workspace, terminal `run.failed`, and the dashboard shows that sentence. At base the same malformed answer failed as *the planner returned no sections* (`run_01M9TRP5EF3SN70GF98WMW7FBQ` in a throwaway store), blaming an empty plan the model never sent |
+| 28 | A rebuild that would break the page is refused and changes nothing | scripted `mas build "... [break-page]"`, then `--section details`; sha256 before/after | pass — `run_01M9TSBT27A09P8KZ4BBCHRWTZ`: rebuild exit 1, *would replace a checked page with one that does not pass the same checks (html-parses failed: 2 markup problem(s)); nothing was saved*, and the page and fragment hashes are identical. At base the same replacement was accepted and the broken page written (the phase-35 probe's `broken-rebuild-refused` fails there) |
+| 29 | A skipped check is degraded and named, never read as a pass | scripted `mas build "Write a page about the checks." --check-command <sleep 1> --check-timeout-s 0.3` | pass — `run_01M9TSBW3AY98JK9W6WC75XKW8`: `succeeded (degraded)`, 6 passed / 0 failed / 1 skipped, note *build: check(s) could not run: check-command (the command did not finish within 0.3s)*; finish `checks_ok=false`, `not_checked=["check-command"]`; dashboard `finished · degraded` with the skipped check and its reason. At base the same run was plain `succeeded` with `checks_ok=true` and no `not_checked` |
+| 30 | The dashboard shows the artifact, the file inventory and its diffs | open `#<run>`, click a fragment row and `changes.diff`, read the iframe and the download | pass — real `run_01M9TSAGP6RE2C7G354QTF1CAK`: 5 file rows (page, 3 sections, `changes.diff`), `created` chips, clicking `sections/checks.html` shows its fragment, clicking `changes.diff` shows the unified diff, the iframe renders *Auditing a Build Run*, and the tab's byte count follows the current page (6,144 after the rebuild) instead of the stale event size (6,250). The failed-tab half is row 26 |
+
+The four honesty properties (24's receipt, 27's message, 28's refusal, 29's
+skipped check) are also proved two other ways: a probe at `92d77729` fails all
+four and passes all four on the branch; and `tests_v2/test_build.py` gained five
+tests, the build eval suite went 11 -> 14 cases (`build.change_diff`,
+`build.malformed_plan`, `build.empty_plan`; `build.skipped_check` now asserts the
+degraded finish), with the baseline updated for the same cases and every old case
+still passing.
 
 ## What is still unexercised by hand
 

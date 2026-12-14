@@ -725,10 +725,16 @@ export class BuildTabs {
   }
 
   _mergeFiles(model, files) {
-    return (files ?? []).map((file) => ({
+    const merged = (files ?? []).map((file) => ({
       ...file,
       change: model.changes?.[file.path] ?? "",
     }));
+    // The trace's build.file event is the size at the moment it was written; a
+    // post-run section rebuild changes page.html without an event. The file
+    // list is the current workspace, so its page.html size is the honest one.
+    const page = merged.find((file) => file.path === "page.html");
+    if (page) model.pageBytes = Number(page.bytes);
+    return merged;
   }
 
   async _refreshFiles(tab) {
