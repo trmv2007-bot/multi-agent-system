@@ -54,7 +54,7 @@ class _OverlapSupervisor:
         self.calls = 0
         self._sibling = threading.Event()
 
-    def call(
+    def call(  # noqa: PLR0913 - mirrors the supervisor's call surface
         self,
         role: str,
         messages: Any,
@@ -170,9 +170,5 @@ def test_extraction_calls_are_issued_before_either_finishes(tmp_path: Path) -> N
 
 def test_the_source_records_keep_their_order_in_the_trace(tmp_path: Path) -> None:
     _, sources, _, _, events = _run(tmp_path)
-    analysed = [
-        event.payload.source_id
-        for event in events
-        if event.kind == "source.analysed"
-    ]
+    analysed = [event.payload.source_id for event in events if event.kind == "source.analysed"]
     assert analysed == [source.source_id for source in sources]
