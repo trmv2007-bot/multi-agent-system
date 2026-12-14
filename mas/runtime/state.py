@@ -30,7 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from mas.agents.writer import Answer
 from mas.contracts import age_words, format_ts, new_run_id, utc_now
-from mas.ledger.models import ConflictRecord
+from mas.ledger.models import Claim, ConflictRecord
 from mas.runtime.completeness import CompletenessReport, FidelityReport
 from mas.runtime.consistency import QualitativeReport
 from mas.runtime.contested import ContestedReport
@@ -928,6 +928,19 @@ class RunState(BaseModel):
             1 for source in self.sources if source.ok and source.reused
         )
         self.partial = unanalysed > 0
+
+
+def in_run_order(claims: Sequence[Claim], state: RunState) -> list[Claim]:
+    """The claims in the order this run recorded them on its own state.
+
+    The ledger keeps insertion order, and under a concurrent extract two pages
+    enter it in whichever order the provider answers. The state's ``claims``
+    list is filled in source order by the node that read them, so it is the
+    deterministic order a prompt (and replay's prompt-hash matching) must use.
+    A serial run's two orders are the same, so this is a no-op there.
+    """
+    rank = {claim_id: index for index, claim_id in enumerate(state.claims)}
+    return sorted(claims, key=lambda claim: rank.get(claim.claim_id, len(rank)))
 
 
 def status_line(state: RunState) -> str:

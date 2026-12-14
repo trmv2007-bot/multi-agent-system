@@ -115,7 +115,7 @@ from mas.runtime.searching import (
     record_search_retry,
     record_search_shaped_retry,
 )
-from mas.runtime.state import FollowUpReport, RunState, SourceRef
+from mas.runtime.state import FollowUpReport, RunState, SourceRef, in_run_order
 from mas.settings import Settings
 from mas.supervisor import RunBudget, Supervisor, SupervisorError
 from mas.tools import DefaultPermissions, Registry, ToolError, default_registry
@@ -1132,7 +1132,7 @@ class ConsistencyNode:
 
     async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
         hold_write_reserve(ctx, state)
-        supported = ctx.ledger.supported_claims()
+        supported = in_run_order(ctx.ledger.supported_claims(), state)
         state.counters.signatures = len(signatures_of(supported))
         state.counters.unsigned_claims = len(supported) - state.counters.signatures
         if len(supported) < MIN_CLAIMS_TO_COMPARE:
@@ -1228,7 +1228,7 @@ class WriteNode:
     name = "write"
 
     async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
-        supported = ctx.ledger.supported_claims()
+        supported = in_run_order(ctx.ledger.supported_claims(), state)
         release_write_reserve(ctx, state, required=bool(supported))
         snapshots = _snapshot_texts(ctx, supported)
         frames = _source_frames(state, supported, snapshots)
