@@ -1282,7 +1282,7 @@ async function toggleSave(run) {
         },
       });
     } else {
-      const suggested = truncate(run.question || "Untitled answer", 80);
+      const suggested = fmt.truncate(run.question || "Untitled answer", 80);
       const given = window.prompt("Name this answer", suggested);
       if (given === null) return;
       const saved = await api.save(runId, given.trim() || suggested);

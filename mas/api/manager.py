@@ -80,7 +80,7 @@ from mas.runtime.build import (
     resolve_workspace_file,
 )
 from mas.runtime.computer import COMPUTER_MODE, computer_graph
-from mas.runtime.engine import Graph, RunFailed, RunStore
+from mas.runtime.engine import Graph, RunFailed, RunStore, SavedRun
 from mas.runtime.engine import RunNotFoundError as StateNotFoundError
 from mas.runtime.export import ExportDocument, ExportError, document_for
 from mas.runtime.inheritance import FollowUpError, resolve_follow_up
@@ -839,11 +839,17 @@ class RunManager:
         except StateNotFoundError as exc:
             raise UnknownRunError(run_id) from exc
 
-    def summary(self, state: RunState) -> RunSummary:
+    def summary(self, state: RunState, *, saved: SavedRun | None = None) -> RunSummary:
+        """One row about a run. Pure: every lookup it needs is passed in.
+
+        The saved name is an argument rather than a store read inside, so a
+        caller that holds a state and no running manager (a test, a report) can
+        still ask for a summary, and a listing can fetch the saved rows once
+        instead of once per run.
+        """
         records = self._ledger_records(state.run_id)
         counts = _count_verdicts(records)
         end = state.updated_at if state.status in TERMINAL_STATUSES else now_ts()
-        saved = self.store.saved_row(state.run_id)
         return RunSummary(
             run_id=state.run_id,
             question=state.question,
@@ -884,9 +890,12 @@ class RunManager:
 
     def list_runs(self, limit: int = 50) -> list[RunSummary]:
         summaries: list[RunSummary] = []
+        saved = self.store.saved_map()
         for row in self.store.list_runs(limit):
             try:
-                summaries.append(self.summary(self.store.load_state(row.run_id)))
+                summaries.append(
+                    self.summary(self.store.load_state(row.run_id), saved=saved.get(row.run_id))
+                )
             except StateNotFoundError:  # pragma: no cover - a row without a state
                 continue
         return summaries
@@ -918,11 +927,12 @@ class RunManager:
     def saved(self) -> dict[str, Any]:
         """Every saved answer, newest save first, as the same row ``GET /runs`` serves."""
         summaries: list[RunSummary] = []
-        for saved in self.store.saved_rows():
+        for named in self.store.saved_rows():
             try:
-                summaries.append(self.summary(self.store.load_state(saved.run_id)))
+                state = self.store.load_state(named.run_id)
             except StateNotFoundError:  # pragma: no cover - a row without a state
                 continue
+            summaries.append(self.summary(state, saved=named))
         return {"saved": [_json(summary) for summary in summaries], "count": len(summaries)}
 
     def export_document(self, run_id: str) -> ExportDocument:
@@ -993,7 +1003,7 @@ class RunManager:
         return {
             "run_id": state.run_id,
             "state": state.model_dump(mode="json"),
-            "summary": _json(self.summary(state)),
+            "summary": _json(self.summary(state, saved=self.store.saved_row(run_id))),
             "conflicts": self.conflicts(run_id)["conflicts"],
             "completeness": _completeness_summary(state),
         }

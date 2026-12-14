@@ -523,3 +523,66 @@ def test_a_reused_claim_says_when_and_by_what_it_was_extracted(page: Page, serve
     panel = page.locator("#panel")
     expect(panel).to_contain_text(f"Extracted {EXTRACTION_AGE_DAYS} days ago by {model}")
     expect(panel).to_contain_text("reused, captured")
+
+
+# ---------------------------------------------------------------------------
+# 10. A saved answer: a star names it, the rail keeps it, the link hands it on
+#     (phase 33).
+# ---------------------------------------------------------------------------
+
+SAVED_TITLE = "Handed to Sam"
+HTTP_OK = 200
+
+
+def test_a_saved_answer_is_named_in_the_rail_and_exports_a_file(
+    page: Page, server_url: str
+) -> None:
+    run_id = start_run_via_api(server_url, QUESTION)
+
+    # The URL opens the run, and the answer is the one the stub wrote.
+    page.goto(f"{server_url}/#{run_id}", wait_until="networkidle")
+    expect(page.locator("#answer")).to_be_visible()
+    expect(page.locator("#answer-actions")).to_be_visible()
+    expect(page.locator(".star")).to_contain_text("Save this answer")
+
+    # The star asks for a name, then saves. Playwright answers the prompt the
+    # way a person would type it.
+    page.once("dialog", lambda dialog: dialog.accept(SAVED_TITLE))
+    page.locator(".star").click()
+
+    expect(page.locator("#notice")).to_contain_text(f"Saved as “{SAVED_TITLE}”")
+    expect(page.locator(".star")).to_contain_text("Saved")
+    expect(page.locator("#saved-group")).to_be_visible()
+    saved_row = page.locator('#saved-list .run[data-run-id="' + run_id + '"]')
+    expect(saved_row).to_be_visible()
+    expect(saved_row.locator(".run__saved-name")).to_contain_text(SAVED_TITLE)
+    # The rail separates it: the ordinary Research list no longer holds it.
+    expect(page.locator('#runs-list .run[data-run-id="' + run_id + '"]')).to_have_count(0)
+
+    # The export is one file, and it carries the quote a reader checks.
+    href = page.locator(".export").get_attribute("href")
+    assert href == f"/runs/{run_id}/export.html", href
+    exported = page.request.get(f"{server_url}{href}")
+    assert exported.status == HTTP_OK
+    assert exported.headers["content-type"].startswith("text/html")
+    body = exported.text()
+    assert QUOTE_TEXT in body
+    # Each claim card carries its source block, hash and the exact quote.
+    assert 'class="source"' in body
+    assert "sha256" in body
+    assert 'class="quote"' in body
+    assert "<script" not in body.lower()
+    assert "<link" not in body.lower()
+
+    # A reload from the URL is the same answer, still saved: a saved answer is
+    # a link, not a session.
+    page.goto(f"{server_url}/#{run_id}", wait_until="networkidle")
+    expect(page.locator("#answer-body")).to_contain_text(ANSWER_SENTENCE)
+    expect(page.locator(".star")).to_contain_text("Saved")
+    expect(page.locator(".export")).to_have_attribute("href", f"/runs/{run_id}/export.html")
+
+    # Un-starring forgets the name and nothing else.
+    page.locator(".star").click()
+    expect(page.locator("#notice")).to_contain_text("The name was removed")
+    expect(page.locator(".star")).to_contain_text("Save this answer")
+    expect(page.locator("#answer-body")).to_contain_text(ANSWER_SENTENCE)

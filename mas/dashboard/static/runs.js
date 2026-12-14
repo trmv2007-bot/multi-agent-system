@@ -90,6 +90,7 @@ function titleFor(summary) {
     .map(([verdict, n]) => `${n} ${verdictWord(verdict)}`);
   if (spoken.length) bits.push(spoken.join(", "));
   if (summary.status === "interrupted") bits.push("resume it with mas.runtime.cli resume");
+  if (summary.saved && summary.saved_title) bits.push(`saved as “${summary.saved_title}”`);
   if (summary.follow_up_of) bits.push(`follow-up of ${summary.follow_up_of}`);
   if (summary.error) bits.push(summary.error);
   return bits.join("\n");
@@ -122,6 +123,8 @@ export class RunsView {
         run.question,
         run.error,
         run.follow_up_of,
+        run.saved,
+        run.saved_title,
       ]),
       selectedId,
     ]);
@@ -192,6 +195,15 @@ export class RunsView {
       }
 
       button.append(question, meta);
+      // A named answer shows the name it was given: the rail's Saved heading
+      // says where it is, and this says what it is called.
+      if (summary.saved && summary.saved_title) {
+        const named = document.createElement("span");
+        named.className = "run__saved-name";
+        named.textContent = `★ ${summary.saved_title}`;
+        named.title = `Saved as “${summary.saved_title}”`;
+        button.append(named);
+      }
       if (summary.mode !== "build" && tallyRow.childNodes.length) button.append(tallyRow);
       item.append(button);
       list.append(item);

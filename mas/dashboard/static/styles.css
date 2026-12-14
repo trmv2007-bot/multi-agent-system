@@ -2553,3 +2553,16 @@ body.build-active #blank {
   color: var(--ink-3);
   font-size: 12px;
 }
+
+/* The name a saved answer was given (phase 33): shown under the question in the
+   rail, never instead of it, so a saved row still says what was asked. */
+.run__saved-name {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+}
