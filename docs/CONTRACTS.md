@@ -1773,8 +1773,11 @@ parent's question and answer above its own, with the parent's citation chips
 opening the parent's evidence and the child's chips the child's; the parent
 block names its status, and the run's own answer is unchanged below it. The
 runs rail nests a follow-up under its parent (an indented row), never
-presenting it as an unrelated run. This is the existing run view, not a chat:
-one finished run at a time, and the pair is the two runs' recorded answers.
+presenting it as an unrelated run, and a follow-up of a follow-up nests one
+level deeper so the whole chain stays visible. Both the banner and the parent
+block are hidden by their `hidden` attribute, so an ordinary run shows neither.
+This is the existing run view, not a chat: one finished run at a time, and the
+pair is the two runs' recorded answers.
 
 **A reused capture says when it was captured.** A source the run did not fetch
 is rendered as `reused, captured 2 days ago` in the panel's Source section (a

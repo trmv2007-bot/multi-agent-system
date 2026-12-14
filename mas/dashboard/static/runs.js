@@ -140,11 +140,12 @@ export class RunsView {
       children.set(parentId, group);
     }
 
-    const addRow = (summary, nested) => {
+    const addRow = (summary, depth) => {
       const item = document.createElement("li");
       const button = document.createElement("button");
       button.type = "button";
-      button.className = nested ? "run run--followup" : "run";
+      button.className = depth > 0 ? "run run--followup" : "run";
+      if (depth > 1) button.style.paddingLeft = `${14 + 14 * depth}px`;
       button.dataset.runId = summary.run_id;
       button.title = titleFor(summary);
       if (summary.run_id === selectedId) button.setAttribute("aria-current", "true");
@@ -197,12 +198,20 @@ export class RunsView {
     };
 
     // A follow-up sits under the run it follows up on, not where its own
-    // timestamp would put it: the pair reads in the order a person asked.
+    // timestamp would put it: the pair reads in the order a person asked. A
+    // follow-up of a follow-up nests one level deeper, so the whole chain
+    // stays visible.
+    const placed = new Set();
+    const place = (summary, depth) => {
+      if (placed.has(summary.run_id)) return;
+      placed.add(summary.run_id);
+      addRow(summary, depth);
+      for (const child of children.get(summary.run_id) ?? []) place(child, depth + 1);
+    };
     for (const summary of runs) {
       const parentId = summary.follow_up_of;
       if (parentId && parentId !== summary.run_id && byId.has(parentId)) continue;
-      addRow(summary, false);
-      for (const child of children.get(summary.run_id) ?? []) addRow(child, true);
+      place(summary, 0);
     }
     this.root.replaceChildren(list);
 

@@ -2429,6 +2429,10 @@ body.build-active #blank {
   color: var(--ink-2);
 }
 
+.followup-banner[hidden] {
+  display: none;
+}
+
 .followup-banner__label {
   font-weight: 600;
   color: var(--ink);
@@ -2464,6 +2468,10 @@ body.build-active #blank {
   margin: 0 0 var(--s5);
   padding: 0 0 var(--s4);
   border-bottom: 1px solid var(--rule);
+}
+
+.followup[hidden] {
+  display: none;
 }
 
 .followup__label {
