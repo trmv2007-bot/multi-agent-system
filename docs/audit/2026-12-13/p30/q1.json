@@ -1,0 +1,528 @@
+{
+  "run_id": "run_01M9R3H2YDWEX92F5EA7BQN5FK",
+  "question": "What was the federal funds target range set by the Federal Open Market Committee at its December 2024 meeting?",
+  "status": "succeeded",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "finish",
+  "started_at": "2026-12-13T16:24:43.738671Z",
+  "completed_at": "2026-12-13T16:25:45.821498Z",
+  "wall_ms": 62108,
+  "wall_s": 62.1,
+  "tokens": {
+    "prompt": 24362,
+    "completion": 3966,
+    "total": 28328
+  },
+  "counters": {
+    "model_calls": 13,
+    "retries": 0,
+    "sources_fetched": 5,
+    "sources_failed": 1,
+    "sources_reused": 0,
+    "claims_requested": 3,
+    "claims_extracted": 3,
+    "claims_reused": 0,
+    "claims_rejected": 0,
+    "extract_failures": 0,
+    "extractions_reused": 0,
+    "extractions_retried": 2,
+    "fetch_refusals": 0,
+    "sources_analysed": 5,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 2,
+      "contradicted": 0,
+      "insufficient_evidence": 1,
+      "ambiguous": 0
+    },
+    "signatures": 1,
+    "unsigned_claims": 1,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 1,
+    "qualitative_judged": 1,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0,
+    "ambiguity_failures": 0
+  },
+  "degraded_causes": [],
+  "model_calls": [],
+  "plan_path": "shaped_for_budget",
+  "queries": [
+    "federal funds Open Market Committee December 2024",
+    "FOMC December 2024 federal funds target range",
+    "Federal Reserve December 2024 meeting interest rate decision"
+  ],
+  "search": {
+    "queries": [
+      {
+        "query": "federal funds Open Market Committee December 2024",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1813
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": [],
+        "urls": [
+          "https://www.federalreserve.gov/monetarypolicy/files/fomcminutes20241218.pdf",
+          "https://www.federalreserve.gov/monetarypolicy/fomcminutes20241218.htm",
+          "https://www.goodwoodfunds.com/wp-content/uploads/2024/12/Federal-Open-Market-Committee-Summary-and-Commentary-Dec-2024_FINAL.pdf",
+          "https://www.agwestfc.com/docs/default-source/business-resources/fomc-reports/december-2024-fomc-meeting-report.pdf?sfvrsn=6124a1ce_1"
+        ]
+      },
+      {
+        "query": "FOMC December 2024 federal funds target range",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1777
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": [],
+        "urls": [
+          "https://fred.stlouisfed.org/series/DFEDTARU",
+          "https://www.federalreserve.gov/aboutthefed/fedexplained/accessible-version.htm",
+          "https://www.federalreserve.gov/newsevents/pressreleases/monetary20241218a.htm",
+          "https://www.fedprimerate.com/fedfundsrate/federal_funds_rate_history.htm"
+        ]
+      },
+      {
+        "query": "Federal Reserve December 2024 meeting interest rate decision",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1804
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": [],
+        "urls": [
+          "https://www.federalreserve.gov/newsevents/pressreleases/monetary20241218a1.htm",
+          "https://www.federalreserve.gov/monetarypolicy/fomcpresconf20241218.htm",
+          "https://www.cnbc.com/2024/12/18/fed-rate-decision-december-2024-.html",
+          "https://www.itrustcapital.com/learn/federal-reserve-meeting-december-18th-2024-interest-rate-cuts"
+        ]
+      },
+      {
+        "query": "Federal Open Market rate 4-1/4 4-1/ 2024",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1789
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": [],
+        "urls": []
+      },
+      {
+        "query": "Federal Open rate 4-1/4 2024 different figure",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1917
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": true,
+        "deferred": [],
+        "urls": []
+      }
+    ],
+    "providers": [
+      {
+        "provider": "duckduckgo-html",
+        "attempts": 5,
+        "served": 5,
+        "empty": 0,
+        "failures": 0
+      }
+    ],
+    "deferred": [],
+    "attempts": 5,
+    "rotations": 0,
+    "retries": 0,
+    "shaped_retries": 2,
+    "served": 5,
+    "no_results": 0,
+    "unavailable": 0
+  },
+  "notes": [
+    "plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: 'federal funds Open Market Committee December 2024', 'FOMC December 2024 federal funds target range', 'Federal Reserve December 2024 meeting interest rate decision'",
+    "breadth: 2 shaped from the claim's own words",
+    "breadth: https://www.forbes.com/advisor/investing/fed-funds-rate-history-1/ was not usable (http 403)",
+    "breadth: no_new_sources",
+    "breadth: 1 claim(s) targeted and not corroborated (c_3Z51CM3N4FYX740TY9TMDS2ZG7); breadth: no_new_sources for these claims",
+    "consistency: 1 qualitative pair(s) judged, 0 left over the cap"
+  ],
+  "fresh": false,
+  "source_events": [],
+  "sources": {
+    "s_01M9R3HGW0TGZMEQMM7ZV51EAM": {
+      "url": "https://www.federalreserve.gov/monetarypolicy/files/fomcminutes20241218.pdf",
+      "final_url": "https://www.federalreserve.gov/monetarypolicy/files/fomcminutes20241218.pdf",
+      "status": 200,
+      "sha256": "e9d85abd0232ccec8aa251933f96c7d509af26d6b164d3e45fb7c87967380de2",
+      "chars": 46507,
+      "analysis": "analysed",
+      "analysis_claims": 1,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9R3HJX25SM92N6AMP1YJKZT": {
+      "url": "https://fred.stlouisfed.org/series/DFEDTARU",
+      "final_url": "https://fred.stlouisfed.org/series/DFEDTARU",
+      "status": 200,
+      "sha256": "d4cb60d92014551e6d0f7929dcc7048083b3d01ee5b0f6d1582d04bb4ffac7c6",
+      "chars": 3827,
+      "analysis": "analysed",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9R3HM3PYSG1N7VJK5N56BDM": {
+      "url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20241218a1.htm",
+      "final_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20241218a1.htm",
+      "status": 200,
+      "sha256": "eef8b381599f5e9784cfaa33841a0466e542c10e7e51e24a200d84830c62f8da",
+      "chars": 4424,
+      "analysis": "analysed",
+      "analysis_claims": 1,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9R3HNK78BNPM10RF6DQ69HH": {
+      "url": "https://www.federalreserve.gov/monetarypolicy/fomcminutes20241218.htm",
+      "final_url": "https://www.federalreserve.gov/monetarypolicy/fomcminutes20241218.htm",
+      "status": 200,
+      "sha256": "7036b76debc9e1b1c8a363ae482714bc52c3497816d40175b34ae07fc6a47e07",
+      "chars": 47530,
+      "analysis": "analysed",
+      "analysis_claims": 1,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    },
+    "s_01M9R3JPGYHTGQA8M765Y5PGD1": {
+      "url": "https://www.forbes.com/advisor/investing/fed-funds-rate-history-1/",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "http 403"
+    },
+    "s_01M9R3JR760F924HD8MW51QKHZ": {
+      "url": "https://fred.stlouisfed.org/series/RIFSPFFNB",
+      "final_url": "https://fred.stlouisfed.org/series/RIFSPFFNB",
+      "status": 200,
+      "sha256": "def5cde884e78ff63de1c2b7c26e53d122dccb8e7bc2cd7d7b104e3fdbdd304a",
+      "chars": 7289,
+      "analysis": "analysed",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": 0,
+      "error": null
+    }
+  },
+  "claims": [
+    {
+      "claim_id": "c_26ZHDT43M570N31ZCVFGKVN2WH",
+      "source_id": "s_01M9R3HGW0TGZMEQMM7ZV51EAM",
+      "source_url": "https://www.federalreserve.gov/monetarypolicy/files/fomcminutes20241218.pdf",
+      "source_sha256": "e9d85abd0232ccec8aa251933f96c7d509af26d6b164d3e45fb7c87967380de2",
+      "text": "The document does not state the specific federal funds target range set by the FOMC at its December 2024 meeting.",
+      "quote": "Markets had almost fully priced in a 25 basis point cut in the target\nrange for the federal funds rate at this meeting",
+      "quote_offset": 1510,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T16:25:02.870159Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "insufficient_evidence",
+        "reason": "The excerpt mentions a 25 basis point cut in the target range but does not state or deny the specific target range, and the claim concerns the entire document's content, which cannot be established from the partial excerpt.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Markets had almost fully priced in a 25 basis point cut in the target\nrange for the federal funds rate at this meeting",
+        "evidence_offset": 1510
+      },
+      "quote_context": "ely by increases in real yields. Liquidity in Treasury markets deteriorated\nsomewhat following the U.S. election but remained well within the ranges observed over the past three\nyears. With near-term measures of inflation compensation a little higher over the intermeeting period\nand longer-term measures little changed, the manager noted that there were few signs of concern\nabout persistent inflationary pressures in market prices. Equity prices largely sustained the gains that\nthey had experienced in anticipation of, and immediately following, the U.S. election.\nThe manager noted that market expectations for the path of the federal funds rate were little changed\nover the intermeeting period. Markets had almost fully priced in a 25 basis point cut in the target\nrange for the federal funds rate at this meeting, and all respondents from the Open Market Desk\u2019s\nSurvey of Primary Dealers and Survey of Market Participants expected the same. Survey respondents\nanticipated that the pace of rate cuts would slow considerably in 2025, with the median respondent\nexpecting 75 basis points of cuts for the full year; options and futures prices suggested a somewhat\nlower level of expected policy easing in 2025. However, in discussing both survey and market\nexpectations, the manager noted that there was considerable uncertainty among market participants\nabout the path of the federal funds rate in"
+    },
+    {
+      "claim_id": "c_3Z51CM3N4FYX740TY9TMDS2ZG7",
+      "source_id": "s_01M9R3HM3PYSG1N7VJK5N56BDM",
+      "source_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20241218a1.htm",
+      "source_sha256": "eef8b381599f5e9784cfaa33841a0466e542c10e7e51e24a200d84830c62f8da",
+      "text": "The Federal Open Market Committee set the federal funds rate target range at 4-1/4 to 4-1/2 percent effective December 19, 2024.",
+      "quote": "Effective December 19, 2024, the Federal Open Market Committee directs the Desk to:\n\nUndertake open market operations as necessary to maintain the federal funds rate in a target range of 4-1/4 to 4-1/2 percent.",
+      "quote_offset": 1948,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T16:25:08.547379Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source's domestic policy directive states that, effective December 19, 2024, the FOMC directs the Desk to maintain the federal funds rate in a target range of 4-1/4 to 4-1/2 percent, matching the claim's entity, quantity and date.",
+        "method": "model",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "Undertake open market operations as necessary to maintain the federal funds rate in a target range of 4-1/4 to 4-1/2 percent.",
+        "evidence_offset": 2033
+      },
+      "quote_context": " 2024\n\nDecisions Regarding Monetary Policy Implementation\n\nThe Federal Reserve has made the following decisions to implement the monetary policy stance announced by the Federal Open Market Committee in its statement on December 18, 2024:\n\nThe Board of Governors of the Federal Reserve System voted unanimously to lower the interest rate paid on reserve balances to 4.4 percent, effective December 19, 2024.\n\nAs part of its policy decision, the Federal Open Market Committee voted to direct the Open Market Desk at the Federal Reserve Bank of New York, until instructed otherwise, to execute transactions in the System Open Market Account in accordance with the following domestic policy directive:\n\n\"Effective December 19, 2024, the Federal Open Market Committee directs the Desk to:\n\nUndertake open market operations as necessary to maintain the federal funds rate in a target range of 4-1/4 to 4-1/2 percent.\n\nConduct standing overnight repurchase agreement operations with a minimum bid rate of 4.5 percent and with an aggregate operation limit of $500 billion.\n\nConduct standing overnight reverse repurchase agreement operations at an offering rate of 4.25 percent and with a per-counterparty limit of $160 billion per day. Setting this rate at the bottom of the target range for the federal funds rate is intended to support effective monetary policy implementation and the smooth functioning of"
+    },
+    {
+      "claim_id": "c_5F62VDBMZFN68NPT26MDPXQFJZ",
+      "source_id": "s_01M9R3HNK78BNPM10RF6DQ69HH",
+      "source_url": "https://www.federalreserve.gov/monetarypolicy/fomcminutes20241218.htm",
+      "source_sha256": "7036b76debc9e1b1c8a363ae482714bc52c3497816d40175b34ae07fc6a47e07",
+      "text": "The Federal Open Market Committee held a meeting on December 17\u201318, 2024.",
+      "quote": "December 17\u201318, 2024",
+      "quote_offset": 1342,
+      "extracted_by": "pooled-model",
+      "extracted_at": "2026-12-13T16:25:09.942639Z",
+      "reused": false,
+      "verdict": {
+        "verdict": "supported",
+        "reason": "The source explicitly states the FOMC meeting was held on Tuesday, December 17, 2024 and continued on Wednesday, December 18, 2024, matching the claim's entity and dates.",
+        "method": "guard:window",
+        "validator_model": "pooled-deepseek",
+        "evidence_quote": "A joint meeting of the Federal Open Market Committee and the Board of Governors of the Federal Reserve System was held in the offices of the Board of Governors on Tuesday, December 17, 2024, at 10:30 a.m. and continued on Wednesday, December 18, 2024, at 9:00 a.m.",
+        "evidence_offset": 1364
+      },
+      "quote_context": "deral Reserve X Page\n\nFederal Reserve Bluesky Page\n\nSubscribe to RSS\n\nSubscribe to Email\n\nRecent Postings\n\nCalendar\n\nPublications\n\nSite Map\n\nA-Z index\n\nCareers\n\nFAQs\n\nVideos\n\nContact\n\nToggle Dropdown Menu\n\nBoard of Governors of the Federal Reserve System\n\nThe Federal Reserve, the central bank of the United States, provides the nation with a safe, flexible, and stable monetary and financial system.\n\nMain Menu Toggle Button Sections Search Toggle Button\n\nBODY CONTENT\n\nHome\n\nMonetary Policy\n\nFederal Open Market Committee\n\nFederal Open Market Committee\n\nPDF\n\n/ .page-header\n\n/ .row\n\n<h3 class=\"text-uppercase\">Chapters</h3> FOMC Minutes\n\nMinutes of the Federal Open Market Committee\n\nArticle Area\n\nDecember 17\u201318, 2024\n\nA joint meeting of the Federal Open Market Committee and the Board of Governors of the Federal Reserve System was held in the offices of the Board of Governors on Tuesday, December 17, 2024, at 10:30 a.m. and continued on Wednesday, December 18, 2024, at 9:00 a.m.1\n\nDevelopments in Financial Markets and Open Market Operations\n\nThe manager turned first to a review of developments in financial markets. Nominal Treasury yields fluctuated over the intermeeting period and were slightly higher, on net, than in early November. Treasury yields had risen notably since their trough in mid-September, with the rise in the 10-year nominal yield driven largely by increases in real yi"
+    }
+  ],
+  "answer": {
+    "text": "The Federal Open Market Committee held a meeting on December 17\u201318, 2024 [c_5F62VDBMZFN68NPT26MDPXQFJZ]. At this meeting, the committee set the federal funds rate target range at 4-1/4 to 4-1/2 percent effective December 19, 2024 [c_3Z51CM3N4FYX740TY9TMDS2ZG7].\n\nOne figure in this answer comes from a single source.",
+    "word_count": 35,
+    "cited_claim_ids": [
+      "c_5F62VDBMZFN68NPT26MDPXQFJZ",
+      "c_3Z51CM3N4FYX740TY9TMDS2ZG7"
+    ],
+    "stripped_citations": 0,
+    "attachment_stripped": [],
+    "sentences": [
+      {
+        "index": 1,
+        "text": "The Federal Open Market Committee held a meeting on December 17\u201318, 2024 [c_5F62VDBMZFN68NPT26MDPXQFJZ].",
+        "markers": [
+          "c_5F62VDBMZFN68NPT26MDPXQFJZ"
+        ],
+        "class": "cited"
+      },
+      {
+        "index": 2,
+        "text": "At this meeting, the committee set the federal funds rate target range at 4-1/4 to 4-1/2 percent effective December 19, 2024 [c_3Z51CM3N4FYX740TY9TMDS2ZG7].",
+        "markers": [
+          "c_3Z51CM3N4FYX740TY9TMDS2ZG7"
+        ],
+        "class": "cited"
+      }
+    ],
+    "appended": [
+      "One figure in this answer comes from a single source."
+    ],
+    "reason": null,
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": {
+    "conclusion": null,
+    "cited": 2,
+    "uncited": 0,
+    "conflict_sentences": 0,
+    "sentences": 2,
+    "corroboration": {
+      "c_3Z51CM3N4FYX740TY9TMDS2ZG7": "single_source"
+    },
+    "single_source": [
+      "c_3Z51CM3N4FYX740TY9TMDS2ZG7"
+    ],
+    "corroborated": [],
+    "conflicted": [],
+    "unresolved": [],
+    "period_flags": [],
+    "quantity_flags": [],
+    "numeric_violations": [],
+    "numeric_repairs": [],
+    "numeric_stripped": [],
+    "numeric_checked": 4,
+    "period_repairs": [],
+    "period_repair_attempted": false,
+    "appended": [
+      "One figure in this answer comes from a single source."
+    ]
+  },
+  "fidelity": {
+    "checked_sentences": 2,
+    "checked_numerals": 4,
+    "violations": [],
+    "repairs": [],
+    "stripped": [],
+    "repair_attempted": false
+  },
+  "breadth": {
+    "status": "no_new_sources",
+    "queries": [
+      "Federal Open Market rate 4-1/4 4-1/ 2024",
+      "Federal Open rate 4-1/4 2024 different figure"
+    ],
+    "fetched": 1,
+    "new_claims": 0,
+    "skipped_reason": "",
+    "targets": [
+      "c_3Z51CM3N4FYX740TY9TMDS2ZG7"
+    ],
+    "overflow": 0,
+    "fetch_attempts": 2,
+    "fetch_overflow": 4,
+    "fetch_refused": 0,
+    "fetch_failures": 1,
+    "search_failures": 0,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 0,
+    "target_outcomes": [
+      {
+        "claim_id": "c_3Z51CM3N4FYX740TY9TMDS2ZG7",
+        "reason": "uncorroborated_numeric",
+        "outcome": "no_new_sources",
+        "corroborating": [],
+        "sources": 1
+      }
+    ],
+    "query_records": [
+      {
+        "claim_id": "c_3Z51CM3N4FYX740TY9TMDS2ZG7",
+        "query": "Federal Open Market rate 4-1/4 4-1/ 2024",
+        "kind": "base",
+        "asked": "The Federal Open Market Committee set the federal funds rate target range at 4-1/4 to 4-1/ 2024",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 40
+      },
+      {
+        "claim_id": "c_3Z51CM3N4FYX740TY9TMDS2ZG7",
+        "query": "Federal Open rate 4-1/4 2024 different figure",
+        "kind": "adversarial",
+        "asked": "The Federal Open Market Committee set the federal funds rate target range at 4-1/4 to 4-1/ 2024 different figure",
+        "shaped": true,
+        "dropped": false,
+        "drop_reason": "",
+        "words": 7,
+        "chars": 45
+      }
+    ]
+  },
+  "qualitative": {
+    "status": "judged",
+    "reason": "",
+    "candidates": 1,
+    "judged": 1,
+    "leftovers": 0,
+    "contradictions": 0,
+    "judgements": [
+      {
+        "pair_id": "p_8ec7e600f4c379b6",
+        "label": "consistent",
+        "reason": "The FOMC holding a meeting on December 17\u201318, 2024 is consistent with it setting a target range effective December 19, 2024.",
+        "quote_a": "",
+        "quote_b": "",
+        "offset_a": null,
+        "offset_b": null,
+        "method": "model",
+        "model": "pooled-deepseek"
+      }
+    ]
+  },
+  "contested": {
+    "shape": {
+      "contested": false,
+      "kind": "",
+      "marker": "",
+      "direction": "",
+      "pole": "",
+      "suffix": "",
+      "reason": "",
+      "subject": []
+    },
+    "contrary": {
+      "query": "",
+      "suffix": "",
+      "dropped": false,
+      "fallback": false,
+      "displaced": "",
+      "planned": false
+    },
+    "sides": {
+      "supports": [],
+      "questions": [],
+      "unclear": [
+        "c_3Z51CM3N4FYX740TY9TMDS2ZG7",
+        "c_5F62VDBMZFN68NPT26MDPXQFJZ"
+      ],
+      "contrary_state": "not_searched",
+      "contrary_pages": 0,
+      "unreadable": [],
+      "examples": []
+    }
+  }
+}

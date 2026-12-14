@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "suite": "contested",
+  "generated_at": "2026-12-13T16:19:37.489038Z",
+  "cases": {
+    "contested.audit_q6_gains_a_contrary_query": {
+      "status": "pass",
+      "checks": {
+        "contested": "pass",
+        "kind": "pass",
+        "marker": "pass",
+        "pole": "pass",
+        "reason": "pass",
+        "contrary": "pass",
+        "queries": "pass",
+        "within_cap": "pass"
+      }
+    },
+    "contested.audit_fomc_is_untouched": {
+      "status": "pass",
+      "checks": {
+        "contested": "pass",
+        "contrary": "pass",
+        "queries": "pass"
+      }
+    },
+    "contested.audit_gdp_comparison_is_untouched": {
+      "status": "pass",
+      "checks": {
+        "contested": "pass",
+        "contrary": "pass",
+        "queries": "pass"
+      }
+    },
+    "contested.audit_ipcc_document_is_untouched": {
+      "status": "pass",
+      "checks": {
+        "contested": "pass",
+        "contrary": "pass"
+      }
+    },
+    "contested.comparison_of_answers_gains_a_contrary_query": {
+      "status": "pass",
+      "checks": {
+        "contested": "pass",
+        "contrary": "pass",
+        "queries": "pass",
+        "within_cap": "pass"
+      }
+    },
+    "contested.full_plan_gives_up_its_last_query": {
+      "status": "pass",
+      "checks": {
+        "count": "pass",
+        "added": "pass",
+        "displaced": "pass",
+        "last": "pass",
+        "within_cap": "pass"
+      }
+    },
+    "contested.a_plan_that_already_asks_is_left_alone": {
+      "status": "pass",
+      "checks": {
+        "count": "pass",
+        "added": "pass",
+        "planned_contrary": "pass",
+        "displaced": "pass"
+      }
+    },
+    "contested.one_sided_capture_carries_the_disclosure": {
+      "status": "pass",
+      "checks": {
+        "split": "pass",
+        "one_sided": "pass",
+        "refused": "pass",
+        "sentence": "pass",
+        "pages": "pass"
+      }
+    },
+    "contested.two_sided_capture_states_the_split": {
+      "status": "pass",
+      "checks": {
+        "split": "pass",
+        "both_sides": "pass",
+        "one_sided": "pass",
+        "sentence": "pass",
+        "no_disclosure": "pass"
+      }
+    },
+    "contested.a_refused_contrary_page_is_a_degraded_cause": {
+      "status": "pass",
+      "checks": {
+        "refused": "pass",
+        "sentence": "pass"
+      }
+    },
+    "contested.an_empty_contrary_search_is_not_a_failure": {
+      "status": "pass",
+      "checks": {
+        "refused": "pass",
+        "one_sided": "pass",
+        "sentence": "pass"
+      }
+    },
+    "contested.an_uncontested_question_carries_no_sentence": {
+      "status": "pass",
+      "checks": {
+        "sentence": "pass",
+        "refused": "pass"
+      }
+    }
+  }
+}

@@ -1,0 +1,320 @@
+{
+  "run_id": "run_01M9R39Y1YD559RAZGKA7XZAE8",
+  "question": "Does moderate alcohol consumption reduce the risk of cardiovascular disease?",
+  "status": "succeeded",
+  "outcome": "",
+  "conclusion": "",
+  "phase": "finish",
+  "started_at": "2026-12-13T16:20:49.349563Z",
+  "completed_at": "2026-12-13T16:21:09.770862Z",
+  "wall_ms": 20440,
+  "wall_s": 20.4,
+  "tokens": {
+    "prompt": 192,
+    "completion": 32,
+    "total": 224
+  },
+  "counters": {
+    "model_calls": 1,
+    "retries": 0,
+    "sources_fetched": 0,
+    "sources_failed": 4,
+    "sources_reused": 0,
+    "claims_requested": 0,
+    "claims_extracted": 0,
+    "claims_reused": 0,
+    "claims_rejected": 0,
+    "extract_failures": 0,
+    "extractions_reused": 0,
+    "extractions_retried": 0,
+    "fetch_refusals": 0,
+    "sources_analysed": 0,
+    "sources_unanalysed": 0,
+    "validations_failed": 0,
+    "verdicts": {
+      "supported": 0,
+      "contradicted": 0,
+      "insufficient_evidence": 0,
+      "ambiguous": 0
+    },
+    "signatures": 0,
+    "unsigned_claims": 0,
+    "conflicts": 0,
+    "conflict_violations": 0,
+    "qualitative_candidates": 0,
+    "qualitative_judged": 0,
+    "qualitative_leftover": 0,
+    "qualitative_conflicts": 0,
+    "ambiguity_failures": 0
+  },
+  "degraded_causes": [],
+  "model_calls": [],
+  "plan_path": "planned",
+  "queries": [
+    "moderate alcohol consumption cardiovascular disease risk",
+    "alcohol and heart disease meta-analysis",
+    "moderate alcohol consumption cardiovascular disease no effect"
+  ],
+  "search": {
+    "queries": [
+      {
+        "query": "moderate alcohol consumption cardiovascular disease risk",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2033
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": [],
+        "urls": [
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/",
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/",
+          "https://newsroom.heart.org/facts/alcohol-use-and-cardiovascular-disease",
+          "https://www.ahajournals.org/doi/10.1161/CIR.0000000000001341"
+        ]
+      },
+      {
+        "query": "alcohol and heart disease meta-analysis",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 1791
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": [],
+        "urls": [
+          "https://pmc.ncbi.nlm.nih.gov/articles/PMC5440363/",
+          "https://www.nature.com/articles/s41467-024-47632-7",
+          "https://pubmed.ncbi.nlm.nih.gov/11070527/"
+        ]
+      },
+      {
+        "query": "moderate alcohol consumption cardiovascular disease no effect",
+        "provider": "duckduckgo-html",
+        "state": "ok",
+        "results": 4,
+        "attempts": [
+          {
+            "provider": "duckduckgo-html",
+            "state": "ok",
+            "detail": "4 result(s)",
+            "status": 200,
+            "latency_ms": 2003
+          }
+        ],
+        "rotated": false,
+        "retries": 0,
+        "shaped_retry": false,
+        "deferred": [],
+        "urls": [
+          "https://www.ajconline.org/article/S0002-9149%2825%2900590-9/fulltext"
+        ]
+      }
+    ],
+    "providers": [
+      {
+        "provider": "duckduckgo-html",
+        "attempts": 3,
+        "served": 3,
+        "empty": 0,
+        "failures": 0
+      }
+    ],
+    "deferred": [],
+    "attempts": 3,
+    "rotations": 0,
+    "retries": 0,
+    "shaped_retries": 0,
+    "served": 3,
+    "no_results": 0,
+    "unavailable": 0
+  },
+  "notes": [
+    "plan: the planner returned 3 queries: 'moderate alcohol consumption cardiovascular disease risk', 'alcohol and heart disease meta-analysis', 'moderate alcohol consumption cardiovascular disease no effect'",
+    "plan: the question is contested (asks whether the finding holds (reduce)); the plan asks for the other side too: 'moderate alcohol consumption cardiovascular disease no effect', replacing 'moderate drinking CVD protective effect study' in the three-query cap",
+    "gather: https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/ was not usable (a browser challenge page, not the document)",
+    "gather: https://pmc.ncbi.nlm.nih.gov/articles/PMC5440363/ was not usable (a browser challenge page, not the document)",
+    "gather: https://www.ajconline.org/article/S0002-9149%2825%2900590-9/fulltext was not usable (a browser challenge page, not the document)",
+    "gather: https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/ was not usable (a browser challenge page, not the document)",
+    "extract: there was no captured source to extract from",
+    "validate: there was no claim to validate",
+    "breadth: no uncorroborated claim worth a second look",
+    "answer: no source was captured, so there was no evidence to support an answer; the run did not guess"
+  ],
+  "fresh": false,
+  "source_events": [],
+  "sources": {
+    "s_01M9R3ADR3PMD3ZK8ESKDFMCAZ": {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8924109/",
+      "final_url": "",
+      "status": 200,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "a browser challenge page, not the document"
+    },
+    "s_01M9R3AFC801SHBCZ6QTRFA6FR": {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5440363/",
+      "final_url": "",
+      "status": 200,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "a browser challenge page, not the document"
+    },
+    "s_01M9R3AGG7K8G3G8NQ33HA6DDA": {
+      "url": "https://www.ajconline.org/article/S0002-9149%2825%2900590-9/fulltext",
+      "final_url": "",
+      "status": 403,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "a browser challenge page, not the document"
+    },
+    "s_01M9R3AHX0TQRDAF34SG12R0M5": {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/",
+      "final_url": "",
+      "status": 200,
+      "sha256": "",
+      "chars": 0,
+      "analysis": "pending",
+      "analysis_claims": 0,
+      "analysis_reason": "",
+      "reused": false,
+      "age_s": null,
+      "error": "a browser challenge page, not the document"
+    }
+  },
+  "claims": [],
+  "answer": {
+    "text": "",
+    "word_count": 0,
+    "cited_claim_ids": [],
+    "stripped_citations": 0,
+    "attachment_stripped": [],
+    "sentences": [],
+    "appended": [],
+    "reason": "no source was captured, so there was no evidence to support an answer; the run did not guess",
+    "conflicts": []
+  },
+  "conflicts": [],
+  "completeness": {
+    "conclusion": null,
+    "cited": 0,
+    "uncited": 0,
+    "conflict_sentences": 0,
+    "sentences": 0,
+    "corroboration": {},
+    "single_source": [],
+    "corroborated": [],
+    "conflicted": [],
+    "unresolved": [],
+    "period_flags": [],
+    "quantity_flags": [],
+    "numeric_violations": [],
+    "numeric_repairs": [],
+    "numeric_stripped": [],
+    "numeric_checked": 0,
+    "period_repairs": [],
+    "period_repair_attempted": false,
+    "appended": []
+  },
+  "fidelity": {
+    "checked_sentences": 0,
+    "checked_numerals": 0,
+    "violations": [],
+    "repairs": [],
+    "stripped": [],
+    "repair_attempted": false
+  },
+  "breadth": {
+    "status": "not_needed",
+    "queries": [],
+    "fetched": 0,
+    "new_claims": 0,
+    "skipped_reason": "",
+    "targets": [],
+    "overflow": 0,
+    "fetch_attempts": 0,
+    "fetch_overflow": 0,
+    "fetch_refused": 0,
+    "fetch_failures": 0,
+    "search_failures": 0,
+    "extract_failures": 0,
+    "validation_failures": 0,
+    "reused": 0,
+    "extract_skipped": 0,
+    "validation_skipped": 0,
+    "target_outcomes": [],
+    "query_records": []
+  },
+  "qualitative": null,
+  "contested": {
+    "shape": {
+      "contested": true,
+      "kind": "verdict",
+      "marker": "reduce",
+      "direction": "reduce",
+      "pole": "helps",
+      "suffix": "no effect",
+      "reason": "asks whether the finding holds (reduce)",
+      "subject": [
+        "moderate",
+        "alcohol",
+        "consumption",
+        "risk",
+        "cardiovascular",
+        "disease"
+      ]
+    },
+    "contrary": {
+      "query": "moderate alcohol consumption cardiovascular disease no effect",
+      "suffix": "no effect",
+      "dropped": false,
+      "fallback": false,
+      "displaced": "moderate drinking CVD protective effect study",
+      "planned": false
+    },
+    "sides": {
+      "supports": [],
+      "questions": [],
+      "unclear": [],
+      "contrary_state": "ok",
+      "contrary_pages": 1,
+      "unreadable": [
+        "https://www.ajconline.org/article/S0002-9149%2825%2900590-9/fulltext"
+      ],
+      "examples": []
+    }
+  }
+}

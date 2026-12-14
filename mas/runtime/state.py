@@ -23,6 +23,7 @@ naive/aware mismatch waiting in a comparison.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -32,6 +33,7 @@ from mas.contracts import age_words, format_ts, new_run_id, utc_now
 from mas.ledger.models import ConflictRecord
 from mas.runtime.completeness import CompletenessReport, FidelityReport
 from mas.runtime.consistency import QualitativeReport
+from mas.runtime.contested import ContestedReport
 from mas.supervisor import CallRecord
 from mas.tools.provider_health import ProviderDeferral
 from mas.tools.search import SearchAttempt, SearchOutcome, SearchState
@@ -380,6 +382,13 @@ class SearchQueryRecord(BaseModel):
 
     deferred: list[ProviderDeferral] = Field(default_factory=list)
     """Providers this pass tried last because they challenged inside a cooldown."""
+    urls: list[str] = Field(default_factory=list)
+    """The pages this query returned, in rank order, after cross-query dedupe.
+
+    Phase 30 needs it: the contrary query's own pages are what decide whether
+    the missing side was refused or simply not there, and a flat URL list cannot
+    tell one query's refusals from another's.
+    """
 
 
 class SearchProviderCount(BaseModel):
@@ -431,6 +440,13 @@ class SearchReport(BaseModel):
     served: int = Field(default=0, ge=0)
     no_results: int = Field(default=0, ge=0)
     unavailable: int = Field(default=0, ge=0)
+
+    def record_urls(self, query: str, urls: Sequence[str]) -> None:
+        """Attach the pages a query returned to that query's own record."""
+        for item in self.queries:
+            if item.query == query:
+                item.urls = list(urls)
+                return
 
     def count_for(self, provider: str) -> SearchProviderCount:
         for item in self.providers:
@@ -692,6 +708,13 @@ class RunState(BaseModel):
     # kept the node out of the graph, which is how a disabled run stays the
     # pre-phase run.
     breadth: BreadthReport | None = None
+    contested: ContestedReport | None = None
+    """The question's shape, the contrary search and the side split (phase 30).
+
+    ``None`` on a run that never planned. The shape and the contrary query are
+    written by the plan node; the split is written by the write node, once the
+    supported claims exist.
+    """
     # Answer completeness (phase 14, additive). ``conclusion`` is the one word a
     # reader needs: resolved means every detected disagreement was presented in
     # full, unresolved means at least one was omitted or lost a citation. Empty

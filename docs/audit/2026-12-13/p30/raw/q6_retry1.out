@@ -1,0 +1,35 @@
+run      run_01M9R3D9D4SY37F7WR7RHEJSZK
+question Does moderate alcohol consumption reduce the risk of cardiovascular disease?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD        VALUE
+phase        finish
+status       succeeded
+sources      3 captured, 3 analysed, 5 failed
+claims       10 extracted, 0 reused, 1 rejected
+verdicts     supported 10 · contradicted 0 · insufficient_evidence 0 · ambiguous 0
+consistency  0 signature(s), 0 conflict(s), 1/1 pair(s) judged
+plan         planned · 3 queries: "moderate alcohol consumption cardiovascular disease risk", "alcohol and heart disease meta-analysis", "moderate alcohol consumption cardiovascular disease no effect"
+search       3 queries, served by duckduckgo-html 3
+sides        5 support, 3 question, 2 unclear
+reserve      180s held for the writer at 48s; released at 77s with 523s left; the phases before the write had 420s of the run's 600s clock
+answer       207 words, 10 cited claims, 7 cited / 0 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+cost       unpriced (34,060 prompt / 4,149 completion tokens)
+wall       83.3 s
+
+ANSWER
+There is no consensus on the effects of moderate alcohol consumption on cardiovascular disease [c_2WTG42DQWK3E6CGZPNCKF3CCKA]. Epidemiological studies and meta-analyses have consistently observed a lower risk of coronary heart disease and myocardial infarction among moderate drinkers compared to abstainers [c_05VW6KJA2BZBV3TC1Z3SG76Q48]. Additionally, cohort and case-control data show low to moderate alcohol consumption is associated with decreased ischemic heart disease (IHD) risk, and researchers have identified that relatively low alcohol intake may be associated with a reduced risk of ischemic heart disease and stroke [c_4BWPZMN0B6JANV8E5FYPVZEX7K][c_1AKZME72KH9TBK7VM8YB4NZPYV]. A conservative interpretation of the evidence suggests that drinking alcohol across the average intake range is associated with at least a 4% average decrease in the risk of IHD compared to drinking no alcohol [c_3B5X8GC3PHBVC5F8HSJRMF8PBT]. Furthermore, short-term randomized controlled trials have identified potentially beneficial effects of alcohol on cardiovascular risk factors [c_27Z07FPVC9PKHGDJBBZANV6X85]. Conversely, studies investigating genetic polymorphisms have yielded inconclusive results regarding the effect of alcohol on cardiovascular disease, and pooled Mendelian randomization data show no association between alcohol consumption and IHD risk [c_5B510AHY7FZ5J8GYCWVF7YZGAG][c_6S481ZK5HD90S9SCZF9EK6J1TC]. When considering the full range of health effects, any potential cardiovascular benefits are considered by some to be outweighed by harmful effects, and researchers have found no statistically significant protective effect on overall health at any level of alcohol consumption [c_1JTXBEFCPYTQABRQYN6XBRY9G6][c_007E829T3J2DA543R8M8BKGVJG].
+
+The sources disagree: 3 of 10 captured claims question it, for example "When considering the full range of alcohol-related health effects, the potential cardiovascular benefits of moderate alcohol consumption are outweighed by harmful effects".
+
+NOTES
+- plan: the planner returned 3 queries: 'moderate alcohol consumption cardiovascular disease risk', 'alcohol and heart disease meta-analysis', 'moderate alcohol consumption cardiovascular disease no effect'
+- plan: the question is contested (asks whether the finding holds (reduce)); the plan asks for the other side too: 'moderate alcohol consumption cardiovascular disease no effect', replacing 'moderate drinking CVD mortality cohort study' in the three-query cap
+- gather: https://pmc.ncbi.nlm.nih.gov/articles/PMC5440363/ was not usable (a browser challenge page, not the document)
+- gather: https://pmc.ncbi.nlm.nih.gov/articles/PMC7020057/ was not usable (a browser challenge page, not the document)
+- gather: fetch failed for https://ehnheart.org/wp-content/uploads/2025/06/Alcohol-and-cardiovascular-disease-research-report-final-version.pdf: failed
+- gather: https://www.ahajournals.org/doi/10.1161/CIR.0000000000001341 was not usable (a browser challenge page, not the document)
+- gather: https://pubmed.ncbi.nlm.nih.gov/21343207/ was not usable (http 403)
+- breadth: no uncorroborated claim worth a second look
+- consistency: 1 qualitative pair(s) judged, 0 left over the cap

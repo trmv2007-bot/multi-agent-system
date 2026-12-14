@@ -1,0 +1,33 @@
+run      run_01M9R3H2YDWEX92F5EA7BQN5FK
+question What was the federal funds target range set by the Federal Open Market Committee at its December 2024 meeting?
+gateway  http://127.0.0.1:8787/v1 (pooled-model)
+cache    on, reuse a capture younger than 7 days
+
+FIELD         VALUE
+phase         finish
+status        succeeded
+sources       5 captured, 5 analysed, 1 failed
+claims        3 extracted, 0 reused, 0 rejected
+verdicts      supported 2 · contradicted 0 · insufficient_evidence 1 · ambiguous 0
+consistency   1 signature(s), 0 conflict(s), 1/1 pair(s) judged
+plan          shaped_for_budget · 3 queries: "federal funds Open Market Committee December 2024", "FOMC December 2024 federal funds target range", "Federal Reserve December 2024 meeting interest rate decision"
+search        5 queries, served by duckduckgo-html 5, 2 shaped retry
+breadth       widened the search: nothing new
+completeness  0 corroborated, 1 single-source figure(s)
+reserve       180s held for the writer at 19s; released at 61s with 539s left; the phases before the write had 420s of the run's 600s clock
+answer        35 words, 2 cited claims, 2 cited / 0 uncited / 0 conflict sentence(s), 0 stripped marker(s)
+cost       unpriced (24,362 prompt / 3,966 completion tokens)
+wall       62.1 s
+
+ANSWER
+The Federal Open Market Committee held a meeting on December 17–18, 2024 [c_5F62VDBMZFN68NPT26MDPXQFJZ]. At this meeting, the committee set the federal funds rate target range at 4-1/4 to 4-1/2 percent effective December 19, 2024 [c_3Z51CM3N4FYX740TY9TMDS2ZG7].
+
+One figure in this answer comes from a single source.
+
+NOTES
+- plan: a planned query was over the search budget of 7 words and 70 characters; searched the shaped query first: 'federal funds Open Market Committee December 2024', 'FOMC December 2024 federal funds target range', 'Federal Reserve December 2024 meeting interest rate decision'
+- breadth: 2 shaped from the claim's own words
+- breadth: https://www.forbes.com/advisor/investing/fed-funds-rate-history-1/ was not usable (http 403)
+- breadth: no_new_sources
+- breadth: 1 claim(s) targeted and not corroborated (c_3Z51CM3N4FYX740TY9TMDS2ZG7); breadth: no_new_sources for these claims
+- consistency: 1 qualitative pair(s) judged, 0 left over the cap

@@ -15,11 +15,17 @@ This module is the one definition, checked in code:
   could not be analysed; a claim validation call failed and the claim was
   dropped; a consistency label call failed and fell back; the numeric check
   found a figure the evidence did not state, and a repair fixed it or removed
-  the citation.
+  the citation; a contested question's contrary search ran and the pages it
+  returned could not be read, so the answer has one side and says so.
 * **Not degraded.** Every step that ran succeeded. A period flag, a conflict, a
   single-source figure, an uncited connective sentence and a stripped marker are
   findings about the answer; they are already on the record and in the answer's
-  own lines. They do not make a run degraded.
+  own lines. They do not make a run degraded. A contested question whose
+  contrary search ran and found nothing is not degraded either: the literature
+  has nothing there, which is an answer, not a failure. The distinction is the
+  one this module exists for, so it is a test, not a comment: the cause fires on
+  pages that were returned and could not be read, never on a search that came
+  back empty.
 
 A run with an empty answer is not degraded either: the answer's ``reason`` is
 the honest signal, and the definition requires an answer to have been produced.
@@ -27,7 +33,11 @@ the honest signal, and the definition requires an answer to have been produced.
 
 from __future__ import annotations
 
+from mas.runtime.contested import ContestedReport
 from mas.runtime.state import DegradedCause, RunState
+
+DETAIL_URLS = 3
+"""How many of the unread pages the cause's detail names before eliding."""
 
 
 def compute_degraded(  # noqa: C901 - one branch per documented cause
@@ -65,6 +75,21 @@ def compute_degraded(  # noqa: C901 - one branch per documented cause
             )
         )
 
+    contested = state.contested
+    if contested is not None and contested.refused():
+        sides = contested.sides
+        assert sides is not None
+        causes.append(
+            DegradedCause(
+                code="evidence_one_sided",
+                label=(
+                    "the contrary search ran and its pages could not be read, so the "
+                    "answer has one side"
+                ),
+                detail=_one_sided_detail(contested),
+            )
+        )
+
     unanalysed = state.counters.sources_unanalysed or sum(
         1 for source in state.sources if source.ok and source.analysis == "unanalysed"
     )
@@ -95,13 +120,13 @@ def compute_degraded(  # noqa: C901 - one branch per documented cause
         )
 
     label_failures = state.counters.ambiguity_failures
-    judged_failure = state.qualitative is not None and state.qualitative.status == "judgement_failed"
+    judged_failure = (
+        state.qualitative is not None and state.qualitative.status == "judgement_failed"
+    )
     if label_failures or judged_failure:
         parts = []
         if label_failures:
-            parts.append(
-                f"{label_failures} consistency label call(s) failed and fell back"
-            )
+            parts.append(f"{label_failures} consistency label call(s) failed and fell back")
         if judged_failure:
             parts.append("the qualitative comparison failed and its pairs were not judged")
         causes.append(
@@ -123,7 +148,9 @@ def compute_degraded(  # noqa: C901 - one branch per documented cause
                     if count == 1
                     else f"{count} sentences were rewritten to match their quoted figures"
                 ),
-                detail="; ".join(record.values[0] if record.values else "" for record in fidelity.repairs),
+                detail="; ".join(
+                    record.values[0] if record.values else "" for record in fidelity.repairs
+                ),
             )
         )
     if fidelity is not None and fidelity.stripped:
@@ -140,6 +167,19 @@ def compute_degraded(  # noqa: C901 - one branch per documented cause
             )
         )
     return bool(causes), causes
+
+
+def _one_sided_detail(report: ContestedReport) -> str:
+    """Which pages of the contrary search the run could not read, and the query."""
+    sides = report.sides
+    if sides is None:  # pragma: no cover - refused() implies sides
+        return ""
+    pages = sides.contrary_pages
+    unreadable = sides.unreadable
+    count = len(unreadable)
+    noun = "page" if pages == 1 else "pages"
+    listed = ", ".join(unreadable[:DETAIL_URLS]) + (" …" if count > DETAIL_URLS else "")
+    return f"{count} of {pages} {noun} from {report.contrary.query!r} could not be read: {listed}"
 
 
 def refresh_degraded(state: RunState) -> bool:

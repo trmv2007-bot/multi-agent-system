@@ -1,0 +1,58 @@
+============================= test session starts =============================
+platform win32 -- Python 3.13.15, pytest-9.1.1, pluggy-1.6.0
+rootdir: C:\Users\rishi\.capy\work\p30-baseline
+configfile: pyproject.toml
+plugins: anyio-4.15.1, langsmith-0.16.0, asyncio-1.4.0, cov-7.1.0, mock-3.17.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 7 items
+
+tests_v2\test_contested_sides.py FFFFFFF                                 [100%]
+
+================================== FAILURES ===================================
+______ test_the_plan_searches_for_the_other_side_of_a_contested_question ______
+tests_v2\test_contested_sides.py:150: in test_the_plan_searches_for_the_other_side_of_a_contested_question
+    assert state.queries == [SUPPORT_QUERY, CONTRA_QUERY]
+E   AssertionError: assert ['moderate al...disease risk'] == ['moderate al...se no effect']
+E     
+E     Right contains one more item: 'moderate alcohol consumption cardiovascular disease no effect'
+E     Use -v to get more diff
+______________ test_the_plan_of_a_factual_question_is_untouched _______________
+tests_v2\test_contested_sides.py:161: in test_the_plan_of_a_factual_question_is_untouched
+    assert state.contested is not None
+           ^^^^^^^^^^^^^^^
+..\..\..\AppData\Local\Programs\Python\Python313\Lib\site-packages\pydantic\main.py:1042: in __getattr__
+    raise AttributeError(f'{type(self).__name__!r} object has no attribute {item!r}')
+E   AttributeError: 'RunState' object has no attribute 'contested'
+_______________ test_one_sided_capture_makes_the_answer_say_so ________________
+tests_v2\test_contested_sides.py:169: in test_one_sided_capture_makes_the_answer_say_so
+    assert "No source questioning this was captured" in text
+E   AssertionError: assert 'No source questioning this was captured' in 'Moderate alcohol consumption was associated with a lower risk of heart disease [c_65DT8MD0RXMXZQC56B97K5K3HV].'
+___________ test_two_sided_capture_makes_the_answer_state_the_split ___________
+tests_v2\test_contested_sides.py:180: in test_two_sided_capture_makes_the_answer_state_the_split
+    assert "The sources disagree: 1 of 2 captured claims question it" in text
+E   AssertionError: assert 'The sources disagree: 1 of 2 captured claims question it' in 'Moderate alcohol consumption was associated with a lower risk of heart disease [c_1N5TKE0YH29MN66WPADHSKF0PK].'
+_____________ test_a_refused_contrary_page_makes_the_run_degraded _____________
+tests_v2\test_contested_sides.py:192: in test_a_refused_contrary_page_makes_the_run_degraded
+    assert final.degraded is True
+E   AssertionError: assert False is True
+E    +  where False = RunState(run_id='run_01M9R3B2XPK9148ZJP53VEPKKG', mode='research', question='Does moderate alcohol consumption reduce ...=False, computer_max_actions=12, computer_actions=0, computer_stop_reason='', computer_done=False, computer_capture='').degraded
+__________ test_a_contrary_search_that_finds_nothing_is_not_degraded __________
+tests_v2\test_contested_sides.py:211: in test_a_contrary_search_that_finds_nothing_is_not_degraded
+    assert "returned no pages" in text
+E   AssertionError: assert 'returned no pages' in 'Moderate alcohol consumption was associated with a lower risk of heart disease [c_19YBAQHJJ9QCD9MDJ16MZQGGZ6].'
+_______________ test_a_factual_answer_grows_no_balance_sentence _______________
+tests_v2\test_contested_sides.py:245: in test_a_factual_answer_grows_no_balance_sentence
+    assert final.contested is not None
+           ^^^^^^^^^^^^^^^
+..\..\..\AppData\Local\Programs\Python\Python313\Lib\site-packages\pydantic\main.py:1042: in __getattr__
+    raise AttributeError(f'{type(self).__name__!r} object has no attribute {item!r}')
+E   AttributeError: 'RunState' object has no attribute 'contested'
+=========================== short test summary info ===========================
+FAILED tests_v2/test_contested_sides.py::test_the_plan_searches_for_the_other_side_of_a_contested_question
+FAILED tests_v2/test_contested_sides.py::test_the_plan_of_a_factual_question_is_untouched
+FAILED tests_v2/test_contested_sides.py::test_one_sided_capture_makes_the_answer_say_so
+FAILED tests_v2/test_contested_sides.py::test_two_sided_capture_makes_the_answer_state_the_split
+FAILED tests_v2/test_contested_sides.py::test_a_refused_contrary_page_makes_the_run_degraded
+FAILED tests_v2/test_contested_sides.py::test_a_contrary_search_that_finds_nothing_is_not_degraded
+FAILED tests_v2/test_contested_sides.py::test_a_factual_answer_grows_no_balance_sentence
+============================== 7 failed in 4.03s ==============================

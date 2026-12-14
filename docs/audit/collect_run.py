@@ -125,9 +125,7 @@ def collect(
             spans = _sentence_spans(answer.text)[: len(records)]
             for record, (start, end) in zip(records, spans):
                 span = answer.text[start:end]
-                markers = list(
-                    dict.fromkeys(match.group(1) for match in _MARKER_RE.finditer(span))
-                )
+                markers = list(dict.fromkeys(match.group(1) for match in _MARKER_RE.finditer(span)))
                 sentences.append(
                     {
                         "index": record.index,
@@ -156,9 +154,7 @@ def collect(
             "counters": state.counters.model_dump(mode="json"),
             # Phase 24: round 3 grades the status word and the role chains, so the
             # evidence file has to carry the same records the CLI prints.
-            "degraded_causes": [
-                item.model_dump(mode="json") for item in state.degraded_causes
-            ],
+            "degraded_causes": [item.model_dump(mode="json") for item in state.degraded_causes],
             "model_calls": [item.model_dump(mode="json") for item in state.model_calls],
             # Phase 21: the round-2 record has to compare the query plan and the
             # search chain with round 1's, so both go in the evidence file.
@@ -176,9 +172,7 @@ def collect(
                 "text": answer.text if answer is not None else "",
                 "word_count": answer.word_count if answer is not None else 0,
                 "cited_claim_ids": answer.cited_claim_ids if answer is not None else [],
-                "stripped_citations": (
-                    answer.stripped_citations if answer is not None else 0
-                ),
+                "stripped_citations": (answer.stripped_citations if answer is not None else 0),
                 "attachment_stripped": (
                     list(answer.attachment_stripped) if answer is not None else []
                 ),
@@ -198,19 +192,18 @@ def collect(
                 else None
             ),
             "fidelity": (
-                state.fidelity.model_dump(mode="json")
-                if state.fidelity is not None
-                else None
+                state.fidelity.model_dump(mode="json") if state.fidelity is not None else None
             ),
             "breadth": (
-                state.breadth.model_dump(mode="json")
-                if state.breadth is not None
-                else None
+                state.breadth.model_dump(mode="json") if state.breadth is not None else None
             ),
             "qualitative": (
-                state.qualitative.model_dump(mode="json")
-                if state.qualitative is not None
-                else None
+                state.qualitative.model_dump(mode="json") if state.qualitative is not None else None
+            ),
+            # Phase 30: the question's shape, the contrary query, and the split
+            # the answer states. ``None`` on a run that never planned.
+            "contested": (
+                state.contested.model_dump(mode="json") if state.contested is not None else None
             ),
         }
     finally:
@@ -236,7 +229,9 @@ def main() -> None:
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    print(f"wrote {out} ({len(data['claims'])} claims, {len(data['answer']['sentences'])} sentences)")
+    print(
+        f"wrote {out} ({len(data['claims'])} claims, {len(data['answer']['sentences'])} sentences)"
+    )
 
 
 if __name__ == "__main__":
