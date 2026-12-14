@@ -32,15 +32,16 @@ carries the reason. It is never a paragraph invented to fill the space.
 from __future__ import annotations
 
 import time
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from typing import Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict
 
 from mas.agents.attachment import prefer_attachment
 from mas.agents.context import AgentContext
-from mas.agents.extractor import extract_claims
+from mas.agents.extractor import ExtractOutcome, extract_claims
 from mas.agents.validator import validate_claim
 from mas.agents.writer import WriterSource, write_answer
 from mas.contracts import derived_claim_id, digest
@@ -833,12 +834,23 @@ class GatherNode:
         return source
 
 
+@dataclass(frozen=True)
+class _Extraction:
+    """One source's extraction attempt: the outcome, or the failure and its word."""
+
+    source: SourceRef
+    outcome: ExtractOutcome | None
+    seconds: float
+    error: BaseException | None
+    reason: str
+
+
 class ExtractNode:
     """Claims per source; a source that fails to extract is noted, not fatal."""
 
     name = "extract"
 
-    async def run(self, state: RunState, ctx: RunContext) -> NodeResult:  # noqa: C901, PLR0915
+    async def run(self, state: RunState, ctx: RunContext) -> NodeResult:  # noqa: C901
         hold_write_reserve(ctx, state)
         sources = [source for source in state.sources if source.ok]
         if not sources:
@@ -872,42 +884,34 @@ class ExtractNode:
                 f"extract: {already} source(s) were already analysed in an earlier "
                 "attempt; read from the record, not fetched or extracted again"
             )
-        attempted = 0
+        pending = [source for source in sources if source.analysis != "analysed"]
+        attempted = len(pending)
         failed = 0
-        for source in sources:
-            if source.analysis == "analysed":
-                continue
-            attempted += 1
-            started = ctx.clock()
-            try:
-                text = ctx.snapshots.get(source.sha256)
-                outcome = extract_claims(
-                    ctx.agent(),
-                    state.question,
-                    _snapshot(source, text),
-                    max_claims=ctx.max_claims_per_source,
-                    reuse=follow_up is None,
-                    exclude_ids=parent_claims,
-                )
-            except (SupervisorError, OSError, SnapshotError, LedgerError) as exc:
+        for extraction in self._extract_all(
+            state, ctx, pending, follow_up=follow_up, parent_claims=parent_claims
+        ):
+            source = extraction.source
+            if extraction.error is not None:
                 failed += 1
-                source.extract_error = f"{type(exc).__name__}: {exc}"
+                source.extract_error = f"{type(extraction.error).__name__}: {extraction.error}"
                 state.counters.extract_failures += 1
                 mark_unanalysed(
                     state,
                     ctx,
                     source,
-                    reason=analysis_failure_reason(exc, ctx.budget),
-                    detail=str(exc),
+                    reason=extraction.reason,
+                    detail=str(extraction.error),
                 )
-                state.note(f"extract: source {source.url} failed: {exc}")
+                state.note(f"extract: source {source.url} failed: {extraction.error}")
                 continue
+            outcome = extraction.outcome
+            assert outcome is not None
             mark_analysed(
                 state,
                 ctx,
                 source,
                 claims=len(outcome.claims),
-                seconds=ctx.clock() - started,
+                seconds=extraction.seconds,
             )
             state.add_claims(
                 [claim.claim_id for claim in outcome.claims], source_id=source.source_id
@@ -941,6 +945,84 @@ class ExtractNode:
                 f"{state.counters.claims_reused} reused"
             )
         return NodeResult(state, label=label)
+
+    def _extract_all(
+        self,
+        state: RunState,
+        ctx: RunContext,
+        pending: Sequence[SourceRef],
+        *,
+        follow_up: FollowUp | None,
+        parent_claims: Collection[str],
+    ) -> list[_Extraction]:
+        """Read every pending source, overlapping the independent calls.
+
+        Each source is its own question-and-document pair: the extractor prompt,
+        the quote guard and the claim id all depend on that one capture, so the
+        calls share nothing the answer depends on. With several pages to read,
+        the phase issues the calls together instead of waiting out each page
+        before starting the next; one slow provider call no longer holds the
+        other pages' calls behind it. The results are consumed in source order,
+        so the state, the trace events and the claim order a reader sees are
+        the same shape as the serial loop this replaces.
+        """
+        if len(pending) <= 1 or ctx.concurrency <= 1:
+            return [
+                self._extract_one(
+                    state, ctx, source, follow_up=follow_up, parent_claims=parent_claims
+                )
+                for source in pending
+            ]
+        with ThreadPoolExecutor(max_workers=min(len(pending), ctx.concurrency)) as pool:
+            futures = [
+                pool.submit(
+                    self._extract_one,
+                    state,
+                    ctx,
+                    source,
+                    follow_up=follow_up,
+                    parent_claims=parent_claims,
+                )
+                for source in pending
+            ]
+            return [future.result() for future in futures]
+
+    @staticmethod
+    def _extract_one(
+        state: RunState,
+        ctx: RunContext,
+        source: SourceRef,
+        *,
+        follow_up: FollowUp | None,
+        parent_claims: Collection[str],
+    ) -> _Extraction:
+        """One source's extraction, as data: the caller records it on the state."""
+        started = ctx.clock()
+        try:
+            text = ctx.snapshots.get(source.sha256)
+            outcome = extract_claims(
+                ctx.agent(),
+                state.question,
+                _snapshot(source, text),
+                max_claims=ctx.max_claims_per_source,
+                reuse=follow_up is None,
+                exclude_ids=parent_claims,
+            )
+        except (SupervisorError, OSError, SnapshotError, LedgerError) as exc:
+            return _Extraction(
+                source=source,
+                outcome=None,
+                seconds=ctx.clock() - started,
+                error=exc,
+                reason=analysis_failure_reason(exc, ctx.budget),
+            )
+        return _Extraction(
+            source=source,
+            outcome=outcome,
+            seconds=ctx.clock() - started,
+            error=None,
+            reason="",
+        )
 
     @staticmethod
     def _note_exclusions(state: RunState, ctx: RunContext, source: SourceRef, count: int) -> None:
