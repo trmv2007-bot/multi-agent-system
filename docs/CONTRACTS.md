@@ -1717,7 +1717,8 @@ required field is still a breaking change and would bump the version.
 **The research graph.** `plan` (one `classify` call; junk falls back to one
 query) -> `gather` (search, fetch up to `max_sources`, snapshot each; a failed
 fetch is a recorded `SourceRef.error`) -> `extract` (claims per source, quotes
-checked by code) -> `validate` (bounded concurrency, default 2, over the claims)
+checked by code; the pending pages are read together, bounded by the run's
+concurrency, default 2) -> `validate` (bounded concurrency, default 2, over the claims)
 -> `write` (supported claims only) -> `finish`. A source that fails to fetch or
 extract is recorded and does not stop the run; extract or validate failing on
 *every* item fails the run, because that is the model being unreachable, not the

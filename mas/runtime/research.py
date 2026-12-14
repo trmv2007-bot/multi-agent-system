@@ -10,7 +10,8 @@ Six nodes, in this order:
 ``gather``    search, then fetch up to ``max_sources`` URLs through the registry,
               snapshotting each. A source that will not fetch is recorded with
               its error and does not stop the run.
-``extract``   claims per source, quotes checked by code (phase 2b).
+``extract``   claims per source, quotes checked by code (phase 2b); the pending
+              pages are read together, bounded by the run's concurrency (phase 34).
 ``validate``  bounded concurrency (default 2) over the claims, each on a
               different model family from the extractor.
 ``breadth``   at most two uncorroborated claims get two queries each and up to
