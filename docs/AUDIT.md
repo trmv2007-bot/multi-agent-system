@@ -2164,7 +2164,15 @@ unverified answer.
 * a worker that raises after the run clock is spent is recorded unanalysed with
   reason `deadline` (the page never had the share the reservation promised, and
   the serial loop would have refused it before the call); a failure with time on
-  the clock still propagates and fails the phase, as before.
+  the clock still propagates and fails the phase, as before;
+* the three nodes that build a prompt from the supported claims (consistency,
+  breadth, write) now read them in the run's own state order, not the ledger's
+  insertion order. Under concurrency two pages can enter the ledger in either
+  order; the state's claim list is filled in source order by the node that read
+  them. Without this, the writer's prompt differed from the serial build's and
+  the replay eval exhausted its recorded answers ("no unused answer for it");
+  the ordering is a no-op on a serial run, and the runtime baseline passed three
+  times in a row after it.
 
 No prompt, source cap, claim cap, validation rule, consistency rule, budget or
 reservation changed. The new test is `tests_v2/test_extract_concurrency.py`: a
@@ -2258,22 +2266,28 @@ is a few seconds; on the round-4 provider profile, where extract was 52 % of a
   fail, 0 unmeasured**, 17 suites; the baseline matches.
 * The new ordering test fails at `8eecb672` (`max_in_flight == 1`) and passes
   here (`2`).
-* **Q4 (company fact, the quarter named).** `run_01M9TPGNB3VFF5V3BJ79Y8APJG`,
-  after build, round-4's own capture and extraction records (a copy of the audit
-  ledger with its run records removed: 2 captures reused, 5 claims reused, 2
-  breadth claims added). Answer: *"Apple's total net sales for the fourth quarter
-  of fiscal 2024 were $94.930 billion … The company's net income for the same
-  period was $14.736 billion."* 27 words, 3 cited claims, 0 period flags, 1
-  period repair.
-* **Q6 (contested, both sides named).** `run_01M9TP8V548EA78V0PB35J07G2`,
-  after build, fresh evidence: 1 review page read, 4 claims — 2 support, 2
-  question. The answer names both: *"… regular moderate alcohol intake is
-  associated with a decreased risk … However, these cardiovascular benefits are
-  being questioned and may have been overestimated."* plus *"The sources
-  disagree: 2 of 4 captured claims question it, for example …"*. The
-  `contested` report records the contrary query `moderate alcohol consumption
-  cardiovascular disease no effect` and `contrary_state: ok`.
-* The fresh after Q4 first attempt (`run_01M9TP68ESZJ9ETD0KXSTWRKND`) names the
+* **Q4 (company fact, the quarter named).** `run_01M9TR18XK507RGCH25Z2KY7BV`,
+  at the head that ships, round-4's own evidence (3 captures and 7 claims reused;
+  two extractions retried, 5 sources analysed). Answer: *"In the fourth quarter
+  of fiscal 2024, Apple's total net sales were $94,930 million … During this same
+  period, the company's net income was $14,736 million."* 38 words, 2 cited
+  sentences carrying 3 claim ids, fidelity 0 violations, no period repair. The
+  status is `degraded` only because the closing single-source sentence carries no
+  citation (the phase-33 D8 signal), not because a figure failed a check.
+* **Q6 (contested, both sides named).** `run_01M9TR5SWGMBS72N3F1B0BXDVN`, at the
+  same head, fresh evidence: 1 review page read (three PMC links were browser
+  challenge pages), 3 claims — 1 supports, 2 question. The answer names both:
+  *"Cohort and case-control data indicate that low to moderate alcohol
+  consumption is associated with a decreased risk … However, pooled Mendelian
+  randomization data show no association … either no association or a harmful
+  relationship …"* plus *"The sources disagree: 2 of 3 captured claims question
+  it, for example …"*. The `contested` report records the contrary query
+  `moderate alcohol consumption cardiovascular disease no effect` and
+  `contrary_state: ok`. The first attempt at this head
+  (`run_01M9TR3S8PFESABYBEHTB33HBY`, 14.5 s) captured nothing — all four pages
+  were challenge pages — and answered nothing; that is the availability failure
+  phase 33 documents, and the retry is the recorded run.
+* The fresh after Q4 first attempt (`run_01M9TP68ESZJ9ETD0KXSTWRKND`) named the
   period as *"the three months ended September 28, 2024"* — the same fiscal
   quarter, stated by its end date. It is the extraction variance phase 16
   documents (both builds extracted fresh, and the press-release claim's own text
