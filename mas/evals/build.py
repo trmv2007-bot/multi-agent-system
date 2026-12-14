@@ -23,6 +23,7 @@ from typing import Any, Final
 from mas.contracts import BuildReviewEvent
 from mas.providers.stub import StubProvider
 from mas.runtime.build import (
+    CHANGES_FILENAME,
     CHECK_DUPLICATE_IDS,
     CHECK_TEMPLATE_SYNTAX,
     BuildPathError,
@@ -35,7 +36,7 @@ from mas.runtime.build import (
     section_fragment_path,
     section_spans,
 )
-from mas.runtime.engine import RunStore
+from mas.runtime.engine import RunFailed, RunStore
 from mas.runtime.state import RunState
 from mas.settings import Settings, load_settings
 from mas.supervisor import Supervisor
@@ -291,6 +292,11 @@ def _skipped_check(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
         (item for item in state.build_checks if item.name == "check-command"), None
     )
     builtin = [status for name, status in checks.items() if name != "check-command"]
+    with open_stores(settings) as (trace, _store):
+        finishes = [
+            event.payload for event in trace.read(state.run_id) if event.kind == "build.finish"
+        ]
+    finish = finishes[0] if finishes else None
     return {
         "status": state.status,
         "command_status": "absent" if command_check is None else command_check.status,
@@ -298,6 +304,8 @@ def _skipped_check(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
         "reason": "" if command_check is None else command_check.reason,
         "builtin_passed": bool(builtin) and all(status == "passed" for status in builtin),
         "degraded": state.degraded,
+        "checks_ok": True if finish is None else bool(finish.checks_ok),  # type: ignore[attr-defined]
+        "not_checked": [] if finish is None else list(finish.not_checked),  # type: ignore[attr-defined]
     }
 
 
@@ -332,6 +340,38 @@ def _review_fix(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
         "checks_all_passed": all(check.status == "passed" for check in state.build_checks),
         "finish_remaining": len(finishes[0].remaining) if finishes else -1,  # type: ignore[attr-defined]
         "degraded": state.degraded,
+    }
+
+
+@scenario("change_diff")
+def _change_diff(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
+    """A fix rewrites an existing fragment and page; the workspace keeps the diff."""
+    settings = eval_settings(workdir)
+    with open_stores(settings) as (trace, store):
+        state = _build(settings, trace, store, "Write a docs page. [review]")
+        workspace = build_workspace(settings, state.run_id)
+        receipt_path = workspace / CHANGES_FILENAME
+        receipt = receipt_path.read_text(encoding="utf-8") if receipt_path.is_file() else ""
+        files = [event.payload for event in trace.read(state.run_id) if event.kind == "build.file"]
+    modified = {
+        str(item.path): item
+        for item in files
+        if item.change == "modified"  # type: ignore[attr-defined]
+    }
+    created = [item for item in files if item.change == "created"]  # type: ignore[attr-defined]
+    section = modified.get("sections/details.html")
+    page = modified.get("page.html")
+    return {
+        "status": state.status,
+        "receipt_exists": receipt_path.is_file(),
+        "receipt_before": "-<p>[review-me] This section is a placeholder.</p>" in receipt,
+        "receipt_after": "The section is rewritten from the reviewer's finding" in receipt,
+        "receipt_headers": receipt.count("--- a/"),
+        "section_modified": section is not None,
+        "section_diff": None if section is None else section.diff,  # type: ignore[attr-defined]
+        "page_modified": page is not None,
+        "page_diff": None if page is None else page.diff,  # type: ignore[attr-defined]
+        "created_have_no_diff": all(item.diff is None for item in created),  # type: ignore[attr-defined]
     }
 
 
@@ -492,6 +532,38 @@ def _traversal_refused(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, A
         "all_refused": len(set(refused)) == len(TRAVERSAL_PATHS),
         "valid_section_resolves": section_ok,
         "html_parses": results.get("html-parses"),
+    }
+
+
+@scenario("malformed_plan")
+def _malformed_plan(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
+    """The planner answers with prose; the build must fail naming that, not a plan."""
+    return _failed_build(workdir, "Write a docs page. [bad-plan]")
+
+
+@scenario("empty_plan")
+def _empty_plan(spec: Mapping[str, Any], workdir: Path) -> Mapping[str, Any]:
+    """The planner answers with no sections; the build fails and writes nothing."""
+    return _failed_build(workdir, "Write a docs page. [empty-plan]")
+
+
+def _failed_build(workdir: Path, brief: str) -> Mapping[str, Any]:
+    settings = eval_settings(workdir)
+    with open_stores(settings) as (trace, store):
+        try:
+            state = _build(settings, trace, store, brief)
+        except RunFailed as exc:
+            if exc.state is None:  # pragma: no cover - this graph always carries it
+                raise
+            state = exc.state
+        workspace = build_workspace(settings, state.run_id)
+        kinds = [event.kind for event in trace.read(state.run_id)]
+    return {
+        "status": state.status,
+        "error": state.error or "",
+        "has_page": (workspace / "page.html").is_file(),
+        "workspace_exists": workspace.is_dir(),
+        "terminal": kinds[-1] if kinds else "",
     }
 
 

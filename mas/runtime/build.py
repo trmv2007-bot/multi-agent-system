@@ -39,6 +39,7 @@ is a post-run file edit, not a trace event: no event may follow a terminal one.
 
 from __future__ import annotations
 
+import difflib
 import html
 import os
 import re
@@ -133,6 +134,16 @@ is named for the class of defect, not the one instance."""
 PAGE_FILENAME: Final = "page.html"
 SECTIONS_DIRNAME: Final = "sections"
 SECTION_SUFFIX: Final = ".html"
+CHANGES_FILENAME: Final = "changes.diff"
+"""One receipt per run: every replacement of an existing file, appended in order.
+
+A ``build.file`` event says which file changed and how many bytes it now holds;
+it cannot say what the bytes were before. This file can: each entry is a unified
+diff with ``a/<path>`` and ``b/<path>`` headers, so a person can read what the
+fix node rewrote without a second copy of the whole page. It is listed by the
+files endpoint like any other workspace file, and an HTTP build's diff is
+served as text by the same path.
+"""
 PAGE_MAX_BYTES: Final = 1_000_000
 """The largest page ``GET /files`` will serve as text; the page itself is smaller."""
 
@@ -234,6 +245,8 @@ class SectionReplacement:
     fragment_bytes: int
     page_bytes: int
     others_identical: bool
+    diff: str | None = None
+    checks_passed: int = 0
 
 
 # ---------------------------------------------------------------------------
@@ -397,7 +410,15 @@ class PlanNode:
             budget=ctx.budget,
         )
         payload = typed_payload(result, PlanPayload)
-        title, sections, dropped = normalise_plan(payload, state.question)
+        try:
+            title, sections, dropped = normalise_plan(payload, state.question)
+        except BuildPlanError as exc:
+            if result.repair_attempts:
+                raise BuildPlanError(
+                    "the planner's answer was not the agreed JSON, and the repair produced "
+                    "no plan sections; there is no page to build"
+                ) from exc
+            raise
         if dropped:
             state.note(
                 f"plan: the planner named {dropped} section(s) beyond the cap of {MAX_SECTIONS}"
@@ -515,6 +536,47 @@ def write_text_atomic(path: Path, text: str) -> int:
     return len(data)
 
 
+def unified_change(relative: str, before: str, after: str) -> str:
+    """One file's before/after as a unified diff, or ``""`` when it is identical.
+
+    Every line is newline-terminated before diffing: a fragment is stored with
+    its trailing whitespace stripped, and ``difflib`` does not add the newline a
+    unified diff needs, so an unterminated last line would run the next header
+    into it.
+    """
+    if before == after:
+        return ""
+    return "".join(
+        difflib.unified_diff(
+            [f"{line}\n" for line in before.splitlines()],
+            [f"{line}\n" for line in after.splitlines()],
+            fromfile=f"a/{relative}",
+            tofile=f"b/{relative}",
+            n=3,
+        )
+    )
+
+
+def record_change(workspace: Path, relative: str, before: str | None, after: str) -> str | None:
+    """Append a replaced file's before/after to the run's ``changes.diff``.
+
+    Returns the receipt's workspace-relative name when a diff was appended, and
+    ``None`` for a created file (there is no before; the file is the content) or
+    a rewrite that produced identical bytes.
+    """
+    if before is None:
+        return None
+    text = unified_change(relative, before, after)
+    if not text:
+        return None
+    path = workspace / CHANGES_FILENAME
+    existing = path.read_text(encoding="utf-8") if path.is_file() else ""
+    if existing and not existing.endswith("\n"):
+        existing += "\n"
+    write_text_atomic(path, existing + text)
+    return CHANGES_FILENAME
+
+
 def _record_fragment(  # noqa: PLR0913 - the arguments are the record's fields
     state: RunState,
     ctx: RunContext,
@@ -526,15 +588,19 @@ def _record_fragment(  # noqa: PLR0913 - the arguments are the record's fields
 ) -> int:
     path = section_fragment_path(workspace, section.name)
     existed = path.is_file()
+    previous = path.read_text(encoding="utf-8") if existed else None
     size = write_text_atomic(path, fragment)
+    relative = f"{SECTIONS_DIRNAME}/{section.name}{SECTION_SUFFIX}"
+    diff = record_change(workspace, relative, previous, fragment)
     section.status = status
     section.chars = len(fragment)
     ctx.emit(
         "build.file",
         {
-            "path": f"{SECTIONS_DIRNAME}/{section.name}{SECTION_SUFFIX}",
+            "path": relative,
             "change": "modified" if existed else "created",
             "bytes": size,
+            "diff": diff,
         },
     )
     return size
@@ -742,13 +808,17 @@ class AssembleNode:
 
     async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
         workspace = ensure_workspace(ctx.settings, state.run_id)
+        page_path = workspace / PAGE_FILENAME
+        previous = page_path.read_text(encoding="utf-8") if page_path.is_file() else None
         page, size, existed = assemble_page(workspace, state)
+        diff = record_change(workspace, PAGE_FILENAME, previous, page)
         ctx.emit(
             "build.file",
             {
                 "path": PAGE_FILENAME,
                 "change": "modified" if existed else "created",
                 "bytes": size,
+                "diff": diff,
             },
         )
         return NodeResult(state, label=f"{len(page)} chars")
@@ -1212,15 +1282,18 @@ def _apply_findings(  # noqa: PLR0913, PLR0917 - one line per part of the fix
             )
             continue
         _record_fragment(state, ctx, workspace, section, rewritten, status="fixed")
+        previous_page = page
         page = splice_section(page, section.name, rewritten)
         existed = (workspace / PAGE_FILENAME).is_file()
         size = write_text_atomic(workspace / PAGE_FILENAME, page)
+        diff = record_change(workspace, PAGE_FILENAME, previous_page, page)
         ctx.emit(
             "build.file",
             {
                 "path": PAGE_FILENAME,
                 "change": "modified" if existed else "created",
                 "bytes": size,
+                "diff": diff,
             },
         )
         ctx.emit(
@@ -1315,9 +1388,12 @@ class FinishNode:
             if finding.severity == "blocking"
             and not fixes.get((rounds, finding.section, finding.issue))
         ]
-        checks_ok = bool(state.build_checks) and all(
-            check.status != "failed" for check in state.build_checks
-        )
+        failed = [check.name for check in state.build_checks if check.status == "failed"]
+        skipped = [check for check in state.build_checks if check.status == "skipped"]
+        # A skipped check did not judge the page. It is not a pass, so it keeps
+        # ``checks_ok`` false and marks the run degraded: the finish has to say
+        # what the build could not check, not only what failed.
+        checks_ok = bool(state.build_checks) and not failed and not skipped
         ctx.emit(
             "build.finish",
             BuildFinishPayload(
@@ -1326,6 +1402,7 @@ class FinishNode:
                     BuildFindingPayload.model_validate(item.payload()) for item in remaining
                 ],
                 checks_ok=checks_ok,
+                not_checked=[check.name for check in skipped],
             ).model_dump(),
         )
         if remaining:
@@ -1333,10 +1410,15 @@ class FinishNode:
             state.note(
                 f"build: {len(remaining)} blocking review finding(s) remain after {rounds} round(s)"
             )
-        if not checks_ok:
-            failed = [check.name for check in state.build_checks if check.status == "failed"]
+        if failed:
             state.degraded = True
             state.note("build: check(s) failed: " + ", ".join(failed))
+        if skipped:
+            state.degraded = True
+            cannot = ", ".join(
+                f"{check.name} ({check.reason or 'no reason recorded'})" for check in skipped
+            )
+            state.note("build: check(s) could not run: " + cannot)
         state.build_rounds = rounds
         state.status = "succeeded"
         return NodeResult(
@@ -1490,17 +1572,38 @@ def rebuild_section(  # noqa: PLR0913 - one keyword per knob
     rewritten = clean_fragment(result.text)
     if not rewritten:
         raise BuildError(f"the rebuilt section {safe!r} came back empty")
-    size = write_text_atomic(section_fragment_path(workspace, safe), rewritten)
-    target.status = "drafted"
-    target.chars = len(rewritten)
     new_page = splice_section(page, safe, rewritten)
-    page_size = write_text_atomic(workspace / PAGE_FILENAME, new_page)
+    # The page's checks were run over the delivered bytes. A rebuild replaces
+    # those bytes, so the same deterministic checks decide whether the
+    # replacement may land: a section that would break the page is refused and
+    # nothing on disk is touched. The operator's --check-command is not re-run;
+    # it may depend on a workspace context this post-run edit no longer has.
+    checks = run_checks(new_page, workspace=workspace, page_path=None)
+    bad = [check for check in checks if check.status != "passed"]
+    if bad:
+        detail = "; ".join(
+            f"{check.name} {check.status}: {check.reason or check.excerpt or 'no detail'}"
+            for check in bad
+        )
+        raise BuildError(
+            f"the rebuilt section {safe!r} would replace a checked page with one that "
+            f"does not pass the same checks ({detail}); nothing was saved"
+        )
     after_spans = section_spans(new_page)
     others = all(
         before_spans.get(name) == after_spans.get(name) for name in before_spans if name != safe
     )
     if not others:  # pragma: no cover - splice_section cannot touch another span
-        raise BuildError("the replacement changed another section; the page was not saved")
+        raise BuildError("the replacement changed another section; nothing was saved")
+    size = write_text_atomic(section_fragment_path(workspace, safe), rewritten)
+    target.status = "drafted"
+    target.chars = len(rewritten)
+    page_size = write_text_atomic(workspace / PAGE_FILENAME, new_page)
+    section_diff = record_change(
+        workspace, f"{SECTIONS_DIRNAME}/{safe}{SECTION_SUFFIX}", fragment, rewritten
+    )
+    page_diff = record_change(workspace, PAGE_FILENAME, page, new_page)
+    diff = section_diff or page_diff
     state.touch()
     store.save_state(state)
     return SectionReplacement(
@@ -1509,6 +1612,8 @@ def rebuild_section(  # noqa: PLR0913 - one keyword per knob
         fragment_bytes=size,
         page_bytes=page_size,
         others_identical=others,
+        diff=diff,
+        checks_passed=sum(1 for check in checks if check.status == "passed"),
     )
 
 
@@ -1553,6 +1658,7 @@ def _replacement_prompt(state: RunState, section: BuildSection, fragment: str) -
 
 __all__ = [
     "BUILD_MODE",
+    "CHANGES_FILENAME",
     "CHECK_ANCHORS",
     "CHECK_COMMAND",
     "CHECK_DUPLICATE_IDS",
@@ -1591,6 +1697,7 @@ __all__ = [
     "plan_prompt",
     "read_page",
     "rebuild_section",
+    "record_change",
     "render_page",
     "resolve_workspace_file",
     "review_rounds",
@@ -1602,5 +1709,6 @@ __all__ = [
     "section_prompt",
     "section_spans",
     "splice_section",
+    "unified_change",
     "write_text_atomic",
 ]

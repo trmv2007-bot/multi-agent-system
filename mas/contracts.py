@@ -725,6 +725,11 @@ class BuildFilePayload(_Payload):
     path: str
     change: Literal["created", "modified"]
     bytes: int = Field(ge=0)
+    # Additive in phase 35. ``change`` says the bytes changed, not what they
+    # changed from. The workspace's ``changes.diff`` receipt holds that
+    # before/after, and this field names it so a reader does not have to guess.
+    # A created file has no diff: the file itself is the new content.
+    diff: str | None = None
 
 
 class BuildCheckPayload(_Payload):
@@ -787,11 +792,17 @@ class BuildFinishPayload(_Payload):
     ``remaining`` lists blocking findings with no successful fix. A build with
     remaining findings still succeeds, and is marked ``degraded``; the page is
     delivered and the report says what a reader must not trust.
+
+    ``not_checked`` (additive, phase 35) names the checks that never ran. A
+    skipped check is not a pass, so a build with any skipped check reports
+    ``checks_ok=False`` and is ``degraded``; the reason lives on the matching
+    ``build.check`` event.
     """
 
     rounds: int = Field(default=0, ge=0)
     remaining: list[BuildFindingPayload] = Field(default_factory=list)
     checks_ok: bool = True
+    not_checked: list[str] = Field(default_factory=list)
 
 
 class ProgressPayload(_Payload):

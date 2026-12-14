@@ -233,3 +233,48 @@ def test_the_build_tab_fits_a_laptop_and_a_phone(page: Page, server_url: str) ->
         frame = active_panel(page).locator(".build__frame").bounding_box()
         assert frame is not None and frame["width"] <= width + 1
     page.set_viewport_size({"width": 1280, "height": 900})
+
+
+def test_a_failed_build_says_why_and_offers_no_page(page: Page, server_url: str) -> None:
+    run_id = start_build(server_url, "Write a page the planner must refuse. [empty-plan]")
+    detail = wait_terminal(server_url, run_id)
+    assert detail["summary"]["status"] == "failed"
+    page.goto(f"{server_url}/", wait_until="networkidle")
+    open_build(page, run_id)
+
+    panel = active_panel(page)
+    expect(panel.locator(".build__kicker")).to_contain_text("failed")
+    # The reason the run produced nothing is on the tab, not only in the API.
+    expect(panel.locator(".build__error")).to_be_visible(timeout=TURN_MS)
+    expect(panel.locator(".build__error")).to_contain_text("no sections")
+    # There is no page.html, so there is nothing to download and no Cancel.
+    expect(panel.locator(".build__actions a")).to_be_hidden()
+    expect(panel.locator(".build__actions button")).to_be_hidden()
+    expect(panel.locator(".build__frame")).to_be_hidden()
+    expect(panel.locator(".file-list")).to_contain_text("No file has been written yet.")
+
+
+def test_a_build_file_opens_its_content_and_a_modified_file_opens_its_diff(
+    page: Page, server_url: str
+) -> None:
+    run_id = start_build(server_url, REVIEW_BRIEF)
+    wait_terminal(server_url, run_id)
+    page.goto(f"{server_url}/", wait_until="networkidle")
+    open_build(page, run_id)
+
+    panel = active_panel(page)
+    # The inventory says what was created and what was changed.
+    expect(panel.locator(".file-list .file-row")).to_have_count(5)
+    expect(panel.locator('.file-row__change[data-change="modified"]')).to_have_count(2)
+    details = panel.locator(".file-row").filter(has_text="sections/details.html")
+    expect(details.locator(".file-row__change")).to_have_text("modified")
+    details.locator(".file-row__open").click()
+    expect(details.locator(".file-row__text")).to_be_visible()
+    expect(details.locator(".file-row__text")).to_contain_text("<h2>Details</h2>")
+    details.locator(".file-row__open").click()
+    expect(details.locator(".file-row__text")).to_be_hidden()
+
+    receipt = panel.locator(".file-row").filter(has_text="changes.diff")
+    receipt.locator(".file-row__open").click()
+    expect(receipt.locator(".file-row__text")).to_contain_text("[review-me]")
+    expect(receipt.locator(".file-row__text")).to_contain_text("The section is rewritten")

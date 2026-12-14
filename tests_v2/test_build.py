@@ -17,6 +17,7 @@ import pytest
 
 from mas.contracts import BuildReviewEvent
 from mas.runtime.build import (
+    CHANGES_FILENAME,
     CHECK_ANCHORS,
     CHECK_COMMAND,
     CHECK_DUPLICATE_IDS,
@@ -25,6 +26,7 @@ from mas.runtime.build import (
     CHECK_UTF8,
     HTML_CHECK_NAMES,
     AssembleNode,
+    BuildError,
     BuildPathError,
     BuildPlanError,
     DraftSectionsNode,
@@ -42,7 +44,7 @@ from mas.runtime.build import (
     section_fragment_path,
     section_spans,
 )
-from mas.runtime.engine import Graph, RunStore
+from mas.runtime.engine import Graph, RunFailed, RunStore
 from mas.runtime.state import BuildCheck, RunState
 from mas.settings import Settings, load_settings
 from mas.trace import TraceStore
@@ -443,3 +445,146 @@ def test_the_plan_is_capped_at_eight_sections() -> None:
     _title, sections, dropped = normalise_plan(payload, "a brief")
     assert len(sections) == 8
     assert dropped == 4
+
+
+# ---------------------------------------------------------------------------
+# What a run changed, and what it could not check
+# ---------------------------------------------------------------------------
+
+
+def test_a_fix_records_the_before_and_after_of_every_file_it_rewrites(tmp_path: Path) -> None:
+    state, trace, store, settings = run_one(tmp_path, "Write a docs page. [review]")
+    try:
+        workspace = build_workspace(settings, state.run_id)
+        receipt = (workspace / CHANGES_FILENAME).read_text(encoding="utf-8")
+        files = [event.payload for event in trace.read(state.run_id) if event.kind == "build.file"]
+        modified = {
+            payload.path: payload
+            for payload in files
+            if payload.change == "modified"  # type: ignore[attr-defined]
+        }
+        created = [
+            payload
+            for payload in files
+            if payload.change == "created"  # type: ignore[attr-defined]
+        ]
+        assert set(modified) == {"sections/details.html", "page.html"}
+        assert all(payload.diff == CHANGES_FILENAME for payload in modified.values())  # type: ignore[attr-defined]
+        assert all(payload.diff is None for payload in created)  # type: ignore[attr-defined]
+        assert "-<p>[review-me] This section is a placeholder.</p>" in receipt
+        assert "+<p>The section is rewritten from the reviewer's finding" in receipt
+        assert "a/sections/details.html" in receipt
+        assert "b/sections/details.html" in receipt
+        assert "a/page.html" in receipt
+        assert "a/sections/overview.html" not in receipt
+        assert receipt.count("--- a/") == 2
+    finally:
+        store.close()
+        trace.close()
+
+
+def test_a_section_rebuild_records_its_diff_after_checking_the_new_page(
+    tmp_path: Path,
+) -> None:
+    state, trace, store, settings = run_one(tmp_path, "Write a docs page about the build runtime.")
+    try:
+        workspace = build_workspace(settings, state.run_id)
+        before_page = (workspace / "page.html").read_text(encoding="utf-8")
+        before_fragment = (workspace / "sections/details.html").read_text(encoding="utf-8")
+        report = rebuild_section(
+            settings,
+            run_id=state.run_id,
+            section="details",
+            store=store,
+            trace=trace,
+        )
+        after_page = (workspace / "page.html").read_text(encoding="utf-8")
+        after_fragment = (workspace / "sections/details.html").read_text(encoding="utf-8")
+        receipt = (workspace / CHANGES_FILENAME).read_text(encoding="utf-8")
+        assert report.others_identical is True
+        assert report.checks_passed == len(HTML_CHECK_NAMES)
+        assert report.diff == CHANGES_FILENAME
+        assert "-<p>The specifics" in receipt
+        assert "+<p>This section was rewritten for the test.</p>" in receipt
+        assert "a/sections/details.html" in receipt
+        assert "b/sections/details.html" in receipt
+        assert "a/page.html" in receipt and "b/page.html" in receipt
+        assert before_fragment != after_fragment
+        assert before_page != after_page
+    finally:
+        store.close()
+        trace.close()
+
+
+def test_a_rebuild_that_would_break_the_page_is_refused_and_changes_nothing(
+    tmp_path: Path,
+) -> None:
+    state, trace, store, settings = run_one(
+        tmp_path, "Write a docs page about the build runtime. [break-page]"
+    )
+    try:
+        workspace = build_workspace(settings, state.run_id)
+        before_page = (workspace / "page.html").read_bytes()
+        before_fragment = (workspace / "sections/details.html").read_bytes()
+        with pytest.raises(BuildError, match="does not pass"):
+            rebuild_section(
+                settings,
+                run_id=state.run_id,
+                section="details",
+                store=store,
+                trace=trace,
+            )
+        assert (workspace / "page.html").read_bytes() == before_page
+        assert (workspace / "sections/details.html").read_bytes() == before_fragment
+        assert not (workspace / CHANGES_FILENAME).exists()
+    finally:
+        store.close()
+        trace.close()
+
+
+@pytest.mark.parametrize(
+    ("brief", "expected"),
+    [
+        ("Write a docs page. [bad-plan]", "not the agreed JSON"),
+        ("Write a docs page. [empty-plan]", "no sections"),
+    ],
+)
+def test_a_build_that_produced_nothing_says_why_and_writes_no_workspace(
+    tmp_path: Path, brief: str, expected: str
+) -> None:
+    settings = build_settings(tmp_path)
+    trace = TraceStore(settings.trace_dir)
+    store = RunStore(settings.state_dir)
+    try:
+        with pytest.raises(RunFailed) as caught:
+            asyncio.run(run_build(brief, settings=settings, trace=trace, store=store))
+        state = caught.value.state
+        assert state is not None
+        assert state.status == "failed"
+        assert state.error is not None and expected in state.error
+        assert state.build_sections == []
+        assert not build_workspace(settings, state.run_id).exists()
+        kinds = [event.kind for event in trace.read(state.run_id)]
+        assert kinds[-1] == "run.failed"
+    finally:
+        store.close()
+        trace.close()
+
+
+def test_a_skipped_check_degrades_the_run_and_is_named_in_the_finish(
+    tmp_path: Path,
+) -> None:
+    command = f'"{sys.executable}" -c "import time; time.sleep(1)"'
+    state, trace, store, _settings = run_one(tmp_path, "Write a docs page.", check_command=command)
+    try:
+        assert state.status == "succeeded"
+        assert state.degraded is True
+        assert any("could not run: check-command" in note for note in state.notes)
+        finishes = [
+            event.payload for event in trace.read(state.run_id) if event.kind == "build.finish"
+        ]
+        assert finishes[0].checks_ok is False  # type: ignore[attr-defined]
+        assert list(finishes[0].not_checked) == ["check-command"]  # type: ignore[attr-defined]
+    finally:
+        store.close()
+        trace.close()

@@ -128,8 +128,7 @@ STUB_SOURCES: Final[tuple[StubSource, ...]] = (
                     "12% above the previous year."
                 ),
                 quote=(
-                    "revenue of 4.2 billion dollars for the fiscal year 2021, an "
-                    "increase of 12%"
+                    "revenue of 4.2 billion dollars for the fiscal year 2021, an increase of 12%"
                 ),
                 reason="The quantity, the period and the entity all match the annual report.",
             ),
@@ -181,7 +180,6 @@ STUB_QUERIES: Final[tuple[str, ...]] = (
     "acme cloud revenue 2021",
     "acme annual results 2021",
 )
-
 
 
 _BEV_TRACKER: Final = (
@@ -415,6 +413,19 @@ def _build_fix(prompt: str) -> str:
     )
 
 
+def _build_replacement(prompt: str) -> str:
+    """The scripted post-run rewrite of one section.
+
+    ``[break-page]`` is the defect that proves a rebuild is checked before it
+    replaces a page: the fragment is not valid HTML.
+    """
+    flags = _strip_block(prompt, "BUILD_BRIEF")
+    heading = _line_value(prompt, "Section heading:") or "Details"
+    if "[break-page]" in flags:
+        return f"<h2>{heading}</h2>\n<p>An unclosed <em>tag never ends."
+    return f"<h2>{heading}</h2>\n<p>This section was rewritten for the test.</p>"
+
+
 class StubProvider:
     """The scripted model. Same protocol as the gateway adapters."""
 
@@ -459,9 +470,14 @@ class StubProvider:
     def close(self) -> None:
         """Nothing to close; a scripted provider holds no socket."""
 
-    def _answer(self, role: str, prompt: str) -> str:  # noqa: C901, PLR0911 - one branch per role
+    def _answer(self, role: str, prompt: str) -> str:  # noqa: C901, PLR0911, PLR0912 - one branch per role
         if role == "classify":
             if "<<<BUILD_BRIEF" in prompt:
+                if "[bad-plan]" in prompt:
+                    # An answer that ignores the JSON instruction. A build must
+                    # fail saying its planner's answer was not the agreed JSON,
+                    # not blame an empty plan it never received.
+                    return "Sure! Here is the page you asked for."
                 return json.dumps(_build_plan(prompt))
             if BREADTH_PREFIX in prompt:
                 return json.dumps({"queries": [_BREADTH_QUERY]})
@@ -484,6 +500,8 @@ class StubProvider:
                 return _build_fix(prompt)
             if "Write this section now:" in prompt:
                 return _build_section(prompt)
+            if "<<<SECTION_HTML" in prompt:
+                return _build_replacement(prompt)
             return self._write(prompt)
         if role == "repair":
             # A repair is only requested after a quality fault, which this
@@ -681,7 +699,9 @@ def _corpus_for(query: str) -> tuple[StubSource, ...]:
     never sees one.
     """
     low = query.casefold()
-    if "different figure" in low and ("battery" in low or "electric vehicle" in low or "bev" in low):
+    if "different figure" in low and (
+        "battery" in low or "electric vehicle" in low or "bev" in low
+    ):
         return CONFLICT_SOURCES[1:]
     if _CONFLICT_QUERY in low:
         return CONFLICT_SOURCES
