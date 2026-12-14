@@ -65,10 +65,12 @@ for a run no live writer holds and no terminal event closed. Section 15.
 | `tool.call` | `tool`, `effect`, `args_digest` | A tool is about to run. `effect` is its side-effect class; `args_digest` is the SHA-256 of the arguments. |
 | `tool.result` | `tool`, `ok`, `duration_ms`, `bytes` | The tool returned. `bytes` is the size of its serialised result. |
 | `source.captured` | `source_id`, `url`, `status`, `sha256`, `bytes` | A fetch was persisted as an immutable snapshot. `sha256` addresses the stored text. |
-| `source.reused` | `url`, `sha256`, `age_s`, `source_id` | A run took a page from the source cache instead of the network (phase 15). `age_s` is the capture's age at reuse, `source_id` names the earlier capture — the one this run's claims will cite. Additive. |
+| `source.reused` | `url`, `sha256`, `age_s`, `source_id`, `inherited_from?` | A run took a page from the source cache instead of the network (phase 15). `age_s` is the capture's age at reuse, `source_id` names the earlier capture — the one this run's claims will cite. `inherited_from` (additive, phase 32) is the parent run whose capture a follow-up inherited; empty on an ordinary cache reuse. |
 | `source.cache_missed` | `url`, `reason`, `age_s?` | The cache had a record for that URL and could not use it: `stale` (outside the window), `corrupt` (the object no longer hashes to its address) or `missing` (the object is gone). A URL the cache never saw is not announced. Additive. |
 | `cache.bypassed` | `reason`, `max_age_s` | The run refused the cache on purpose (`reason` is `fresh`). Written once per run, by gather, before its first fetch. Additive. |
 | `claim.extracted` | `claim_id`, `text`, `source_id`, `reused?` | A claim was extracted from a source. `reused` (additive, default false) is true when this run read it from an extraction record rather than a model call (phase 16). |
+| `follow_up.inherited` | `parent_run_id`, `considered`, `matched`, `reused`, `fetched`, `overflow`, `skips` | What one follow-up took from its parent (phase 32). `reused` parent captures contained the new question's terms and passed the cache policy; `fetched` is what gather captured itself by the time it emitted (the state report's final `fetched` also counts the wider search's pages, because the partition is over every captured page); `skips` counts the parent captures it did not reuse by reason (`not_relevant`, `stale`, `unreadable`, `missing`, `corrupt`, `challenge`, `already_held`, `no_terms`, `cache_off`), and `overflow` counts matched captures past the inheritance cap. Emitted by gather once its own fetches are known. The finish report repeats the final partition. Additive. |
+| `follow_up.claims_dropped` | `parent_run_id`, `source_id`, `count` | A follow-up extracted claims from an inherited capture and refused `count` of them because the parent already held those exact claim ids (phase 32). The refused claims never enter the child's ledger and can never be cited. Additive. |
 | `claims.reused` | `source_id`, `sha256`, `count`, `extracted_at`, `model`, `prompt_hash?`, `retried?` | This run read a source's claim set from an earlier extraction instead of asking the model (phase 16). `sha256` is the snapshot, `count` the claims recorded against this run, and `extracted_at`/`model` the provenance the evidence shows. `retried` says the reused extraction itself needed the coverage floor. Additive. |
 | `extraction.retried` | `source_id`, `sha256`, `reason`, `chars`, `requested?` | A zero-claim extraction over a long document was retried once with the stricter instruction (phase 16). `reason` is `zero_claims`; one retry, then the result is accepted. Additive. |
 | `claim.verdict` | `claim_id`, `verdict`, `reason`, `validator_model`, `evidence_quote?`, `quote_offset?`, `method?` | A validator graded the claim. `quote_offset` is the character offset of the quote in the captured snapshot. `method` (additive, defaults to `model`) is one of `model`, `guard:quote_not_found`, `guard:invalid_output`, `guard:window`; a reader that ignores it reads a windowed verdict as a full one. |
@@ -1458,6 +1460,72 @@ the unanalysed captures a claim came from. The source line says
 `unused`. `partial` keeps its phase-13 meaning (a capture was not read), so an
 unused capture is still visible there; it is no longer a cause of `degraded`.
 
+## 13m. Follow-ups on captured evidence (phase 32, additive)
+
+A follow-up is a **new run** whose question is asked against a previous run's
+captured evidence. It is not a chat history in a prompt: the parent's ledger
+stays the parent's, the child validates its own claims, and every claim in
+either answer still points at an immutable snapshot either run captured.
+
+**Starting one.** `mas run "question" --follow-up <run_id>` and the API's
+`POST /runs` with `follow_up_of` create the same run. The parent is refused
+with one clear sentence when there is no such run, when it is a run of another
+mode (build, computer or a replay), when it is still `queued`/`running`, or
+when the request also asks for `fresh` — a follow-up reuses its parent only
+while the cache policy allows it, and `fresh` forbids that. The magic is
+refused before a trace exists: `mas` exits 2 and prints `cannot follow up:
+<reason>`; the API answers 422 `invalid_request` with the same sentence.
+
+**The field.** `RunState.follow_up_of` holds the parent's run id and is written
+before the worker can see the run, so a resume keeps it. `RunState.follow_up`
+is a `FollowUpReport`: the parent, `considered`/`matched`/`reused`/`fetched`,
+the skip counts by reason, `claims_dropped` and `claims_validated`. Its `fetched`
+is the final partition: every captured page the run did not inherit, the wider
+search's included. The report's
+one line — parent, sources reused, sources fetched, claims validated — is the
+finish note, the CLI's `follow-up` row and `RunSummary.follow_up.line`, so the
+same sentence is in the run, the table and the API.
+
+**The inheritance rule.** At graph build the parent is resolved into its
+question, its usable captures (`source_id`, `sha256`, url, title, chars,
+`fetched_at`) and its claim id set. Gather asks the child's question for its
+**significant terms**: lower-case alphanumeric tokens at least three characters
+long and not stopwords, with numbers kept. A parent capture is inherited only
+when every term appears in its own captured text (a term matches a word equal
+to it or sharing its first five letters, so inflections count) **and** the
+capture is inside `MAS_CACHE__MAX_AGE_S` **and** its object still hashes to its
+address **and** it is not a browser challenge. With `MAS_CACHE__ENABLED=0`
+nothing is inherited � that switch's meaning is that no capture is reused, so
+every parent capture is counted under `cache_off` and the child fetches every
+page itself while keeping the parent's question as plan context. The child keeps the parent's
+`source_id` and `sha256`, marks the source `inherited_from`, and emits
+`source.reused` with the parent's capture id and `inherited_from`. Inherited
+captures are capped at the run's own source budget; a matching capture past the
+cap is counted in `overflow`, never dropped silently. Everything else — the
+plan's own queries, their search and their fetches — is the ordinary run, and
+fetching stops before a page the child already holds so an inherited capture is
+not captured twice. `max_sources` bounds what the child fetches itself, not the
+evidence it inherits.
+
+**Never a claim.** A follow-up's extract node reads every page it holds itself
+(extraction-record reuse off), and the extractor refuses any claim id the
+parent holds: a claim id is derived from `(source_id, text)`, and an inherited
+capture keeps the parent's id, so re-extracting the parent's sentence would
+otherwise reproduce the parent's claim id. The refused count is
+`FollowUpReport.claims_dropped` and a `follow_up.claims_dropped` event; the
+claim never enters the child's ledger. The child's validator judges every claim
+it keeps, the writer only sees supported claims of that run, and the claim
+filter is also applied to phase 31's attachment rewrite. The parent's
+**question** is plan context — a follow-up such as "what about 2025?" is
+unanswerable alone — never evidence, and nothing from the parent's answer enters
+the child's.
+
+**History.** A follow-up is an ordinary run with an ordinary id: `GET
+/runs/{id}` reads it after a restart exactly because the SQLite index does, and
+it is listed in `GET /runs` with `follow_up_of` on its summary. The dashboard
+groups a child under its parent in the runs rail and renders the parent's
+answer above the child's, each with its own citations and status.
+
 ## 14. The explicit runtime: nodes, state, resume, cancel, replay
 
 Phase 3 replaced the graph framework with a list of nodes and one persisted
@@ -1614,7 +1682,7 @@ a body.
 | GET | `/` | the phase-5 dashboard page (HTML; §16) |
 | GET | `/api` | a JSON index naming every endpoint |
 | GET | `/health` | version, provider, breaker states, queue depth, `provider_configured` (never a key) |
-| POST | `/runs` | 202 `{run_id, status}`; `mode="research"` needs `question` (max 2000 chars), `mode="build"` needs `brief` (max 4000); `fresh: true` (research only, phase 15) bypasses the source cache and is refused with 422 on any other mode; 422 for the wrong or missing field; 429 when the queue is full |
+| POST | `/runs` | 202 `{run_id, status}`; `mode="research"` needs `question` (max 2000 chars), `mode="build"` needs `brief` (max 4000); `fresh: true` (research only, phase 15) bypasses the source cache and is refused with 422 on any other mode; `follow_up_of` (research only, phase 32) asks the question against a finished research run's captured evidence and is refused with 422 when the parent is missing, of another mode, still running, or combined with `fresh`; 422 for the wrong or missing field; 429 when the queue is full |
 | GET | `/runs?limit=` | `{runs: [summary], count}` |
 | GET | `/runs/{run_id}` | `{run_id, state: RunState, summary, conflicts}` |
 | GET | `/runs/{run_id}/conflicts` | every disagreement group with its sources joined in: numeric (`value_mismatch`, `cross_measure`) and qualitative (`qualitative_contradiction`, with the judged `judgement`); `{run_id, conflicts, count, outcome}` |
@@ -1651,6 +1719,12 @@ claim detail's `evidence` block carries the same facts plus `captured_at`, the
 capture's timestamp. `RunSummary.sources_reused` and `RunSummary.fresh` say what
 the run did with the cache. A reused source's `fetched_at` is the **capture's**
 time, never the run's.
+
+**A follow-up is visible on the wire (phase 32).** `GET /runs`'s summary and
+`GET /runs/{id}`'s `state` carry `follow_up_of`; the summary also carries
+`follow_up`, the report's counts plus its one-line `line`. Selecting the child
+is an ordinary `GET /runs/{id}`: no endpoint is follow-up-specific, and the
+dashboard loads the parent with that same route.
 
 **Local-first.** The server binds `127.0.0.1:8766` by default. A non-loopback
 host requires `MAS_API_TOKEN` and then a bearer token on every route except
@@ -1694,6 +1768,19 @@ evidence list) and never as support. `unvalidated` is the store's value, not a
 verdict. The answer's chips use the same claim states, and a chip naming a
 claim that is not `supported` is struck through and labelled as not evidence;
 the writer strips those markers, so the renderer is the second line of defence.
+
+**A follow-up shows both answers (phase 32).** On a finished research run the
+answer's meta row offers *Ask a follow-up*; the composer then says what it is
+following up on and sends `follow_up_of`. The child's page renders the
+parent's question and answer above its own, with the parent's citation chips
+opening the parent's evidence and the child's chips the child's; the parent
+block names its status, and the run's own answer is unchanged below it. The
+runs rail nests a follow-up under its parent (an indented row), never
+presenting it as an unrelated run, and a follow-up of a follow-up nests one
+level deeper so the whole chain stays visible. Both the banner and the parent
+block are hidden by their `hidden` attribute, so an ordinary run shows neither.
+This is the existing run view, not a chat: one finished run at a time, and the
+pair is the two runs' recorded answers.
 
 **A reused capture says when it was captured.** A source the run did not fetch
 is rendered as `reused, captured 2 days ago` in the panel's Source section (a

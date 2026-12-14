@@ -47,6 +47,11 @@
 
   <main class="main" id="main">
     <form class="composer" id="composer" autocomplete="off">
+      <div class="followup-banner" id="followup-banner" hidden>
+        <span class="followup-banner__label">Following up on</span>
+        <span class="followup-banner__question" id="followup-banner-question"></span>
+        <button class="followup-banner__clear" id="followup-clear" type="button">Clear</button>
+      </div>
       <div class="composer__row">
         <label class="visually-hidden" for="question">Your question</label>
         <textarea id="question" name="question" rows="1" maxlength="2000"
@@ -113,6 +118,13 @@
     </section>
 
     <section class="hud" id="hud" hidden aria-label="Run progress"></section>
+
+    <section class="followup" id="followup" hidden aria-labelledby="followup-question">
+      <p class="followup__label">This answer follows up on</p>
+      <h2 class="followup__question" id="followup-question"></h2>
+      <div class="followup__answer" id="followup-answer"></div>
+      <p class="followup__meta" id="followup-meta"></p>
+    </section>
 
     <section class="answer" id="answer" hidden aria-labelledby="answer-heading">
       <h2 class="visually-hidden" id="answer-heading">Answer</h2>

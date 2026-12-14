@@ -28,6 +28,21 @@ python -c "import mas; print(mas.__file__)"   # must print the checkout, not ris
 | 9 | A pruned run still shows what remains and says what is missing | `GET /runs/<id>/sources/<sid>` for a pruned capture; `replay` | pass — kept claim's evidence still loads; a pruned capture answers 404 `snapshot_missing` with the object's hash; replay of the pruned run still matched 1/1 (only uncited captures were taken) |
 | 10 | Optional surfaces report unavailability instead of crashing | `POST /voice/transcribe` with unusable audio; the voice/computer tests that hide the extras; a computer run on a machine without a backend | pass — 422 `invalid_request` "the clip could not be decoded as audio (InvalidDataError)" and 501 `voice_unavailable` when the extra is absent; computer tools answer `unsupported` with a reason. On this PC the extras *are* installed: SAPI produced a 73,660-byte WAV and faster-whisper transcribed it to "Phase 27." |
 
+## A follow-up stands on a parent's captures (2026-12-14, phase 32)
+
+Run on the checkout's own copy under `C:/Users/rishi/.capy/work/p32-live`, not
+`Rishi`'s live `.mas`, on a throwaway API at `127.0.0.1:8797`: the same code as
+above, with `MAS_TRACE_DIR`/`MAS_LEDGER_DIR`/`MAS_STATE_DIR` pointing into that
+folder. The parent is a real gateway answer, the children are real runs.
+
+| # | What is checked | How | 2026-12-14 |
+| --- | --- | --- | --- |
+| 11 | A follow-up reuses its parent's captures and never its claims | `mas run "What did the Committee say about inflation?" --follow-up run_01M9THB0GTM8XVQTGFERZCXM0W` | pass — parent 4 captured / 12 claims / 79-word answer; child `run_01M9THTKFWZ6K3KQAB22CAYKQY` reports "2 of 4 parent sources reused, 4 fetched, 20 claims validated", the 2 inherited captures keep the parent's ids (`s_01M9THBFFNJQK0NSMS2QPQMK9F` statement, `s_01M9THBKT50VN9DSEGXB4Z7G5C` PDF), the other 2 parent pages were `not_relevant` and the child searched fresh. 0 of the child's 20 claim ids appear in the parent's 12, and all 14 cited claims are the child's own |
+| 12 | A follow-up's dashboard page shows both answers, each opening its own evidence | open `/` on `#<child>` | pass — 18/18 browser checks (Playwright, `docs/audit/2026-12-14/p32/walk.txt`): parent question shown, parent answer 7 chips, child 14 chips, no chip shared, parent block "finished · 14 claims · 7 citations"; a parent chip opens "The earlier answer's evidence" with the parent's claim and its quote marked in the capture, a child chip opens the child's claim; *Ask a follow-up* fills "Following up on …" and turns the button into *Ask follow-up*, *Clear* hides it; a plain run shows neither the banner nor the parent block |
+| 13 | The rail nests a follow-up under its parent, and a chain stays visible | dashboard runs rail | pass — parent, child and a follow-up of the child (`run_01M9THZC13868JZEJ80SAX4Y4Y`) render as depth 0, 1, 2 with 14 px / 26 px / 42 px indents; before the fix the depth-2 run vanished from the rail entirely |
+| 14 | The pair survives a restart | stop the API, start it again with the same `MAS_STATE_DIR`, `GET /runs/<child>` | pass — 200, `follow_up_of` intact, the same report line, and the walk above passed again after the restart |
+| 15 | Following up on something that cannot stand refuses in one sentence | `mas run … --follow-up run_missing`; `POST /runs {"follow_up_of": "run_missing"}`; `--follow-up <running>`; `--follow-up … --fresh` | pass — missing parent: CLI exit 2 "cannot follow up: there is no run run_missing in this state directory to follow up on", API 422 `invalid_request` with the same sentence; a parent still writing: 422 "run run_01M9TJ98P5VPFXE3GX2J27BKQS is still running; a follow-up needs the captures a finished run holds" (CLI exit 2, same words); `--fresh` with `--follow-up`: exit 2 "a follow-up cannot bypass the cache: --follow-up reuses its parent's captures only while the cache policy allows it, so --fresh cannot be used" |
+
 ## What is still unexercised by hand
 
 - A real PyAutoGUI click, the Tk cursor overlay, and a multi-monitor change.

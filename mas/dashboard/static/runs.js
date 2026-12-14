@@ -90,6 +90,7 @@ function titleFor(summary) {
     .map(([verdict, n]) => `${n} ${verdictWord(verdict)}`);
   if (spoken.length) bits.push(spoken.join(", "));
   if (summary.status === "interrupted") bits.push("resume it with mas.runtime.cli resume");
+  if (summary.follow_up_of) bits.push(`follow-up of ${summary.follow_up_of}`);
   if (summary.error) bits.push(summary.error);
   return bits.join("\n");
 }
@@ -120,6 +121,7 @@ export class RunsView {
         run.outcome,
         run.question,
         run.error,
+        run.follow_up_of,
       ]),
       selectedId,
     ]);
@@ -128,11 +130,22 @@ export class RunsView {
 
     const focused = document.activeElement?.closest?.("button.run")?.dataset.runId ?? null;
     const list = document.createDocumentFragment();
+    const byId = new Map(runs.map((summary) => [summary.run_id, summary]));
+    const children = new Map();
     for (const summary of runs) {
+      const parentId = summary.follow_up_of;
+      if (!parentId || parentId === summary.run_id || !byId.has(parentId)) continue;
+      const group = children.get(parentId) ?? [];
+      group.push(summary);
+      children.set(parentId, group);
+    }
+
+    const addRow = (summary, depth) => {
       const item = document.createElement("li");
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "run";
+      button.className = depth > 0 ? "run run--followup" : "run";
+      if (depth > 1) button.style.paddingLeft = `${14 + 14 * depth}px`;
       button.dataset.runId = summary.run_id;
       button.title = titleFor(summary);
       if (summary.run_id === selectedId) button.setAttribute("aria-current", "true");
@@ -182,6 +195,23 @@ export class RunsView {
       if (summary.mode !== "build" && tallyRow.childNodes.length) button.append(tallyRow);
       item.append(button);
       list.append(item);
+    };
+
+    // A follow-up sits under the run it follows up on, not where its own
+    // timestamp would put it: the pair reads in the order a person asked. A
+    // follow-up of a follow-up nests one level deeper, so the whole chain
+    // stays visible.
+    const placed = new Set();
+    const place = (summary, depth) => {
+      if (placed.has(summary.run_id)) return;
+      placed.add(summary.run_id);
+      addRow(summary, depth);
+      for (const child of children.get(summary.run_id) ?? []) place(child, depth + 1);
+    };
+    for (const summary of runs) {
+      const parentId = summary.follow_up_of;
+      if (parentId && parentId !== summary.run_id && byId.has(parentId)) continue;
+      place(summary, 0);
     }
     this.root.replaceChildren(list);
 

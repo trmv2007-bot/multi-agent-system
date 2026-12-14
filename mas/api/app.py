@@ -105,6 +105,14 @@ class SubmitRunRequest(BaseModel):
     inside the freshness window. Recorded on the run, so the trace and the state
     both say why the run fetched pages the cache already had.
     """
+    follow_up_of: str | None = Field(default=None, pattern=RUN_ID_PATTERN)
+    """The research run whose captured evidence this question stands on (phase 32).
+
+    The new run inherits the parent's captures that still answer the new
+    question's terms and are inside the cache policy; it never inherits the
+    parent's claims. Refused with 422 when the parent is missing, of another
+    mode, still running, or combined with ``fresh``.
+    """
 
 
 class SpeakRequest(BaseModel):
@@ -474,6 +482,20 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
                 kind="invalid_request",
                 status_code=422,
             )
+        if payload.follow_up_of and payload.mode != "research":
+            raise ApiError(
+                "follow_up_of applies to a research run: it is the run whose captured "
+                "evidence the new question stands on",
+                kind="invalid_request",
+                status_code=422,
+            )
+        if payload.follow_up_of and payload.fresh:
+            raise ApiError(
+                "a follow-up cannot bypass the cache: follow_up_of reuses its parent's "
+                "captures only while the cache policy allows it, so fresh cannot be set",
+                kind="invalid_request",
+                status_code=422,
+            )
         if payload.mode == "computer":
             if payload.question is not None or payload.brief is not None:
                 raise ApiError(
@@ -543,6 +565,7 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
             mode="research",
             max_sources=payload.max_sources,
             fresh=payload.fresh,
+            follow_up_of=payload.follow_up_of or "",
         )
         return {"run_id": submission.run_id, "status": submission.status}
 

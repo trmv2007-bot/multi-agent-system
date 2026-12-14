@@ -53,6 +53,8 @@ const KINDS = [
   "source.fetch_retry",
   "cache.bypassed",
   "claim.extracted",
+  "follow_up.inherited",
+  "follow_up.claims_dropped",
   "claim.reattached",
   "claims.reused",
   "extraction.retried",

@@ -47,6 +47,7 @@ an adapter at the edge.
 | `mas/runtime/state.py` | The typed `RunState` a run carries between nodes, and the counters it reports. |
 | `mas/runtime/engine.py` | The explicit runtime: ordered nodes over one persisted state, the SQLite resume index, replay, cancel. |
 | `mas/runtime/research.py` | The research graph: plan, gather, extract, validate, write, finish. |
+| `mas/runtime/inheritance.py` | What a follow-up may take from its parent: the question's significant terms, the capture inheritance rule, the parent's claim ids to refuse, and the refusals (phase 32). |
 | `mas/runtime/queries.py` | The deterministic query shaper: a question in, one to three short queries out, which plan path produced them, and the base/adversarial pair with protected metric and period (phases 19-20). |
 | `mas/runtime/contested.py` | A question's two sides: which questions are contested and why, the contrary query built from the plan's own words, each captured claim's side, and the one sentence the answer carries when it has one side (phase 30). |
 | `mas/runtime/breadth.py` | The bounded wider search: deterministic selection, a shaped base query and a disagreement variant per claim, at most two fetches, honest non-outcomes. |
@@ -118,6 +119,15 @@ sequenceDiagram
    `run.failed` (with the failure kind and the same account) or
    `run.cancelled`. No event may follow it. A trace with no terminal event is an
    open or crashed run, and a reader must present it as running or interrupted.
+
+**A follow-up is a second run over a first run's evidence.** The research graph
+reads `RunState.follow_up_of` (or the `--follow-up` argument), resolves the
+parent's state, and gathers the parent's captures that still answer the new
+question's terms inside the cache policy. The child keeps the parent's capture
+ids, so its evidence cites the exact snapshot it read; it never keeps a parent
+claim id, never reuses an extraction record, and validates every claim it
+cites itself. The parent's ledger and answer are read-only inputs to the
+child's plan context, never to its answer.
 
 **Resume** reads the SQLite index for the nodes that committed, reopens the
 trace, and continues from the first node that did not. SQLite is the authority

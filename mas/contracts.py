@@ -392,6 +392,13 @@ class SourceReusedPayload(_Payload):
     sha256: str
     age_s: int = Field(ge=0)
     source_id: str = ""
+    inherited_from: str = ""
+    """The parent run whose capture this is, on a follow-up (phase 32).
+
+    Empty on a capture the source cache served for an ordinary run. A follow-up
+    that inherits a parent's capture sets it, so the trace says which run's
+    evidence the child reused; the claims drawn from it are still the child's.
+    """
 
 
 class SourceCacheMissedPayload(_Payload):
@@ -1081,6 +1088,49 @@ class ClaimExtractedEvent(RunEvent):
     payload: ClaimExtractedPayload
 
 
+class FollowUpInheritedPayload(_Payload):
+    """What one follow-up took from its parent, once its own fetches are known.
+
+    Phase 32: ``reused`` is the number of parent captures that contained the
+    question's terms and passed the cache policy; ``fetched`` is what the child
+    captured itself; ``skips`` counts the parent captures it did not reuse, by
+    reason (``not_relevant``, ``stale``, ``unreadable``, ``missing``,
+    ``corrupt``, ``challenge``, ``already_held``). ``overflow`` is matched
+    captures past the inheritance cap, counted rather than dropped silently.
+    """
+
+    parent_run_id: str
+    considered: int = Field(default=0, ge=0)
+    matched: int = Field(default=0, ge=0)
+    reused: int = Field(default=0, ge=0)
+    fetched: int = Field(default=0, ge=0)
+    overflow: int = Field(default=0, ge=0)
+    skips: dict[str, int] = Field(default_factory=dict)
+
+
+class FollowUpClaimsDroppedPayload(_Payload):
+    """Claims a follow-up extracted but refused because its parent held them.
+
+    The claim id is a function of the capture and the sentence, and an inherited
+    capture keeps the parent's id, so this is where "never inherit a claim" is
+    enforced: the refused claim never enters the child's ledger.
+    """
+
+    parent_run_id: str
+    source_id: str = ""
+    count: int = Field(ge=0)
+
+
+class FollowUpInheritedEvent(RunEvent):
+    kind: Literal["follow_up.inherited"] = "follow_up.inherited"
+    payload: FollowUpInheritedPayload
+
+
+class FollowUpClaimsDroppedEvent(RunEvent):
+    kind: Literal["follow_up.claims_dropped"] = "follow_up.claims_dropped"
+    payload: FollowUpClaimsDroppedPayload
+
+
 class ClaimReattachedEvent(RunEvent):
     kind: Literal["claim.reattached"] = "claim.reattached"
     payload: ClaimReattachedPayload
@@ -1263,6 +1313,8 @@ KnownEvent = Annotated[
     | SourceFetchRetryEvent
     | CacheBypassedEvent
     | ClaimExtractedEvent
+    | FollowUpInheritedEvent
+    | FollowUpClaimsDroppedEvent
     | ClaimReattachedEvent
     | ClaimsReusedEvent
     | ExtractionRetriedEvent

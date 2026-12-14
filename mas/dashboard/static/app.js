@@ -103,7 +103,7 @@ const api = {
   challenge: (runId, claimId) =>
     request(`/runs/${enc(runId)}/claims/${enc(claimId)}/challenge`, { method: "POST" }),
   cancel: (runId) => request(`/runs/${enc(runId)}/cancel`, { method: "POST" }),
-  submit: (question, maxSources, mode = "research", allowComputer = false) =>
+  submit: (question, maxSources, mode = "research", allowComputer = false, followUpOf = "") =>
     request("/runs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -112,7 +112,12 @@ const api = {
           ? { mode: "build", brief: question }
           : mode === "computer"
             ? { mode: "computer", task: question, allow_computer: Boolean(allowComputer) }
-            : { question, mode: "research", max_sources: maxSources },
+            : {
+                question,
+                mode: "research",
+                max_sources: maxSources,
+                ...(followUpOf ? { follow_up_of: followUpOf } : {}),
+              },
       ),
     }),
   files: (runId) => request(`/runs/${enc(runId)}/files`),
@@ -134,6 +139,9 @@ const store = createStore({
   notice: null,
   selectedClaim: null,
   submitting: false,
+  followUpOf: null,
+  followUpQuestion: "",
+  parentRun: null,
   maxSources: Number(localStorage.getItem("mas.maxSources") ?? 4) || 4,
   mode: ["research", "build", "computer"].includes(localStorage.getItem("mas.mode"))
     ? localStorage.getItem("mas.mode")
@@ -179,6 +187,13 @@ const el = {
   newRun: $("new-run"),
   composer: $("composer"),
   question: $("question"),
+  followupBanner: $("followup-banner"),
+  followupBannerQuestion: $("followup-banner-question"),
+  followupClear: $("followup-clear"),
+  followup: $("followup"),
+  followupQuestion: $("followup-question"),
+  followupAnswer: $("followup-answer"),
+  followupMeta: $("followup-meta"),
   ask: $("ask"),
   mode: $("mode"),
   maxSources: $("max-sources"),
@@ -205,6 +220,9 @@ const el = {
 };
 
 const answer = new AnswerView(el.answerBody, { onOpenClaim: (claimId) => openClaim(claimId) });
+const parentAnswer = new AnswerView(el.followupAnswer, {
+  onOpenClaim: (claimId) => openParentClaim(claimId),
+});
 const runsView = new RunsView(el.runsList, { onSelect: (runId) => selectRun(runId) });
 const buildsView = new RunsView(el.buildsList, { onSelect: (runId) => selectRun(runId) });
 const computersView = new RunsView(el.computersList, { onSelect: (runId) => selectRun(runId) });
@@ -311,6 +329,7 @@ function runFrom(detail, claims, terminal) {
   run.status = state.status ?? "unknown";
   run.phase = state.phase ?? "";
   run.question = state.question ?? "";
+  run.followUpOf = state.follow_up_of ?? "";
   run.startedAt = state.started_at ?? null;
   run.endedAt = state.updated_at ?? null;
   run.answerText = state.answer?.text ?? "";
@@ -407,7 +426,7 @@ async function selectRun(runId) {
   }
   stopStream();
   panel.close();
-  store.set({ selectedId: runId, selectedClaim: null, notice: null });
+  store.set({ selectedId: runId, selectedClaim: null, notice: null, parentRun: null });
   try {
     const detail = await api.run(runId);
     if (store.get().selectedId !== runId) return;
@@ -436,7 +455,9 @@ async function selectRun(runId) {
     if (store.get().selectedId !== runId) return;
     const run = runFrom(detail, claims, terminal);
     if (actions) run.computer = computerFromActions(actions, detail.state);
-    store.set({ run, selectedClaim: null, activeBuild: null });
+    const parentRun = run.followUpOf ? await loadParentRun(run.followUpOf) : null;
+    if (store.get().selectedId !== runId) return;
+    store.set({ run, selectedClaim: null, activeBuild: null, parentRun });
     panel.setRun(runId, { live: run.live });
     panel.setConflicts(run.conflicts);
     if (run.live) openStream(runId);
@@ -728,6 +749,7 @@ function ensureNoTicker() {
 /* ── rendering ─────────────────────────────────────────────────────────── */
 
 const rendered = {
+  followup: "",
   runs: "",
   notice: "",
   health: "",
@@ -748,6 +770,7 @@ function render() {
   renderHealth(state);
   renderComposer(state);
   renderHud(state);
+  renderFollowUp(state);
   renderAnswer(state);
   renderState(state);
   renderClaims(state);
@@ -850,7 +873,8 @@ function renderComposer(state) {
   const busy = state.submitting;
   const mode = state.mode;
   const allow = Boolean(state.allowComputer);
-  const signature = JSON.stringify([busy, mode, allow]);
+  const followUp = mode === "research" ? state.followUpOf : null;
+  const signature = JSON.stringify([busy, mode, allow, followUp, state.followUpQuestion]);
   if (signature !== rendered.composer) {
     rendered.composer = signature;
     const blocked = mode === "computer" && !allow;
@@ -865,7 +889,12 @@ function renderComposer(state) {
         ? "Build"
         : mode === "computer"
           ? "Drive this PC"
-          : "Ask";
+          : followUp
+            ? "Ask follow-up"
+            : "Ask";
+    el.followupBanner.hidden = !followUp;
+    el.followupBannerQuestion.textContent = state.followUpQuestion;
+    el.followupBannerQuestion.title = state.followUpQuestion;
     el.ask.title = blocked ? "Tick the permission first" : "";
     el.maxSources.closest(".setting").hidden = mode !== "research";
     el.allowWrap.hidden = mode !== "computer";
@@ -878,7 +907,9 @@ function renderComposer(state) {
         ? "Describe the page you need — a docs page, a report, a spec"
         : mode === "computer"
           ? "Describe the task — e.g. save the draft, then open the report"
-          : "Ask a question the sources can settle";
+          : followUp
+            ? "Ask the next question — it reuses what still answers, and inherits no claims"
+            : "Ask a question the sources can settle";
   }
   if (document.activeElement !== el.question && Number(el.maxSources.value) !== state.maxSources) {
     el.maxSources.value = String(state.maxSources);
@@ -999,6 +1030,7 @@ function renderAnswerMeta(run) {
   const uncited = recorded?.uncited_sentences ?? 0;
   const duration = run.summary?.duration_ms ?? 0;
   const bits = [fmt.count(words, "word"), fmt.count(cited, "citation")];
+  if (run.followUpOf) bits.push("follow-up of an earlier answer");
   if (!run.live && duration) bits.push(`finished in ${fmt.elapsed(duration)}`);
   el.answerMeta.replaceChildren(document.createTextNode(bits.join(" · ")));
   const disagreements = Array.isArray(run.conflicts) ? run.conflicts : [];
@@ -1075,6 +1107,101 @@ function renderAnswerMeta(run) {
   } else if (!run.live && recorded) {
     el.answerMeta.append(document.createTextNode(" · every sentence cites a claim"));
   }
+  if (!run.live && run.status === "succeeded" && run.mode === "research") {
+    const follow = node("button", "btn btn--quiet followup__open", "Ask a follow-up");
+    follow.type = "button";
+    follow.addEventListener("click", () => beginFollowUp(run));
+    el.answerMeta.append(document.createTextNode(" · "), follow);
+  }
+}
+
+/* ── follow-ups ────────────────────────────────────────────────────────── */
+
+function beginFollowUp(run) {
+  if (!run?.id) return;
+  store.set({
+    followUpOf: run.id,
+    followUpQuestion: run.question || run.state?.question || "",
+    mode: "research",
+    notice: null,
+  });
+  scheduleRender();
+  focusComposer();
+  announce("Following up on this answer. Ask the next question.");
+}
+
+function clearFollowUp() {
+  if (!store.get().followUpOf) return;
+  store.set({ followUpOf: null, followUpQuestion: "" });
+  scheduleRender();
+}
+
+async function loadParentRun(parentId) {
+  try {
+    const [detail, claims] = await Promise.all([api.run(parentId), api.claims(parentId)]);
+    const terminal = fmt.isLive(detail.state?.status) ? null : await terminalEvent(parentId);
+    return runFrom(detail, claims, terminal);
+  } catch {
+    return null;
+  }
+}
+
+function openParentClaim(claimId) {
+  const parent = store.get().parentRun;
+  if (!parent?.id || !claimId) return;
+  parentAnswer.setSelected(claimId);
+  panel.setRun(parent.id, { live: false });
+  panel.open(claimId, { label: "The earlier answer's evidence" });
+}
+
+function renderFollowUp(state) {
+  const run = state.run;
+  const parent = state.parentRun;
+  const shown = Boolean(run.id && run.followUpOf);
+  const signature = JSON.stringify([
+    shown,
+    run.id,
+    run.followUpOf,
+    parent?.id ?? null,
+    parent?.status ?? null,
+    parent?.answerText ?? null,
+    parent?.claims.size ?? 0,
+    state.selectedClaim,
+  ]);
+  if (signature === rendered.followup) return;
+  rendered.followup = signature;
+  el.followup.hidden = !shown;
+  if (!shown) {
+    parentAnswer.clear();
+    return;
+  }
+  if (!parent) {
+    el.followupQuestion.textContent = "Loading the answer this one follows up on…";
+    el.followupMeta.replaceChildren(
+      node("span", "", `it is run ${run.followUpOf}`),
+    );
+    parentAnswer.clear();
+    return;
+  }
+  el.followupQuestion.textContent = parent.question || "(no question)";
+  parentAnswer.setText(parent.answerText || "");
+  parentAnswer.setClaims(parent.claims);
+  parentAnswer.setConflicts(parent.conflicts);
+  const parentCitations = markerOrder(parent.answerText).length;
+  const meta = [
+    fmt.statusWord(parent.status),
+    fmt.count(parent.claims.size, "claim"),
+    fmt.count(parentCitations, "citation"),
+  ];
+  if (parent.answerText.trim() === "" && parent.answerFinal) meta.push("no supported claims");
+  const open = node("button", "btn btn--quiet followup__open", "Open this run");
+  open.type = "button";
+  open.addEventListener("click", () => selectRun(parent.id));
+  el.followupMeta.replaceChildren(
+    document.createTextNode(meta.join(" · ")),
+    document.createTextNode(" · "),
+    open,
+  );
 }
 
 function renderState(state) {
@@ -1123,6 +1250,10 @@ function stateModel(run) {
       submit();
     },
   };
+  const followUpAction = {
+    label: "Ask a follow-up",
+    run: () => beginFollowUp(run),
+  };
   if (run.status === "failed") {
     const kind = run.failed?.kind ?? "error";
     return {
@@ -1162,7 +1293,7 @@ function stateModel(run) {
         run.answerReason ||
         "None of the captured sources produced a claim the validator supported, so there is nothing to answer with. The run did not guess.",
       notes: run.notes,
-      actions: [askAgain],
+      actions: [askAgain, followUpAction],
     };
   }
   return null;
@@ -1323,6 +1454,7 @@ function focusComposerIfEmpty() {
 }
 
 function refillComposer(question) {
+  clearFollowUp();
   el.question.value = question;
   growComposer();
   focusComposer();
@@ -1371,9 +1503,16 @@ async function submit() {
     });
     return;
   }
+  const followUpOf = mode === "research" ? state.followUpOf : null;
   store.set({ submitting: true, notice: null });
   try {
-    const created = await api.submit(question, state.maxSources, mode, state.allowComputer);
+    const created = await api.submit(
+      question,
+      state.maxSources,
+      mode,
+      state.allowComputer,
+      followUpOf ?? "",
+    );
     el.question.value = "";
     growComposer();
     const now = new Date().toISOString();
@@ -1383,6 +1522,7 @@ async function submit() {
       mode,
       status: "queued",
       phase: "created",
+      follow_up_of: followUpOf ?? "",
       created_at: now,
       updated_at: now,
       duration_ms: 0,
@@ -1392,7 +1532,12 @@ async function submit() {
       sources_failed: 0,
       error: null,
     };
-    store.set({ runs: [optimistic, ...store.get().runs], submitting: false });
+    store.set({
+      runs: [optimistic, ...store.get().runs],
+      submitting: false,
+      followUpOf: null,
+      followUpQuestion: "",
+    });
     await selectRun(created.run_id);
     loadRuns();
     ensureRunsPoll();
@@ -1503,12 +1648,18 @@ el.mode.addEventListener("change", () => {
   focusComposer();
 });
 
+el.followupClear.addEventListener("click", () => {
+  clearFollowUp();
+  focusComposer();
+});
+
 el.allowComputer.addEventListener("change", () => {
   store.set({ allowComputer: el.allowComputer.checked });
   scheduleRender();
 });
 
 el.newRun.addEventListener("click", () => {
+  clearFollowUp();
   el.question.value = "";
   growComposer();
   focusComposer();
