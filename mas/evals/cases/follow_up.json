@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "suite": "follow_up",
+  "cases": [
+    {
+      "id": "follow_up.reuses_parent_captures",
+      "suite": "follow_up",
+      "premise": "A parent answers Acme's 2021 revenue; the child asks how many people Acme employs across Europe. The parent's results page contains those terms and is inside the cache window, so it is inherited with the parent's capture id and no request is made; the child's answer cites its own claim drawn from that page.",
+      "input": {
+        "runner": "mas.evals.follow_up:run_follow_up",
+        "scenario": "reuses"
+      },
+      "checks": [
+        {"id": "child_status", "predicate": "equals", "path": "child.status", "expected": "succeeded"},
+        {"id": "one_source_reused", "predicate": "equals", "path": "child.follow_up.reused", "expected": 1},
+        {"id": "nothing_fetched", "predicate": "equals", "path": "child.follow_up.fetched", "expected": 0},
+        {"id": "no_request_made", "predicate": "length", "path": "requests", "expected": 0},
+        {"id": "inherited_is_the_parent_capture", "predicate": "equals", "path": "inherited_are_parent_captures", "expected": true},
+        {"id": "inherited_event_emitted", "predicate": "length", "path": "follow_up_events", "expected": 1},
+        {"id": "reuse_event_names_the_parent", "predicate": "contains", "path": "reused_events.0.inherited_from", "expected": "run_"},
+        {"id": "child_validated_one_claim", "predicate": "equals", "path": "child.supported", "expected": 1},
+        {"id": "answer_cites_a_claim", "predicate": "contains", "path": "child.answer", "expected": "[c_"},
+        {"id": "child_does_not_hold_a_parent_claim", "predicate": "equals", "path": "child_holds_parent_claim", "expected": false},
+        {"id": "child_does_not_cite_a_parent_claim", "predicate": "equals", "path": "child_cites_parent_claim", "expected": false}
+      ]
+    },
+    {
+      "id": "follow_up.fetches_new_evidence",
+      "suite": "follow_up",
+      "premise": "The child asks for Acme's 2022 revenue. No parent capture contains 2022, so nothing is inherited; the run searches, fetches the 2022 page, and answers from a claim it made and validated itself.",
+      "input": {
+        "runner": "mas.evals.follow_up:run_follow_up",
+        "scenario": "new_evidence"
+      },
+      "checks": [
+        {"id": "child_status", "predicate": "equals", "path": "child.status", "expected": "succeeded"},
+        {"id": "nothing_reused", "predicate": "equals", "path": "child.follow_up.reused", "expected": 0},
+        {"id": "one_page_fetched", "predicate": "equals", "path": "child.follow_up.fetched", "expected": 1},
+        {"id": "the_new_page_was_requested", "predicate": "sequence_equals", "path": "requests", "expected": ["https://fixture.test/acme-2022"]},
+        {"id": "no_inherited_source", "predicate": "length", "path": "inherited_source_ids", "expected": 0},
+        {"id": "parent_pages_did_not_match", "predicate": "gte", "path": "child.follow_up.skips.not_relevant", "expected": 1},
+        {"id": "child_validated_one_claim", "predicate": "equals", "path": "child.supported", "expected": 1},
+        {"id": "answer_has_the_new_figure", "predicate": "contains", "path": "child.answer", "expected": "5.1"},
+        {"id": "child_does_not_hold_a_parent_claim", "predicate": "equals", "path": "child_holds_parent_claim", "expected": false}
+      ]
+    },
+    {
+      "id": "follow_up.cannot_stand_on_parent_evidence",
+      "suite": "follow_up",
+      "premise": "The child asks how many people Acme employs across Europe. It inherits the parent's page, but the only claim it can draw from it is the parent's own revenue sentence, which does not answer the child. The claim is refused, the search finds nothing new, and the child says it cannot answer instead of recycling the parent's words.",
+      "input": {
+        "runner": "mas.evals.follow_up:run_follow_up",
+        "scenario": "unsupported"
+      },
+      "checks": [
+        {"id": "child_status", "predicate": "equals", "path": "child.status", "expected": "succeeded"},
+        {"id": "one_source_reused", "predicate": "equals", "path": "child.follow_up.reused", "expected": 1},
+        {"id": "nothing_fetched", "predicate": "equals", "path": "child.follow_up.fetched", "expected": 0},
+        {"id": "no_request_made", "predicate": "length", "path": "requests", "expected": 0},
+        {"id": "parent_claim_refused", "predicate": "equals", "path": "child.follow_up.claims_dropped", "expected": 1},
+        {"id": "refusal_is_in_the_trace", "predicate": "length", "path": "dropped_events", "expected": 1},
+        {"id": "nothing_supported", "predicate": "equals", "path": "child.supported", "expected": 0},
+        {"id": "answer_is_empty", "predicate": "equals", "path": "child.answer", "expected": ""},
+        {"id": "parent_answer_not_recycled", "predicate": "equals", "path": "parent_answer_in_child", "expected": false},
+        {"id": "child_does_not_hold_a_parent_claim", "predicate": "equals", "path": "child_holds_parent_claim", "expected": false}
+      ]
+    }
+  ]
+}

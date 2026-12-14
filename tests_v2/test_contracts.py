@@ -50,6 +50,8 @@ EXPECTED_KINDS = [
     "source.fetch_retry",
     "cache.bypassed",
     "claim.extracted",
+    "follow_up.inherited",
+    "follow_up.claims_dropped",
     "claim.reattached",
     "claims.reused",
     "extraction.retried",
@@ -153,6 +155,20 @@ SAMPLE_PAYLOADS = {
         "claim_id": "c_01M90RM4WMNRYCF223PDCRZDKG",
         "text": "the sky is blue",
         "source_id": "s_01M90RM4WMNRYCF223PDCRZDKG",
+    },
+    "follow_up.inherited": {
+        "parent_run_id": "run_01M90RM4WMNRYCF223PDCRZDKG",
+        "considered": 4,
+        "matched": 2,
+        "reused": 2,
+        "fetched": 3,
+        "overflow": 0,
+        "skips": {"not_relevant": 1, "stale": 1},
+    },
+    "follow_up.claims_dropped": {
+        "parent_run_id": "run_01M90RM4WMNRYCF223PDCRZDKG",
+        "source_id": "s_01M90RM4WMNRYCF223PDCRZDKG",
+        "count": 2,
     },
     "claim.verdict": {
         "claim_id": "c_01M90RM4WMNRYCF223PDCRZDKG",
@@ -304,6 +320,7 @@ SAMPLE_PAYLOADS = {
         "sha256": "0" * 64,
         "age_s": 172_800,
         "source_id": "s_01M90RM4WMNRYCF223PDCRZDKG",
+        "inherited_from": "run_01M90RM4WMNRYCF223PDCRZDKG",
     },
     "source.cache_missed": {
         "url": "https://example.test/a",

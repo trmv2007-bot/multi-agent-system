@@ -39,7 +39,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict
 
@@ -64,6 +64,9 @@ from mas.settings import Settings
 from mas.supervisor import RunBudget, Supervisor, SupervisorError, model_account_lines
 from mas.tools.registry import Permissions, Registry
 from mas.trace import TraceError, TraceStore
+
+if TYPE_CHECKING:  # pragma: no cover - typing only, keeps the import graph acyclic
+    from mas.runtime.inheritance import FollowUp
 
 STATE_FILENAME = "runs.db"
 SQLITE_TIMEOUT_S = 5.0
@@ -478,6 +481,9 @@ class RunContext:
     # is settings (``cache.max_age_s``) and the bypass is a fact about the run
     # (``RunState.fresh``), so a resumed run keeps the decision it started with.
     cache: SourceCache | None = None
+    # Phase 32: the parent a follow-up stands on. ``None`` on every other run,
+    # and the only thing a follow-up may take from another run besides captures.
+    follow_up: FollowUp | None = None
 
     def agent(self) -> AgentContext:
         """The agent context for this run, sharing one budget and one ledger."""

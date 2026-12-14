@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import hashlib
 import time
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -211,6 +211,15 @@ class ExtractOutcome(BaseModel):
     reused: bool = False
     retried: bool = False
     attempts: int = Field(default=1, ge=1)
+    excluded: int = Field(default=0, ge=0)
+    """Claims this run refused because the caller's exclusion set already had them.
+
+    Phase 32: a follow-up passes its parent's claim ids. A claim id is derived
+    from ``(source_id, text)`` and an inherited capture keeps the parent's id,
+    so re-extracting a parent sentence would reproduce a claim the parent
+    holds. The extractor drops it before recording, and this count is what the
+    run's follow-up report carries.
+    """
 
     @property
     def kept(self) -> int:
@@ -284,18 +293,26 @@ def extraction_key(
     )
 
 
-def extract_claims(
+def extract_claims(  # noqa: PLR0913 - two knobs beyond the extraction itself
     ctx: AgentContext,
     question: str,
     snapshot: SnapshotText,
     *,
     max_claims: int = MAX_CLAIMS,
+    reuse: bool = True,
+    exclude_ids: Collection[str] = (),
 ) -> ExtractOutcome:
     """Ask the model for claims, keep only the ones whose quotes really exist.
 
     With a ledger wired, a usable earlier extraction of the same text, prompt and
     model is reused instead of calling the model. A fresh extraction that finds
     nothing on a long document is retried once with the stricter instruction.
+
+    ``reuse=False`` makes the run read the page itself even when an extraction
+    record exists: a follow-up uses it for every page, because the child's claims
+    must be its own reading, not the parent's. ``exclude_ids`` names claim ids
+    the caller refuses; they never enter this run's ledger, and the count comes
+    back on ``ExtractOutcome.excluded``.
 
     Raises :class:`mas.supervisor.SupervisorError` when the model cannot be
     reached: an extraction that never happened is not an empty extraction.
@@ -308,7 +325,7 @@ def extract_claims(
     store = ExtractionStore(ctx.ledger.ledger_dir) if ctx.ledger is not None else None
 
     rejected_record = False
-    if store is not None and configured_model:
+    if reuse and store is not None and configured_model:
         record = store.lookup(
             sha256=snapshot.sha256, prompt_hash=prompt_hash, model=configured_model
         )
@@ -329,7 +346,7 @@ def extract_claims(
     result = _call(ctx, system, user)
     payload = typed_payload(result, ExtractPayload)
     requested = len(payload.claims)
-    survivors, rejected, rejected_by_reason, over_limit = _materialise(
+    survivors, rejected, rejected_by_reason, over_limit, excluded = _materialise(
         ctx,
         snapshot,
         run_id,
@@ -338,6 +355,7 @@ def extract_claims(
         extracted_by=result.model,
         extracted_at=extracted_at,
         reused=False,
+        exclude_ids=exclude_ids,
     )
     prompt_tokens = result.prompt_tokens
     completion_tokens = result.completion_tokens
@@ -347,7 +365,7 @@ def extract_claims(
     retry_prompt_hash = ""
     attempts = 1
 
-    if not survivors and len(snapshot.text) > COVERAGE_MIN_CHARS:
+    if not survivors and not excluded and len(snapshot.text) > COVERAGE_MIN_CHARS:
         # One retry, on the failure the floor exists for: a long document that
         # produced nothing. The first attempt is recorded before the second is
         # made, so the ledger shows both, not just the one that worked.
@@ -383,7 +401,7 @@ def extract_claims(
         retry_prompt_hash = _prompt_hash(strict_system, strict_user)
         retry_result = _call(ctx, strict_system, strict_user)
         retry_payload = typed_payload(retry_result, ExtractPayload)
-        survivors, rejected, rejected_by_reason, over_limit = _materialise(
+        survivors, rejected, rejected_by_reason, over_limit, retry_excluded = _materialise(
             ctx,
             snapshot,
             run_id,
@@ -392,7 +410,9 @@ def extract_claims(
             extracted_by=retry_result.model,
             extracted_at=extracted_at,
             reused=False,
+            exclude_ids=exclude_ids,
         )
+        excluded += retry_excluded
         accepted_model = retry_result.model
         accepted_requested = len(retry_payload.claims)
         prompt_tokens += retry_result.prompt_tokens
@@ -419,6 +439,7 @@ def extract_claims(
         reused=False,
         retried=retried,
         attempts=attempts,
+        excluded=excluded,
     )
     _record_audit(
         ctx,
@@ -489,13 +510,20 @@ def _materialise(  # noqa: PLR0913 - one argument per field it resolves
     extracted_by: str,
     extracted_at: str,
     reused: bool,
-) -> tuple[list[Claim], list[RejectedClaim], dict[str, int], int]:
-    """Resolve every proposed claim's quote, record the survivors, count the rest."""
+    exclude_ids: Collection[str],
+) -> tuple[list[Claim], list[RejectedClaim], dict[str, int], int, int]:
+    """Resolve every proposed claim's quote, record the survivors, count the rest.
+
+    A claim whose id is in ``exclude_ids`` is counted and dropped before it is
+    recorded, so a refused claim cannot be cited, counted as this run's or read
+    by anything downstream.
+    """
     survivors: list[Claim] = []
     rejected: list[RejectedClaim] = []
     rejected_by_reason: dict[str, int] = {}
     seen: set[str] = set()
     over_limit = 0
+    excluded = 0
     for item in items:
         text = " ".join(str(item.text).split())
         quote = str(item.quote).strip()
@@ -505,11 +533,15 @@ def _materialise(  # noqa: PLR0913 - one argument per field it resolves
             rejected_by_reason[reason] = rejected_by_reason.get(reason, 0) + 1
             rejected.append(RejectedClaim(text=text, quote=quote, reason=reason))
             continue
+        claim_id = derived_claim_id(snapshot.source_id, text)
+        if claim_id in exclude_ids:
+            excluded += 1
+            continue
         if len(survivors) >= max_claims:
             over_limit += 1
             continue
         claim = Claim(
-            claim_id=derived_claim_id(snapshot.source_id, text),
+            claim_id=claim_id,
             run_id=run_id,
             source_id=snapshot.source_id,
             source_sha256=snapshot.sha256,
@@ -522,7 +554,7 @@ def _materialise(  # noqa: PLR0913 - one argument per field it resolves
         )
         survivors.append(_record_claim(ctx, claim, snapshot))
         seen.add(_dedupe_key(text))
-    return survivors, rejected, rejected_by_reason, over_limit
+    return survivors, rejected, rejected_by_reason, over_limit, excluded
 
 
 def _record_claim(ctx: AgentContext, claim: Claim, snapshot: SnapshotText) -> Claim:

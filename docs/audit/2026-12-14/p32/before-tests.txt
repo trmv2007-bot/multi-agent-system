@@ -1,0 +1,102 @@
+# Phase 32 before-tests at fd3eb6e6 (main)
+
+The new suite copied into a worktree of fd3eb6e6 and run from that worktree, so `import mas`
+resolves to the base code (verified: mas.__file__ printed the worktree path).
+
+python -m pytest tests_v2/test_follow_up.py -q
+
+============================= test session starts =============================
+platform win32 -- Python 3.13.15, pytest-9.1.1, pluggy-1.6.0
+rootdir: C:\Users\rishi\.capy\work\p32-before
+configfile: pyproject.toml
+plugins: anyio-4.15.1, langsmith-0.16.0, asyncio-1.4.0, cov-7.1.0, mock-3.17.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 14 items
+
+tests_v2\test_follow_up.py FFFFFFFFFFFFFF                                [100%]
+
+================================== FAILURES ===================================
+____________ test_the_parent_leaves_a_ledger_a_child_can_stand_on _____________
+tests_v2\test_follow_up.py:169: in test_the_parent_leaves_a_ledger_a_child_can_stand_on
+    from mas.runtime.inheritance import resolve_follow_up
+E   ModuleNotFoundError: No module named 'mas.runtime.inheritance'
+_______ test_a_follow_up_reuses_a_parent_capture_instead_of_fetching_it _______
+tests_v2\test_follow_up.py:192: in test_a_follow_up_reuses_a_parent_capture_instead_of_fetching_it
+    parent, parent_id = run_research(
+tests_v2\test_follow_up.py:154: in run_research
+    ctx = research_context(
+E   TypeError: research_context() got an unexpected keyword argument 'follow_up_of'
+_____________ test_a_follow_up_that_needs_new_evidence_fetches_it _____________
+tests_v2\test_follow_up.py:253: in test_a_follow_up_that_needs_new_evidence_fetches_it
+    _, parent_id = run_research(
+tests_v2\test_follow_up.py:154: in run_research
+    ctx = research_context(
+E   TypeError: research_context() got an unexpected keyword argument 'follow_up_of'
+_________________ test_a_child_never_inherits_a_parent_claim __________________
+tests_v2\test_follow_up.py:297: in test_a_child_never_inherits_a_parent_claim
+    parent, parent_id = run_research(
+tests_v2\test_follow_up.py:154: in run_research
+    ctx = research_context(
+E   TypeError: research_context() got an unexpected keyword argument 'follow_up_of'
+___________ test_two_follow_ups_of_the_same_parent_do_not_interfere ___________
+tests_v2\test_follow_up.py:363: in test_two_follow_ups_of_the_same_parent_do_not_interfere
+    parent, parent_id = run_research(
+tests_v2\test_follow_up.py:154: in run_research
+    ctx = research_context(
+E   TypeError: research_context() got an unexpected keyword argument 'follow_up_of'
+________________ test_a_follow_up_of_an_unknown_run_is_refused ________________
+tests_v2\test_follow_up.py:430: in test_a_follow_up_of_an_unknown_run_is_refused
+    from mas.runtime.inheritance import FollowUpError, resolve_follow_up
+E   ModuleNotFoundError: No module named 'mas.runtime.inheritance'
+_________________ test_a_follow_up_of_another_mode_is_refused _________________
+tests_v2\test_follow_up.py:440: in test_a_follow_up_of_another_mode_is_refused
+    from mas.runtime.inheritance import FollowUpError, resolve_follow_up
+E   ModuleNotFoundError: No module named 'mas.runtime.inheritance'
+________________ test_a_follow_up_of_a_running_run_is_refused _________________
+tests_v2\test_follow_up.py:453: in test_a_follow_up_of_a_running_run_is_refused
+    from mas.runtime.inheritance import FollowUpError, resolve_follow_up
+E   ModuleNotFoundError: No module named 'mas.runtime.inheritance'
+__________________ test_a_follow_up_cannot_bypass_the_cache ___________________
+tests_v2\test_follow_up.py:475: in test_a_follow_up_cannot_bypass_the_cache
+    manager.submit("child", follow_up_of="run_parent", fresh=True)
+E   TypeError: RunManager.submit() got an unexpected keyword argument 'follow_up_of'
+___________________ test_the_api_refuses_an_unknown_parent ____________________
+tests_v2\test_follow_up.py:488: in test_the_api_refuses_an_unknown_parent
+    manager.submit("child", follow_up_of="run_missing")
+E   TypeError: RunManager.submit() got an unexpected keyword argument 'follow_up_of'
+_________ test_the_api_records_the_parent_and_the_child_stands_alone __________
+tests_v2\test_follow_up.py:548: in test_the_api_records_the_parent_and_the_child_stands_alone
+    _, parent_id = run_research(
+tests_v2\test_follow_up.py:154: in run_research
+    ctx = research_context(
+E   TypeError: research_context() got an unexpected keyword argument 'follow_up_of'
+___________ test_question_terms_keep_a_year_and_drop_question_words ___________
+tests_v2\test_follow_up.py:584: in test_question_terms_keep_a_year_and_drop_question_words
+    from mas.runtime.inheritance import question_terms
+E   ModuleNotFoundError: No module named 'mas.runtime.inheritance'
+_________ test_a_term_matches_its_inflection_but_not_a_different_year _________
+tests_v2\test_follow_up.py:595: in test_a_term_matches_its_inflection_but_not_a_different_year
+    from mas.runtime.inheritance import contains_terms, question_terms
+E   ModuleNotFoundError: No module named 'mas.runtime.inheritance'
+______________________ test_a_normal_run_reads_no_parent ______________________
+tests_v2\test_follow_up.py:604: in test_a_normal_run_reads_no_parent
+    state, run_id = run_research(
+tests_v2\test_follow_up.py:154: in run_research
+    ctx = research_context(
+E   TypeError: research_context() got an unexpected keyword argument 'follow_up_of'
+=========================== short test summary info ===========================
+FAILED tests_v2/test_follow_up.py::test_the_parent_leaves_a_ledger_a_child_can_stand_on
+FAILED tests_v2/test_follow_up.py::test_a_follow_up_reuses_a_parent_capture_instead_of_fetching_it
+FAILED tests_v2/test_follow_up.py::test_a_follow_up_that_needs_new_evidence_fetches_it
+FAILED tests_v2/test_follow_up.py::test_a_child_never_inherits_a_parent_claim
+FAILED tests_v2/test_follow_up.py::test_two_follow_ups_of_the_same_parent_do_not_interfere
+FAILED tests_v2/test_follow_up.py::test_a_follow_up_of_an_unknown_run_is_refused
+FAILED tests_v2/test_follow_up.py::test_a_follow_up_of_another_mode_is_refused
+FAILED tests_v2/test_follow_up.py::test_a_follow_up_of_a_running_run_is_refused
+FAILED tests_v2/test_follow_up.py::test_a_follow_up_cannot_bypass_the_cache
+FAILED tests_v2/test_follow_up.py::test_the_api_refuses_an_unknown_parent - T...
+FAILED tests_v2/test_follow_up.py::test_the_api_records_the_parent_and_the_child_stands_alone
+FAILED tests_v2/test_follow_up.py::test_question_terms_keep_a_year_and_drop_question_words
+FAILED tests_v2/test_follow_up.py::test_a_term_matches_its_inflection_but_not_a_different_year
+FAILED tests_v2/test_follow_up.py::test_a_normal_run_reads_no_parent - TypeEr...
+============================= 14 failed in 6.47s ==============================

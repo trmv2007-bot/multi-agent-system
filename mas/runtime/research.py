@@ -75,10 +75,18 @@ from mas.runtime.contested import (
     read_shape,
 )
 from mas.runtime.degraded import refresh_degraded
-from mas.runtime.engine import Graph, Node, NodeResult, RunContext, RunStore
+from mas.runtime.engine import Graph, Node, NodeResult, RunContext, RunStateError, RunStore
 from mas.runtime.fidelity import (
     enforce_fidelity,
     make_fidelity_repairer,
+)
+from mas.runtime.inheritance import (
+    FollowUp,
+    FollowUpError,
+    claim_exclusions,
+    inherit,
+    inherited_urls,
+    resolve_follow_up,
 )
 from mas.runtime.period_repair import make_period_repairer, repair_periods
 from mas.runtime.periods import SourceFraming, source_framing
@@ -104,7 +112,7 @@ from mas.runtime.searching import (
     record_search_retry,
     record_search_shaped_retry,
 )
-from mas.runtime.state import RunState, SourceRef
+from mas.runtime.state import FollowUpReport, RunState, SourceRef
 from mas.settings import Settings
 from mas.supervisor import RunBudget, Supervisor, SupervisorError
 from mas.tools import DefaultPermissions, Registry, ToolError, default_registry
@@ -166,6 +174,14 @@ _PLAN_USER: Final = """\
 Question: {question}
 
 Return the JSON object with its "queries" list."""
+
+_PLAN_FOLLOW_UP_USER: Final = """\
+Previous question (already answered; context for what the follow-up means, not evidence): {previous}
+
+Follow-up question: {question}
+
+Return queries that search for what the follow-up asks about, read together with
+the previous question. Do not search for the previous question again."""
 
 
 _AMBIGUITY_SYSTEM: Final = """\
@@ -340,8 +356,17 @@ class PlanPayload(BaseModel):
     queries: list[str] = []
 
 
-def plan_prompt(question: str) -> tuple[str, str]:
-    return _PLAN_SYSTEM, _PLAN_USER.format(question=question.strip() or "(no question)")
+def plan_prompt(question: str, *, previous: str = "") -> tuple[str, str]:
+    """The planning messages, with the parent question when this is a follow-up.
+
+    A follow-up such as "what about 2025?" has no entities of its own. The
+    parent's question supplies what the follow-up is about; it is context for
+    the query, never evidence and never a claim.
+    """
+    asked = question.strip() or "(no question)"
+    if previous.strip():
+        return _PLAN_SYSTEM, _PLAN_FOLLOW_UP_USER.format(previous=previous.strip(), question=asked)
+    return _PLAN_SYSTEM, _PLAN_USER.format(question=asked)
 
 
 def normalise_queries(raw: list[object], question: str) -> list[str]:
@@ -374,7 +399,8 @@ class PlanNode:
     name = "plan"
 
     async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
-        system, user = plan_prompt(state.question)
+        previous = ctx.follow_up.question if ctx.follow_up is not None else ""
+        system, user = plan_prompt(state.question, previous=previous)
         messages: Messages = [
             {"role": "system", "content": system},
             {"role": "user", "content": user},
@@ -395,7 +421,11 @@ class PlanNode:
         else:
             payload = result.parsed if isinstance(result.parsed, PlanPayload) else None
             planned = list(payload.queries) if payload is not None else []
-        queries, path = plan_queries(state.question, planned)
+        # The shaper's fallback reads the question's own words. For a follow-up
+        # that is "what about 2025?", so the parent's question joins the fallback
+        # too; the planned queries, when they exist and fit, are unchanged.
+        base = state.question if not previous else f"{previous} {state.question}"
+        queries, path = plan_queries(base, planned)
         shape = read_shape(state.question)
         contrary = contrary_query(state.question, queries, shape)
         queries = contrary.apply(queries)
@@ -465,6 +495,31 @@ def _plan_note(path: str, queries: list[str], *, failure: str) -> str:
     return f"plan: the planner returned {count} quer{'y' if count == 1 else 'ies'}: {listed}"
 
 
+def _gather_label(
+    fetched: int,
+    candidates: int,
+    reused: int,
+    refused: int,
+    follow_up: FollowUpReport | None,
+) -> str:
+    """The one progress label the gather node shows."""
+    label = f"{fetched}/{candidates} sources"
+    if reused:
+        label += f" ({reused} reused)"
+    if follow_up is not None and follow_up.reused:
+        label += f" ({follow_up.reused} inherited)"
+    if refused:
+        label += " (reservation)"
+    return label
+
+
+def _url_key(url: str) -> str:
+    """A URL's identity for "this run already holds that page"."""
+    from mas.ledger.cache import normalise_url
+
+    return normalise_url(url) or url
+
+
 def _spread(per_query: list[list[str]], budget: int) -> list[str]:
     """Round-robin over the planned queries, at most ``budget`` URLs.
 
@@ -497,19 +552,57 @@ class GatherNode:
     name = "gather"
 
     async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
-        if state.fresh and ctx.cache is not None:
-            max_age_s = ctx.settings.cache.max_age_s
-            ctx.emit("cache.bypassed", {"reason": "fresh", "max_age_s": max_age_s})
-            state.note(
-                "gather: cache bypassed for this run (--fresh); every page is fetched "
-                f"from the network even if this ledger captured it within {max_age_s:.0f}s"
-            )
+        follow_up = self._inherit(state, ctx)
+        self._note_fresh(state, ctx)
         queries = state.queries or normalise_queries([], state.question)
         urls = self._search(state, ctx, queries)
+        candidates = self._new_urls(state, urls)
+        if not candidates:
+            self._report_inheritance(state, ctx, follow_up, fetched=0)
+            return NodeResult(state, label="no new sources" if urls else "no sources")
+        candidates = candidates[: ctx.max_sources]
+        fetched, reused, refused = self._fetch(state, ctx, candidates)
+        ctx.sync_counters(state)
+        self._report_inheritance(state, ctx, follow_up, fetched=fetched)
+        return NodeResult(
+            state, label=_gather_label(fetched, len(candidates), reused, refused, follow_up)
+        )
+
+    @staticmethod
+    def _note_fresh(state: RunState, ctx: RunContext) -> None:
+        """Announce the run-level cache bypass, when there is one."""
+        if not (state.fresh and ctx.cache is not None):
+            return
+        max_age_s = ctx.settings.cache.max_age_s
+        ctx.emit("cache.bypassed", {"reason": "fresh", "max_age_s": max_age_s})
+        state.note(
+            "gather: cache bypassed for this run (--fresh); every page is fetched "
+            f"from the network even if this ledger captured it within {max_age_s:.0f}s"
+        )
+
+    @staticmethod
+    def _new_urls(state: RunState, urls: list[str]) -> list[str]:
+        """The search results this run does not already hold, with a note when any."""
+        held = inherited_urls(state)
+        candidates = [url for url in urls if _url_key(url) not in held]
+        if len(candidates) < len(urls):
+            state.note(
+                f"gather: {len(urls) - len(candidates)} search result(s) are already a "
+                "capture this run holds, so they are not fetched again"
+            )
         if not urls:
             state.note("gather: the search returned no usable URLs")
-            return NodeResult(state, label="no sources")
-        candidates = urls[: ctx.max_sources]
+        elif not candidates:
+            state.note(
+                "gather: every URL the search returned is already held by this run; "
+                "nothing new was fetched"
+            )
+        return candidates
+
+    def _fetch(
+        self, state: RunState, ctx: RunContext, candidates: list[str]
+    ) -> tuple[int, int, int]:
+        """Fetch the candidates until the reservation refuses, and count what happened."""
         fetched = 0
         reused = 0
         refused = 0
@@ -529,13 +622,66 @@ class GatherNode:
             if source is not None:
                 fetched += 1
                 reused += 1 if source.reused else 0
-        ctx.sync_counters(state)
-        label = f"{fetched}/{len(candidates)} sources"
-        if reused:
-            label += f" ({reused} reused)"
-        if refused:
-            label += " (reservation)"
-        return NodeResult(state, label=label)
+        return fetched, reused, refused
+
+    def _inherit(self, state: RunState, ctx: RunContext) -> FollowUpReport | None:
+        """Seed this run with the parent's captures that still answer, or say why not."""
+        if state.follow_up_of and ctx.follow_up is None:
+            raise FollowUpError(
+                f"run {state.run_id} follows up on {state.follow_up_of}, but that run "
+                "could not be read; the follow-up cannot stand on evidence it cannot name"
+            )
+        if ctx.follow_up is None:
+            return None
+        if state.fresh:
+            raise FollowUpError(
+                "a follow-up cannot bypass the cache: it reuses its parent's captures "
+                "only while the cache policy allows it, and --fresh forbids that"
+            )
+        report = inherit(state, ctx, ctx.follow_up)
+        state.follow_up = report
+        return report
+
+    def _report_inheritance(
+        self,
+        state: RunState,
+        ctx: RunContext,
+        report: FollowUpReport | None,
+        *,
+        fetched: int,
+    ) -> None:
+        """Record what was inherited, once the node's own fetches are known."""
+        if report is None:
+            return
+        report.fetched = fetched
+        ctx.emit(
+            "follow_up.inherited",
+            {
+                "parent_run_id": report.parent_run_id,
+                "considered": report.considered,
+                "matched": report.matched,
+                "reused": report.reused,
+                "fetched": fetched,
+                "overflow": report.overflow,
+                "skips": dict(report.skips),
+            },
+        )
+        text = (
+            f"follow-up: inherited {report.reused} of {report.considered} captured "
+            f"source(s) from {report.parent_run_id} - each one's text contains the "
+            "question's terms and its capture is inside the cache policy"
+        )
+        if report.skips:
+            reasons = ", ".join(
+                f"{count} {reason}" for reason, count in sorted(report.skips.items())
+            )
+            text += f"; not reused: {reasons}"
+        if report.overflow:
+            text += (
+                f"; {report.overflow} matching page(s) over the inheritance cap of "
+                f"{ctx.max_sources}"
+            )
+        state.note(text)
 
     def _search(self, state: RunState, ctx: RunContext, queries: list[str]) -> list[str]:
         per_query: list[list[str]] = []
@@ -692,7 +838,7 @@ class ExtractNode:
 
     name = "extract"
 
-    async def run(self, state: RunState, ctx: RunContext) -> NodeResult:  # noqa: C901
+    async def run(self, state: RunState, ctx: RunContext) -> NodeResult:  # noqa: C901, PLR0915
         hold_write_reserve(ctx, state)
         sources = [source for source in state.sources if source.ok]
         if not sources:
@@ -700,6 +846,8 @@ class ExtractNode:
             return NodeResult(state, label="no sources")
         resumed = analysed_in_trace(ctx.trace, ctx.run_id)
         already = 0
+        parent_claims = claim_exclusions(ctx)
+        follow_up = ctx.follow_up
         for source in sources:
             if source.analysis == "analysed":
                 continue
@@ -738,6 +886,8 @@ class ExtractNode:
                     state.question,
                     _snapshot(source, text),
                     max_claims=ctx.max_claims_per_source,
+                    reuse=follow_up is None,
+                    exclude_ids=parent_claims,
                 )
             except (SupervisorError, OSError, SnapshotError, LedgerError) as exc:
                 failed += 1
@@ -769,6 +919,8 @@ class ExtractNode:
                 reused=outcome.reused,
                 retried=outcome.retried,
             )
+            if outcome.excluded:
+                self._note_exclusions(state, ctx, source, outcome.excluded)
         reattached = _reattach_derivative_claims(state, ctx)
         if reattached:
             state.note(
@@ -789,6 +941,31 @@ class ExtractNode:
                 f"{state.counters.claims_reused} reused"
             )
         return NodeResult(state, label=label)
+
+    @staticmethod
+    def _note_exclusions(state: RunState, ctx: RunContext, source: SourceRef, count: int) -> None:
+        """A claim the child extracted but refused because the parent holds it.
+
+        The id is a function of the capture and the sentence, and an inherited
+        capture is the parent's, so this is the structural half of "never
+        inherit a claim": the refused claim never enters this run's ledger and
+        can never be cited.
+        """
+        if state.follow_up is not None:
+            state.follow_up.claims_dropped += count
+        ctx.emit(
+            "follow_up.claims_dropped",
+            {
+                "parent_run_id": ctx.follow_up.run_id if ctx.follow_up is not None else "",
+                "source_id": source.source_id,
+                "count": count,
+            },
+        )
+        state.note(
+            f"extract: {count} claim(s) from {source.url} were not taken because the "
+            "parent run already holds that exact claim; the child only cites claims "
+            "it made itself"
+        )
 
 
 class ValidateNode:
@@ -950,7 +1127,18 @@ class WriteNode:
         sources = [_writer_source(item, frames) for item in state.sources if item.ok]
         headings = {source_id: frame.periods for source_id, frame in frames.items()}
         empty_reason = state.search.empty_reason() if not sources else ""
-        if not supported and sources and state.counters.claims_extracted == 0:
+        if (
+            not supported
+            and not state.claims
+            and state.follow_up is not None
+            and state.follow_up.claims_dropped
+        ):
+            empty_reason = (
+                "the pages yielded only claims the parent run already holds; this "
+                "run does not carry a previous answer's claims, so it has no answer "
+                "of its own"
+            )
+        elif not supported and sources and state.counters.claims_extracted == 0:
             empty_reason = (
                 f"the extractor produced no claim from the {len(sources)} captured "
                 "source(s), so there was no evidence to support an answer; the run did "
@@ -1091,6 +1279,14 @@ class FinishNode:
                 f"analysis: partial - {state.analysis_line()}; a captured page with "
                 "no claim in the ledger is said out loud rather than dropped"
             )
+        if state.follow_up is not None:
+            state.follow_up.claims_validated = sum(state.counters.verdicts.values())
+            # What this run captured itself is the final partition: gather's
+            # fetches plus the wider search's, every page not inherited.
+            state.follow_up.fetched = sum(
+                1 for source in state.sources if source.ok and not source.inherited_from
+            )
+            state.note(f"follow-up: {state.follow_up.line()}")
         state.conflicted = bool(state.conflicts)
         state.outcome = "succeeded (conflicted)" if state.conflicted else ""
         if state.degraded:
@@ -1140,8 +1336,14 @@ def research_context(  # noqa: PLR0913 - the wiring is deliberately explicit
     max_claims_per_source: int = MAX_CLAIMS_PER_SOURCE,
     concurrency: int = 2,
     breadth: bool | None = None,
+    follow_up_of: str | None = None,
 ) -> RunContext:
-    """The live context for one research run: real gateway, real tools, real stores."""
+    """The live context for one research run: real gateway, real tools, real stores.
+
+    ``follow_up_of`` is the parent run a follow-up stands on. When it is not
+    passed, the run's own state is read: a resumed follow-up must keep the
+    evidence decision it started with, exactly like its ``fresh`` flag.
+    """
     snapshots = SnapshotStore(settings.ledger_dir, trace=trace, run_id=run_id)
     # The store writes the reuse index on every put, so it already holds the one
     # object this run should read and reuse from.
@@ -1164,6 +1366,12 @@ def research_context(  # noqa: PLR0913 - the wiring is deliberately explicit
         # extracted claim: the existing extract/validate path, with no extra
         # call of the pass's own.
         needed += 2 * (1 + max_claims_per_source)
+    follow_up = _follow_up_for(store, run_id, follow_up_of)
+    if follow_up is not None:
+        # An inherited capture costs an extraction and at least one validation
+        # like any other; the cap is what a run may fetch itself, not a ceiling
+        # on evidence it already holds.
+        needed += max_sources * max_claims_per_source
     budget.max_attempts_per_run = max(budget.max_attempts_per_run, needed)
     budget.stop_check = lambda: store.cancel_requested(run_id)
     if supervisor is None:
@@ -1195,7 +1403,23 @@ def research_context(  # noqa: PLR0913 - the wiring is deliberately explicit
         breadth_max_seconds=settings.breadth.max_seconds,
         breadth_min_remaining_s=settings.breadth.min_remaining_s,
         cache=cache,
+        follow_up=follow_up,
     )
+
+
+def _follow_up_for(store: RunStore, run_id: str, follow_up_of: str | None) -> FollowUp | None:
+    """The parent this run follows up on, from the argument or from its own state."""
+    parent_id = (follow_up_of or "").strip()
+    if not parent_id:
+        try:
+            state = store.load_state(run_id)
+        except RunStateError:
+            # The state row is written by Graph.run; a fresh run has none yet.
+            return None
+        parent_id = state.follow_up_of.strip()
+        if not parent_id:
+            return None
+    return resolve_follow_up(store.load_state, parent_id)
 
 
 def _provider_health(settings: Settings) -> ProviderHealthStore | None:
@@ -1226,13 +1450,14 @@ def research_graph(
     return Graph(research_nodes(breadth=ctx.breadth_enabled), ctx)
 
 
-async def run_research(
+async def run_research(  # noqa: PLR0913 - two facts beyond question and stores
     question: str,
     *,
     settings: Settings,
     trace: TraceStore,
     store: RunStore,
     fresh: bool = False,
+    follow_up_of: str | None = None,
     **options: Any,
 ) -> RunState:
     """Start a trace run and execute the research graph to completion.
@@ -1243,8 +1468,21 @@ async def run_research(
     """
     run_id = trace.start_run("research", digest(question))
     state = RunState.new(question, mode="research", run_id=run_id)
+    state.follow_up_of = (follow_up_of or "").strip()
+    if fresh and state.follow_up_of:
+        raise FollowUpError(
+            "a follow-up cannot bypass the cache: it reuses its parent's captures "
+            "only while the cache policy allows it, and fresh forbids that"
+        )
     state.fresh = fresh
-    graph = research_graph(settings, trace=trace, store=store, run_id=run_id, **options)
+    graph = research_graph(
+        settings,
+        trace=trace,
+        store=store,
+        run_id=run_id,
+        follow_up_of=state.follow_up_of or None,
+        **options,
+    )
     return await graph.run(state)
 
 
@@ -1284,6 +1522,8 @@ def _reattach_derivative_claims(state: RunState, ctx: RunContext) -> int:
         if better is None:
             continue
         new_id = derived_claim_id(better.source_id, claim.text)
+        if new_id in claim_exclusions(ctx):
+            continue
         if ctx.ledger.record(new_id) is not None:
             continue
         replacement = claim.model_copy(

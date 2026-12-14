@@ -38,6 +38,7 @@ from mas.runtime.computer import (
 )
 from mas.runtime.doctor import DOCTOR_TIMEOUT_S, run_doctor
 from mas.runtime.engine import (
+    Graph,
     ReplayReport,
     RunFailed,
     RunNotResumableError,
@@ -45,6 +46,7 @@ from mas.runtime.engine import (
     RunStore,
     request_cancel,
 )
+from mas.runtime.inheritance import FollowUp, FollowUpError, resolve_follow_up
 from mas.runtime.research import DEFAULT_MAX_SOURCES, research_graph
 from mas.runtime.state import RunState
 from mas.settings import Settings, load_settings
@@ -125,6 +127,15 @@ def _parser() -> argparse.ArgumentParser:
         help=(
             "bypass the source cache for this run: fetch every page from the network "
             "even if the ledger captured it inside the freshness window"
+        ),
+    )
+    run_parser.add_argument(
+        "--follow-up",
+        default=None,
+        metavar="RUN_ID",
+        help=(
+            "ask this question against an earlier research run's captured evidence: "
+            "its captures that still answer are reused, its claims are never inherited"
         ),
     )
     run_parser.add_argument(
@@ -267,8 +278,26 @@ def _parser() -> argparse.ArgumentParser:
 # ---------------------------------------------------------------------------
 
 
-def _run(settings: Settings, args: argparse.Namespace) -> int:
+def _follow_up_refusal(args: argparse.Namespace) -> str:
+    """The sentence a follow-up that cannot start gets, or ``""`` when it can."""
+    if not args.follow_up:
+        return ""
+    if args.mode != "research":
+        return "a follow-up needs a research run: --follow-up is not used by build or computer"
+    if args.fresh:
+        return (
+            "a follow-up cannot bypass the cache: --follow-up reuses its parent's "
+            "captures only while the cache policy allows it, so --fresh cannot be used"
+        )
+    return ""
+
+
+def _run(settings: Settings, args: argparse.Namespace) -> int:  # noqa: C901, PLR0911 - one branch per mode
     settings = _with_deadline(settings, args.deadline_s)
+    refusal = _follow_up_refusal(args)
+    if refusal:
+        print(refusal)
+        return 2
     if args.mode == COMPUTER_MODE:
         return _run_computer(
             settings,
@@ -287,19 +316,34 @@ def _run(settings: Settings, args: argparse.Namespace) -> int:
     trace = TraceStore(settings.trace_dir)
     store = RunStore(settings.state_dir)
     run_id = ""
+    parent: FollowUp | None = None
     try:
+        try:
+            if args.follow_up:
+                parent = resolve_follow_up(store.load_state, args.follow_up)
+        except FollowUpError as exc:
+            print(f"cannot follow up: {exc}")
+            return 2
         run_id = trace.start_run("research", digest(args.question))
         state = RunState.new(args.question, mode="research", run_id=run_id)
         state.fresh = bool(getattr(args, "fresh", False))
-        graph = research_graph(
-            settings,
-            trace=trace,
-            store=store,
-            run_id=run_id,
-            max_sources=max(1, args.max_sources),
-        )
+        state.follow_up_of = parent.run_id if parent is not None else ""
+        try:
+            graph = research_graph(
+                settings,
+                trace=trace,
+                store=store,
+                run_id=run_id,
+                max_sources=max(1, args.max_sources),
+                follow_up_of=state.follow_up_of or None,
+            )
+        except FollowUpError as exc:
+            print(f"cannot follow up: {exc}")
+            return 2
         print(f"run      {run_id}")
         print(f"question {args.question}")
+        if parent is not None:
+            print(f"follow   {parent.run_id}: {parent.question}")
         print(f"gateway  {settings.gateway.base_url} ({settings.gateway.model})")
         if state.fresh:
             print("cache    bypassed (--fresh): every page is fetched")
@@ -537,7 +581,37 @@ def _latest_build(settings: Settings, store: RunStore) -> str | None:
     return None
 
 
-def _resume(settings: Settings, run_id: str, *, max_sources: int) -> int:
+def _resume_graph(  # noqa: PLR0913 - the graph needs all four stores plus the run
+    settings: Settings,
+    trace: TraceStore,
+    store: RunStore,
+    run_id: str,
+    state: RunState,
+    *,
+    max_sources: int,
+) -> Graph | None:
+    """The graph a resume continues, or ``None`` when the run cannot be resumed.
+
+    A resumed follow-up re-resolves its parent from the state it carries; a
+    parent the ledger no longer holds refuses the resume with the same sentence
+    the original run would have gotten.
+    """
+    try:
+        if state.mode == BUILD_MODE:
+            return build_graph(settings, trace=trace, store=store, run_id=run_id)
+        return research_graph(
+            settings,
+            trace=trace,
+            store=store,
+            run_id=run_id,
+            max_sources=max(1, max_sources),
+        )
+    except FollowUpError as exc:
+        print(f"cannot resume {run_id}: {exc}")
+        return None
+
+
+def _resume(settings: Settings, run_id: str, *, max_sources: int) -> int:  # noqa: C901, PLR0912
     trace = TraceStore(settings.trace_dir)
     store = RunStore(settings.state_dir)
     try:
@@ -552,18 +626,12 @@ def _resume(settings: Settings, run_id: str, *, max_sources: int) -> int:
                 "start a new computer run instead."
             )
             return 1
-        graph = (
-            build_graph(settings, trace=trace, store=store, run_id=run_id)
-            if state.mode == BUILD_MODE
-            else research_graph(
-                settings,
-                trace=trace,
-                store=store,
-                run_id=run_id,
-                max_sources=max(1, max_sources),
-            )
-        )
+        graph = _resume_graph(settings, trace, store, run_id, state, max_sources=max_sources)
+        if graph is None:
+            return 1
         print(f"run      {run_id} (resume, mode {state.mode})")
+        if state.follow_up_of:
+            print(f"follow   {state.follow_up_of} (read from the run's own state)")
         print(f"gateway  {settings.gateway.base_url} ({settings.gateway.model})")
         if state.fresh:
             print("cache    bypassed (--fresh): every page is fetched")
@@ -720,6 +788,15 @@ def _print_report(settings: Settings, run_id: str, trace: TraceStore, store: Run
             print(f"- {note}")
 
 
+def _follow_up_row(state: RunState) -> str:
+    """What the follow-up inherited, in the one line the report carries."""
+    if state.follow_up is not None:
+        return state.follow_up.line()
+    if state.follow_up_of:
+        return f"follow-up of {state.follow_up_of} (the parent could not be read)"
+    return ""
+
+
 def _plan_row(state: RunState) -> str:
     """The queries and the path that produced them (phase 19), or ``""``."""
     if not state.plan_path:
@@ -813,7 +890,7 @@ def status_line(state: RunState) -> str:
     return text
 
 
-def _report_rows(  # noqa: C901 - one branch per row
+def _report_rows(  # noqa: C901, PLR0912 - one branch per row
     state: RunState,
     verdicts: dict[str, int],
 ) -> list[tuple[str, str]]:
@@ -854,6 +931,9 @@ def _report_rows(  # noqa: C901 - one branch per row
             + _qualitative_row(state),
         ),
     ]
+    follow_up_line = _follow_up_row(state)
+    if follow_up_line:
+        rows.append(("follow-up", follow_up_line))
     plan_line = _plan_row(state)
     if plan_line:
         rows.append(("plan", plan_line))

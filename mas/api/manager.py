@@ -82,6 +82,7 @@ from mas.runtime.build import (
 from mas.runtime.computer import COMPUTER_MODE, computer_graph
 from mas.runtime.engine import Graph, RunFailed, RunStore
 from mas.runtime.engine import RunNotFoundError as StateNotFoundError
+from mas.runtime.inheritance import FollowUpError, resolve_follow_up
 from mas.runtime.research import DEFAULT_MAX_SOURCES, research_graph
 from mas.runtime.state import TERMINAL_STATUSES, RunState, SourceRef, now_ts
 from mas.settings import Settings
@@ -182,6 +183,17 @@ class RunSummary(BaseModel):
     ``unresolved``; empty when the run detected no disagreement."""
     outcome: str = ""
     """``succeeded (conflicted)`` when a run's answer had to present a disagreement."""
+    follow_up_of: str = ""
+    """The run this one follows up on, empty on every other run (phase 32)."""
+    follow_up: dict[str, Any] = Field(default_factory=dict)
+    """What the follow-up inherited and refused, with its one-line summary."""
+
+
+def _follow_up_summary(state: RunState) -> dict[str, Any]:
+    report = state.follow_up
+    if report is None:
+        return {}
+    return {**report.model_dump(mode="json"), "line": report.line()}
 
 
 @dataclass(frozen=True)
@@ -512,6 +524,7 @@ class RunManager:
         allow_computer: bool = False,
         max_actions: int = 12,
         fresh: bool = False,
+        follow_up_of: str = "",
     ) -> Submission:
         """Create the run now, queue it, and answer without waiting for it.
 
@@ -526,6 +539,7 @@ class RunManager:
         show what the person asked for.
         """
         text = (brief if mode == BUILD_MODE and brief else question).strip()
+        parent_id = self._follow_up_parent(follow_up_of, mode=mode, fresh=fresh)
         if mode == COMPUTER_MODE and not allow_computer:
             raise ApiError(
                 "computer use is off: a computer run needs allow_computer=true",
@@ -549,6 +563,7 @@ class RunManager:
             # see it: a queued run that is resumed or restarted still refuses the
             # cache, because the state says so and no argument can be lost.
             state.fresh = bool(fresh) and mode == "research"
+            state.follow_up_of = parent_id
             if mode == BUILD_MODE:
                 state.build_check_command = check_command or None
             if mode == COMPUTER_MODE:
@@ -573,6 +588,36 @@ class RunManager:
             )
         )
         return Submission(run_id=run_id, status="queued")
+
+    def _follow_up_parent(self, parent_id: str, *, mode: str, fresh: bool) -> str:
+        """The validated parent a follow-up stands on, or ``""`` for a normal run.
+
+        The refusals are one sentence each and end at the API as a 422 with a
+        stable kind: a missing parent, a parent of another mode, a parent still
+        writing, or a follow-up that also asked to bypass the cache.
+        """
+        parent = (parent_id or "").strip()
+        if not parent:
+            return ""
+        if mode != "research":
+            raise ApiError(
+                "follow_up_of applies to a research run: it is the run whose captured "
+                "evidence the new question stands on",
+                kind="invalid_request",
+                status_code=422,
+            )
+        if fresh:
+            raise ApiError(
+                "a follow-up cannot bypass the cache: follow_up_of reuses its parent's "
+                "captures only while the cache policy allows it, so fresh cannot be set",
+                kind="invalid_request",
+                status_code=422,
+            )
+        try:
+            resolve_follow_up(self.store.load_state, parent)
+        except FollowUpError as exc:
+            raise ApiError(str(exc), kind="invalid_request", status_code=422) from exc
+        return parent
 
     def _abandon_submit(self, trace: TraceStore, run_id: str) -> None:
         """Close a trace whose run never got a state row, with a terminal event."""
@@ -821,6 +866,8 @@ class RunManager:
             completeness=_completeness_summary(state),
             conclusion=state.conclusion,
             outcome=state.outcome or state.status,
+            follow_up_of=state.follow_up_of,
+            follow_up=_follow_up_summary(state),
         )
 
     def list_runs(self, limit: int = 50) -> list[RunSummary]:

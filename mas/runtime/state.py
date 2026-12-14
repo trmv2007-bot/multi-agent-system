@@ -124,6 +124,15 @@ class SourceRef(BaseModel):
     claims the run actually has, so it is a statement about the evidence, not
     about which node fetched the page.
     """
+    inherited_from: str = ""
+    """The parent run whose capture this is, on a follow-up (phase 32).
+
+    Empty on every capture this run made itself. A non-empty value means the
+    page was not fetched at all: the follow-up inherited the parent's capture,
+    keeps its ``source_id`` and ``sha256``, and says whose run it came from so
+    a reader can tell inherited evidence from new evidence without trusting
+    prose.
+    """
 
     @property
     def ok(self) -> bool:
@@ -288,6 +297,61 @@ class BreadthReport(BaseModel):
         pages = f"{self.fetched} {'page' if self.fetched == 1 else 'pages'}"
         claims = f"{self.new_claims} new {'claim' if self.new_claims == 1 else 'claims'}"
         return f"widened the search: {pages}, {claims}"
+
+
+class FollowUpReport(BaseModel):
+    """What a follow-up took from its parent, and what it refused to take.
+
+    Phase 32: a follow-up reuses the parent's *captures*, never its claims. The
+    report is the sentence a reader can check: how many of the parent's
+    captures were considered and reused, how many pages the child fetched
+    itself, and how many claims it validated on its own evidence.
+
+    ``matched`` counts the parent captures whose text contains the new
+    question's significant terms; ``reused`` is the subset that also passed the
+    cache policy (inside the window, object verified, not a challenge page).
+    ``skipped`` keeps the count per reason, so a page that was not reused says
+    why instead of vanishing. ``claims_dropped`` counts claims the child
+    extracted but refused because the parent already held that exact claim -
+    the structural guarantee that an answer never carries the previous turn's
+    claims.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    parent_run_id: str
+    parent_question: str = ""
+    parent_claims: int = Field(default=0, ge=0)
+    considered: int = Field(default=0, ge=0)
+    matched: int = Field(default=0, ge=0)
+    reused: int = Field(default=0, ge=0)
+    fetched: int = Field(default=0, ge=0)
+    overflow: int = Field(default=0, ge=0)
+    skips: dict[str, int] = Field(default_factory=dict)
+    claims_dropped: int = Field(default=0, ge=0)
+    claims_validated: int = Field(default=0, ge=0)
+
+    def line(self) -> str:
+        """The one line the CLI, the API and the finish note carry."""
+        if self.considered:
+            inherited = (
+                f"{self.reused} of {self.considered} parent source"
+                f"{'' if self.considered == 1 else 's'} reused"
+            )
+        else:
+            inherited = "the parent run captured no source"
+        line = (
+            f"follow-up of {self.parent_run_id}: {inherited}, "
+            f"{self.fetched} fetched, {self.claims_validated} claim"
+            f"{'' if self.claims_validated == 1 else 's'} validated"
+        )
+        if self.claims_dropped:
+            line += (
+                f", {self.claims_dropped} claim"
+                f"{'' if self.claims_dropped == 1 else 's'} the parent held "
+                "not carried over"
+            )
+        return line
 
 
 class Counters(BaseModel):
@@ -656,6 +720,16 @@ class RunState(BaseModel):
     run_id: str = Field(min_length=1)
     mode: str = "research"
     question: str = ""
+    follow_up_of: str = ""
+    """The run this one follows up on, empty on every other run (phase 32).
+
+    It is on the state, not on the request, for the same reason ``fresh`` is:
+    a resume must keep the decision the run started with, and the state is the
+    only record that survives a restart. A follow-up validates its own claims
+    and cites only those; the id says where its candidate captures came from.
+    """
+    follow_up: FollowUpReport | None = None
+    """What the follow-up inherited and refused to inherit (phase 32)."""
     phase: str = "created"
     status: RunStatus = "running"
     sources: list[SourceRef] = Field(default_factory=list)
@@ -871,6 +945,7 @@ __all__ = [
     "BuildSection",
     "Counters",
     "DegradedCause",
+    "FollowUpReport",
     "RunState",
     "RunStatus",
     "SearchProviderCount",

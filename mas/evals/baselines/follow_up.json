@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "suite": "follow_up",
+  "generated_at": "2026-12-14T15:03:37.872061Z",
+  "cases": {
+    "follow_up.reuses_parent_captures": {
+      "status": "pass",
+      "checks": {
+        "child_status": "pass",
+        "one_source_reused": "pass",
+        "nothing_fetched": "pass",
+        "no_request_made": "pass",
+        "inherited_is_the_parent_capture": "pass",
+        "inherited_event_emitted": "pass",
+        "reuse_event_names_the_parent": "pass",
+        "child_validated_one_claim": "pass",
+        "answer_cites_a_claim": "pass",
+        "child_does_not_hold_a_parent_claim": "pass",
+        "child_does_not_cite_a_parent_claim": "pass"
+      }
+    },
+    "follow_up.fetches_new_evidence": {
+      "status": "pass",
+      "checks": {
+        "child_status": "pass",
+        "nothing_reused": "pass",
+        "one_page_fetched": "pass",
+        "the_new_page_was_requested": "pass",
+        "no_inherited_source": "pass",
+        "parent_pages_did_not_match": "pass",
+        "child_validated_one_claim": "pass",
+        "answer_has_the_new_figure": "pass",
+        "child_does_not_hold_a_parent_claim": "pass"
+      }
+    },
+    "follow_up.cannot_stand_on_parent_evidence": {
+      "status": "pass",
+      "checks": {
+        "child_status": "pass",
+        "one_source_reused": "pass",
+        "nothing_fetched": "pass",
+        "no_request_made": "pass",
+        "parent_claim_refused": "pass",
+        "refusal_is_in_the_trace": "pass",
+        "nothing_supported": "pass",
+        "answer_is_empty": "pass",
+        "parent_answer_not_recycled": "pass",
+        "child_does_not_hold_a_parent_claim": "pass"
+      }
+    }
+  }
+}
