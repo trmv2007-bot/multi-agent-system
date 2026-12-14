@@ -25,6 +25,7 @@ from mas.ledger.store import LedgerStore
 from mas.overlay import attach_overlay
 from mas.runtime.build import (
     BUILD_MODE,
+    CHANGES_FILENAME,
     DEFAULT_CHECK_TIMEOUT_S,
     build_graph,
     build_workspace,
@@ -611,7 +612,14 @@ def _rebuild_section(settings: Settings, args: argparse.Namespace) -> int:
                     ("section", report.section),
                     ("fragment", f"{report.fragment_bytes} bytes"),
                     ("page", f"{report.page_bytes} bytes"),
+                    ("checks", f"{report.checks_passed} passed on the rebuilt page"),
                     ("other sections unchanged", "yes" if report.others_identical else "NO"),
+                    (
+                        "diff",
+                        str(build_workspace(settings, report.run_id) / report.diff)
+                        if report.diff
+                        else "(none: the rewritten bytes were identical)",
+                    ),
                     ("page path", str(build_workspace(settings, report.run_id) / "page.html")),
                 ],
             )
@@ -1116,7 +1124,8 @@ def _print_build_report(
     except RunStateError:  # pragma: no cover - the row was just written
         return
     summary = trace.summarize(run_id)
-    page = build_workspace(settings, run_id) / "page.html"
+    workspace = build_workspace(settings, run_id)
+    page = workspace / "page.html"
     written = sum(1 for section in state.build_sections if section.status != "pending")
     checks = state.build_checks
     passed = sum(1 for check in checks if check.status == "passed")
@@ -1131,6 +1140,7 @@ def _print_build_report(
     findings = sum(len(event.payload.findings) for event in reviews)
     remaining = len(finish.payload.remaining) if finish is not None else 0
     rows = [
+        ("run", run_id),
         ("title", state.build_title or "(none)"),
         ("phase", state.phase),
         ("status", state.status + (" (degraded)" if state.degraded else "")),
@@ -1142,6 +1152,12 @@ def _print_build_report(
         ("review", f"{len(reviews)} round(s), {findings} finding(s), {fixed} fixed"),
         ("remaining", f"{remaining} blocking finding(s)"),
         ("page", str(page) if page.is_file() else "(none)"),
+        (
+            "diff",
+            str(workspace / CHANGES_FILENAME)
+            if (workspace / CHANGES_FILENAME).is_file()
+            else "(none)",
+        ),
     ]
     print("")
     print(_table(("FIELD", "VALUE"), rows))

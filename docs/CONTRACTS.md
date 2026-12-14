@@ -87,12 +87,12 @@ for a run no live writer holds and no terminal event closed. Section 15.
 | `answer.delta` | `text` | A streaming chunk of the answer. |
 | `answer.final` | `text`, `claims`, `sources` | The answer, with the IDs of the claims and sources it uses. |
 | `answer.completeness` | `conclusion`, `cited`, `uncited`, `conflict_sentences`, `single_source`, `unresolved`, `appended`, `numeric_checked`, `numeric_violations`, `numeric_repairs`, `numeric_stripped`, `relation_checked`, `relation_violations`, `relation_repairs`, `relation_stripped`, `period_repairs`, `period_flag_count`, `period_repair_attempted` | How complete the answer is, decided in code (phase 14). `conclusion` is `resolved`, `unresolved` or empty when no disagreement was detected; `single_source` and `unresolved` carry claim and group IDs, and `appended` carries the lines code added verbatim. The numeric fields are phase 22's, the relation fields phase 31's, and the period fields phase 26's: flags left in the final answer, sentences the one repair rewrote, and whether it was called. |
-| `build.file` | `path`, `change`, `bytes` | A file was written by build mode. `change` is `created` or `modified`. |
+| `build.file` | `path`, `change`, `bytes`, `diff?` | A file was written by build mode. `change` is `created` or `modified`; `diff` (additive, phase 35) names the workspace's `changes.diff` receipt when a replaced file's before/after was appended, and is absent for a created file. |
 | `build.check` | `name`, `ok`, `excerpt?`, `status?`, `reason?` | A deterministic check ran over a build. `status` is `passed`, `failed` or `skipped` (additive; absent means pass/fail by `ok`). A skipped check never counts as a pass. |
 | `build.plan` | `title`, `sections` | The planned page. Each section is `{name, heading, brief}`, ordered, at most eight. |
 | `build.review` | `round`, `findings` | One review round. Each finding is `{section, line?, severity, issue, suggested_fix}`. |
 | `build.fix` | `round`, `section`, `issue`, `ok`, `detail?` | The fix node applied (or refused) one blocking finding. |
-| `build.finish` | `rounds`, `remaining`, `checks_ok` | The last round's unresolved blocking findings and whether the checks passed. Emitted before the terminal event. |
+| `build.finish` | `rounds`, `remaining`, `checks_ok`, `not_checked?` | The last round's unresolved blocking findings and whether the checks all ran and passed. `not_checked` (additive, phase 35) names the checks that were skipped; a non-empty list means `checks_ok=false`. Emitted before the terminal event. |
 | `progress` | `phase`, `done`, `total`, `label` | Coarse progress for a UI. Never the source of truth for a verdict. |
 | `computer.capture` | `name`, `width`, `height`, `bytes`, `sha256?`, `focused?`, `windows?` | A screenshot was taken. `name` is a file name inside `<capture_dir>/<run_id>/`, never a path. |
 | `computer.decision` | `observation`, `done`, `summary?`, `actions`, `ok?`, `reason?` | One model decision. `ok=false` means code refused it before any action; `reason` is the typed refusal. |
@@ -1495,7 +1495,7 @@ when every term appears in its own captured text (a term matches a word equal
 to it or sharing its first five letters, so inflections count) **and** the
 capture is inside `MAS_CACHE__MAX_AGE_S` **and** its object still hashes to its
 address **and** it is not a browser challenge. With `MAS_CACHE__ENABLED=0`
-nothing is inherited � that switch's meaning is that no capture is reused, so
+nothing is inherited � that switch's meaning is that no capture is reused, so
 every parent capture is counted under `cache_off` and the child fetches every
 page itself while keeping the parent's question as plan context. The child keeps the parent's
 `source_id` and `sha256`, marks the source `inherited_from`, and emits
@@ -1940,8 +1940,20 @@ one `build.check` per deterministic rule. `review` is one `validate` call (a
 different family from the writer) returning typed findings. `fix` applies only
 the blocking findings whose section exists, then re-runs the checks; it performs
 a second review round at most, and never a third. `finish` reports the remaining
-blocking findings and whether the checks passed, sets `degraded` when either is
-non-clean, and lets the engine write the terminal event.
+blocking findings, whether every check ran and passed, and what it could not
+check; it sets `degraded` when anything is non-clean, and lets the engine write
+the terminal event.
+
+**The change record.** A `build.file` event says which file was written, whether
+it was created or replaced, and how many bytes it now holds. That is not enough
+to read a rewrite: the bytes before it are gone. Every replacement of an
+existing file therefore appends a unified diff to `<build_dir>/<run_id>/changes.diff`
+(`--- a/<path>` / `+++ b/<path>`), and the event's `diff` field names that
+receipt. A created file has no before and no diff entry; the file is its own new
+content. The receipt is listed by `GET /runs/<id>/files` like any other
+workspace file, so the dashboard can open it as text. A fix that rewrites a
+section and splices the page appends two entries (the fragment and `page.html`);
+a section rebuild appends the same two.
 
 **The workspace.** `<build_dir>/<run_id>/` holds `page.html` and
 `sections/<name>.html`; a build never writes outside it. A section name is a
@@ -1956,9 +1968,14 @@ comments, `<!-- build:section:<name>:start -->` and `...:end -->`.
 `mas.runtime.cli build --run-id <id> --section <name>` (the run id defaults to
 the most recent build with a page) rewrites that fragment and splices only the
 bytes between its markers; every other section and the page's scaffold stay
-byte-identical. It is a post-run file edit: the run is terminal, and §2 forbids
-an event after the terminal one, so no event is appended and the supervisor for
-the rewrite is built without a trace.
+byte-identical. The rebuilt page is run through the six built-in checks before
+anything is written: a replacement that would fail one is refused, named in the
+error, and leaves the fragment, the page and the receipt byte-identical. (The
+operator's `check-command` is not re-run; it may depend on a workspace context
+this post-run edit no longer has.) It is a post-run file edit: the run is
+terminal, and §2 forbids an event after the terminal one, so no event is
+appended, the supervisor for the rewrite is built without a trace, and the
+before/after goes into the workspace's `changes.diff` instead.
 
 **Checks, all deterministic.** `html-parses` (every non-void tag closes in
 order), `no-duplicate-ids`, `internal-anchors-resolve` (every `href="#id"` has
@@ -1969,7 +1986,18 @@ workspace with a timeout, whose exit code and last twenty output lines are
 recorded (the local CLI sets it; the HTTP API never accepts it from a request). A check that
 cannot run is `skipped` with its reason and is never `passed`. A failed check
 does not fail the run; it marks it `degraded`, because the page is still
-delivered and the report has to say what a reader must not trust.
+delivered and the report has to say what a reader must not trust. A skipped
+check is the same kind of fact and gets the same treatment: the run is
+`degraded`, `build.finish.checks_ok` is false, and `build.finish.not_checked`
+names it, so "everything passed" can never be read over a check that never ran.
+
+**A planner that could not plan.** A planner answer that needed the supervisor's
+one repair and still carried no sections fails the run naming that cause (the
+answer was not the agreed JSON), not as an empty plan it never received. A
+planner that returned the agreed JSON with no sections fails with the plain
+"no sections" sentence. Either way nothing is written: the plan node precedes
+the workspace's creation, so a failed build leaves no page, no fragment and no
+directory behind.
 
 **Findings.** A finding is `{section, line?, severity, issue, suggested_fix}`.
 `line` is a 1-based line in the assembled, numbered page and is used to point
@@ -1977,8 +2005,8 @@ the rewrite; a finding without a line is still applied when its section exists.
 A finding naming a section that is not in the plan is recorded with
 `build.fix` with `ok:false` and reported in `build.finish.remaining`; it is never
 invented into a section. Two review rounds are the ceiling. A build with
-remaining blocking findings or a failed check still succeeds and is marked
-`degraded`.
+remaining blocking findings, a failed check or a skipped check still succeeds
+and is marked `degraded`.
 
 **Resume.** A build killed while drafting resumes at `draft_sections`; a
 non-empty fragment already on disk is treated as written and skipped. The

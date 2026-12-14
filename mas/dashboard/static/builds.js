@@ -62,6 +62,7 @@ function emptyModel(runId) {
     fixes: [],
     finish: null,
     files: [],
+    changes: {},
     pageVersion: 0,
     pageBytes: 0,
     progress: null,
@@ -93,6 +94,7 @@ function applyEvent(model, event) {
       break;
     case "build.file": {
       const path = String(payload.path ?? "");
+      if (path) model.changes[path] = String(payload.change ?? "");
       if (path === "page.html") {
         model.pageVersion += 1;
         model.pageBytes = Number(payload.bytes ?? 0);
@@ -320,6 +322,8 @@ export class BuildTabs {
     head.append(heading, actions);
 
     const meta = node("p", "build__meta");
+    const error = node("p", "build__error");
+    error.hidden = true;
 
     const bars = node("div", "build__bars");
     const left = node("div", "build__col");
@@ -355,10 +359,10 @@ export class BuildTabs {
     right.append(findingsCard, pageCard);
     bars.append(left, right);
 
-    panel.append(head, meta, bars);
+    panel.append(head, meta, error, bars);
 
     return {
-      kicker, title, brief, meta, cancel, download,
+      kicker, title, brief, meta, error, cancel, download,
       sectionsList, checksList, filesList, findings, frame, frameEmpty,
     };
   }
@@ -403,6 +407,10 @@ export class BuildTabs {
       model.reviews.length ? `${count(model.reviews.length, "review round")}` : "",
     ].filter(Boolean);
     nodes.meta.textContent = meta.join(" · ");
+
+    const reason = model.failed?.message || model.error || "";
+    nodes.error.textContent = reason;
+    nodes.error.hidden = !reason;
 
     nodes.cancel.hidden = !model.live;
     nodes.cancel.disabled = model.stream === "cancelling";
@@ -460,10 +468,51 @@ export class BuildTabs {
       return;
     }
     for (const file of tab.model.files) {
-      const item = node("li");
-      item.textContent = `${file.path} · ${Number(file.bytes).toLocaleString()} bytes`;
+      const item = node("li", "file-row");
+      const head = node("div", "file-row__head");
+      const open = node("button", "file-row__open", file.path);
+      open.type = "button";
+      open.title = `Open ${file.path}`;
+      open.setAttribute("aria-expanded", "false");
+      head.append(open);
+      if (file.change) {
+        const change = node("span", "file-row__change", file.change);
+        change.dataset.change = file.change;
+        head.append(change);
+      }
+      head.append(
+        node("span", "file-row__bytes", `${Number(file.bytes).toLocaleString()} bytes`),
+      );
+      item.append(head);
+      const text = node("pre", "file-row__text");
+      text.hidden = true;
+      item.append(text);
+      open.addEventListener("click", () => void this._toggleFile(tab, file.path, text, open));
       list.append(item);
     }
+  }
+
+  async _toggleFile(tab, path, text, button) {
+    if (!text.hidden) {
+      text.hidden = true;
+      button.setAttribute("aria-expanded", "false");
+      return;
+    }
+    if (!text.dataset.loaded) {
+      text.textContent = "Loading…";
+      text.hidden = false;
+      button.setAttribute("aria-expanded", "true");
+      try {
+        const detail = await this.api.file(tab.runId, path);
+        text.textContent = detail.text;
+        text.dataset.loaded = "1";
+      } catch (error) {
+        text.textContent = error?.message ?? "The file could not be read.";
+      }
+      return;
+    }
+    text.hidden = false;
+    button.setAttribute("aria-expanded", "true");
   }
 
   _renderFindings(tab) {
@@ -571,7 +620,7 @@ export class BuildTabs {
       model.live = isLive(model.status);
       try {
         const files = await this.api.files(tab.runId);
-        model.files = files.files ?? [];
+        model.files = this._mergeFiles(model, files.files);
       } catch {
         model.files = [];
       }
@@ -675,10 +724,23 @@ export class BuildTabs {
     await this._load(tab);
   }
 
+  _mergeFiles(model, files) {
+    const merged = (files ?? []).map((file) => ({
+      ...file,
+      change: model.changes?.[file.path] ?? "",
+    }));
+    // The trace's build.file event is the size at the moment it was written; a
+    // post-run section rebuild changes page.html without an event. The file
+    // list is the current workspace, so its page.html size is the honest one.
+    const page = merged.find((file) => file.path === "page.html");
+    if (page) model.pageBytes = Number(page.bytes);
+    return merged;
+  }
+
   async _refreshFiles(tab) {
     try {
       const files = await this.api.files(tab.runId);
-      tab.model.files = files.files ?? [];
+      tab.model.files = this._mergeFiles(tab.model, files.files);
       this._render(tab);
     } catch {
       /* a failed refresh leaves the last good file list in place */

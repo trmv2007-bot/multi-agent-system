@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite": "build",
-  "generated_at": "2026-12-05T11:57:21.076919Z",
+  "generated_at": "2026-12-14T17:23:09.255205Z",
   "cases": {
     "build.page_has_every_section": {
       "status": "pass",
@@ -75,7 +75,10 @@
         "command": "pass",
         "ok": "pass",
         "reason": "pass",
-        "builtin": "pass"
+        "builtin": "pass",
+        "degraded": "pass",
+        "checks_ok": "pass",
+        "not_checked": "pass"
       }
     },
     "build.review_fix": {
@@ -128,6 +131,41 @@
         "refused": "pass",
         "valid": "pass",
         "html": "pass"
+      }
+    },
+    "build.change_diff": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "receipt": "pass",
+        "before": "pass",
+        "after": "pass",
+        "headers": "pass",
+        "section_modified": "pass",
+        "section_diff": "pass",
+        "page_modified": "pass",
+        "page_diff": "pass",
+        "created": "pass"
+      }
+    },
+    "build.malformed_plan": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "error": "pass",
+        "page": "pass",
+        "workspace": "pass",
+        "terminal": "pass"
+      }
+    },
+    "build.empty_plan": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "error": "pass",
+        "page": "pass",
+        "workspace": "pass",
+        "terminal": "pass"
       }
     }
   }

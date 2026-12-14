@@ -103,14 +103,17 @@
     {
       "id": "build.skipped_check",
       "suite": "build",
-      "premise": "A check command that cannot finish is reported skipped with its reason, never passed, and the built-in checks still run.",
+      "premise": "A check command that cannot finish is reported skipped with its reason, never passed, the built-in checks still run, and the finish says what was not checked.",
       "input": {"runner": "mas.evals.build:run_build_eval", "scenario": "skipped_check"},
       "checks": [
         {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
         {"id": "command", "predicate": "equals", "path": "command_status", "expected": "skipped"},
         {"id": "ok", "predicate": "equals", "path": "command_ok", "expected": false},
         {"id": "reason", "predicate": "contains", "path": "reason", "expected": "did not finish"},
-        {"id": "builtin", "predicate": "equals", "path": "builtin_passed", "expected": true}
+        {"id": "builtin", "predicate": "equals", "path": "builtin_passed", "expected": true},
+        {"id": "degraded", "predicate": "equals", "path": "degraded", "expected": true},
+        {"id": "checks_ok", "predicate": "equals", "path": "checks_ok", "expected": false},
+        {"id": "not_checked", "predicate": "sequence_equals", "path": "not_checked", "expected": ["check-command"]}
       ],
       "timeout_s": 120
     },
@@ -179,6 +182,53 @@
         {"id": "refused", "predicate": "equals", "path": "all_refused", "expected": true},
         {"id": "valid", "predicate": "equals", "path": "valid_section_resolves", "expected": true},
         {"id": "html", "predicate": "equals", "path": "html_parses", "expected": "passed"}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "build.change_diff",
+      "suite": "build",
+      "premise": "A fix rewrites an existing section and its page; each is recorded as modified with the run's diff receipt, and that receipt holds the before/after for both.",
+      "input": {"runner": "mas.evals.build:run_build_eval", "scenario": "change_diff"},
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {"id": "receipt", "predicate": "equals", "path": "receipt_exists", "expected": true},
+        {"id": "before", "predicate": "equals", "path": "receipt_before", "expected": true},
+        {"id": "after", "predicate": "equals", "path": "receipt_after", "expected": true},
+        {"id": "headers", "predicate": "equals", "path": "receipt_headers", "expected": 2},
+        {"id": "section_modified", "predicate": "equals", "path": "section_modified", "expected": true},
+        {"id": "section_diff", "predicate": "equals", "path": "section_diff", "expected": "changes.diff"},
+        {"id": "page_modified", "predicate": "equals", "path": "page_modified", "expected": true},
+        {"id": "page_diff", "predicate": "equals", "path": "page_diff", "expected": "changes.diff"},
+        {"id": "created", "predicate": "equals", "path": "created_have_no_diff", "expected": true}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "build.malformed_plan",
+      "suite": "build",
+      "premise": "The planner answers with prose instead of the agreed JSON; the build fails saying so, writes no page and no workspace, and ends with a run.failed event.",
+      "input": {"runner": "mas.evals.build:run_build_eval", "scenario": "malformed_plan"},
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "failed"},
+        {"id": "error", "predicate": "contains", "path": "error", "expected": "not the agreed JSON"},
+        {"id": "page", "predicate": "equals", "path": "has_page", "expected": false},
+        {"id": "workspace", "predicate": "equals", "path": "workspace_exists", "expected": false},
+        {"id": "terminal", "predicate": "equals", "path": "terminal", "expected": "run.failed"}
+      ],
+      "timeout_s": 120
+    },
+    {
+      "id": "build.empty_plan",
+      "suite": "build",
+      "premise": "The planner answers with no sections; the build fails in one sentence, writes no page and no workspace, and ends with a run.failed event. This is the deliberately failing build.",
+      "input": {"runner": "mas.evals.build:run_build_eval", "scenario": "empty_plan"},
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "failed"},
+        {"id": "error", "predicate": "contains", "path": "error", "expected": "no sections"},
+        {"id": "page", "predicate": "equals", "path": "has_page", "expected": false},
+        {"id": "workspace", "predicate": "equals", "path": "workspace_exists", "expected": false},
+        {"id": "terminal", "predicate": "equals", "path": "terminal", "expected": "run.failed"}
       ],
       "timeout_s": 120
     }

@@ -130,6 +130,8 @@ const api = {
       ),
     }),
   files: (runId) => request(`/runs/${enc(runId)}/files`),
+  file: (runId, path) =>
+    request(`/runs/${enc(runId)}/files/${String(path).split("/").map(enc).join("/")}`),
   actions: (runId) => request(`/runs/${enc(runId)}/actions`),
   artifact: (runId) => `/runs/${enc(runId)}/artifacts/page.html`,
   trace: (runId, sinceSeq, limit = 500) =>
