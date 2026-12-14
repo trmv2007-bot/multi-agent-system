@@ -82,8 +82,10 @@ from mas.runtime.build import (
 from mas.runtime.computer import COMPUTER_MODE, computer_graph
 from mas.runtime.engine import Graph, RunFailed, RunStore
 from mas.runtime.engine import RunNotFoundError as StateNotFoundError
+from mas.runtime.export import ExportDocument, ExportError, document_for
 from mas.runtime.inheritance import FollowUpError, resolve_follow_up
 from mas.runtime.research import DEFAULT_MAX_SOURCES, research_graph
+from mas.runtime.saved import SavedAnswerError, save_run, unsave_run
 from mas.runtime.state import TERMINAL_STATUSES, RunState, SourceRef, now_ts
 from mas.settings import Settings
 from mas.supervisor import HealthReport, Supervisor
@@ -187,6 +189,12 @@ class RunSummary(BaseModel):
     """The run this one follows up on, empty on every other run (phase 32)."""
     follow_up: dict[str, Any] = Field(default_factory=dict)
     """What the follow-up inherited and refused, with its one-line summary."""
+    saved: bool = False
+    """True when this answer has been named (phase 33); metadata only."""
+    saved_title: str = ""
+    """The name the person gave it, empty on a run that was never saved."""
+    saved_at: str = ""
+    """When it was first named, so a saved list can order by keeping."""
 
 
 def _follow_up_summary(state: RunState) -> dict[str, Any]:
@@ -835,6 +843,7 @@ class RunManager:
         records = self._ledger_records(state.run_id)
         counts = _count_verdicts(records)
         end = state.updated_at if state.status in TERMINAL_STATUSES else now_ts()
+        saved = self.store.saved_row(state.run_id)
         return RunSummary(
             run_id=state.run_id,
             question=state.question,
@@ -868,6 +877,9 @@ class RunManager:
             outcome=state.outcome or state.status,
             follow_up_of=state.follow_up_of,
             follow_up=_follow_up_summary(state),
+            saved=saved is not None,
+            saved_title=saved.title if saved is not None else "",
+            saved_at=saved.saved_at if saved is not None else "",
         )
 
     def list_runs(self, limit: int = 50) -> list[RunSummary]:
@@ -878,6 +890,49 @@ class RunManager:
             except StateNotFoundError:  # pragma: no cover - a row without a state
                 continue
         return summaries
+
+    # -- saved answers (phase 33) ------------------------------------------
+
+    def save(self, run_id: str, title: str = "") -> dict[str, Any]:
+        """Name one finished answer. The run and its ledger are not written."""
+        if self.store.run_row(run_id) is None:
+            raise UnknownRunError(run_id)
+        try:
+            saved = save_run(self.store, run_id, title=title)
+        except SavedAnswerError as exc:
+            raise ApiError(str(exc), kind="invalid_request", status_code=422) from exc
+        return {
+            "run_id": saved.run_id,
+            "saved": True,
+            "title": saved.title,
+            "saved_at": saved.saved_at,
+        }
+
+    def unsave(self, run_id: str) -> dict[str, Any]:
+        """Forget a name; the answer and its evidence stay where they are."""
+        if self.store.run_row(run_id) is None:
+            raise UnknownRunError(run_id)
+        cleared = unsave_run(self.store, run_id)
+        return {"run_id": run_id, "saved": False, "cleared": cleared}
+
+    def saved(self) -> dict[str, Any]:
+        """Every saved answer, newest save first, as the same row ``GET /runs`` serves."""
+        summaries: list[RunSummary] = []
+        for saved in self.store.saved_rows():
+            try:
+                summaries.append(self.summary(self.store.load_state(saved.run_id)))
+            except StateNotFoundError:  # pragma: no cover - a row without a state
+                continue
+        return {"saved": [_json(summary) for summary in summaries], "count": len(summaries)}
+
+    def export_document(self, run_id: str) -> ExportDocument:
+        """One answer as one self-contained HTML file (phase 33)."""
+        if self.store.run_row(run_id) is None:
+            raise UnknownRunError(run_id)
+        try:
+            return document_for(self.store, self._ledger(run_id), run_id)
+        except ExportError as exc:
+            raise ApiError(str(exc), kind="invalid_request", status_code=422) from exc
 
     def sources(self, run_id: str) -> dict[str, Any]:
         """Every source the run tried, with its capture and analysis state.

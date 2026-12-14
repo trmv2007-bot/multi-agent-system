@@ -123,6 +123,18 @@ class SpeakRequest(BaseModel):
     text: str = Field(min_length=1, max_length=4_000)
 
 
+class SaveRunRequest(BaseModel):
+    """``POST /runs/{run_id}/save``: the name to file one finished answer under.
+
+    An absent body or an empty title means "use the question", so the dashboard
+    can star an answer without inventing a name for it.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(default="", max_length=200)
+
+
 class _BodyTooLarge(Exception):
     """Internal: the request body crossed the cap while being read."""
 
@@ -389,6 +401,22 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
                 {"method": "POST", "path": "/runs", "description": "start a run"},
                 {"method": "GET", "path": "/runs", "description": "list runs"},
                 {"method": "GET", "path": "/runs/{run_id}", "description": "one run"},
+                {"method": "GET", "path": "/saved", "description": "saved answers, newest first"},
+                {
+                    "method": "POST",
+                    "path": "/runs/{run_id}/save",
+                    "description": "name a finished answer",
+                },
+                {
+                    "method": "DELETE",
+                    "path": "/runs/{run_id}/save",
+                    "description": "forget a saved answer's name",
+                },
+                {
+                    "method": "GET",
+                    "path": "/runs/{run_id}/export.html",
+                    "description": "one answer as one self-contained HTML file",
+                },
                 {
                     "method": "GET",
                     "path": "/runs/{run_id}/stream",
@@ -579,6 +607,47 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
     @router.get("/runs/{run_id}")
     async def run_detail(request: Request, run_id: RunId) -> dict[str, Any]:
         return _manager(request).detail(run_id)
+
+    @router.get("/saved")
+    async def list_saved(request: Request) -> dict[str, Any]:
+        """Every named answer, newest save first, in the same shape ``GET /runs`` uses."""
+        return _manager(request).saved()
+
+    @router.post("/runs/{run_id}/save")
+    async def save_run(
+        request: Request, run_id: RunId, payload: SaveRunRequest | None = None
+    ) -> dict[str, Any]:
+        """Name a finished research answer. Metadata only: nothing about the run changes."""
+        title = payload.title if payload is not None else ""
+        return _manager(request).save(run_id, title)
+
+    @router.delete("/runs/{run_id}/save")
+    async def forget_run(request: Request, run_id: RunId) -> dict[str, Any]:
+        """Forget the name. The answer and its evidence stay exactly as they were."""
+        return _manager(request).unsave(run_id)
+
+    @router.get("/runs/{run_id}/export.html")
+    async def export_run(request: Request, run_id: RunId) -> Response:
+        """One answer as one file: the question, the answer, every cited quote and source.
+
+        Served as a download because it is meant to be a file: no script, no font,
+        no network, and the CSP repeats the document's own promise that there is
+        nothing for it to fetch.
+        """
+        document = _manager(request).export_document(run_id)
+        return Response(
+            content=document.html.encode("utf-8"),
+            media_type="text/html; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="{document.filename}"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": (
+                    "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; "
+                    "form-action 'none'"
+                ),
+            },
+        )
 
     @router.get("/runs/{run_id}/files")
     async def build_files(request: Request, run_id: RunId) -> dict[str, Any]:

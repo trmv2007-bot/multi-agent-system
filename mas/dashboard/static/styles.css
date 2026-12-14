@@ -873,6 +873,33 @@ a:hover {
   font-weight: 500;
 }
 
+/* Saved answers (phase 33): two quiet actions under the answer. The star is a
+   toggle, so its pressed state is a filled star and the accent colour, not a
+   second button. */
+.answer__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-top: var(--s3);
+  max-width: var(--measure);
+}
+
+.answer__actions[hidden] {
+  display: none;
+}
+
+.star--on {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.answer__saved-as {
+  font-size: 12px;
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+
 /* ── citation chips ─────────────────────────────────────────────────────── */
 .cite {
   display: inline-flex;

@@ -95,6 +95,7 @@ async function request(path, options = {}) {
 const api = {
   health: () => request("/health"),
   runs: () => request(`/runs?limit=${RUN_LIMIT}`),
+  saved: () => request("/saved"),
   run: (runId) => request(`/runs/${enc(runId)}`),
   claims: (runId) => request(`/runs/${enc(runId)}/claims`),
   claim: (runId, claimId) => request(`/runs/${enc(runId)}/claims/${enc(claimId)}`),
@@ -103,6 +104,14 @@ const api = {
   challenge: (runId, claimId) =>
     request(`/runs/${enc(runId)}/claims/${enc(claimId)}/challenge`, { method: "POST" }),
   cancel: (runId) => request(`/runs/${enc(runId)}/cancel`, { method: "POST" }),
+  save: (runId, title) =>
+    request(`/runs/${enc(runId)}/save`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title }),
+    }),
+  unsave: (runId) => request(`/runs/${enc(runId)}/save`, { method: "DELETE" }),
+  exportUrl: (runId) => `/runs/${enc(runId)}/export.html`,
   submit: (question, maxSources, mode = "research", allowComputer = false, followUpOf = "") =>
     request("/runs", {
       method: "POST",
@@ -131,6 +140,7 @@ const api = {
 
 const store = createStore({
   runs: [],
+  saved: [],
   loaded: false,
   selectedId: null,
   run: emptyRun(),
@@ -164,6 +174,8 @@ const el = {
   shell: $("shell"),
   health: $("health"),
   healthText: $("health").querySelector(".health__text"),
+  savedList: $("saved-list"),
+  savedGroup: $("saved-group"),
   runsList: $("runs-list"),
   runsGroup: $("runs-group"),
   buildsGroup: $("builds-group"),
@@ -205,6 +217,7 @@ const el = {
   answer: $("answer"),
   answerBody: $("answer-body"),
   answerMeta: $("answer-meta"),
+  answerActions: $("answer-actions"),
   state: $("state"),
   claims: $("claims"),
   claimsList: $("claims-list"),
@@ -223,6 +236,7 @@ const answer = new AnswerView(el.answerBody, { onOpenClaim: (claimId) => openCla
 const parentAnswer = new AnswerView(el.followupAnswer, {
   onOpenClaim: (claimId) => openParentClaim(claimId),
 });
+const savedView = new RunsView(el.savedList, { onSelect: (runId) => selectRun(runId) });
 const runsView = new RunsView(el.runsList, { onSelect: (runId) => selectRun(runId) });
 const buildsView = new RunsView(el.buildsList, { onSelect: (runId) => selectRun(runId) });
 const computersView = new RunsView(el.computersList, { onSelect: (runId) => selectRun(runId) });
@@ -321,6 +335,8 @@ function runFrom(detail, claims, terminal) {
   run.id = detail.run_id ?? state.run_id;
   run.mode = state.mode ?? "research";
   run.summary = detail.summary ?? null;
+  run.saved = Boolean(detail.summary?.saved);
+  run.savedTitle = detail.summary?.saved_title ?? "";
   run.state = state;
   if (run.mode === "computer") {
     run.computer = emptyComputer(run.id);
@@ -696,8 +712,14 @@ async function finalise(runId, event) {
 
 async function loadRuns() {
   try {
-    const payload = await api.runs();
-    store.set({ runs: payload?.runs ?? [] });
+    // The saved list is asked for beside the recent runs, not derived from
+    // them: a saved answer may be older than the thirty runs the rail shows,
+    // and a link to it has to keep working.
+    const [payload, savedPayload] = await Promise.all([api.runs(), api.saved()]);
+    const saved = savedPayload?.saved ?? [];
+    const merged = new Map((payload?.runs ?? []).map((run) => [run.run_id, run]));
+    for (const run of saved) merged.set(run.run_id, run);
+    store.set({ runs: [...merged.values()], saved });
     ensureRunsPoll();
   } catch (error) {
     if (error.kind === "offline") store.set({ healthError: error });
@@ -750,6 +772,7 @@ function ensureNoTicker() {
 
 const rendered = {
   followup: "",
+  answerActions: "",
   runs: "",
   notice: "",
   health: "",
@@ -772,6 +795,7 @@ function render() {
   renderHud(state);
   renderFollowUp(state);
   renderAnswer(state);
+  renderAnswerActions(state.run);
   renderState(state);
   renderClaims(state);
   renderSources(state);
@@ -820,17 +844,69 @@ function renderNotice(state) {
 }
 
 function renderRuns(state) {
-  const research = state.runs.filter((run) => run.mode !== "build" && run.mode !== "computer");
-  const builds = state.runs.filter((run) => run.mode === "build");
-  const computers = state.runs.filter((run) => run.mode === "computer");
+  const savedOrder = new Map(state.saved.map((run, index) => [run.run_id, index]));
+  const kept = [];
+  const keptChains = [];
+  const ordinary = [];
+  for (const chain of chainsOf(state.runs)) {
+    const keptAt = chain
+      .map((run) => savedOrder.get(run.run_id))
+      .filter((index) => index !== undefined);
+    // A chain belongs to Saved when any run in it was saved, so a follow-up is
+    // never separated from the answer it stands on by a rail heading.
+    if (keptAt.length) keptChains.push({ chain, rank: Math.min(...keptAt) });
+    else ordinary.push(...chain);
+  }
+  keptChains.sort((left, right) => left.rank - right.rank);
+  for (const item of keptChains) kept.push(...item.chain);
+  const research = ordinary.filter((run) => run.mode !== "build" && run.mode !== "computer");
+  const builds = ordinary.filter((run) => run.mode === "build");
+  const computers = ordinary.filter((run) => run.mode === "computer");
+  savedView.render(kept, { selectedId: state.activeBuild ? null : state.selectedId });
   runsView.render(research, { selectedId: state.activeBuild ? null : state.selectedId });
   buildsView.render(builds, { selectedId: state.activeBuild });
   computersView.render(computers, { selectedId: state.activeBuild ? null : state.selectedId });
   el.runsNone.hidden = state.runs.length > 0;
+  el.savedGroup.hidden = kept.length === 0;
+  el.savedList.hidden = kept.length === 0;
   el.runsGroup.hidden = research.length === 0;
   el.buildsGroup.hidden = builds.length === 0;
   el.computersGroup.hidden = computers.length === 0;
   el.runsList.hidden = research.length === 0;
+}
+
+// One chain per root: the follow-up nesting RunsView renders, computed here so
+// the rail can decide which heading a whole conversation belongs under.
+function chainsOf(runs) {
+  const byId = new Map(runs.map((run) => [run.run_id, run]));
+  const childrenOf = new Map();
+  for (const run of runs) {
+    const parent = run.follow_up_of;
+    if (!parent || parent === run.run_id || !byId.has(parent)) continue;
+    const group = childrenOf.get(parent) ?? [];
+    group.push(run);
+    childrenOf.set(parent, group);
+  }
+  const placed = new Set();
+  const chains = [];
+  const place = (run, chain) => {
+    if (placed.has(run.run_id)) return;
+    placed.add(run.run_id);
+    chain.push(run);
+    for (const child of childrenOf.get(run.run_id) ?? []) place(child, chain);
+  };
+  for (const run of runs) {
+    const parent = run.follow_up_of;
+    if (parent && parent !== run.run_id && byId.has(parent)) continue;
+    const chain = [];
+    place(run, chain);
+    chains.push(chain);
+  }
+  // A cycle, or a run whose parent is missing from the list, still gets a row.
+  for (const run of runs) {
+    if (!placed.has(run.run_id)) chains.push([run]);
+  }
+  return chains;
 }
 
 function healthText(health) {
@@ -1152,6 +1228,73 @@ function openParentClaim(claimId) {
   parentAnswer.setSelected(claimId);
   panel.setRun(parent.id, { live: false });
   panel.open(claimId, { label: "The earlier answer's evidence" });
+}
+
+/* Saved answers (phase 33): a star names one, a link hands it to someone.
+ *
+ * Both actions appear only where they mean something: a terminal research run
+ * with an answer. A live run's answer is not final, a build has no answer, and
+ * a failed run has nothing to name.
+ */
+function renderAnswerActions(run) {
+  const shown = Boolean(run.id) && run.mode === "research" && run.answerFinal && !run.live;
+  const signature = JSON.stringify([shown, run.id, run.saved, run.savedTitle, run.live]);
+  if (signature === rendered.answerActions) return;
+  rendered.answerActions = signature;
+  el.answerActions.hidden = !shown;
+  if (!shown) {
+    el.answerActions.replaceChildren();
+    return;
+  }
+  const star = node(
+    "button",
+    run.saved ? "btn btn--quiet star star--on" : "btn btn--quiet star",
+    run.saved ? "★ Saved" : "☆ Save this answer",
+  );
+  star.type = "button";
+  star.setAttribute("aria-pressed", run.saved ? "true" : "false");
+  star.title = run.saved
+    ? `Saved as “${run.savedTitle}” — click to remove the name; the answer is not changed`
+    : "Name this answer so it can be found again after a restart";
+  star.addEventListener("click", () => toggleSave(run));
+
+  const link = node("a", "btn btn--quiet export", "Export this answer");
+  link.href = api.exportUrl(run.id);
+  link.setAttribute("download", `answer-${run.id}.html`);
+  link.title =
+    "Download one self-contained HTML file: the answer, each cited quote, the verdict and the source";
+  const parts = [star, link];
+  if (run.saved && run.savedTitle) {
+    parts.push(node("span", "answer__saved-as", `Saved as “${run.savedTitle}”`));
+  }
+  el.answerActions.replaceChildren(...parts);
+}
+
+async function toggleSave(run) {
+  const runId = run.id;
+  try {
+    if (run.saved) {
+      await api.unsave(runId);
+      store.set({
+        notice: {
+          tone: "good",
+          text: "The name was removed. The answer, its evidence and its ledger are unchanged.",
+        },
+      });
+    } else {
+      const suggested = truncate(run.question || "Untitled answer", 80);
+      const given = window.prompt("Name this answer", suggested);
+      if (given === null) return;
+      const saved = await api.save(runId, given.trim() || suggested);
+      store.set({ notice: { tone: "good", text: `Saved as “${saved.title}”.` } });
+    }
+  } catch (error) {
+    store.set({ notice: noticeFor(error) });
+    return;
+  }
+  await loadRuns();
+  if (store.get().selectedId === runId) await refreshActiveRun();
+  scheduleRender();
 }
 
 function renderFollowUp(state) {
@@ -1732,10 +1875,13 @@ async function boot() {
   scheduleRender();
 
   const runs = store.get().runs;
-  const wanted = runs.find((run) => run.run_id === hash) ?? runs[0];
+  // An id in the URL wins over the newest run, and it is opened even when it is
+  // not in the rail: a saved answer is a link, and it may be older than the
+  // thirty runs the rail lists.
+  const wanted = hash || runs[0]?.run_id || "";
   // A click can land between the first render and this line; the person's
   // selection wins over the automatic one.
-  if (wanted && !store.get().selectedId) await selectRun(wanted.run_id);
+  if (wanted && !store.get().selectedId) await selectRun(wanted);
   ensureRunsPoll();
   healthTimer = window.setInterval(loadHealth, HEALTH_MS);
   window.addEventListener("hashchange", () => {

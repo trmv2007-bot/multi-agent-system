@@ -61,7 +61,7 @@ from mas.trace import TraceStore
 MODES: Final[tuple[str, ...]] = ("research", "build", "computer")
 
 
-def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911 - one branch per command
+def main(argv: Sequence[str] | None = None) -> int:  # noqa: C901, PLR0911 - one branch per command
     _utf8_console()
     parser = _parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
@@ -108,7 +108,7 @@ def _utf8_console() -> None:
                 continue
 
 
-def _parser() -> argparse.ArgumentParser:
+def _parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one subcommand per line
     parser = argparse.ArgumentParser(
         prog="python -m mas.runtime.cli",
         description="Run, resume, replay and inspect v2 research and build runs.",
