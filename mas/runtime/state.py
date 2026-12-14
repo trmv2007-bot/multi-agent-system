@@ -930,6 +930,34 @@ class RunState(BaseModel):
         self.partial = unanalysed > 0
 
 
+def status_line(state: RunState) -> str:
+    """The status row: the outcome, then ``partial`` and a named ``degraded``.
+
+    ``degraded`` is never printed bare. A reader who sees the word is owed the
+    cause, so the line carries the same labels the state's ``degraded_causes``
+    records: a provider rotation, an unanalysed source, a failed validation, a
+    failed consistency label, or a numeric repair.
+
+    It lives beside :class:`RunState` rather than in the CLI because the CLI, the
+    API and the one-file export all print the same sentence about a run (phase
+    33); three renderers must not each invent their own words.
+    """
+    text = state.outcome or state.status
+    qualifiers: list[str] = []
+    if state.partial:
+        qualifiers.append("partial")
+    if state.status == "failed":
+        roles = sorted({record.role for record in state.model_calls if record.outcome == "failed"})
+        if roles:
+            qualifiers.append(f"no link left for {', '.join(roles)}")
+    if state.degraded:
+        labels = "; ".join(cause.label for cause in state.degraded_causes)
+        qualifiers.append(f"degraded: {labels}" if labels else "degraded")
+    if qualifiers:
+        text += f" ({', '.join(qualifiers)})"
+    return text
+
+
 def _reason_suffix(sources: Sequence[SourceRef]) -> str:
     """The distinct analysis reasons in one parenthesised suffix, or empty."""
     reasons = sorted({source.analysis_reason for source in sources if source.analysis_reason})
@@ -953,4 +981,5 @@ __all__ = [
     "SearchReport",
     "SourceRef",
     "now_ts",
+    "status_line",
 ]

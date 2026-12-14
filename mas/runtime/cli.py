@@ -16,6 +16,7 @@ import argparse
 import asyncio
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Final
 
 from mas.contracts import BuildFinishEvent, BuildFixEvent, BuildReviewEvent, digest
@@ -46,9 +47,11 @@ from mas.runtime.engine import (
     RunStore,
     request_cancel,
 )
+from mas.runtime.export import ExportError, document_for, write_export
 from mas.runtime.inheritance import FollowUp, FollowUpError, resolve_follow_up
 from mas.runtime.research import DEFAULT_MAX_SOURCES, research_graph
-from mas.runtime.state import RunState
+from mas.runtime.saved import SavedAnswerError, save_run, saved_answers, saved_status
+from mas.runtime.state import RunState, status_line
 from mas.settings import Settings, load_settings
 from mas.supervisor import model_account_lines
 from mas.tools.search import DEFAULT_PROBE_QUERY
@@ -75,6 +78,12 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911 - one branc
         return _cancel(settings, args.run_id)
     if args.command == "runs":
         return _runs(settings, limit=args.limit)
+    if args.command == "save":
+        return _save(settings, args)
+    if args.command == "saved":
+        return _saved(settings, args)
+    if args.command == "export":
+        return _export(settings, args)
     if args.command == "cache":
         return _cache(settings, args)
     if args.command == "doctor":
@@ -210,6 +219,50 @@ def _parser() -> argparse.ArgumentParser:
 
     runs_parser = subparsers.add_parser("runs", help="list runs")
     runs_parser.add_argument("--limit", type=int, default=20)
+
+    save_parser = subparsers.add_parser(
+        "save",
+        help="name a finished answer so it can be found again",
+        description=(
+            "Name one finished research answer. Saving is metadata: the run, its ledger "
+            "and its trace are untouched, and the captures its claims cite stay protected "
+            "from `mas cache prune`. Re-saving renames it and keeps the original save date."
+        ),
+    )
+    save_parser.add_argument("run_id")
+    save_parser.add_argument(
+        "--title",
+        default="",
+        help="the name to file it under (default: the question)",
+    )
+
+    saved_parser = subparsers.add_parser(
+        "saved", help="list saved answers, newest save first"
+    )
+    saved_parser.add_argument("--limit", type=int, default=20)
+
+    export_parser = subparsers.add_parser(
+        "export",
+        help="write one answer as a single self-contained HTML file",
+        description=(
+            "Write one answer and its evidence as one HTML file: the question, the answer "
+            "with each citation marker numbered, every cited claim's quote, verdict and "
+            "source with the source's capture date and sha256, and the run's disclosures. "
+            "No script, no font, no network: the file opens from disk on any machine."
+        ),
+    )
+    export_parser.add_argument("run_id")
+    export_parser.add_argument(
+        "--out",
+        required=True,
+        metavar="PATH",
+        help="where to write the file (e.g. answer.html)",
+    )
+    export_parser.add_argument(
+        "--title",
+        default="",
+        help="the document's name (default: its saved title, or its question)",
+    )
 
     cache_parser = subparsers.add_parser("cache", help="inspect and prune the source cache")
     cache_commands = cache_parser.add_subparsers(dest="cache_command", required=True)
@@ -736,6 +789,95 @@ def _runs(settings: Settings, *, limit: int) -> int:
 
 
 # ---------------------------------------------------------------------------
+# Saved answers and the one-file export (phase 33)
+# ---------------------------------------------------------------------------
+
+
+def _save(settings: Settings, args: argparse.Namespace) -> int:
+    """``mas save``: name one finished answer. Nothing about the run is written."""
+    with RunStore(settings.state_dir) as store:
+        try:
+            saved = save_run(store, args.run_id, title=args.title)
+        except SavedAnswerError as exc:
+            print(str(exc))
+            return 1
+    print(f"saved {saved.run_id} as {saved.title!r}")
+    print(f"list it with: mas saved    export it with: mas export {saved.run_id} --out answer.html")
+    return 0
+
+
+def _saved(settings: Settings, args: argparse.Namespace) -> int:
+    """``mas saved``: every named answer, newest save first. The reading list."""
+    with RunStore(settings.state_dir) as store:
+        rows = saved_answers(store)
+        if not rows:
+            print('no saved answers yet. Name one with: mas save <run_id> --title "..."')
+            return 0
+        limit = max(1, args.limit)
+        body: list[tuple[str, ...]] = []
+        for saved in rows[:limit]:
+            try:
+                state = store.load_state(saved.run_id)
+            except RunStateError:  # pragma: no cover - a row whose state is gone
+                continue
+            words = state.answer.word_count if state.answer is not None else 0
+            body.append(
+                (
+                    _short(saved.title, _SAVED_TITLE_WIDTH),
+                    saved.run_id,
+                    saved_status(state),
+                    saved.saved_at[:10],
+                    str(words),
+                )
+            )
+    print(_table(("TITLE", "RUN", "STATUS", "SAVED", "WORDS"), body))
+    if len(rows) > limit:
+        print(f"{len(rows) - limit} more; raise --limit to list them.")
+    return 0
+
+
+def _export(settings: Settings, args: argparse.Namespace) -> int:
+    """``mas export``: one answer as one self-contained HTML file."""
+    out = Path(args.out)
+    with RunStore(settings.state_dir) as store:
+        try:
+            document = document_for(
+                store,
+                LedgerStore(settings.ledger_dir, args.run_id),
+                args.run_id,
+                title=args.title,
+            )
+        except RunStateError:
+            print(f"there is no run {args.run_id} in this state directory to export")
+            return 1
+        except ExportError as exc:
+            print(str(exc))
+            return 1
+    try:
+        size = write_export(out, document)
+    except OSError as exc:
+        print(f"could not write {out}: {exc}")
+        return 1
+    print(f"wrote {out} ({_bytes_text(size)}): {document.title!r}")
+    print("one file, no script and no network: open it from disk, or send it.")
+    return 0
+
+
+def _short(text: str, width: int) -> str:
+    """One table cell: the text, cut at a word when it is longer than the column."""
+    joined = " ".join((text or "").split())
+    if len(joined) <= width:
+        return joined
+    cut = joined[:width]
+    if " " in cut:
+        cut = cut.rsplit(" ", 1)[0]
+    return f"{cut.rstrip(' ,.;:')}…"
+
+
+_SAVED_TITLE_WIDTH: Final = 60
+
+
+# ---------------------------------------------------------------------------
 # Rendering
 # ---------------------------------------------------------------------------
 
@@ -864,30 +1006,6 @@ def _cache_row(state: RunState) -> str:
     if not reused:
         return ""
     return f"{reused} of {captured} captured page(s) reused, with their capture age"
-
-
-def status_line(state: RunState) -> str:
-    """The status row: the outcome, then ``partial`` and a named ``degraded``.
-
-    ``degraded`` is never printed bare. A reader who sees the word is owed the
-    cause, so the line carries the same labels the state's ``degraded_causes``
-    records: a provider rotation, an unanalysed source, a failed validation, a
-    failed consistency label, or a numeric repair.
-    """
-    text = state.outcome or state.status
-    qualifiers: list[str] = []
-    if state.partial:
-        qualifiers.append("partial")
-    if state.status == "failed":
-        roles = sorted({record.role for record in state.model_calls if record.outcome == "failed"})
-        if roles:
-            qualifiers.append(f"no link left for {', '.join(roles)}")
-    if state.degraded:
-        labels = "; ".join(cause.label for cause in state.degraded_causes)
-        qualifiers.append(f"degraded: {labels}" if labels else "degraded")
-    if qualifiers:
-        text += f" ({', '.join(qualifiers)})"
-    return text
 
 
 def _report_rows(  # noqa: C901, PLR0912 - one branch per row

@@ -161,6 +161,21 @@ class RunRow(BaseModel):
     completed_nodes: int = 0
 
 
+class SavedRun(BaseModel):
+    """A name for one run's answer, and the moment it was given (phase 33).
+
+    This is metadata and nothing else: it is read from its own table, and
+    saving never writes to ``runs`` or to the run's ledger. ``saved_at`` is the
+    first save, so re-saving changes the name without reordering the list.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    run_id: str
+    title: str
+    saved_at: str
+
+
 def _parse_ts(value: str) -> datetime:
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
@@ -225,6 +240,17 @@ class RunStore:
             ")"
         )
         self._db.execute("CREATE INDEX IF NOT EXISTS nodes_run ON nodes (run_id, name)")
+        # Phase 33: the saved-answer registry. Its own table, deliberately not a
+        # column on ``runs``: saving is metadata about an answer and must never
+        # rewrite the run row, and an older build's runs.db gains the table on
+        # the next open without a migration step.
+        self._db.execute(
+            "CREATE TABLE IF NOT EXISTS saved ("
+            " run_id TEXT PRIMARY KEY,"
+            " title TEXT NOT NULL,"
+            " saved_at TEXT NOT NULL"
+            ")"
+        )
         self._closed = False
 
     # -- lifecycle ---------------------------------------------------------
@@ -431,6 +457,65 @@ class RunStore:
                 f"{self._RUN_COLUMNS} ORDER BY r.created_at DESC LIMIT ?", (limit,)
             ).fetchall()
         return [_run_row(row) for row in rows]
+
+    # -- saved answers (phase 33) ------------------------------------------
+
+    def set_saved(self, run_id: str, *, title: str) -> SavedRun:
+        """Name a run's answer, or rename it. Nothing about the run is written.
+
+        The row is an upsert keyed by the run id. A re-save keeps the original
+        ``saved_at``, so renaming an answer does not move it to the top of a
+        list ordered by when it was kept.
+        """
+        named = title.strip()
+        if not named:
+            raise RunStateError("a saved answer needs a title")
+        with self._lock:
+            known = self._db.execute(
+                "SELECT 1 FROM runs WHERE run_id = ?", (run_id,)
+            ).fetchone()
+            if known is None:
+                raise RunNotFoundError(run_id)
+            row = self._db.execute(
+                "SELECT saved_at FROM saved WHERE run_id = ?", (run_id,)
+            ).fetchone()
+            saved_at = str(row[0]) if row is not None else now_ts()
+            self._db.execute(
+                "INSERT INTO saved (run_id, title, saved_at) VALUES (?, ?, ?)"
+                " ON CONFLICT(run_id) DO UPDATE SET title = excluded.title,"
+                " saved_at = excluded.saved_at",
+                (run_id, named, saved_at),
+            )
+        return SavedRun(run_id=run_id, title=named, saved_at=saved_at)
+
+    def clear_saved(self, run_id: str) -> bool:
+        """Forget a name. Returns False when the run was not saved."""
+        with self._lock:
+            cursor = self._db.execute("DELETE FROM saved WHERE run_id = ?", (run_id,))
+            return cursor.rowcount > 0
+
+    def saved_row(self, run_id: str) -> SavedRun | None:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT run_id, title, saved_at FROM saved WHERE run_id = ?", (run_id,)
+            ).fetchone()
+        return None if row is None else _saved_row(row)
+
+    def saved_rows(self) -> list[SavedRun]:
+        """Every named answer, newest save first."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT run_id, title, saved_at FROM saved ORDER BY saved_at DESC, run_id"
+            ).fetchall()
+        return [_saved_row(row) for row in rows]
+
+    def saved_map(self) -> dict[str, SavedRun]:
+        """Every named answer by run id, for a listing that joins per row."""
+        return {saved.run_id: saved for saved in self.saved_rows()}
+
+
+def _saved_row(row: tuple[object, ...]) -> SavedRun:
+    return SavedRun(run_id=str(row[0]), title=str(row[1]), saved_at=str(row[2]))
 
 
 def _run_row(row: tuple[object, ...]) -> RunRow:
@@ -1101,5 +1186,6 @@ __all__ = [
     "RunRow",
     "RunStateError",
     "RunStore",
+    "SavedRun",
     "request_cancel",
 ]
