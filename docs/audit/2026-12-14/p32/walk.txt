@@ -5,7 +5,7 @@ PASS the two answers do not share a citation
 PASS the parent block names its status — finished · 14 claims · 7 citations · Open this run
 PASS the child is in the rail
 PASS the child row is nested under its parent
-PASS the parent row comes directly before it — ["run_01M9THB0GTM8XVQTGFERZCXM0W", "run_01M9THTKFWZ6K3KQAB22CAYKQY", "run_01M9THZC13868JZEJ80SAX4Y4Y", "run_01M9THKGPQ8NV5WE5GMRDRMGQT"]
+PASS the parent row comes directly before it — ["run_01M9TJ98P5VPFXE3GX2J27BKQS", "run_01M9THB0GTM8XVQTGFERZCXM0W", "run_01M9THTKFWZ6K3KQAB22CAYKQY", "run_01M9THZC13868JZEJ80SAX4Y4Y", "run_01M9THKGPQ8NV5WE5GMRDRMGQT"]
 PASS a follow-up of a follow-up stays in the rail, one level deeper — padding 42px vs 26px
 PASS a parent chip opens the parent's claim — The Committee decided to lower the target range for the federal funds rate by 1/4 percentage point to 4-1/4 to 4-1/2 per
 PASS the panel says it is the earlier answer's evidence — The earlier answer's evidence
@@ -15,4 +15,4 @@ PASS the composer shows no banner until asked
 PASS Ask a follow-up fills the composer's parent — Following up on What did the December 2024 FOMC statement say about the federal funds rate? Clear
 PASS the button becomes Ask follow-up — Ask follow-up
 PASS Clear takes the parent away
-PASS the screenshot exists — C:\Users\rishi\.capy\drive\captain-captain-pi\renders\HOME-XXX-p32-pair.png
+PASS the screenshot exists — C:\Users\rishi\.capy\drive\captain-captain-pi\renders\HOME-406\P32-pair.png
