@@ -360,6 +360,17 @@ def inherit(state: RunState, ctx: RunContext, follow_up: FollowUp) -> FollowUpRe
         parent_claims=len(follow_up.claim_ids),
         considered=len(follow_up.captures),
     )
+    if ctx.cache is None:
+        # The cache's switch is off, and its meaning is that no capture is
+        # reused: the follow-up keeps the parent's question as context and
+        # fetches every page itself, rather than inheriting behind the switch.
+        if follow_up.captures:
+            report.skips["cache_off"] = len(follow_up.captures)
+        state.note(
+            "follow-up: the capture cache is off for this run, so nothing is inherited "
+            "from the parent; every page is fetched from the network"
+        )
+        return report
     if not terms:
         report.skips["no_terms"] = len(follow_up.captures)
         state.note(

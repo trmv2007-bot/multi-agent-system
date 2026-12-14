@@ -599,6 +599,53 @@ def test_a_term_matches_its_inflection_but_not_a_different_year() -> None:
     assert not contains_terms(text, question_terms(CHILD_NEW))
 
 
+def test_a_follow_up_inherits_nothing_when_the_cache_is_off(tmp_path: Path) -> None:
+    """The cache's switch off means no capture is reused, a parent's included."""
+    settings = fixture_settings(tmp_path)
+    _, parent_id = run_research(
+        settings,
+        question=QUESTION,
+        steps=_parent_steps(),
+        registry=scripted_registry(
+            pages={URL_A: SNAPSHOT_TEXT, URL_B: SECOND_PAGE},
+            results={"acme revenue 2021": [URL_A, URL_B]},
+        ),
+    )
+    off = settings.model_copy(
+        update={"cache": settings.cache.model_copy(update={"enabled": False})}
+    )
+    fetch_log: list[str] = []
+    child, _ = run_research(
+        off,
+        question=CHILD_PEOPLE,
+        steps=[
+            ScriptedStep(match="Follow-up question", payload={"queries": ["acme people europe"]}),
+            ScriptedStep(
+                match="Acme Corporation reported revenue",
+                text=_claim_payload((PEOPLE_CLAIM, PEOPLE_QUOTE)),
+            ),
+            ScriptedStep(match=PEOPLE_CLAIM, payload=_verdict(PEOPLE_QUOTE)),
+            ScriptedStep(
+                match="Write the answer now",
+                text_for=_answer_from((PEOPLE_CLAIM, PEOPLE_QUOTE)),
+            ),
+        ],
+        registry=scripted_registry(
+            pages={URL_A: SNAPSHOT_TEXT},
+            results={"acme people europe": [URL_A]},
+            fetch_log=fetch_log,
+        ),
+        follow_up_of=parent_id,
+    )
+    assert child.status == "succeeded", child.error
+    assert child.follow_up is not None
+    assert child.follow_up.reused == 0
+    assert child.follow_up.skips == {"cache_off": 2}
+    assert fetch_log == [URL_A]
+    assert all(not source.inherited_from for source in child.sources)
+    assert any("cache is off" in note for note in child.notes)
+
+
 def test_a_normal_run_reads_no_parent(tmp_path: Path) -> None:
     settings = fixture_settings(tmp_path)
     state, run_id = run_research(
