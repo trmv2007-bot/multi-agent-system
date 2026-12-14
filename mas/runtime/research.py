@@ -101,6 +101,7 @@ from mas.runtime.queries import (
     shape_query,
 )
 from mas.runtime.reservation import (
+    REASON_DEADLINE,
     analysis_failure_reason,
     analysis_reservation,
     hold_write_reserve,
@@ -975,17 +976,41 @@ class ExtractNode:
             ]
         with ThreadPoolExecutor(max_workers=min(len(pending), ctx.concurrency)) as pool:
             futures = [
-                pool.submit(
-                    self._extract_one,
-                    state,
-                    ctx,
+                (
                     source,
-                    follow_up=follow_up,
-                    parent_claims=parent_claims,
+                    pool.submit(
+                        self._extract_one,
+                        state,
+                        ctx,
+                        source,
+                        follow_up=follow_up,
+                        parent_claims=parent_claims,
+                    ),
                 )
                 for source in pending
             ]
-            return [future.result() for future in futures]
+            results: list[_Extraction] = []
+            for source, future in futures:
+                try:
+                    results.append(future.result())
+                except Exception as exc:
+                    # A sibling that fails after the run clock is spent is a
+                    # deadline failure, not a crash: the page never had the
+                    # share the reservation promised it, and the serial loop
+                    # would have refused it before the call. Any failure with
+                    # time still on the clock is a real defect and propagates.
+                    if not ctx.budget.expired():
+                        raise
+                    results.append(
+                        _Extraction(
+                            source=source,
+                            outcome=None,
+                            seconds=0.0,
+                            error=exc,
+                            reason=REASON_DEADLINE,
+                        )
+                    )
+            return results
 
     @staticmethod
     def _extract_one(
