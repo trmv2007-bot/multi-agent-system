@@ -592,6 +592,12 @@ def test_api_saves_lists_exports_and_forgets(runtime_dirs: Path) -> None:
         assert forgotten.json()["saved"] is False
         assert client.get("/saved").json()["count"] == 0
 
+        # No body at all is a save with the question as its name, which is what
+        # a one-line curl does.
+        bare = client.post(f"/runs/{RUN}/save")
+        assert bare.status_code == 200
+        assert bare.json()["title"].startswith("How did Acme")
+
 
 def test_api_refuses_what_it_cannot_save_or_export(runtime_dirs: Path) -> None:
     # A build has no answer: the save and the export each refuse in one sentence.
