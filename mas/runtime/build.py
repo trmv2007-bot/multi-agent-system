@@ -269,6 +269,9 @@ class UnmetAsk:
 UNMET_CAUSE_CODE: Final = "build_brief_unmet"
 """The state's stable code for "the page is not what was asked for"."""
 
+MAX_UNMET_LABEL_CHARS: Final = 300
+"""The asks named in a degraded label, bounded like any status sentence."""
+
 _DESIGN_ALIASES: Final[dict[str, dict[str, str]]] = {
     "layout": {
         "3d": "scrollytelling",
@@ -567,15 +570,16 @@ def _mark_unmet(state: RunState, unmet: Sequence[UnmetAsk]) -> None:
     if any(cause.code == UNMET_CAUSE_CODE for cause in state.degraded_causes):
         return
     asks = ", ".join(item.ask for item in unmet)
+    named = asks[:MAX_UNMET_LABEL_CHARS]
     detail = "; ".join(f"{item.ask}: {item.reason or 'no reason recorded'}" for item in unmet)
     state.degraded_causes.append(
         DegradedCause(
             code=UNMET_CAUSE_CODE,
-            label=f"the page does not deliver: {asks}",
+            label=f"the page does not deliver: {named}",
             detail=detail,
         )
     )
-    state.note(f"build: the brief asked for what this page format cannot deliver: {asks}")
+    state.note(f"build: the brief asked for what this page format cannot deliver: {named}")
 
 
 class PlanNode:
