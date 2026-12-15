@@ -1183,6 +1183,7 @@ class GatherNode:
                 "round's per-site ceiling; the next round offered them again"
             )
         ctx.sync_counters(state)
+        checkpoint(ctx, state)
         label = f"{captured}/{ctx.max_sources} sources ({report.sites} sites)"
         return NodeResult(state, label=label)
 

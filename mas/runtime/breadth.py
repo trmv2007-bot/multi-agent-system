@@ -494,6 +494,11 @@ def spread_by_site(
     A URL whose site is already at ``allowance`` is held back and returned in
     the count, never dropped: the next round, with its higher allowance, is
     where it belongs.
+
+    The caller passes the pages the run does **not** already hold; this orders
+    them, it does not filter them. Calling it twice with the same list would
+    hand the same page back twice, which is why the gather node removes what it
+    captured from the pool before the next round.
     """
     groups: dict[str, list[str]] = {}
     order: list[str] = []
