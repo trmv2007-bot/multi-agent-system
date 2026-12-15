@@ -624,6 +624,18 @@ def deep_plan_queries(question: str, planned: Sequence[object]) -> tuple[list[st
     return kept, PLANNED, dropped
 
 
+_FACET_CONNECTORS: Final = frozenset(
+    {"vs", "versus", "and", "or", "of", "in", "on", "for", "to", "the", "a", "at", "by", "with"}
+)
+"""A word a budget cut may not leave dangling before a facet.
+
+The live phase-38 run cut "US EV sales growth 2024 vs 2023" to six words and
+appended "statistics", searching for "US EV sales growth 2024 vs statistics" -
+a query for nothing. A cut that ends on a connector is not a shorter query, it
+is a different, meaningless one, so the facet is dropped and counted instead.
+"""
+
+
 def _facet(query: str, facet: str) -> str | None:
     """One query with a facet appended, or ``None`` when the budget cannot hold it."""
     text = " ".join(query.split())
@@ -632,7 +644,10 @@ def _facet(query: str, facet: str) -> str | None:
     words = text.split()
     keep = MAX_QUERY_WORDS - len(facet.split())
     if len(words) > keep:
-        text = " ".join(words[:keep])
+        words = words[:keep]
+        if not words or words[-1].casefold() in _FACET_CONNECTORS:
+            return None
+        text = " ".join(words)
     if not text:
         return None
     candidate = f"{text} {facet}"

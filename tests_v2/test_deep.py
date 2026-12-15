@@ -42,6 +42,7 @@ from mas.evals.runtime import (
 )
 from mas.runtime.engine import Graph
 from mas.runtime.research import (
+    DEEP_FACETS,
     DEEP_MODE,
     DEEP_SOURCE_CEILING,
     GatherNode,
@@ -343,8 +344,19 @@ def test_a_facet_the_budget_cannot_hold_is_dropped_and_counted() -> None:
     queries, dropped = deep_queries([long_query])
     assert dropped >= 1
     assert long_query not in queries
-    assert queries
     assert all(len(query.split()) <= 7 for query in queries)
+    assert all(not query.endswith(" by") for query in queries)
+
+
+def test_a_facet_that_would_dangle_a_connector_is_dropped() -> None:
+    # The live run cut this to six words and searched "growth 2024 vs statistics".
+    queries, dropped = deep_queries(["US EV sales growth 2024 vs 2023"])
+    assert queries == ["US EV sales growth 2024 vs 2023"]
+    assert dropped == len(DEEP_FACETS) - 1
+    assert not any("vs statistics" in query for query in queries)
+    short, no_drops = deep_queries(["US EV sales 2024"])
+    assert "US EV sales 2024 statistics" in short
+    assert no_drops == 0
 
 
 def test_a_deep_plan_keeps_eight_queries_and_drops_only_the_long_ones() -> None:
