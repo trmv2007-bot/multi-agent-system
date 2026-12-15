@@ -164,8 +164,8 @@ def test_one_build_can_be_cancelled_without_touching_another(tmp_path: Path) -> 
         assert cancelled.status_code == 202
         second_body = wait_status(client, second)
         first_body = wait_status(client, first)
-        assert second_body["summary"]["status"] == "cancelled"
-        assert first_body["summary"]["status"] == "succeeded"
+        assert second_body["summary"]["status"] == "cancelled", second_body["summary"]
+        assert first_body["summary"]["status"] == "succeeded", first_body["summary"]
         kinds = [event["kind"] for event in client.get(f"/runs/{second}/trace").json()["events"]]
         assert "run.cancelled" in kinds
         assert "run.finished" not in kinds
