@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import sqlite3
 import sys
 import threading
@@ -423,6 +424,33 @@ class TraceStore:
         return indexed
 
     # -- read path ---------------------------------------------------------
+
+    def delete_run(self, run_id: str) -> int:
+        """Remove one run's trace directory and index rows.
+
+        Returns the number of index rows removed. A missing trace is not an
+        error: the state row may exist while the trace was already lost, and
+        the product's delete then still gets to finish the job (phase 37).
+        The writer lock is checked first: deleting a directory another process
+        is appending to would turn a live run into a torn one.
+        """
+        if self._closed:
+            raise TraceError("store is closed")
+        if not _RUN_ID_RE.fullmatch(run_id):
+            raise TraceError(f"invalid run id: {run_id!r}")
+        with self._writers_lock:
+            if run_id in self._writers:
+                raise TraceError(f"run {run_id!r} is still being written by this process")
+        run_dir = self.runs_dir / run_id
+        with self._db_lock:
+            row = self._db.execute(
+                "SELECT COUNT(*) FROM events WHERE run_id = ?", (run_id,)
+            ).fetchone()
+            removed = int(row[0]) if row is not None else 0
+            self._db.execute("DELETE FROM events WHERE run_id = ?", (run_id,))
+        if run_dir.is_dir():
+            shutil.rmtree(run_dir)
+        return removed
 
     def read(self, run_id: str, since_seq: int = 0) -> Iterator[RunEvent]:
         """Yield every complete event with ``seq > since_seq``.

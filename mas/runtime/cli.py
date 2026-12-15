@@ -130,11 +130,12 @@ def _parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one subcommand per 
     run_parser.add_argument("question", help="the question to answer")
     run_parser.add_argument(
         "--mode",
-        default="research",
+        default=None,
         choices=MODES,
         help=(
-            "research (default) reads a handful of pages; deep searches many queries "
-            f"for up to {DEEP_SOURCE_CEILING} sources and stops at its own time budget"
+            "research (default, or MAS_DEFAULTS__MODE) reads a handful of pages; deep "
+            f"searches many queries for up to {DEEP_SOURCE_CEILING} sources and stops "
+            "at its own time budget"
         ),
     )
     run_parser.add_argument(
@@ -142,8 +143,9 @@ def _parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one subcommand per 
         type=int,
         default=None,
         help=(
-            f"how many pages to capture (default {DEFAULT_MAX_SOURCES}; deep defaults "
-            f"to its configured cap and may not exceed {DEEP_SOURCE_CEILING})"
+            f"how many pages to capture (research default: MAS_DEFAULTS__MAX_SOURCES "
+            f"or {DEFAULT_MAX_SOURCES}; deep defaults to its configured cap and may "
+            f"not exceed {DEEP_SOURCE_CEILING})"
         ),
     )
     run_parser.add_argument(
@@ -397,6 +399,11 @@ def _research_setup(settings: Settings, args: argparse.Namespace) -> tuple[Setti
 
 def _run(settings: Settings, args: argparse.Namespace) -> int:  # noqa: PLR0911 - one branch per mode
     settings = _with_deadline(settings, args.deadline_s)
+    args.mode = args.mode or settings.defaults.mode
+    # A deep run has its own configured default; the product-wide research
+    # cap must not silently replace it when the mode is chosen by default.
+    if args.mode != DEEP_MODE and args.max_sources is None:
+        args.max_sources = settings.defaults.max_sources
     refusal = _follow_up_refusal(args)
     if refusal:
         print(refusal)
@@ -510,6 +517,12 @@ def _run_computer(
     cursor: bool | None,
 ) -> int:
     """A computer run, with the overlay observing the trace it writes."""
+    if not settings.computer.enabled:
+        print(
+            "computer use is off in settings (MAS_COMPUTER__ENABLED=false); "
+            "turn it on before starting a computer run"
+        )
+        return 2
     if not allow_computer:
         print(COMPUTER_NOT_ALLOWED_MESSAGE)
         return 2

@@ -17,7 +17,9 @@ import { BuildTabs } from "./builds.js";
 import { ComputerView, applyComputerEvent, computerFromActions, emptyComputer } from "./computers.js";
 import { EvidencePanel } from "./evidence.js";
 import * as fmt from "./format.js";
+import { HomeView } from "./home.js";
 import { RunsView } from "./runs.js";
+import { SettingsPanel } from "./settings.js";
 import { createStore, emptyRun, claimEntry } from "./state.js";
 import { openRunStream, TERMINAL_KINDS } from "./stream.js";
 
@@ -112,6 +114,14 @@ const api = {
     }),
   unsave: (runId) => request(`/runs/${enc(runId)}/save`, { method: "DELETE" }),
   exportUrl: (runId) => `/runs/${enc(runId)}/export.html`,
+  deleteRun: (runId) => request(`/runs/${enc(runId)}`, { method: "DELETE" }),
+  settings: () => request("/settings"),
+  saveSettings: (payload) =>
+    request("/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
   submit: (question, maxSources, mode = "research", allowComputer = false, followUpOf = "") =>
     request("/runs", {
       method: "POST",
@@ -145,6 +155,9 @@ const store = createStore({
   saved: [],
   loaded: false,
   selectedId: null,
+  home: true,
+  homeLive: null,
+  settings: null,
   run: emptyRun(),
   health: null,
   healthError: null,
@@ -154,6 +167,8 @@ const store = createStore({
   followUpOf: null,
   followUpQuestion: "",
   parentRun: null,
+  confirm: null,
+  deleting: false,
   maxSources: Number(localStorage.getItem("mas.maxSources") ?? 4) || 4,
   mode: ["research", "deep", "build", "computer"].includes(localStorage.getItem("mas.mode"))
     ? localStorage.getItem("mas.mode")
@@ -166,6 +181,8 @@ const store = createStore({
 store.subscribe(() => scheduleRender());
 
 let stream = null;
+let homeStream = null;
+let homeStreamId = null;
 let renderQueued = false;
 let runsTimer = null;
 let healthTimer = null;
@@ -176,6 +193,22 @@ const el = {
   shell: $("shell"),
   health: $("health"),
   healthText: $("health").querySelector(".health__text"),
+  wordmark: $("wordmark"),
+  homeOpen: $("home-open"),
+  settingsOpen: $("settings-open"),
+  home: $("home"),
+  runTools: $("run-tools"),
+  runToolsId: $("run-tools-id"),
+  deleteRun: $("delete-run"),
+  settings: $("settings"),
+  settingsBody: $("settings-body"),
+  settingsClose: $("settings-close"),
+  confirm: $("confirm"),
+  confirmTitle: $("confirm-title"),
+  confirmText: $("confirm-text"),
+  confirmError: $("confirm-error"),
+  confirmCancel: $("confirm-cancel"),
+  confirmDelete: $("confirm-delete"),
   savedList: $("saved-list"),
   savedGroup: $("saved-group"),
   runsList: $("runs-list"),
@@ -238,10 +271,30 @@ const answer = new AnswerView(el.answerBody, { onOpenClaim: (claimId) => openCla
 const parentAnswer = new AnswerView(el.followupAnswer, {
   onOpenClaim: (claimId) => openParentClaim(claimId),
 });
-const savedView = new RunsView(el.savedList, { onSelect: (runId) => selectRun(runId) });
-const runsView = new RunsView(el.runsList, { onSelect: (runId) => selectRun(runId) });
-const buildsView = new RunsView(el.buildsList, { onSelect: (runId) => selectRun(runId) });
-const computersView = new RunsView(el.computersList, { onSelect: (runId) => selectRun(runId) });
+const savedView = new RunsView(el.savedList, {
+  onSelect: (runId) => selectRun(runId),
+  onDelete: (runId) => requestDelete(runId),
+});
+const runsView = new RunsView(el.runsList, {
+  onSelect: (runId) => selectRun(runId),
+  onDelete: (runId) => requestDelete(runId),
+});
+const buildsView = new RunsView(el.buildsList, {
+  onSelect: (runId) => selectRun(runId),
+  onDelete: (runId) => requestDelete(runId),
+});
+const computersView = new RunsView(el.computersList, {
+  onSelect: (runId) => selectRun(runId),
+  onDelete: (runId) => requestDelete(runId),
+});
+const homeView = new HomeView(el.home, { onOpenRun: (runId) => selectRun(runId) });
+const settingsPanel = new SettingsPanel({
+  panel: el.settings,
+  body: el.settingsBody,
+  closeButton: el.settingsClose,
+  api,
+  onSaved: (settings) => applySettingsDefaults(settings),
+});
 const buildTabs = new BuildTabs({
   tabList: el.buildTabs,
   panels: el.buildPanels,
@@ -444,7 +497,13 @@ async function selectRun(runId) {
   }
   stopStream();
   panel.close();
-  store.set({ selectedId: runId, selectedClaim: null, notice: null, parentRun: null });
+  store.set({
+    selectedId: runId,
+    selectedClaim: null,
+    notice: null,
+    parentRun: null,
+    home: false,
+  });
   try {
     const detail = await api.run(runId);
     if (store.get().selectedId !== runId) return;
@@ -452,6 +511,7 @@ async function selectRun(runId) {
       // A build is its own tab. The research model is left exactly as it was,
       // not replaced with a loading placeholder, so closing the tab restores
       // the run that was visible before it opened.
+      store.set({ home: false });
       buildTabs.open(runId);
       history.replaceState(null, "", `#${runId}`);
       ensureRunsPoll();
@@ -484,7 +544,14 @@ async function selectRun(runId) {
     ensureRunsPoll();
   } catch (error) {
     if (store.get().selectedId !== runId) return;
-    store.set({ notice: noticeFor(error), run: emptyRun() });
+    if (error.kind === "not_found") {
+      showHome({
+        tone: "warn",
+        text: `Run ${runId} is gone: its state row, trace and ledger were deleted. This is the home view.`,
+      });
+      return;
+    }
+    store.set({ notice: noticeFor(error), run: emptyRun(), home: true });
   }
   scheduleRender();
 }
@@ -738,7 +805,10 @@ async function loadHealth() {
 }
 
 function ensureRunsPoll() {
-  const wanted = store.get().runs.some((run) => fmt.isLive(run.status));
+  // Home is a view of a moving system: even with nothing live in the list it
+  // polls, so a run started from a terminal or a second tab appears without a
+  // reload. A run view polls only while it has something live to show.
+  const wanted = store.get().home || store.get().runs.some((run) => fmt.isLive(run.status));
   if (wanted && !runsTimer) {
     runsTimer = window.setInterval(loadRuns, RUNS_MS);
   } else if (!wanted && runsTimer) {
@@ -790,6 +860,7 @@ const rendered = {
 function render() {
   const state = store.get();
   const run = state.run;
+  renderRunTools(state);
   renderRuns(state);
   renderNotice(state);
   renderHealth(state);
@@ -804,6 +875,8 @@ function render() {
   renderBlank(state);
   renderComputer(state);
   renderBuildVisibility(state);
+  renderHome(state);
+  renderConfirm(state);
   panel.setRun(state.selectedId, { live: run.live });
 }
 
@@ -820,6 +893,254 @@ function renderComputer(state) {
   el.claims.hidden = true;
   el.sources.hidden = true;
   el.hud.hidden = true;
+}
+
+/* ── home, run tools and delete ───────────────────────────────────────── */
+
+function renderHome(state) {
+  const showing = Boolean(state.home) && !state.activeBuild;
+  el.home.hidden = !showing;
+  document.body.classList.toggle("home-active", showing);
+  if (!showing) {
+    closeHomeStream();
+    return;
+  }
+  // Home owns the page: a run that was open in the model above is not the
+  // thing being read, and every research region is put away, not left hidden
+  // by whichever renderer ran last.
+  el.answer.hidden = true;
+  el.state.hidden = true;
+  el.claims.hidden = true;
+  el.sources.hidden = true;
+  el.hud.hidden = true;
+  el.computer.hidden = true;
+  el.followup.hidden = true;
+  el.followupBanner.hidden = true;
+  el.blank.hidden = true;
+  el.builds.hidden = true;
+  homeView.render(state);
+  ensureHomeStream(state);
+}
+
+function renderRunTools(state) {
+  const runId = state.activeBuild ?? (state.home ? null : state.run.id);
+  const summary = runId ? state.runs.find((run) => run.run_id === runId) : null;
+  const status = summary?.status ?? state.run.status;
+  const show = Boolean(runId) && Boolean(status) && status !== "loading" && !fmt.isLive(status);
+  el.runTools.hidden = !show;
+  if (show) {
+    el.runToolsId.textContent = `${runId} · ${fmt.statusWord(status)}`;
+    el.deleteRun.disabled = Boolean(state.deleting);
+  }
+}
+
+function renderConfirm(state) {
+  const confirm = state.confirm;
+  el.confirm.hidden = !confirm;
+  if (!confirm) {
+    el.confirmError.hidden = true;
+    el.confirmDelete.disabled = false;
+    el.confirmDelete.textContent = "Delete";
+    return;
+  }
+  const subject = confirm.savedTitle
+    ? `the saved answer “${confirm.savedTitle}”`
+    : confirm.mode === "build"
+      ? "this build"
+      : "this run";
+  el.confirmTitle.textContent = `Delete ${subject}?`;
+  const keeps =
+    confirm.mode === "build"
+      ? "Its generated files stay in the builds folder."
+      : "Its captured pages stay until mas cache prune.";
+  el.confirmText.textContent =
+    `${confirm.question || confirm.runId}\n\n` +
+    `This deletes ${confirm.runId}'s state row, trace and ledger` +
+    (confirm.savedTitle ? ", and forgets its saved name" : "") +
+    `. ${keeps}`;
+  el.confirmError.hidden = true;
+  el.confirmDelete.disabled = Boolean(state.deleting);
+  el.confirmDelete.textContent = state.deleting ? "Deleting…" : "Delete";
+}
+
+async function requestDelete(runId) {
+  if (!runId) return;
+  const state = store.get();
+  let summary = state.runs.find((run) => run.run_id === runId) ?? null;
+  if (!summary && state.saved.find((run) => run.run_id === runId)) {
+    summary = state.saved.find((run) => run.run_id === runId);
+  }
+  if (!summary && state.run.id === runId) {
+    summary = {
+      run_id: runId,
+      question: state.run.question,
+      mode: state.run.mode,
+      status: state.run.status,
+      saved_title: state.run.savedTitle,
+    };
+  }
+  if (!summary) {
+    try {
+      const detail = await api.run(runId);
+      summary = {
+        run_id: runId,
+        question: detail.state?.question ?? "",
+        mode: detail.state?.mode ?? "research",
+        status: detail.state?.status ?? "unknown",
+        saved_title: detail.summary?.saved_title ?? "",
+      };
+    } catch (error) {
+      store.set({ notice: noticeFor(error) });
+      scheduleRender();
+      return;
+    }
+  }
+  store.set({
+    confirm: {
+      runId,
+      question: summary.question ?? "",
+      mode: summary.mode ?? "research",
+      status: summary.status ?? "",
+      savedTitle: summary.saved_title ?? "",
+    },
+    notice: null,
+  });
+  scheduleRender();
+}
+
+async function confirmDelete() {
+  const confirm = store.get().confirm;
+  if (!confirm || store.get().deleting) return;
+  store.set({ deleting: true });
+  el.confirmError.hidden = true;
+  el.confirmDelete.disabled = true;
+  el.confirmDelete.textContent = "Deleting…";
+  try {
+    await api.deleteRun(confirm.runId);
+  } catch (error) {
+    store.set({ deleting: false });
+    el.confirmError.hidden = false;
+    el.confirmError.textContent = noticeFor(error)?.text ?? "The run was not deleted.";
+    el.confirmDelete.disabled = false;
+    el.confirmDelete.textContent = "Delete";
+    return;
+  }
+  store.set({ confirm: null, deleting: false });
+  if (confirm.mode === "build") buildTabs.close(confirm.runId);
+  const notice = {
+    tone: "good",
+    text: `Deleted ${confirm.runId}. Its captured pages stay until mas cache prune.`,
+  };
+  if (store.get().selectedId === confirm.runId || store.get().activeBuild === confirm.runId) {
+    showHome(notice);
+  } else {
+    store.set({ notice });
+    await loadRuns();
+    await loadHealth();
+  }
+  scheduleRender();
+}
+
+function showHome(notice = null) {
+  stopStream();
+  closeHomeStream();
+  panel.close();
+  if (buildTabs.active) buildTabs.deactivate();
+  store.set({
+    home: true,
+    selectedId: null,
+    selectedClaim: null,
+    activeBuild: null,
+    parentRun: null,
+    followUpOf: null,
+    followUpQuestion: "",
+    run: emptyRun(),
+    confirm: null,
+    deleting: false,
+    notice,
+  });
+  history.replaceState(null, "", location.pathname);
+  loadHealth();
+  loadRuns();
+  scheduleRender();
+}
+
+function applySettingsDefaults(settings) {
+  if (!settings?.defaults) return;
+  const mode = ["research", "deep", "build", "computer"].includes(settings.defaults.mode)
+    ? settings.defaults.mode
+    : "research";
+  const maxSources = Number(settings.defaults.max_sources) || 4;
+  localStorage.setItem("mas.mode", mode);
+  localStorage.setItem("mas.maxSources", String(maxSources));
+  store.set({ settings, mode, maxSources, allowComputer: false });
+  scheduleRender();
+}
+
+function ensureHomeStream(state) {
+  const activeId = state.health?.queue?.active_run_id ?? null;
+  const liveId = state.runs.find((run) => fmt.isLive(run.status))?.run_id ?? null;
+  const target = activeId || liveId;
+  if (!target) {
+    closeHomeStream();
+    return;
+  }
+  if (homeStream && homeStreamId === target) return;
+  closeHomeStream();
+  const summary = state.runs.find((run) => run.run_id === target);
+  homeStreamId = target;
+  store.set({
+    homeLive: {
+      runId: target,
+      phase: summary?.phase ?? "",
+      // The stream replays from seq 0, so its counts are the whole run's; the
+      // summary's totals would double-count those replayed events.
+      claims: 0,
+      sources: 0,
+      lastSeq: 0,
+      status: summary?.status ?? "running",
+    },
+  });
+  homeStream = openRunStream(target, {
+    onEvent: (event) => {
+      const live = store.get().homeLive;
+      if (!live || live.runId !== target) return;
+      if (event.seq <= (live.lastSeq ?? 0)) return;
+      live.lastSeq = event.seq;
+      const payload = event.payload ?? {};
+      if (event.kind === "phase.started") live.phase = payload.phase ?? live.phase;
+      else if (event.kind === "run.started") live.status = "running";
+      else if (event.kind === "claim.extracted") live.claims = Number(live.claims ?? 0) + 1;
+      else if (event.kind === "source.captured") live.sources = Number(live.sources ?? 0) + 1;
+      store.set({ homeLive: live });
+    },
+    onTerminal: (event) => {
+      const live = store.get().homeLive;
+      if (live && live.runId === target) {
+        live.status =
+          event.kind === "run.finished"
+            ? "succeeded"
+            : event.kind === "run.cancelled"
+              ? "cancelled"
+              : "failed";
+        store.set({ homeLive: live });
+      }
+      closeHomeStream();
+      loadRuns();
+      loadHealth();
+    },
+    onDisconnect: () => {},
+    onGap: () => {},
+  });
+}
+
+function closeHomeStream() {
+  if (homeStream) {
+    homeStream.close();
+    homeStream = null;
+  }
+  homeStreamId = null;
+  if (store.get().homeLive) store.set({ homeLive: null });
 }
 
 function renderBuildVisibility(state) {
@@ -1818,6 +2139,27 @@ el.newRun.addEventListener("click", () => {
   if (window.matchMedia("(max-width: 859px)").matches) el.question.scrollIntoView({ block: "center" });
 });
 
+el.wordmark.addEventListener("click", (event) => {
+  event.preventDefault();
+  showHome();
+});
+
+el.homeOpen.addEventListener("click", () => showHome());
+
+el.settingsOpen.addEventListener("click", () => settingsPanel.show());
+
+el.deleteRun.addEventListener("click", () => {
+  const state = store.get();
+  requestDelete(state.activeBuild ?? state.selectedId);
+});
+
+el.confirmCancel.addEventListener("click", () => {
+  store.set({ confirm: null, deleting: false });
+  scheduleRender();
+});
+
+el.confirmDelete.addEventListener("click", () => confirmDelete());
+
 for (const example of document.querySelectorAll(".example")) {
   example.addEventListener("click", () => {
     refillComposer(example.dataset.question ?? "");
@@ -1832,6 +2174,17 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "/" && !typing) {
     event.preventDefault();
     focusComposer();
+    return;
+  }
+  if (event.key === "Escape" && settingsPanel.open) {
+    event.preventDefault();
+    settingsPanel.close();
+    return;
+  }
+  if (event.key === "Escape" && store.get().confirm) {
+    event.preventDefault();
+    store.set({ confirm: null, deleting: false });
+    scheduleRender();
     return;
   }
   if (event.key === "Escape" && panel.isOpen) {
@@ -1876,26 +2229,34 @@ async function boot() {
         ? "Describe the task — e.g. save the draft, then open the report"
         : "Ask a question the sources can settle";
   growComposer();
-  el.blank.hidden = false;
 
   const hash = decodeURIComponent(location.hash.replace(/^#/, ""));
   await Promise.all([loadHealth(), loadRuns()]);
+  try {
+    const settings = await api.settings();
+    store.set({ settings });
+    applySettingsDefaults(settings);
+  } catch {
+    /* A page served by an older API still works; settings are additive. */
+  }
   store.set({ loaded: true });
   scheduleRender();
 
-  const runs = store.get().runs;
-  // An id in the URL wins over the newest run, and it is opened even when it is
-  // not in the rail: a saved answer is a link, and it may be older than the
-  // thirty runs the rail lists.
-  const wanted = hash || runs[0]?.run_id || "";
-  // A click can land between the first render and this line; the person's
-  // selection wins over the automatic one.
-  if (wanted && !store.get().selectedId) await selectRun(wanted);
+  // A hash opens that run, even when it is not in the rail: a saved answer is
+  // a link, and it may be older than the thirty runs the rail lists. Without
+  // one the landing view is home, not the newest run.
+  if (hash) await selectRun(hash);
+  else store.set({ home: true });
+  scheduleRender();
   ensureRunsPoll();
   healthTimer = window.setInterval(loadHealth, HEALTH_MS);
   window.addEventListener("hashchange", () => {
     const id = decodeURIComponent(location.hash.replace(/^#/, ""));
-    if (id && id !== store.get().selectedId) selectRun(id);
+    if (id) {
+      if (id !== store.get().selectedId) selectRun(id);
+    } else {
+      showHome();
+    }
   });
 }
 

@@ -26,14 +26,19 @@ and typed errors instead of stack traces. A non-loopback bind is refused unless
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import os
+import re
 import secrets
+import shutil
+import threading
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from email import policy
 from email.parser import BytesParser
 from pathlib import Path as FilePath
-from typing import Annotated, Any, Final
+from typing import Annotated, Any, Final, Literal
 
 from fastapi import APIRouter, FastAPI, Path, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -61,6 +66,8 @@ from mas.runtime.research import (
 from mas.settings import (
     COMPUTER_DEFAULT_MAX_ACTIONS,
     COMPUTER_MAX_ACTIONS_CAP,
+    ENV_FILE,
+    RoleLink,
     Settings,
     load_settings,
 )
@@ -106,7 +113,8 @@ class SubmitRunRequest(BaseModel):
     question: MAX_QUESTION_FIELD | None = None
     brief: MAX_BRIEF_FIELD | None = None
     task: MAX_QUESTION_FIELD | None = None
-    mode: str = Field(default="research", pattern=r"^(research|deep|build|computer)$")
+    mode: str | None = Field(default=None, pattern=r"^(research|deep|build|computer)$")
+    """A run's mode; omitted means ``MAS_DEFAULTS__MODE`` (research by default)."""
     max_sources: int | None = Field(default=None, ge=1)
     """How many pages the run may capture.
 
@@ -156,28 +164,492 @@ class SaveRunRequest(BaseModel):
     title: str = Field(default="", max_length=200)
 
 
+class DefaultsPatch(BaseModel):
+    """The defaults a new run starts from, or the fields to leave alone."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["research", "build", "computer"] | None = None
+    max_sources: int | None = Field(default=None, ge=1, le=MAX_SOURCES_CAP)
+
+
+class ConcurrencyPatch(BaseModel):
+    """How many model calls may run at once."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    default: int | None = Field(default=None, ge=1, le=64)
+    per_provider: dict[str, Annotated[int, Field(ge=1, le=64)]] | None = None
+
+
+class CachePatch(BaseModel):
+    """The source cache's policy: reuse captures, and for how long."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool | None = None
+    max_age_s: float | None = Field(default=None, ge=0)
+
+
+class ComputerPatch(BaseModel):
+    """The product switch, the deciding model and the per-run action budget."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool | None = None
+    model: str | None = Field(default=None, min_length=1, max_length=200)
+    max_actions: int | None = Field(default=None, ge=1, le=COMPUTER_MAX_ACTIONS_CAP)
+
+
+class RoleLinkPatch(BaseModel):
+    """One change to a role's ordered model chain; omitted fields stay."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider: str | None = Field(default=None, max_length=40)
+    model: str | None = Field(default=None, max_length=200)
+
+
+class SettingsPatch(BaseModel):
+    """``POST /settings``: the safe subset, field by field.
+
+    Every group is optional and every field inside it is optional, so a panel
+    can send only what changed and two callers cannot silently blank the rest.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    defaults: DefaultsPatch | None = None
+    concurrency: ConcurrencyPatch | None = None
+    cache: CachePatch | None = None
+    computer: ComputerPatch | None = None
+    roles: dict[str, list[RoleLinkPatch]] | None = None
+
+
+SETTINGS_ENV: Final[dict[str, str]] = {
+    "defaults.mode": "MAS_DEFAULTS__MODE",
+    "defaults.max_sources": "MAS_DEFAULTS__MAX_SOURCES",
+    "concurrency.default": "MAS_CONCURRENCY__DEFAULT",
+    "concurrency.per_provider": "MAS_CONCURRENCY__PER_PROVIDER",
+    "cache.enabled": "MAS_CACHE__ENABLED",
+    "cache.max_age_s": "MAS_CACHE__MAX_AGE_S",
+    "computer.enabled": "MAS_COMPUTER__ENABLED",
+    "computer.model": "MAS_COMPUTER__MODEL",
+    "computer.max_actions": "MAS_COMPUTER__MAX_ACTIONS",
+    "roles": "MAS_ROLES",
+}
+"""Every environment name that would override an editable field."""
+
+
+def _environment_keys() -> set[str]:
+    return {key.casefold() for key in os.environ}
+
+
+def _settings_file() -> FilePath:
+    """The file the panel writes: ``.env`` in the server's cwd by default.
+
+    ``MAS_ENV_FILE`` is a deployment/test override for where that file lives;
+    the CLI's own loader reads ``.env`` unless it is passed an explicit path.
+    """
+    return FilePath(os.environ.get("MAS_ENV_FILE") or ENV_FILE).resolve()
+
+
+def _refuse_env_override(field: str) -> None:
+    name = SETTINGS_ENV[field]
+    if name.casefold() in _environment_keys():
+        raise ApiError(
+            f"{name} is set in this process's environment; the environment wins "
+            "over the settings file, so unset it before changing this value here",
+            kind="env_override",
+            status_code=422,
+        )
+
+
+def _settings_view(settings: Settings) -> dict[str, Any]:
+    """The effective settings a panel may show, and never a key."""
+    keys = _environment_keys()
+    return {
+        "env_file": str(_settings_file()),
+        "environment": sorted(name for name in SETTINGS_ENV.values() if name.casefold() in keys),
+        "provider": settings.provider,
+        "gateway": {
+            "base_url": settings.gateway.base_url,
+            "model": settings.gateway.model,
+            "configured": bool(settings.gateway.api_key.get_secret_value().strip()),
+        },
+        "defaults": {
+            "mode": settings.defaults.mode,
+            "max_sources": settings.defaults.max_sources,
+        },
+        "concurrency": {
+            "default": settings.concurrency.default,
+            "per_provider": dict(settings.concurrency.per_provider),
+        },
+        "cache": {
+            "enabled": settings.cache.enabled,
+            "max_age_s": settings.cache.max_age_s,
+        },
+        "computer": {
+            "enabled": settings.computer.enabled,
+            "model": settings.computer.model,
+            "max_actions": settings.computer.max_actions,
+            "backend": settings.computer.backend,
+        },
+        "roles": {
+            role: [{"provider": link.provider, "model": link.model or ""} for link in links]
+            for role, links in settings.roles.items()
+        },
+    }
+
+
+def _env_value(value: object) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, dict):
+        return json.dumps(value, sort_keys=True)
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def _apply_settings(  # noqa: C901, PLR0912, PLR0915 - one block per settings group
+    settings: Settings, patch: SettingsPatch
+) -> tuple[Settings, dict[str, str]]:
+    """Validate one patch against the schema and return the new settings and
+    the ``.env`` keys to write. A bad value is a sentence, not a 500."""
+    changes: dict[str, Any] = {}
+    values: dict[str, str] = {}
+
+    if patch.defaults is not None:
+        default_updates: dict[str, Any] = {}
+        if patch.defaults.mode is not None:
+            _refuse_env_override("defaults.mode")
+            default_updates["mode"] = patch.defaults.mode
+            values["MAS_DEFAULTS__MODE"] = patch.defaults.mode
+        if patch.defaults.max_sources is not None:
+            _refuse_env_override("defaults.max_sources")
+            default_updates["max_sources"] = patch.defaults.max_sources
+            values["MAS_DEFAULTS__MAX_SOURCES"] = str(patch.defaults.max_sources)
+        if default_updates:
+            changes["defaults"] = settings.defaults.model_copy(update=default_updates)
+
+    if patch.concurrency is not None:
+        concurrency_updates: dict[str, Any] = {}
+        per_provider = dict(settings.concurrency.per_provider)
+        if patch.concurrency.default is not None:
+            _refuse_env_override("concurrency.default")
+            concurrency_updates["default"] = patch.concurrency.default
+            values["MAS_CONCURRENCY__DEFAULT"] = str(patch.concurrency.default)
+        if patch.concurrency.per_provider is not None:
+            _refuse_env_override("concurrency.per_provider")
+            per_provider.update(patch.concurrency.per_provider)
+            values["MAS_CONCURRENCY__PER_PROVIDER"] = _env_value(per_provider)
+        if patch.concurrency.per_provider is not None or concurrency_updates:
+            concurrency_updates["per_provider"] = per_provider
+            changes["concurrency"] = settings.concurrency.model_copy(update=concurrency_updates)
+
+    if patch.cache is not None:
+        cache_updates: dict[str, Any] = {}
+        if patch.cache.enabled is not None:
+            _refuse_env_override("cache.enabled")
+            cache_updates["enabled"] = patch.cache.enabled
+            values["MAS_CACHE__ENABLED"] = _env_value(patch.cache.enabled)
+        if patch.cache.max_age_s is not None:
+            _refuse_env_override("cache.max_age_s")
+            cache_updates["max_age_s"] = patch.cache.max_age_s
+            values["MAS_CACHE__MAX_AGE_S"] = _env_value(patch.cache.max_age_s)
+        if cache_updates:
+            changes["cache"] = settings.cache.model_copy(update=cache_updates)
+
+    if patch.computer is not None:
+        computer_updates: dict[str, Any] = {}
+        if patch.computer.enabled is not None:
+            _refuse_env_override("computer.enabled")
+            computer_updates["enabled"] = patch.computer.enabled
+            values["MAS_COMPUTER__ENABLED"] = _env_value(patch.computer.enabled)
+        if patch.computer.max_actions is not None:
+            _refuse_env_override("computer.max_actions")
+            computer_updates["max_actions"] = patch.computer.max_actions
+            values["MAS_COMPUTER__MAX_ACTIONS"] = str(patch.computer.max_actions)
+        if patch.computer.model is not None:
+            _refuse_env_override("computer.model")
+            computer_updates["model"] = patch.computer.model
+            values["MAS_COMPUTER__MODEL"] = patch.computer.model
+        if computer_updates:
+            changes["computer"] = settings.computer.model_copy(update=computer_updates)
+
+    if patch.roles is not None:
+        _refuse_env_override("roles")
+        roles = dict(settings.roles)
+        for role, links in patch.roles.items():
+            if role not in settings.roles:
+                known = ", ".join(sorted(settings.roles))
+                raise ApiError(
+                    f"unknown role {role!r}; the settings schema names: {known}",
+                    kind="invalid_request",
+                    status_code=422,
+                )
+            if not links:
+                raise ApiError(
+                    f"role {role!r} would have no model link; send at least one",
+                    kind="invalid_request",
+                    status_code=422,
+                )
+            chain: list[RoleLink] = []
+            for index, link in enumerate(links):
+                existing = (
+                    settings.roles[role][index] if index < len(settings.roles[role]) else None
+                )
+                provider = link.provider or (existing.provider if existing else "")
+                if not provider:
+                    raise ApiError(
+                        f"role {role!r} link {index + 1} names no provider",
+                        kind="invalid_request",
+                        status_code=422,
+                    )
+                chain.append(RoleLink(provider=provider, model=(link.model or None)))
+            roles[role] = chain
+        changes["roles"] = roles
+        values["MAS_ROLES"] = _env_value(
+            {
+                role: [{"provider": link.provider, "model": link.model} for link in chain]
+                for role, chain in roles.items()
+            }
+        )
+
+    return settings.model_copy(update=changes), values
+
+
+_SETTINGS_WRITE_LOCK: Final = threading.Lock()
+"""One writer at a time, so two panels cannot interleave two whole-file writes."""
+
+_ENV_LINE: Final = re.compile(rb"^[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*")
+_ENV_COMMENT: Final = ord("#")
+_ENV_EQUAL: Final = ord("=")
+_ENV_BACKSLASH: Final = ord("\\")
+_ENV_QUOTES: Final = frozenset({ord("'"), ord('"')})
+
+
+def _quoted_spans(  # noqa: C901, PLR0912, PLR0915 - one scanner, one pass
+    data: bytes,
+) -> list[tuple[int, int]]:
+    """Byte ranges of quoted values, including values that span several lines.
+
+    The scan follows python-dotenv's own shape: a quote opens a value only at
+    the first non-space byte after ``=`` (or around a quoted key), ``\\``
+    escapes the next byte, and an unterminated quote is refused. A comment, or
+    an apostrophe inside an unquoted value, is not a quote.
+    """
+    spans: list[tuple[int, int]] = []
+    index = 0
+    length = len(data)
+    while index < length:
+        while index < length and data[index] in b" \t":
+            index += 1
+        if index >= length:
+            break
+        if data[index] in b"\r\n":
+            index += 1
+            continue
+        if data[index] == _ENV_COMMENT:
+            while index < length and data[index] not in b"\r\n":
+                index += 1
+            continue
+        if (
+            data[index : index + 6] == b"export"
+            and index + 6 < length
+            and data[index + 6] in b" \t"
+        ):
+            index += 6
+            while index < length and data[index] in b" \t":
+                index += 1
+        if index < length and data[index] in _ENV_QUOTES:  # quoted key
+            quote = data[index]
+            index += 1
+            while index < length and data[index] != quote:
+                index += 1
+            if index >= length:
+                raise ApiError(
+                    "the settings file has an unterminated quoted key; refusing to rewrite it",
+                    kind="settings_write_refused",
+                    status_code=500,
+                )
+            index += 1
+        else:
+            while index < length and data[index] not in b"=#\r\n":
+                index += 1
+        while index < length and data[index] in b" \t":
+            index += 1
+        if index >= length or data[index] != _ENV_EQUAL:  # no "=": a malformed line
+            while index < length and data[index] not in b"\r\n":
+                index += 1
+            continue
+        index += 1
+        while index < length and data[index] in b" \t":
+            index += 1
+        if index < length and data[index] in _ENV_QUOTES:  # quoted value
+            quote = data[index]
+            start = index
+            index += 1
+            closed = False
+            while index < length:
+                byte = data[index]
+                if byte == _ENV_BACKSLASH:  # escapes the next byte, even a newline
+                    index += 2
+                    continue
+                if byte == quote:
+                    index += 1
+                    closed = True
+                    break
+                index += 1
+            if not closed:
+                raise ApiError(
+                    "the settings file has an unterminated quoted value; refusing to rewrite it",
+                    kind="settings_write_refused",
+                    status_code=500,
+                )
+            spans.append((start, index))
+        while index < length and data[index] not in b"\r\n":
+            index += 1
+    return spans
+
+
+def _dotenv_quoted(value: str) -> bytes:
+    """One value in the quoting python-dotenv's own parser decodes.
+
+    Single quotes are literal apart from ``\\`` and ``\'``; refusing a line
+    break keeps one setting on one line, which is what makes the byte-level
+    replacement below safe.
+    """
+    if "\n" in value or "\r" in value:
+        raise ApiError(
+            "a settings value cannot contain a line break",
+            kind="invalid_request",
+            status_code=422,
+        )
+    escaped = value.replace("\\", "\\\\").replace("'", "\\'")
+    return f"'{escaped}'".encode()
+
+
+def _set_env_line(data: bytes, name: str, value: str) -> bytes:
+    """Set one key in a ``.env`` byte string, touching only that key's lines.
+
+    Every other line - comments, blank lines, ordering, quoting and every
+    secret the settings panel does not manage - is copied byte for byte. The
+    existing line's own prefix (indentation, ``export``, spacing around ``=``)
+    and its line ending are kept; a missing key is appended with the file's
+    existing newline style. Duplicate occurrences of the same managed key all
+    get the new value, because every one of them is that key.
+    """
+    wanted = name.encode("ascii")
+    spans = _quoted_spans(data)
+    seen = False
+    offset = 0
+    out: list[bytes] = []
+    for piece in data.splitlines(keepends=True):
+        body = piece
+        ending = b""
+        for candidate in (b"\r\n", b"\n", b"\r"):
+            if body.endswith(candidate):
+                ending = candidate
+                body = body[: -len(candidate)]
+                break
+        match = _ENV_LINE.match(body)
+        at = offset + (match.start() if match is not None else 0)
+        protected = any(left <= at < right for left, right in spans)
+        if match is not None and not protected and match.group(1) == wanted:
+            body = body[: match.end()] + _dotenv_quoted(value)
+            seen = True
+        out.append(body + ending)
+        offset += len(piece)
+    if seen:
+        return b"".join(out)
+    if not data:
+        return wanted + b"=" + _dotenv_quoted(value) + b"\n"
+    newline = b"\r\n" if b"\r\n" in data else b"\n"
+    if not data.endswith((b"\n", b"\r")):
+        out[-1] = out[-1] + newline
+    out.append(wanted + b"=" + _dotenv_quoted(value) + newline)
+    return b"".join(out)
+
+
+def _write_settings_file(path: FilePath, values: Mapping[str, str]) -> None:
+    """Rewrite only the keys in ``values`` in the file the CLI reads.
+
+    The file is read and written as bytes so unrelated lines keep their exact
+    spelling and line endings. A symlink or a non-file is refused instead of
+    replaced: the settings panel must not turn a link into a new file. Nothing
+    read here - a secret included - ever reaches a response, a log line or an
+    error body; an error names the path, not its contents.
+    """
+    with _SETTINGS_WRITE_LOCK:
+        if path.is_symlink():
+            raise ApiError(
+                f"the settings file {path} is a symlink; refusing to rewrite it",
+                kind="settings_write_refused",
+                status_code=500,
+            )
+        if path.exists() and not path.is_file():
+            raise ApiError(
+                f"the settings file {path} is not a regular file; refusing to rewrite it",
+                kind="settings_write_refused",
+                status_code=500,
+            )
+        try:
+            data = path.read_bytes() if path.is_file() else b""
+        except OSError as exc:
+            raise ApiError(
+                f"the settings file {path} could not be read: {exc}",
+                kind="settings_write_refused",
+                status_code=500,
+            ) from exc
+        for name, value in values.items():
+            data = _set_env_line(data, name, value)
+        temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+        try:
+            temporary.write_bytes(data)
+            if path.is_file():
+                shutil.copymode(path, temporary)
+            temporary.replace(path)
+        except OSError as exc:
+            temporary.unlink(missing_ok=True)
+            raise ApiError(
+                f"the settings file {path} could not be updated: {exc}",
+                kind="settings_write_refused",
+                status_code=500,
+            ) from exc
+
+
 class _BodyTooLarge(Exception):
     """Internal: the request body crossed the cap while being read."""
 
 
-def _source_cap(payload: SubmitRunRequest, settings: Settings) -> int:
+def _source_cap(
+    mode: str,
+    requested: int | None,
+    settings: Settings,
+    *,
+    research_default: int = DEFAULT_MAX_SOURCES,
+) -> int:
     """The cap this request starts with, or the 422 that says why it cannot.
 
-    Research keeps the cap it has always had; a deep run may ask for anything up
-    to the hard ceiling. A cap the mode does not allow is refused rather than
-    clamped, so a client that asked for 150 sources is not told a 100-source run
-    is the run it asked for.
+    Research keeps the cap it has always had, except that a caller with no
+    explicit number inherits ``MAS_DEFAULTS__MAX_SOURCES``; a deep run may ask
+    for anything up to the hard ceiling and defaults to its own configured
+    number. A cap the mode does not allow is refused rather than clamped, so a
+    client that asked for 150 sources is not told a 100-source run is the run
+    it asked for.
     """
-    if payload.mode == DEEP_MODE:
+    if mode == DEEP_MODE:
         try:
             return resolve_source_cap(
                 DEEP_MODE,
-                payload.max_sources,
+                requested,
                 default_sources=settings.deep.default_sources,
             )
         except SourceCapError as exc:
             raise ApiError(str(exc), kind="invalid_request", status_code=422) from exc
-    cap = DEFAULT_MAX_SOURCES if payload.max_sources is None else payload.max_sources
+    cap = research_default if requested is None else requested
     if cap > MAX_SOURCES_CAP:
         raise ApiError(
             f"a research run captures at most {MAX_SOURCES_CAP} sources; deep mode is "
@@ -450,7 +922,22 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
                 {"method": "POST", "path": "/runs", "description": "start a run"},
                 {"method": "GET", "path": "/runs", "description": "list runs"},
                 {"method": "GET", "path": "/runs/{run_id}", "description": "one run"},
+                {
+                    "method": "DELETE",
+                    "path": "/runs/{run_id}",
+                    "description": "remove a run's state row, trace and ledger",
+                },
                 {"method": "GET", "path": "/saved", "description": "saved answers, newest first"},
+                {
+                    "method": "GET",
+                    "path": "/settings",
+                    "description": "effective settings, file path and environment overrides",
+                },
+                {
+                    "method": "POST",
+                    "path": "/settings",
+                    "description": "persist safe settings and apply them to the next run",
+                },
                 {
                     "method": "POST",
                     "path": "/runs/{run_id}/save",
@@ -549,17 +1036,25 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
         return _manager(request).health()
 
     @router.post("/runs", status_code=202)
-    async def create_run(  # noqa: C901 - one branch per mode, like the routes above
+    async def create_run(  # noqa: C901, PLR0912 - one branch per mode, like the routes above
         payload: SubmitRunRequest, request: Request
     ) -> dict[str, Any]:
         manager = _manager(request)
-        if payload.fresh and payload.mode not in {"research", DEEP_MODE}:
+        settings = manager.settings
+        mode = payload.mode or settings.defaults.mode
+        cap = _source_cap(
+            mode,
+            payload.max_sources,
+            settings,
+            research_default=settings.defaults.max_sources,
+        )
+        if payload.fresh and mode not in {"research", DEEP_MODE}:
             raise ApiError(
                 "fresh applies to a research run: it is the run that fetches pages",
                 kind="invalid_request",
                 status_code=422,
             )
-        if payload.follow_up_of and payload.mode != "research":
+        if payload.follow_up_of and mode != "research":
             raise ApiError(
                 "follow_up_of applies to a research run: it is the run whose captured "
                 "evidence the new question stands on",
@@ -573,8 +1068,14 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
                 kind="invalid_request",
                 status_code=422,
             )
-        cap = _source_cap(payload, manager.settings)
-        if payload.mode == "computer":
+        if mode == "computer":
+            if not settings.computer.enabled:
+                raise ApiError(
+                    "computer use is off in settings (MAS_COMPUTER__ENABLED=false); "
+                    "turn it on before starting a computer run",
+                    kind="computer_disabled",
+                    status_code=403,
+                )
             if payload.question is not None or payload.brief is not None:
                 raise ApiError(
                     "a computer run takes a task, not a question or a brief",
@@ -608,7 +1109,7 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
                 kind="invalid_request",
                 status_code=422,
             )
-        if payload.mode == "build":
+        if mode == "build":
             brief = (payload.brief or payload.question or "").strip()
             if not brief:
                 raise ApiError(
@@ -639,7 +1140,7 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
         submission = await asyncio.to_thread(
             manager.submit,
             payload.question,
-            mode=payload.mode,
+            mode=mode,
             max_sources=cap,
             fresh=payload.fresh,
             follow_up_of=payload.follow_up_of or "",
@@ -656,6 +1157,49 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
     @router.get("/runs/{run_id}")
     async def run_detail(request: Request, run_id: RunId) -> dict[str, Any]:
         return _manager(request).detail(run_id)
+
+    @router.delete("/runs/{run_id}")
+    async def delete_run(request: Request, run_id: RunId) -> dict[str, Any]:
+        """Remove one run's own records: state row, trace and ledger.
+
+        A live run is a 409: the worker is still appending. Captured pages and
+        snapshots stay on disk, because another run's ledger may cite them;
+        ``mas cache prune`` is the only deleter of a captured object.
+        """
+        return await asyncio.to_thread(_manager(request).delete, run_id)
+
+    @router.get("/settings")
+    async def read_settings(request: Request) -> dict[str, Any]:
+        """The effective settings, where they live, and which came from the environment."""
+        return _settings_view(_manager(request).settings)
+
+    @router.post("/settings")
+    async def write_settings(payload: SettingsPatch, request: Request) -> dict[str, Any]:
+        """Persist the changed fields to the file the CLI reads and apply them now.
+
+        The environment still wins: a field whose ``MAS_*`` name is set in the
+        process environment is refused with one sentence and the file is not
+        touched. A bad value is a 422 from the schema, never a 500.
+        """
+        manager = _manager(request)
+        updated, values = _apply_settings(manager.settings, payload)
+        path = _settings_file()
+        if values:
+            try:
+                _write_settings_file(path, values)
+            except OSError as exc:
+                raise ApiError(
+                    f"the settings file {path} could not be written: {exc}",
+                    kind="settings_write_failed",
+                    status_code=500,
+                ) from exc
+        manager.settings = updated
+        request.app.state.settings = updated
+        return {
+            "saved": sorted(values),
+            "env_file": str(path),
+            "settings": _settings_view(updated),
+        }
 
     @router.get("/saved")
     async def list_saved(request: Request) -> dict[str, Any]:

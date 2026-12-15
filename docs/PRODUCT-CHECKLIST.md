@@ -147,3 +147,18 @@ scripted provider and Rishi's real build run read-only. `base` is `2d86aaa9`.
   not a recording.
 - A prune racing a live run. The prune protects claim-cited objects and recent
   captures, not a capture an in-flight run is about to reuse.
+
+## The dashboard shell: home, settings and delete (2026-12-15, phase 37)
+
+Walked on a throwaway store under `C:/Users/rishi/.capy/work/p37-walk/run4`
+with the checkout's own code (`PYTHONPATH` to the worktree), a throwaway API on
+`127.0.0.1:8791`, and `MAS_PROVIDER=stub` with `MAS_STUB__DELAY_S=0.25` so a live
+run stayed live long enough to watch. The browser half is
+`e2e_v2/test_dashboard.py`; all run ids below are real rows in that store.
+
+| # | What is checked | How | 2026-12-15 |
+| --- | --- | --- | --- |
+| 37 | Home is the landing view and answers "what is going on" | open `/` with nothing selected | pass — `#home` visible on load, Gateway card `scripted provider · queue 0 of 2 · version 2.0.0 · ok`, composer above it. A run started from the API appeared without a reload: live card `running · reading sources`, `0 sources read · 0 claims so far`, `worker is on run_01M9X18YACRZ7Y010CHNY08QFC`; after it finished, Last runs held `run_01M9X197HVHENG5W1064QMBZZH` (`finished · 2.5s · 4 claims · 3 sources`), and the saved card held `★ P37 walk answer`. Clicking the live row opened the run; the Home link and logo returned to the same home view. |
+| 38 | Delete from the open run and from the rail, with a confirmation naming what goes | open `#run_01M9X1928A4W5K4V76M8MEFH94`, click *Delete this run*; then delete the saved `run_01M9X18YACRZ7Y010CHNY08QFC` from the rail | pass — open confirmation named the question *How did Acme's cloud business perform in 2021?* and the run id, then `DELETE /runs/run_01M9X1928A4W5K4V76M8MEFH94`; the rail row vanished without a reload and `GET /runs/<id>` answered 404. The saved confirmation said **"forgets its saved name"**, and `GET /runs/run_01M9X18YACRZ7Y010CHNY08QFC` answered 404 after it; the URL of the deleted open run landed on home with *"Run run_01M9X1928A4W5K4V76M8MEFH94 is gone: its state row, trace and ledger were deleted. This is the home view."* |
+| 39 | Settings shows the effective values, the file and the environment overrides; a save persists where the CLI reads it | click *Settings*, uncheck *reuse captured pages*, *Save settings*; then run `load_settings(env_file=<file>, environ={})` in a second process; set `MAS_CACHE__MAX_AGE_S=123` and try to change it | pass — panel named `C:\Users\rishi\.capy\work\p37-walk\run4\.env`; the save wrote `MAS_CACHE__ENABLED='false'` (with defaults, concurrency, computer and role chains beside it); a second process using the CLI's loader printed `False research 4`, so the CLI sees the change. With `MAS_CACHE__MAX_AGE_S` in the process environment the panel listed it and the API refused the edit with 422 `env_override`: *"MAS_CACHE__MAX_AGE_S is set in this process's environment; the environment wins over the settings file, so unset it before changing this value here"*. |
+| 40 | Delete removes the run's own records and never a captured object | `tests_v2/test_delete_run.py`; `tests_v2/test_settings_api.py` | pass — 4 delete tests and 4 settings tests: state row, node history, saved name, trace directory and ledger file are gone; `SnapshotStore.get(sha256)` still reads the captured page; a live run is 409 `run_active`; missing is 404; defaults reach the next `manager.submit`; a bad value writes no file. Dashboard suite: 14/14 browser tests, including home with a live run, panel save, and both delete paths. |

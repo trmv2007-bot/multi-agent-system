@@ -17,6 +17,7 @@ Run it after ``python -m playwright install chromium``:
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -59,6 +60,8 @@ SERVER: dict[str, Path | None] = {"workdir": None}
 def server_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     workdir = tmp_path_factory.mktemp("dashboard")
     SERVER["workdir"] = workdir
+    env_file = workdir / ".env"
+    os.environ["MAS_ENV_FILE"] = str(env_file)
     settings = load_settings(
         env_file=None,
         environ={
@@ -67,6 +70,8 @@ def server_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
             "MAS_LEDGER_DIR": str(workdir / "ledger"),
             "MAS_STATE_DIR": str(workdir / "state"),
             "MAS_BUDGETS__RUN_DEADLINE_S": "60",
+            # A live run long enough to watch the home view's own progress.
+            "MAS_STUB__DELAY_S": "0.25",
         },
     )
     app = create_app(settings=settings, config=ApiConfig(host="127.0.0.1"))
@@ -84,6 +89,7 @@ def server_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     finally:
         running.should_exit = True
         thread.join(timeout=STARTUP_S)
+        os.environ.pop("MAS_ENV_FILE", None)
 
 
 @pytest.fixture(scope="module")
@@ -532,6 +538,7 @@ def test_a_reused_claim_says_when_and_by_what_it_was_extracted(page: Page, serve
 
 SAVED_TITLE = "Handed to Sam"
 HTTP_OK = 200
+HTTP_NOT_FOUND = 404
 
 
 def test_a_saved_answer_is_named_in_the_rail_and_exports_a_file(
@@ -586,3 +593,115 @@ def test_a_saved_answer_is_named_in_the_rail_and_exports_a_file(
     expect(page.locator("#notice")).to_contain_text("The name was removed")
     expect(page.locator(".star")).to_contain_text("Save this answer")
     expect(page.locator("#answer-body")).to_contain_text(ANSWER_SENTENCE)
+
+
+# ---------------------------------------------------------------------------
+# 11. Home is the landing view (phase 37): health, the run in flight with its
+#     own progress, the last runs, saved answers and the ask box above.
+# ---------------------------------------------------------------------------
+
+
+def test_home_is_the_landing_view_with_the_live_run(page: Page, server_url: str) -> None:
+    page.goto(f"{server_url}/", wait_until="networkidle")
+    expect(page.locator("#home")).to_be_visible()
+    expect(page.locator("#home .home__card--health")).to_contain_text("queue")
+    expect(page.locator("#composer")).to_be_visible()
+
+    start_run_via_api(server_url, QUESTION)
+    live_id = str(
+        call_json(
+            f"{server_url}/runs",
+            method="POST",
+            payload={"question": SECOND_QUESTION},
+        )["run_id"]
+    )
+    page.goto(f"{server_url}/", wait_until="networkidle")
+    live_row = page.locator(f'#home button.home__run[data-run-id="{live_id}"]')
+    expect(live_row).to_be_visible(timeout=TURN_MS)
+    expect(live_row).to_contain_text(SECOND_QUESTION)
+    expect(page.locator("#home .home__progress")).to_be_visible(timeout=TURN_MS)
+    expect(page.locator("#home .home__card--recent")).to_contain_text(QUESTION)
+
+    live_row.click()
+    expect(page.locator("#home")).to_be_hidden()
+    expect(page.locator("#hud")).to_be_visible()
+    expect(page.locator("#answer")).to_be_visible(timeout=TURN_MS)
+
+    # The logo and Home go back from an open run without a reload.
+    page.locator("#home-open").click()
+    expect(page.locator("#home")).to_be_visible()
+    expect(page.locator("#hud")).to_be_hidden()
+
+
+# ---------------------------------------------------------------------------
+# 12. Settings (phase 37): the panel names the file, and a save persists where
+#     the CLI reads it.
+# ---------------------------------------------------------------------------
+
+
+def test_settings_panel_names_the_file_and_saves_a_safe_value(page: Page, server_url: str) -> None:
+    page.goto(f"{server_url}/", wait_until="networkidle")
+    page.click("#settings-open")
+    expect(page.locator("#settings")).to_be_visible()
+    expect(page.locator("#settings .settings__path code")).to_contain_text(".env")
+    expect(page.locator("#defaults-mode")).to_have_value("research")
+    expect(page.locator("#defaults-sources")).to_have_value("4")
+
+    cache = page.locator("#cache-enabled")
+    expect(cache).to_be_checked()
+    cache.uncheck()
+    page.click(".settings__save")
+    expect(page.locator("#settings-done")).to_contain_text("Saved")
+
+    effective = call_json(f"{server_url}/settings")
+    assert effective["cache"]["enabled"] is False
+    env_file = SERVER["workdir"] / ".env"
+    assert env_file.is_file()
+    assert "MAS_CACHE__ENABLED" in env_file.read_text(encoding="utf-8")
+
+    # Put the file back so the rest of the walk runs with the cache on.
+    call_json(
+        f"{server_url}/settings",
+        method="POST",
+        payload={"cache": {"enabled": True}},
+    )
+
+
+# ---------------------------------------------------------------------------
+# 13. Delete (phase 37): from the open run and from the rail, with a
+#     confirmation that names what goes.
+# ---------------------------------------------------------------------------
+
+
+def test_a_run_is_deleted_from_the_open_view_and_from_the_rail(page: Page, server_url: str) -> None:
+    open_id = start_run_via_api(server_url, SECOND_QUESTION)
+    page.goto(f"{server_url}/#{open_id}", wait_until="networkidle")
+    expect(page.locator("#answer")).to_be_visible()
+    expect(page.locator("#run-tools")).to_be_visible()
+    page.click("#delete-run")
+    expect(page.locator("#confirm")).to_be_visible()
+    expect(page.locator("#confirm-text")).to_contain_text(SECOND_QUESTION)
+    expect(page.locator("#confirm-text")).to_contain_text("state row, trace and ledger")
+    page.click("#confirm-delete")
+    expect(page.locator("#home")).to_be_visible()
+    expect(page.locator(f'#home button.home__run[data-run-id="{open_id}"]')).to_have_count(0)
+    gone = page.request.get(f"{server_url}/runs/{open_id}")
+    assert gone.status == HTTP_NOT_FOUND
+
+    # Opening the deleted run by its URL says it is gone, and lands on home.
+    page.goto(f"{server_url}/#{open_id}", wait_until="networkidle")
+    expect(page.locator("#home")).to_be_visible()
+    expect(page.locator("#notice")).to_contain_text("is gone")
+    expect(page.locator("#notice")).to_contain_text("home view")
+
+    rail_id = start_run_via_api(server_url, QUESTION)
+    page.goto(f"{server_url}/", wait_until="networkidle")
+    row = page.locator(f'#runs-list button.run[data-run-id="{rail_id}"]')
+    expect(row).to_be_visible()
+    page.locator(f'button.run__delete[data-run-id="{rail_id}"]').click()
+    expect(page.locator("#confirm")).to_be_visible()
+    expect(page.locator("#confirm-text")).to_contain_text(QUESTION)
+    page.click("#confirm-delete")
+    expect(page.locator("#confirm")).to_be_hidden()
+    expect(page.locator(f'#runs-list button.run[data-run-id="{rail_id}"]')).to_have_count(0)
+    assert page.request.get(f"{server_url}/runs/{rail_id}").status == HTTP_NOT_FOUND

@@ -32,6 +32,7 @@ from __future__ import annotations
 import re
 import threading
 from collections.abc import Callable, Iterator
+from contextlib import suppress
 from pathlib import Path
 from typing import Final, Literal
 
@@ -396,6 +397,22 @@ class LedgerStore:
             )
 
     # -- internals ---------------------------------------------------------
+
+    def delete(self) -> int:
+        """Remove this run's ledger file, and its directory when now empty.
+
+        Returns the number of lines removed. The shared snapshot objects are
+        deliberately untouched: another run's ledger may cite the same capture,
+        and ``mas cache prune`` owns that decision (phase 37).
+        """
+        lines = 0
+        if self.path.is_file():
+            with self.path.open("rb") as handle:
+                lines = sum(1 for _ in handle)
+            self.path.unlink()
+        with suppress(OSError):
+            self.path.parent.rmdir()
+        return lines
 
     def _claim(self, claim_id: str) -> Claim | None:
         with self._mutex:
