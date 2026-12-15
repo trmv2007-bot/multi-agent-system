@@ -51,7 +51,15 @@ from mas.runtime.engine import (
 )
 from mas.runtime.export import ExportError, document_for, write_export
 from mas.runtime.inheritance import FollowUp, FollowUpError, resolve_follow_up
-from mas.runtime.research import DEFAULT_MAX_SOURCES, research_graph
+from mas.runtime.research import (
+    DEEP_MODE,
+    DEEP_SOURCE_CEILING,
+    DEFAULT_MAX_SOURCES,
+    SourceCapError,
+    deep_report,
+    research_graph,
+    resolve_source_cap,
+)
 from mas.runtime.saved import SavedAnswerError, save_run, saved_answers, saved_status
 from mas.runtime.state import RunState, status_line
 from mas.settings import Settings, load_settings
@@ -60,7 +68,7 @@ from mas.tools.search import DEFAULT_PROBE_QUERY
 from mas.trace import RunNotFoundError as TraceRunNotFoundError
 from mas.trace import TraceStore
 
-MODES: Final[tuple[str, ...]] = ("research", "build", "computer")
+MODES: Final[tuple[str, ...]] = ("research", DEEP_MODE, "build", "computer")
 
 
 def main(argv: Sequence[str] | None = None) -> int:  # noqa: C901, PLR0911 - one branch per command
@@ -119,12 +127,23 @@ def _parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one subcommand per 
 
     run_parser = subparsers.add_parser("run", help="start a research run")
     run_parser.add_argument("question", help="the question to answer")
-    run_parser.add_argument("--mode", default="research", choices=MODES)
+    run_parser.add_argument(
+        "--mode",
+        default="research",
+        choices=MODES,
+        help=(
+            "research (default) reads a handful of pages; deep searches many queries "
+            f"for up to {DEEP_SOURCE_CEILING} sources and stops at its own time budget"
+        ),
+    )
     run_parser.add_argument(
         "--max-sources",
         type=int,
-        default=DEFAULT_MAX_SOURCES,
-        help=f"how many pages to capture (default {DEFAULT_MAX_SOURCES})",
+        default=None,
+        help=(
+            f"how many pages to capture (default {DEFAULT_MAX_SOURCES}; deep defaults "
+            f"to its configured cap and may not exceed {DEEP_SOURCE_CEILING})"
+        ),
     )
     run_parser.add_argument(
         "--deadline-s",
@@ -206,7 +225,12 @@ def _parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one subcommand per 
 
     resume_parser = subparsers.add_parser("resume", help="continue a crashed run")
     resume_parser.add_argument("run_id")
-    resume_parser.add_argument("--max-sources", type=int, default=DEFAULT_MAX_SOURCES)
+    resume_parser.add_argument(
+        "--max-sources",
+        type=int,
+        default=None,
+        help="override the cap this run resumes with (default: the run's own)",
+    )
 
     replay_parser = subparsers.add_parser("replay", help="re-run a recorded run's nodes")
     replay_parser.add_argument("run_id")
@@ -335,6 +359,11 @@ def _follow_up_refusal(args: argparse.Namespace) -> str:
     """The sentence a follow-up that cannot start gets, or ``""`` when it can."""
     if not args.follow_up:
         return ""
+    if args.mode == DEEP_MODE:
+        return (
+            "a follow-up asks a question of a previous answer, and runs in research mode; "
+            "a deep run plans its own searches, so it cannot stand on another run's captures"
+        )
     if args.mode != "research":
         return "a follow-up needs a research run: --follow-up is not used by build or computer"
     if args.fresh:
@@ -345,12 +374,36 @@ def _follow_up_refusal(args: argparse.Namespace) -> str:
     return ""
 
 
-def _run(settings: Settings, args: argparse.Namespace) -> int:  # noqa: C901, PLR0911 - one branch per mode
+def _research_setup(settings: Settings, args: argparse.Namespace) -> tuple[Settings, int] | None:
+    """The settings and the source cap a research-shaped run starts with.
+
+    ``None`` means the run was refused, and the one sentence that says why has
+    already been printed. Deep mode takes its own time budget here: the mode
+    exists to spend an hour, and a deep run that inherited the ten-minute
+    research deadline would stop before its plan had been searched.
+    """
+    try:
+        cap = resolve_source_cap(
+            args.mode, args.max_sources, default_sources=settings.deep.default_sources
+        )
+    except SourceCapError as exc:
+        print(f"cannot start this run: {exc}")
+        return None
+    if args.mode == DEEP_MODE and args.deadline_s is None:
+        settings = _with_deadline(settings, settings.deep.max_seconds)
+    return settings, cap
+
+
+def _run(settings: Settings, args: argparse.Namespace) -> int:  # noqa: PLR0911 - one branch per mode
     settings = _with_deadline(settings, args.deadline_s)
     refusal = _follow_up_refusal(args)
     if refusal:
         print(refusal)
         return 2
+    setup = _research_setup(settings, args)
+    if setup is None:
+        return 2
+    settings, cap = setup
     if args.mode == COMPUTER_MODE:
         return _run_computer(
             settings,
@@ -377,8 +430,8 @@ def _run(settings: Settings, args: argparse.Namespace) -> int:  # noqa: C901, PL
         except FollowUpError as exc:
             print(f"cannot follow up: {exc}")
             return 2
-        run_id = trace.start_run("research", digest(args.question))
-        state = RunState.new(args.question, mode="research", run_id=run_id)
+        run_id = trace.start_run(args.mode, digest(args.question))
+        state = RunState.new(args.question, mode=args.mode, run_id=run_id)
         state.fresh = bool(getattr(args, "fresh", False))
         state.follow_up_of = parent.run_id if parent is not None else ""
         try:
@@ -387,23 +440,14 @@ def _run(settings: Settings, args: argparse.Namespace) -> int:  # noqa: C901, PL
                 trace=trace,
                 store=store,
                 run_id=run_id,
-                max_sources=max(1, args.max_sources),
+                max_sources=cap,
                 follow_up_of=state.follow_up_of or None,
+                mode=args.mode,
             )
         except FollowUpError as exc:
             print(f"cannot follow up: {exc}")
             return 2
-        print(f"run      {run_id}")
-        print(f"question {args.question}")
-        if parent is not None:
-            print(f"follow   {parent.run_id}: {parent.question}")
-        print(f"gateway  {settings.gateway.base_url} ({settings.gateway.model})")
-        if state.fresh:
-            print("cache    bypassed (--fresh): every page is fetched")
-        elif settings.cache.enabled:
-            print(f"cache    on, reuse a capture younger than {_age_window(settings)}")
-        else:
-            print("cache    off (MAS_CACHE__ENABLED=false)")
+        _print_run_head(settings, args.question, run_id, args.mode, cap, parent, fresh=state.fresh)
         try:
             state = asyncio.run(graph.run(state))
         except RunFailed as exc:
@@ -415,6 +459,35 @@ def _run(settings: Settings, args: argparse.Namespace) -> int:  # noqa: C901, PL
     finally:
         store.close()
         trace.close()
+
+
+def _print_run_head(  # noqa: PLR0913, PLR0917 - the head of a run, one fact per line
+    settings: Settings,
+    question: str,
+    run_id: str,
+    mode: str,
+    cap: int,
+    parent: FollowUp | None,
+    *,
+    fresh: bool,
+) -> None:
+    """The five lines a run prints before it starts, including what it will spend."""
+    print(f"run      {run_id}")
+    print(f"question {question}")
+    if mode == DEEP_MODE:
+        print(
+            f"mode     deep: up to {cap} sources, {settings.budgets.run_deadline_s:.0f}s "
+            "budget, stops and reports what it cut"
+        )
+    if parent is not None:
+        print(f"follow   {parent.run_id}: {parent.question}")
+    print(f"gateway  {settings.gateway.base_url} ({settings.gateway.model})")
+    if fresh:
+        print("cache    bypassed (--fresh): every page is fetched")
+    elif settings.cache.enabled:
+        print(f"cache    on, reuse a capture younger than {_age_window(settings)}")
+    else:
+        print("cache    off (MAS_CACHE__ENABLED=false)")
 
 
 def _doctor(settings: Settings, args: argparse.Namespace) -> int:
@@ -668,7 +741,23 @@ def _resume_graph(  # noqa: PLR0913 - the graph needs all four stores plus the r
         return None
 
 
-def _resume(settings: Settings, run_id: str, *, max_sources: int) -> int:  # noqa: C901, PLR0912
+def _resume_cap(settings: Settings, state: RunState, max_sources: int | None) -> int:
+    """The cap a resumed run continues with: its own, unless the caller overrides.
+
+    A deep run's cap lives on its own state. Resuming it with the research
+    default would cut a hundred-source run down to four pages mid-flight, which
+    is the one thing a resume must never do.
+    """
+    if max_sources is not None:
+        return max(1, max_sources)
+    if state.mode == DEEP_MODE:
+        return max(1, deep_report(state).cap or settings.deep.default_sources)
+    return DEFAULT_MAX_SOURCES
+
+
+def _resume(  # noqa: C901, PLR0912
+    settings: Settings, run_id: str, *, max_sources: int | None
+) -> int:
     trace = TraceStore(settings.trace_dir)
     store = RunStore(settings.state_dir)
     try:
@@ -683,10 +772,13 @@ def _resume(settings: Settings, run_id: str, *, max_sources: int) -> int:  # noq
                 "start a new computer run instead."
             )
             return 1
-        graph = _resume_graph(settings, trace, store, run_id, state, max_sources=max_sources)
+        cap = _resume_cap(settings, state, max_sources)
+        graph = _resume_graph(settings, trace, store, run_id, state, max_sources=cap)
         if graph is None:
             return 1
         print(f"run      {run_id} (resume, mode {state.mode})")
+        if state.mode == DEEP_MODE:
+            print(f"deep     continues at its own {cap}-source cap")
         if state.follow_up_of:
             print(f"follow   {state.follow_up_of} (read from the run's own state)")
         print(f"gateway  {settings.gateway.base_url} ({settings.gateway.model})")
@@ -723,7 +815,7 @@ def _replay(settings: Settings, run_id: str, *, node: str | None) -> int:
     store = RunStore(settings.state_dir)
     try:
         state = store.load_state(run_id)
-        if state.mode != "research":
+        if state.mode not in {"research", DEEP_MODE}:
             print(f"replay is only implemented for research runs, not {state.mode!r}")
             return 1
         graph = research_graph(
@@ -731,7 +823,12 @@ def _replay(settings: Settings, run_id: str, *, node: str | None) -> int:
             trace=trace,
             store=store,
             run_id=run_id,
-            max_sources=DEFAULT_MAX_SOURCES,
+            max_sources=(
+                max(1, deep_report(state).cap)
+                if state.mode == DEEP_MODE and deep_report(state).cap
+                else DEFAULT_MAX_SOURCES
+            ),
+            mode=state.mode,
         )
         print(f"replay   {run_id} (mode {state.mode})")
         try:
@@ -943,6 +1040,13 @@ def _follow_up_row(state: RunState) -> str:
     return ""
 
 
+def _deep_row(state: RunState) -> str:
+    """What the deep run planned, captured and cut, or ``""`` for any other run."""
+    if state.mode != DEEP_MODE:
+        return ""
+    return deep_report(state).line()
+
+
 def _plan_row(state: RunState) -> str:
     """The queries and the path that produced them (phase 19), or ``""``."""
     if not state.plan_path:
@@ -1059,6 +1163,9 @@ def _report_rows(  # noqa: C901, PLR0912 - one branch per row
     plan_line = _plan_row(state)
     if plan_line:
         rows.append(("plan", plan_line))
+    deep_line = _deep_row(state)
+    if deep_line:
+        rows.append(("deep", deep_line))
     search_line = state.search.line()
     if search_line:
         rows.append(("search", search_line))
