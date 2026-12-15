@@ -58,7 +58,12 @@ from mas.runtime.research import (
     SourceCapError,
     resolve_source_cap,
 )
-from mas.settings import Settings, load_settings
+from mas.settings import (
+    COMPUTER_DEFAULT_MAX_ACTIONS,
+    COMPUTER_MAX_ACTIONS_CAP,
+    Settings,
+    load_settings,
+)
 from mas.voice import VoiceUnavailable, synthesize, transcribe
 
 log = logging.getLogger("mas.api")
@@ -111,7 +116,9 @@ class SubmitRunRequest(BaseModel):
     the ceiling it crossed rather than repeating a field's own bound.
     """
     allow_computer: bool = False
-    max_actions: int = Field(default=12, ge=1, le=50)
+    max_actions: int = Field(
+        default=COMPUTER_DEFAULT_MAX_ACTIONS, ge=1, le=COMPUTER_MAX_ACTIONS_CAP
+    )
     fresh: bool = False
     """Bypass the source cache for this research run (phase 15).
 

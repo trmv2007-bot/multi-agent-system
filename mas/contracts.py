@@ -752,11 +752,44 @@ class BuildSectionPayload(_Payload):
     brief: str
 
 
+class BuildDesignPayload(_Payload):
+    """The page's presentation, chosen from a fixed vocabulary (phase 40).
+
+    The values are words, not CSS. :mod:`mas.runtime.build` compiles them into
+    one trusted stylesheet, so a model can choose a look but can never inject a
+    rule, a selector, a URL or a script into the delivered page.
+    """
+
+    layout: Literal["editorial", "scrollytelling"] = "editorial"
+    theme: Literal["light", "dark", "warm"] = "light"
+    accent: Literal["blue", "cyan", "amber"] = "blue"
+
+
+class BuildUnmetPayload(_Payload):
+    """One explicit ask from the brief the page format cannot deliver.
+
+    A run that records this is ``degraded``: the page was delivered, and the
+    record says exactly which part of what the person asked for is not in it.
+    """
+
+    ask: str
+    reason: str = ""
+
+
 class BuildPlanPayload(_Payload):
-    """The planned page: a title and ordered sections (at most eight)."""
+    """The planned page: a title, ordered sections (at most eight), the design.
+
+    ``workspace`` (additive, phase 40) is the run's build directory on the
+    machine, so the dashboard can show the page's real path and offer it for
+    copying. ``unmet`` names the brief's asks this page format cannot deliver;
+    the plan node marks the run degraded when it is non-empty.
+    """
 
     title: str
     sections: list[BuildSectionPayload] = Field(default_factory=list)
+    design: BuildDesignPayload = Field(default_factory=BuildDesignPayload)
+    unmet: list[BuildUnmetPayload] = Field(default_factory=list)
+    workspace: str = ""
 
 
 class BuildFindingPayload(_Payload):
@@ -803,6 +836,12 @@ class BuildFinishPayload(_Payload):
     remaining: list[BuildFindingPayload] = Field(default_factory=list)
     checks_ok: bool = True
     not_checked: list[str] = Field(default_factory=list)
+    # Additive in phase 40: what the page format could not deliver, the design
+    # that was compiled, and the page's path on disk. The dashboard shows the
+    # unmet list and the path, and a run with any entry is degraded.
+    unmet: list[BuildUnmetPayload] = Field(default_factory=list)
+    design: BuildDesignPayload = Field(default_factory=BuildDesignPayload)
+    workspace: str = ""
 
 
 class ProgressPayload(_Payload):

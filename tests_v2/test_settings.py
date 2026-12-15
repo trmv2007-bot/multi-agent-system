@@ -47,13 +47,52 @@ def test_default_chains_are_gateway_only() -> None:
     settings = _clean()
     heavy = [("gateway", "pooled-model"), ("gateway", "pooled-deepseek")]
     fast = [("gateway", "pooled-deepseek"), ("gateway", "pooled-model")]
-    for role in ("extract", "research", "analyze", "write", "computer"):
+    for role in ("extract", "research", "analyze", "write"):
         links = [(link.provider, settings.model_for(link)) for link in settings.role_chain(role)]
         assert links == heavy, role
-    for role in ("validate", "repair", "classify"):
+    for role in ("computer", "validate", "repair", "classify"):
         links = [(link.provider, settings.model_for(link)) for link in settings.role_chain(role)]
         assert links == fast, role
     assert all(link.provider != "ollama" for link in settings.roles["write"])
+
+
+def test_the_computer_role_defaults_to_the_fast_model() -> None:
+    """A desktop step must not wait on the reasoning model research uses.
+
+    The loop makes one decision per observation, and a person is watching the
+    pointer between them; the same cheap decision on the fast model is the whole
+    point of the mode. Research keeps the bigger model.
+    """
+    settings = _clean()
+    assert settings.computer.model == "pooled-deepseek"
+    computer = settings.role_chain("computer")
+    assert (computer[0].provider, settings.model_for(computer[0])) == (
+        "gateway",
+        "pooled-deepseek",
+    )
+    research = settings.role_chain("research")
+    assert settings.model_for(research[0]) == "pooled-model"
+
+
+def test_the_computer_model_is_configurable_per_mode() -> None:
+    settings = load_settings(environ={"MAS_COMPUTER__MODEL": "pooled-fast-2"}, env_file=None)
+    assert settings.computer.model == "pooled-fast-2"
+    links = [(link.provider, settings.model_for(link)) for link in settings.role_chain("computer")]
+    assert links == [("gateway", "pooled-fast-2"), ("gateway", "pooled-model")]
+    research = settings.role_chain("research")
+    assert settings.model_for(research[0]) == "pooled-model"
+
+
+def test_the_computer_model_leads_even_a_configured_chain() -> None:
+    settings = load_settings(
+        environ={
+            "MAS_COMPUTER__MODEL": "pooled-fast-2",
+            "MAS_ROLES": json.dumps({"computer": [{"provider": "ollama", "model": "tiny"}]}),
+        },
+        env_file=None,
+    )
+    links = [(link.provider, settings.model_for(link)) for link in settings.role_chain("computer")]
+    assert links == [("gateway", "pooled-fast-2"), ("ollama", "tiny")]
 
 
 def test_extractor_and_validator_resolve_to_different_models() -> None:

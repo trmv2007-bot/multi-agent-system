@@ -35,6 +35,7 @@ from mas.runtime.build import (
 from mas.runtime.computer import (
     COMPUTER_MODE,
     COMPUTER_NOT_ALLOWED_MESSAGE,
+    DECIDE_ROLE,
     DEFAULT_MAX_ACTIONS,
     MAX_ACTIONS_HARD_CAP,
     computer_graph,
@@ -557,10 +558,26 @@ def _run_computer(
         trace.close()
 
 
-def _print_computer_report(settings: Settings, run_id: str, trace: TraceStore) -> None:
-    """The action audit, read from the trace after the run, never from memory."""
+def _model_line(models: dict[tuple[str, str], int]) -> str:
+    """The decide calls as one line: every model that answered, with its count."""
+    return ", ".join(
+        f"{provider}:{model} ({calls} call(s))" for (provider, model), calls in models.items()
+    )
+
+
+def _print_computer_report(  # noqa: C901 - one branch per event kind
+    settings: Settings, run_id: str, trace: TraceStore
+) -> None:
+    """The action audit, read from the trace after the run, never from memory.
+
+    The report names the model that actually answered each decide call, so a
+    run that fell back is visible here rather than only in the trace, and it
+    prints a budget stop's own sentence: the limit, what was spent and how to
+    raise it.
+    """
     rows: dict[int, list[str]] = {}
     captures: list[str] = []
+    models: dict[tuple[str, str], int] = {}
     finish: dict[str, object] = {}
     for event in trace.read(run_id):
         payload = event.typed_payload()
@@ -583,11 +600,15 @@ def _print_computer_report(settings: Settings, run_id: str, trace: TraceStore) -
             rows[index] = row
         elif event.kind == "computer.capture":
             captures.append(str(getattr(payload, "name", "")))
+        elif event.kind == "model.response" and getattr(payload, "role", "") == DECIDE_ROLE:
+            key = (str(getattr(payload, "provider", "")), str(getattr(payload, "model", "")))
+            models[key] = models.get(key, 0) + 1
         elif event.kind == "computer.finish":
             finish = {
                 "reason": getattr(payload, "reason", ""),
                 "actions": getattr(payload, "actions", 0),
                 "budget": getattr(payload, "budget", 0),
+                "detail": getattr(payload, "detail", "") or "",
             }
     print(
         _table(
@@ -595,10 +616,15 @@ def _print_computer_report(settings: Settings, run_id: str, trace: TraceStore) -
             [tuple(rows[index]) for index in sorted(rows)] or [("-", "no actions", "", "", "")],
         )
     )
+    if models:
+        print(f"model    {_model_line(models)}")
     print(
         f"actions  {finish.get('actions', 0)}/{finish.get('budget', 0)}  "
         f"stopped: {finish.get('reason', 'unknown')}"
     )
+    detail = str(finish.get("detail", "") or "")
+    if detail:
+        print(f"stop     {detail}")
     if captures:
         directory = settings.computer.capture_dir / run_id
         print(f"capture  {directory / captures[-1]}")

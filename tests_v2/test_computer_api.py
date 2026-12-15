@@ -117,6 +117,9 @@ def test_the_run_records_the_permission_and_its_actions(tmp_path: Path) -> None:
         for row in audit["actions"]:
             assert row["requested_seq"] < row["completed_seq"]
         assert audit["budget"] == {"max": 6, "used": 4, "remaining": 2}
+        assert audit["models"] == [
+            {"role": "computer", "provider": "stub", "model": "stub-scripted", "calls": 3}
+        ]
         assert audit["stop_reason"] == "done"
         assert audit["done"] is True
         assert len(audit["captures"]) == 3
@@ -209,3 +212,14 @@ def test_the_api_index_names_the_computer_and_voice_routes(tmp_path: Path) -> No
         assert "/runs/{run_id}/captures/{name}" in paths
         assert "/voice/transcribe" in paths
         assert "/voice/speak" in paths
+
+
+def test_the_default_action_budget_is_forty(tmp_path: Path) -> None:
+    """The default is the measured one, and it reaches the API and the run."""
+    with stub_client(tmp_path) as client:
+        run_id = start_computer(client)
+        wait_terminal(client, run_id)
+        audit = client.get(f"/runs/{run_id}/actions").json()
+        assert audit["budget"] == {"max": 40, "used": 4, "remaining": 36}
+        detail = client.get(f"/runs/{run_id}").json()
+        assert detail["state"]["computer_max_actions"] == 40

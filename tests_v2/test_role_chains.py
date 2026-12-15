@@ -170,7 +170,7 @@ def test_every_default_role_configures_two_distinct_gateway_links() -> None:
         models = [settings.model_for(link) for link in chain]
         expected = (
             ["pooled-deepseek", "pooled-model"]
-            if role in {"classify", "repair", "validate"}
+            if role in {"classify", "computer", "repair", "validate"}
             else ["pooled-model", "pooled-deepseek"]
         )
         assert models == expected, role
