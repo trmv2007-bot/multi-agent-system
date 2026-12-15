@@ -311,10 +311,24 @@ def _build_plan(prompt: str) -> dict[str, Any]:
         ]
     if "[stubborn]" in brief:
         sections[1] = (sections[1][0], sections[1][1] + " [stubborn]")
-    return {
+    payload: dict[str, Any] = {
         "title": title,
         "sections": [{"heading": heading, "brief": text} for heading, text in sections],
     }
+    if "[design]" in brief:
+        payload["design"] = {
+            "layout": "scrollytelling",
+            "theme": "dark",
+            "accent": "cyan",
+        }
+    if "[unmet]" in brief:
+        payload["unmet"] = [
+            {
+                "ask": "interactive 3D controls",
+                "reason": "the page is CSS-only and has no JavaScript",
+            }
+        ]
+    return payload
 
 
 def _line_value(prompt: str, name: str) -> str:
@@ -457,6 +471,10 @@ class StubProvider:
             )
         if self.delay_s > 0:
             time.sleep(self.delay_s)
+        if "[slow]" in prompt:
+            # One build can be made slow enough for a live-progress check
+            # without slowing every other scripted test.
+            time.sleep(1.2)
         self.calls += 1
         text = self._answer(role or "", prompt)
         return Completion(
