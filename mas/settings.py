@@ -290,6 +290,10 @@ class ComputerSettings(_Frozen):
     the offline backend the tests and evals use; ``auto`` selects it too when
     ``MAS_PROVIDER=stub``, so a demo never touches the desktop by accident.
 
+    ``enabled`` is the product switch (phase 37): with it off neither the API
+    nor the CLI starts a computer run, even when a caller asks for one. The
+    run-level permission stays a separate, explicit gate.
+
     ``model`` is the per-mode override for the decisions a desktop run makes.
     A computer step is a small, fast choice over a written observation, so it
     defaults to the fast gateway model rather than the reasoning model research
@@ -297,6 +301,8 @@ class ComputerSettings(_Frozen):
     fallback links; this field names the model that decides.
     """
 
+    enabled: bool = True
+    """``MAS_COMPUTER__ENABLED=false`` closes computer use at the product edge."""
     backend: Literal["auto", "fake"] = "auto"
     """``auto``: the real desktop, except that stub mode uses the fake one."""
     cursor: bool = True
@@ -377,6 +383,19 @@ def _default_roles() -> dict[str, list[RoleLink]]:
         "repair": [link.model_copy() for link in fast_first],
         "classify": [link.model_copy() for link in fast_first],
     }
+
+
+class DefaultsSettings(_Frozen):
+    """What a new run starts from when the caller does not say (phase 37).
+
+    These are defaults, not caps: an explicit ``--mode``/``--max-sources`` on
+    the CLI or ``{"mode": ..., "max_sources": ...}`` on ``POST /runs`` still
+    wins for that run, and the per-run values are recorded on it as before.
+    """
+
+    mode: Literal["research", "build", "computer"] = "research"
+    max_sources: int = Field(default=4, ge=1, le=10)
+    """Four, the same default ``mas/runtime/research.DEFAULT_MAX_SOURCES`` uses."""
 
 
 _MASK_VISIBLE_CHARS: Final = 4
@@ -488,6 +507,7 @@ class Settings(BaseSettings):
     breaker: BreakerSettings = Field(default_factory=BreakerSettings)
     concurrency: ConcurrencySettings = Field(default_factory=ConcurrencySettings)
     computer: ComputerSettings = Field(default_factory=ComputerSettings)
+    defaults: DefaultsSettings = Field(default_factory=DefaultsSettings)
     voice: VoiceSettings = Field(default_factory=VoiceSettings)
     roles: dict[str, list[RoleLink]] = Field(default_factory=_default_roles)
     trace_dir: Path = Path(".mas/traces")

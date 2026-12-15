@@ -940,6 +940,54 @@ class RunManager:
             summaries.append(self.summary(state, saved=named))
         return {"saved": [_json(summary) for summary in summaries], "count": len(summaries)}
 
+    def delete(self, run_id: str) -> dict[str, Any]:
+        """Remove one run's own records: state row, trace, ledger and saved name.
+
+        Refused while the run is live or another process holds its writer: the
+        trace and the SQLite row are the same run's two records, and deleting
+        them under a running worker would make the next event a torn write.
+        Shared captures are left alone on purpose; ``mas cache prune`` is the
+        only thing that deletes a captured object (phase 37).
+        """
+        state = self.state(run_id)
+        if state.status not in TERMINAL_STATUSES:
+            raise ApiError(
+                f"run {run_id} is {state.status}: it can be deleted once it has stopped",
+                kind="run_active",
+                status_code=409,
+            )
+        try:
+            live = self.trace.run_is_live(run_id)
+        except TraceNotFoundError:
+            live = False
+        if live or self.active_run_id == run_id:
+            raise ApiError(
+                f"run {run_id} is still being written: wait for it to stop, then delete it",
+                kind="run_active",
+                status_code=409,
+            )
+        saved = self.store.saved_row(run_id) is not None
+        lines = self._ledger(run_id).delete()
+        events = self.trace.delete_run(run_id)
+        if not self.store.delete_run(run_id):
+            raise UnknownRunError(run_id)
+        log.info("deleted run %s: %d trace events, %d ledger lines", run_id, events, lines)
+        return {
+            "run_id": run_id,
+            "deleted": True,
+            "trace_events": events,
+            "ledger_lines": lines,
+            "saved": saved,
+            "captures_kept": self._captures_kept(run_id),
+        }
+
+    def _captures_kept(self, run_id: str) -> int:
+        """Count the PNGs this run left on disk; deleting a run does not delete them."""
+        directory = self.settings.computer.capture_dir / run_id
+        if not directory.is_dir():
+            return 0
+        return sum(1 for path in directory.iterdir() if path.suffix.lower() == ".png")
+
     def export_document(self, run_id: str) -> ExportDocument:
         """One answer as one self-contained HTML file (phase 33)."""
         if self.store.run_row(run_id) is None:

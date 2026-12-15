@@ -17,9 +17,13 @@
 
 <div class="shell" id="shell" data-panel="closed">
   <header class="masthead">
-    <a class="wordmark" href="/" aria-label="mas research, reload">
+    <a class="wordmark" id="wordmark" href="/" aria-label="mas research, home">
       <span class="wordmark__name">mas</span><span class="wordmark__sub">research</span>
     </a>
+    <nav class="masthead__nav" aria-label="Views">
+      <button class="masthead__link" id="home-open" type="button">Home</button>
+      <button class="masthead__link" id="settings-open" type="button">Settings</button>
+    </nav>
     <p class="health" id="health" title="Checking the API">
       <span class="health__dot" aria-hidden="true"></span><span class="health__text">connecting</span>
     </p>
@@ -91,6 +95,15 @@
     </form>
 
     <p class="notice" id="notice" hidden></p>
+
+    <section class="run-tools" id="run-tools" hidden aria-label="Run actions">
+      <span class="run-tools__id" id="run-tools-id"></span>
+      <button class="btn btn--quiet run-tools__delete" id="delete-run" type="button">
+        Delete this run
+      </button>
+    </section>
+
+    <section class="home" id="home" hidden aria-label="Home"></section>
 
     <section class="builds" id="builds" hidden aria-label="Builds">
       <div class="tabs" id="build-tabs" role="tablist" aria-label="Open builds"></div>
@@ -174,6 +187,29 @@
     </div>
     <div class="panel__body" id="panel-body"></div>
   </aside>
+
+  <aside class="settings" id="settings" hidden tabindex="-1" aria-label="Settings">
+    <div class="settings__bar">
+      <p class="settings__where">Settings</p>
+      <button class="settings__close" id="settings-close" type="button" aria-label="Close settings">
+        <span aria-hidden="true">Close</span>
+      </button>
+    </div>
+    <div class="settings__body" id="settings-body"></div>
+  </aside>
+
+  <div class="confirm" id="confirm" hidden role="dialog" aria-modal="true"
+       aria-labelledby="confirm-title">
+    <div class="confirm__sheet">
+      <h2 class="confirm__title" id="confirm-title">Delete this run?</h2>
+      <p class="confirm__text" id="confirm-text"></p>
+      <p class="confirm__error" id="confirm-error" hidden></p>
+      <div class="confirm__actions">
+        <button class="btn btn--quiet" id="confirm-cancel" type="button">Keep it</button>
+        <button class="btn btn--primary" id="confirm-delete" type="button">Delete</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <p class="visually-hidden" id="live" role="status" aria-live="polite"></p>

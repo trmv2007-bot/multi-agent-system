@@ -97,11 +97,17 @@ function titleFor(summary) {
 }
 
 export class RunsView {
-  constructor(root, { onSelect } = {}) {
+  constructor(root, { onSelect, onDelete } = {}) {
     this.root = root;
     this.onSelect = onSelect ?? (() => {});
+    this.onDelete = onDelete ?? (() => {});
     this.signature = "";
     this.root.addEventListener("click", (event) => {
+      const remove = event.target.closest?.("button.run__delete");
+      if (remove) {
+        this.onDelete(remove.dataset.runId);
+        return;
+      }
       const button = event.target.closest?.("button.run");
       if (!button) return;
       this.onSelect(button.dataset.runId);
@@ -145,6 +151,7 @@ export class RunsView {
 
     const addRow = (summary, depth) => {
       const item = document.createElement("li");
+      item.className = "run-row";
       const button = document.createElement("button");
       button.type = "button";
       button.className = depth > 0 ? "run run--followup" : "run";
@@ -206,6 +213,25 @@ export class RunsView {
       }
       if (summary.mode !== "build" && tallyRow.childNodes.length) button.append(tallyRow);
       item.append(button);
+      // Deleting a run is offered only once it has stopped: while it is live,
+      // the worker is still appending, and the API refuses the request.
+      if (!isLive(summary.status)) {
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "run__delete";
+        remove.dataset.runId = summary.run_id;
+        remove.textContent = "×";
+        remove.title = summary.saved && summary.saved_title
+          ? `Delete the saved answer “${summary.saved_title}” and its run`
+          : "Delete this run's records";
+        remove.setAttribute(
+          "aria-label",
+          summary.saved && summary.saved_title
+            ? `Delete the saved answer ${summary.saved_title} and its run`
+            : `Delete run ${summary.run_id}`,
+        );
+        item.append(remove);
+      }
       list.append(item);
     };
 

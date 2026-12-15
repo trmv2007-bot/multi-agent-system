@@ -120,12 +120,17 @@ def _parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one subcommand per 
 
     run_parser = subparsers.add_parser("run", help="start a research run")
     run_parser.add_argument("question", help="the question to answer")
-    run_parser.add_argument("--mode", default="research", choices=MODES)
+    run_parser.add_argument(
+        "--mode",
+        default=None,
+        choices=MODES,
+        help="research (default), build or computer; MAS_DEFAULTS__MODE sets the default",
+    )
     run_parser.add_argument(
         "--max-sources",
         type=int,
-        default=DEFAULT_MAX_SOURCES,
-        help=f"how many pages to capture (default {DEFAULT_MAX_SOURCES})",
+        default=None,
+        help="how many pages to capture (default: MAS_DEFAULTS__MAX_SOURCES or 4)",
     )
     run_parser.add_argument(
         "--deadline-s",
@@ -348,6 +353,10 @@ def _follow_up_refusal(args: argparse.Namespace) -> str:
 
 def _run(settings: Settings, args: argparse.Namespace) -> int:  # noqa: C901, PLR0911 - one branch per mode
     settings = _with_deadline(settings, args.deadline_s)
+    args.mode = args.mode or settings.defaults.mode
+    args.max_sources = (
+        args.max_sources if args.max_sources is not None else settings.defaults.max_sources
+    )
     refusal = _follow_up_refusal(args)
     if refusal:
         print(refusal)
@@ -437,6 +446,12 @@ def _run_computer(
     cursor: bool | None,
 ) -> int:
     """A computer run, with the overlay observing the trace it writes."""
+    if not settings.computer.enabled:
+        print(
+            "computer use is off in settings (MAS_COMPUTER__ENABLED=false); "
+            "turn it on before starting a computer run"
+        )
+        return 2
     if not allow_computer:
         print(COMPUTER_NOT_ALLOWED_MESSAGE)
         return 2

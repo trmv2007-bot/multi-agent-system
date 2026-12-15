@@ -492,6 +492,26 @@ class RunStore:
             cursor = self._db.execute("DELETE FROM saved WHERE run_id = ?", (run_id,))
             return cursor.rowcount > 0
 
+    def delete_run(self, run_id: str) -> bool:
+        """Remove a run's state row, its node history and its saved name.
+
+        One transaction, so a delete that fails leaves the row readable rather
+        than half removed. The trace and ledger are the caller's to remove:
+        they live outside this database (phase 37).
+        """
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                cursor = self._db.execute("DELETE FROM runs WHERE run_id = ?", (run_id,))
+                removed = cursor.rowcount > 0
+                self._db.execute("DELETE FROM nodes WHERE run_id = ?", (run_id,))
+                self._db.execute("DELETE FROM saved WHERE run_id = ?", (run_id,))
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
+        return removed
+
     def saved_row(self, run_id: str) -> SavedRun | None:
         with self._lock:
             row = self._db.execute(
