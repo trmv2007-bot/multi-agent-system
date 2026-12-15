@@ -211,6 +211,30 @@ class BreadthSettings(_Frozen):
     min_remaining_s: float = Field(default=30.0, ge=0)
 
 
+DEEP_SOURCE_CEILING: Final = 100
+"""The hard source ceiling for a deep run. Not configuration: a cap above this
+is refused rather than clamped, so nobody believes a 150-source run happened."""
+
+
+class DeepSettings(_Frozen):
+    """Deep research: the one mode that spends an hour on breadth (phase 38).
+
+    ``default_sources`` is what a deep run captures when the caller names no cap;
+    it can never exceed :data:`DEEP_SOURCE_CEILING`. ``max_seconds`` is the
+    deep run's own time budget: the run stops capturing and analysing when it
+    is spent, writes its answer from what it validated, and says what it cut. It
+    is the wall clock, not a promise that 100 sources finish — a 100-source run
+    at the defaults is the hour this mode exists for.
+
+    The per-site ceilings are constants in ``mas.runtime.breadth`` (3, then 6,
+    then none, round-robin); they are not configuration because lowering or
+    raising them would change what the mode promises about breadth.
+    """
+
+    default_sources: int = Field(default=40, ge=1, le=DEEP_SOURCE_CEILING)
+    max_seconds: float = Field(default=3_600.0, gt=0)
+
+
 class CacheSettings(_Frozen):
     """The source cache's one policy: may a capture be reused, and for how long.
 
@@ -393,9 +417,14 @@ class DefaultsSettings(_Frozen):
     wins for that run, and the per-run values are recorded on it as before.
     """
 
-    mode: Literal["research", "build", "computer"] = "research"
+    mode: Literal["research", "deep", "build", "computer"] = "research"
     max_sources: int = Field(default=4, ge=1, le=10)
-    """Four, the same default ``mas/runtime/research.DEFAULT_MAX_SOURCES`` uses."""
+    """The research source cap. A deep run keeps its own configured default.
+
+    Four is the same default ``mas/runtime/research.DEFAULT_MAX_SOURCES`` uses;
+    deep runs resolve ``MAS_DEEP__DEFAULT_SOURCES`` instead, so one product-wide
+    number never silently undercuts a deep plan.
+    """
 
 
 _MASK_VISIBLE_CHARS: Final = 4
@@ -502,6 +531,7 @@ class Settings(BaseSettings):
     budgets: BudgetSettings = Field(default_factory=BudgetSettings)
     analysis: AnalysisSettings = Field(default_factory=AnalysisSettings)
     breadth: BreadthSettings = Field(default_factory=BreadthSettings)
+    deep: DeepSettings = Field(default_factory=DeepSettings)
     cache: CacheSettings = Field(default_factory=CacheSettings)
     search: SearchSettings = Field(default_factory=SearchSettings)
     breaker: BreakerSettings = Field(default_factory=BreakerSettings)

@@ -133,7 +133,7 @@ const api = {
             ? { mode: "computer", task: question, allow_computer: Boolean(allowComputer) }
             : {
                 question,
-                mode: "research",
+                mode,
                 max_sources: maxSources,
                 ...(followUpOf ? { follow_up_of: followUpOf } : {}),
               },
@@ -170,7 +170,7 @@ const store = createStore({
   confirm: null,
   deleting: false,
   maxSources: Number(localStorage.getItem("mas.maxSources") ?? 4) || 4,
-  mode: ["research", "build", "computer"].includes(localStorage.getItem("mas.mode"))
+  mode: ["research", "deep", "build", "computer"].includes(localStorage.getItem("mas.mode"))
     ? localStorage.getItem("mas.mode")
     : "research",
   allowComputer: false,
@@ -1067,7 +1067,7 @@ function showHome(notice = null) {
 
 function applySettingsDefaults(settings) {
   if (!settings?.defaults) return;
-  const mode = ["research", "build", "computer"].includes(settings.defaults.mode)
+  const mode = ["research", "deep", "build", "computer"].includes(settings.defaults.mode)
     ? settings.defaults.mode
     : "research";
   const maxSources = Number(settings.defaults.max_sources) || 4;
@@ -1295,7 +1295,7 @@ function renderComposer(state) {
     el.followupBannerQuestion.textContent = state.followUpQuestion;
     el.followupBannerQuestion.title = state.followUpQuestion;
     el.ask.title = blocked ? "Tick the permission first" : "";
-    el.maxSources.closest(".setting").hidden = mode !== "research";
+    el.maxSources.closest(".setting").hidden = mode !== "research" && mode !== "deep";
     el.allowWrap.hidden = mode !== "computer";
     el.allowComputer.checked = allow;
   }
@@ -2105,11 +2105,18 @@ el.maxSources.addEventListener("change", () => {
 });
 
 el.mode.addEventListener("change", () => {
-  const mode = ["research", "build", "computer"].includes(el.mode.value)
+  const mode = ["research", "deep", "build", "computer"].includes(el.mode.value)
     ? el.mode.value
     : "research";
   localStorage.setItem("mas.mode", mode);
   store.set({ mode, allowComputer: false });
+  // Deep mode's own default is forty sources; a research pick of four would
+  // make the mode pointless, so the picker starts where the mode starts.
+  if (mode === "deep" && store.get().maxSources < 10) {
+    el.maxSources.value = "40";
+    localStorage.setItem("mas.maxSources", "40");
+    store.set({ maxSources: 40 });
+  }
   scheduleRender();
   focusComposer();
 });

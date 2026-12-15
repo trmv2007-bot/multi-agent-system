@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "suite": "deep",
+  "cases": [
+    {
+      "id": "deep.captures_its_cap_across_sites_and_says_what_it_used",
+      "suite": "deep",
+      "premise": "A deep run over a twelve-page fixture web searches many queries, captures twelve pages spread across four sites rather than one, reads every page it captured, and its answer carries the census of what it used.",
+      "input": {
+        "runner": "mas.evals.deep:run_deep",
+        "scenario": "cap",
+        "cap": 12
+      },
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {"id": "not_degraded", "predicate": "equals", "path": "degraded", "expected": false},
+        {"id": "cap", "predicate": "equals", "path": "cap", "expected": 12},
+        {"id": "captured", "predicate": "equals", "path": "captured", "expected": 12},
+        {"id": "analysed", "predicate": "equals", "path": "analysed", "expected": 12},
+        {"id": "sites", "predicate": "equals", "path": "sites", "expected": 4},
+        {"id": "used", "predicate": "gte", "path": "used", "expected": 1},
+        {"id": "more_than_three_queries", "predicate": "gte", "path": "queries_total", "expected": 9},
+        {
+          "id": "queries_issued",
+          "predicate": "gte",
+          "path": "queries_issued",
+          "expected": 6
+        },
+        {"id": "not_early", "predicate": "equals", "path": "stopped_early", "expected": false},
+        {
+          "id": "census_in_answer",
+          "predicate": "contains",
+          "path": "census_line",
+          "expected": "Deep research: 12 source(s) captured, 12 analysed"
+        },
+        {
+          "id": "cites_evidence",
+          "predicate": "contains",
+          "path": "answer",
+          "expected": "4.2 billion dollars"
+        },
+        {
+          "id": "checkpoint_persisted",
+          "predicate": "equals",
+          "path": "persisted_sources",
+          "expected": 12
+        },
+        {
+          "id": "second_attempt_fetches_nothing",
+          "predicate": "equals",
+          "path": "second_fetches",
+          "expected": 0
+        },
+        {
+          "id": "source_events",
+          "predicate": "contains",
+          "path": "events",
+          "expected": "source.analysed"
+        }
+      ]
+    },
+    {
+      "id": "deep.stops_at_its_budget_and_says_what_it_cut",
+      "suite": "deep",
+      "premise": "A deep run whose clock runs out after its first round of searches stops, answers from the pages it validated, and says in the answer that it stopped early and how many sources it captured, analysed and used.",
+      "input": {
+        "runner": "mas.evals.deep:run_deep",
+        "scenario": "budget",
+        "cap": 20,
+        "expire_after": 6
+      },
+      "checks": [
+        {"id": "status", "predicate": "equals", "path": "status", "expected": "succeeded"},
+        {"id": "not_degraded", "predicate": "equals", "path": "degraded", "expected": false},
+        {"id": "stopped_early", "predicate": "equals", "path": "stopped_early", "expected": true},
+        {"id": "stop_reason", "predicate": "equals", "path": "stop_reason", "expected": "reservation"},
+        {"id": "captured_under_cap", "predicate": "lte", "path": "captured", "expected": 19},
+        {"id": "captured_something", "predicate": "gte", "path": "captured", "expected": 1},
+        {"id": "used_something", "predicate": "gte", "path": "used", "expected": 1},
+        {
+          "id": "cut_is_in_the_answer",
+          "predicate": "contains",
+          "path": "answer",
+          "expected": "Deep research stopped early"
+        },
+        {
+          "id": "the_cut_is_named",
+          "predicate": "contains",
+          "path": "answer",
+          "expected": "source(s) captured"
+        },
+        {
+          "id": "stop_is_on_the_record",
+          "predicate": "length",
+          "path": "stop_notes",
+          "expected": 1
+        }
+      ]
+    }
+  ]
+}

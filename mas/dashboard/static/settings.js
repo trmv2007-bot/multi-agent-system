@@ -168,7 +168,7 @@ export class SettingsPanel {
     const section = node("section", "settings__group");
     section.append(node("h2", "settings__heading", "Runs"));
     const mode = node("select", "settings__select");
-    for (const value of ["research", "build", "computer"]) {
+    for (const value of ["research", "deep", "build", "computer"]) {
       const option = node("option", "", value);
       option.value = value;
       mode.append(option);
@@ -188,7 +188,7 @@ export class SettingsPanel {
     sources.disabled = fromEnvironment(data, "defaults.max_sources");
     if (sources.disabled) sources.dataset.env = "true";
     section.append(
-      field("source cap", sources, {
+      field("research source cap", sources, {
         env: sources.disabled,
         hint: sources.disabled ? envName("defaults.max_sources") : "pages one research run captures (1-10)",
       }),

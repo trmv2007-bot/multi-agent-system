@@ -56,6 +56,13 @@ from mas.api.manager import DEFAULT_MAX_QUEUED, RunManager
 from mas.api.sse import parse_last_event_id
 from mas.dashboard import STATIC_DIR
 from mas.runtime.computer import COMPUTER_NOT_ALLOWED_MESSAGE
+from mas.runtime.research import (
+    DEEP_MODE,
+    DEEP_SOURCE_CEILING,
+    DEFAULT_MAX_SOURCES,
+    SourceCapError,
+    resolve_source_cap,
+)
 from mas.settings import (
     COMPUTER_DEFAULT_MAX_ACTIONS,
     COMPUTER_MAX_ACTIONS_CAP,
@@ -106,10 +113,16 @@ class SubmitRunRequest(BaseModel):
     question: MAX_QUESTION_FIELD | None = None
     brief: MAX_BRIEF_FIELD | None = None
     task: MAX_QUESTION_FIELD | None = None
-    mode: str | None = Field(default=None, pattern=r"^(research|build|computer)$")
+    mode: str | None = Field(default=None, pattern=r"^(research|deep|build|computer)$")
     """A run's mode; omitted means ``MAS_DEFAULTS__MODE`` (research by default)."""
-    max_sources: int | None = Field(default=None, ge=1, le=MAX_SOURCES_CAP)
-    """Pages to capture; omitted means ``MAS_DEFAULTS__MAX_SOURCES``."""
+    max_sources: int | None = Field(default=None, ge=1)
+    """How many pages the run may capture.
+
+    Absent means the mode's own default: four for a research run, the configured
+    deep cap for a deep one. No ceiling is set here: the mode is what decides
+    the cap, so the cap is checked where the mode is known, and a refusal names
+    the ceiling it crossed rather than repeating a field's own bound.
+    """
     allow_computer: bool = False
     max_actions: int = Field(
         default=COMPUTER_DEFAULT_MAX_ACTIONS, ge=1, le=COMPUTER_MAX_ACTIONS_CAP
@@ -611,6 +624,42 @@ class _BodyTooLarge(Exception):
     """Internal: the request body crossed the cap while being read."""
 
 
+def _source_cap(
+    mode: str,
+    requested: int | None,
+    settings: Settings,
+    *,
+    research_default: int = DEFAULT_MAX_SOURCES,
+) -> int:
+    """The cap this request starts with, or the 422 that says why it cannot.
+
+    Research keeps the cap it has always had, except that a caller with no
+    explicit number inherits ``MAS_DEFAULTS__MAX_SOURCES``; a deep run may ask
+    for anything up to the hard ceiling and defaults to its own configured
+    number. A cap the mode does not allow is refused rather than clamped, so a
+    client that asked for 150 sources is not told a 100-source run is the run
+    it asked for.
+    """
+    if mode == DEEP_MODE:
+        try:
+            return resolve_source_cap(
+                DEEP_MODE,
+                requested,
+                default_sources=settings.deep.default_sources,
+            )
+        except SourceCapError as exc:
+            raise ApiError(str(exc), kind="invalid_request", status_code=422) from exc
+    cap = research_default if requested is None else requested
+    if cap > MAX_SOURCES_CAP:
+        raise ApiError(
+            f"a research run captures at most {MAX_SOURCES_CAP} sources; deep mode is "
+            f"the mode that goes as far as {DEEP_SOURCE_CEILING}",
+            kind="invalid_request",
+            status_code=422,
+        )
+    return cap
+
+
 def _error_response(
     status_code: int,
     kind: str,
@@ -993,12 +1042,13 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
         manager = _manager(request)
         settings = manager.settings
         mode = payload.mode or settings.defaults.mode
-        max_sources = (
-            payload.max_sources
-            if payload.max_sources is not None
-            else settings.defaults.max_sources
+        cap = _source_cap(
+            mode,
+            payload.max_sources,
+            settings,
+            research_default=settings.defaults.max_sources,
         )
-        if payload.fresh and mode != "research":
+        if payload.fresh and mode not in {"research", DEEP_MODE}:
             raise ApiError(
                 "fresh applies to a research run: it is the run that fetches pages",
                 kind="invalid_request",
@@ -1072,7 +1122,7 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
                 brief,
                 mode="build",
                 brief=brief,
-                max_sources=max_sources,
+                max_sources=cap,
             )
             return {"run_id": submission.run_id, "status": submission.status}
         if payload.brief is not None:
@@ -1090,8 +1140,8 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
         submission = await asyncio.to_thread(
             manager.submit,
             payload.question,
-            mode="research",
-            max_sources=max_sources,
+            mode=mode,
+            max_sources=cap,
             fresh=payload.fresh,
             follow_up_of=payload.follow_up_of or "",
         )
