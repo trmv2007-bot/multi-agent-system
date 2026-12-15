@@ -91,6 +91,12 @@ COMPUTER_NOT_ALLOWED_MESSAGE: Final = (
 )
 """The one sentence every surface refuses with when the permission is absent."""
 
+COMPUTER_NOT_RESUMABLE_MESSAGE: Final = (
+    "a computer run cannot be resumed: the desktop it saw is gone, so continuing "
+    "would repeat its actions against a different screen; start a new computer run instead"
+)
+"""The one sentence every surface refuses a computer resume with (phase 39)."""
+
 DECIDE_ROLE: Final = COMPUTER_ROLE
 MAX_ACTIONS_PER_DECISION: Final = 3
 MAX_ACTIONS_HARD_CAP: Final = COMPUTER_MAX_ACTIONS_CAP
@@ -933,6 +939,7 @@ async def run_computer(  # noqa: PLR0913 - one keyword per knob
 __all__ = [
     "COMPUTER_MODE",
     "COMPUTER_NOT_ALLOWED_MESSAGE",
+    "COMPUTER_NOT_RESUMABLE_MESSAGE",
     "DEFAULT_MAX_ACTIONS",
     "MAX_ACTIONS_HARD_CAP",
     "ComputerAction",

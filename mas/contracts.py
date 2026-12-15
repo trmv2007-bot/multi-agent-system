@@ -259,6 +259,21 @@ class RunCancelledPayload(_Payload):
     by: str
 
 
+class RunResumedPayload(_Payload):
+    """A run continued from the node it stopped at (phase 39).
+
+    ``from_node`` is the first node with no completed row, ``status_before`` is
+    what the run was when the resume started, ``attempt`` counts resumes on this
+    run, and ``completed`` says how much of the graph was already done and is
+    therefore not re-run.
+    """
+
+    from_node: str
+    status_before: str
+    attempt: int = Field(ge=1)
+    completed: list[str] = Field(default_factory=list)
+
+
 class PhaseStartedPayload(_Payload):
     phase: str
 
@@ -1060,6 +1075,11 @@ class RunCancelledEvent(RunEvent):
     payload: RunCancelledPayload
 
 
+class RunResumedEvent(RunEvent):
+    kind: Literal["run.resumed"] = "run.resumed"
+    payload: RunResumedPayload
+
+
 class PhaseStartedEvent(RunEvent):
     kind: Literal["phase.started"] = "phase.started"
     payload: PhaseStartedPayload
@@ -1353,6 +1373,7 @@ KnownEvent = Annotated[
     | RunFinishedEvent
     | RunFailedEvent
     | RunCancelledEvent
+    | RunResumedEvent
     | PhaseStartedEvent
     | PhaseFinishedEvent
     | ModelRequestEvent

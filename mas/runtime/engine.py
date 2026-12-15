@@ -59,11 +59,11 @@ from mas.providers.recorded import (
     ReplayExhausted,
     recorded_from_trace,
 )
-from mas.runtime.state import TERMINAL_STATUSES, RunState, now_ts
+from mas.runtime.state import RESUMABLE_STATUSES, TERMINAL_STATUSES, RunState, now_ts
 from mas.settings import Settings
 from mas.supervisor import RunBudget, Supervisor, SupervisorError, model_account_lines
 from mas.tools.registry import Permissions, Registry
-from mas.trace import TraceError, TraceStore
+from mas.trace import TraceError, TraceLockedError, TraceStore
 
 if TYPE_CHECKING:  # pragma: no cover - typing only, keeps the import graph acyclic
     from mas.runtime.inheritance import FollowUp
@@ -708,25 +708,66 @@ class Graph:
         return final
 
     async def resume(self, run_id: str, *, nodes: Sequence[Node] | None = None) -> RunState:
-        """Continue a crashed run from its first incomplete node."""
+        """Continue a run from its first node with no completed row (phase 39).
+
+        The run may be ``interrupted`` (a process died), ``failed`` (a node gave
+        up, commonly because the provider did), ``queued`` (the API never got to
+        it) or ``running`` with no live writer. A finished or cancelled run is
+        refused: one has nothing left to do, the other is a decision the person
+        made. Completed nodes are never re-run - SQLite is the authority on what
+        completed, because a process can die after the node row commits and
+        before the next event is written - and the fact that the run was resumed,
+        from which node, is written to the state and to the trace.
+        """
         if self.ctx.run_id != run_id:
             raise RunStateError(
                 f"a resume context must be bound to {run_id!r}, not {self.ctx.run_id!r}"
             )
         state = self.ctx.store.load_state(run_id)
-        if state.status not in {"running", "interrupted"}:
+        if state.status not in RESUMABLE_STATUSES:
             raise RunNotResumableError(
                 f"run {run_id} is {state.status} and cannot be resumed; only a run "
-                "that crashed while running (or was marked interrupted by the API) can be"
+                "that stopped before finishing (failed, interrupted or queued) can be"
             )
-        # SQLite is the authority on what completed: a process can die after the
-        # node row commits and before the next event is written.
-        state.completed_nodes = self.ctx.store.completed_nodes(run_id)
+        # Hold the run's writer for this attempt. A resumed run has none, and the
+        # nodes that call the model in a pool append from several threads; a
+        # writer held elsewhere is refused here, which is the only honest "two
+        # writers" case (this store's own writer is reused).
+        try:
+            self.ctx.trace.hold_run(run_id)
+        except TraceLockedError as exc:
+            raise RunNotResumableError(
+                f"run {run_id} is being written by another process; stop that process "
+                "first, then resume"
+            ) from exc
+        completed = self.ctx.store.completed_nodes(run_id)
+        planned = list(nodes or self.nodes)
+        from_node = next((node.name for node in planned if node.name not in completed), "")
+        # ``resumed_after`` is what the run was when the resume was accepted; a
+        # run resumed straight from the CLI was never flipped to ``queued``, so
+        # its own status is the answer.
+        before = state.resumed_after or state.status
+        state.completed_nodes = list(completed)
         state.cancel_requested = self.ctx.store.cancel_requested(run_id)
         state.status = "running"
         state.error = None
+        state.resumes += 1
+        state.resumed_from = from_node
+        state.note(
+            f"resumed: continued at {from_node or 'the end'} after the run was {before}; "
+            f"{len(completed)} completed node(s) were not run again"
+        )
         state.touch()
         self.ctx.store.save_state(state)
+        self.ctx.emit(
+            "run.resumed",
+            {
+                "from_node": from_node,
+                "status_before": before,
+                "attempt": state.resumes,
+                "completed": list(completed),
+            },
+        )
         return await self.run(state, nodes=nodes)
 
     async def _run_nodes(self, state: RunState, nodes: Sequence[Node], ctx: RunContext) -> RunState:
@@ -746,41 +787,16 @@ class Graph:
             try:
                 result = await node.run(state, ctx)
             except Exception as exc:
-                state.status = "failed"
-                state.phase = node.name
-                state.error = f"{node.name}: {exc}"
-                state.model_calls = ctx.supervisor.call_records()
-                failed_calls = [
-                    record for record in state.model_calls if record.outcome == "failed"
-                ]
-                for line in model_account_lines(failed_calls):
-                    state.note(f"models: {line}")
-                state.touch()
                 seq += 1
-                ctx.store.save_node(
+                raise self._fail_node(
                     state,
-                    name=node.name,
+                    ctx,
+                    node=node,
+                    exc=exc,
                     seq=seq,
-                    status="failed",
                     started_at=started_at,
-                    finished_at=state.updated_at,
-                    error=str(exc),
-                )
-                ctx.emit(
-                    "phase.finished",
-                    {
-                        "phase": node.name,
-                        "ok": False,
-                        "duration_ms": _elapsed_ms(started, ctx.clock),
-                    },
-                )
-                raise RunFailed(
-                    state.run_id,
-                    node.name,
-                    str(exc),
-                    kind=_failure_kind(exc),
-                    cause=exc,
-                    state=state,
+                    started=started,
+                    cancelled=self._cancel_now(state, ctx),
                 ) from exc
             if result.state.run_id != state.run_id:
                 raise RunStateError(
@@ -823,6 +839,68 @@ class Graph:
             state.status = "succeeded"
             state.touch()
         return state
+
+    def _fail_node(  # noqa: PLR0913 - one argument per part of the record
+        self,
+        state: RunState,
+        ctx: RunContext,
+        *,
+        node: Node,
+        exc: BaseException,
+        seq: int,
+        started_at: str,
+        started: float,
+        cancelled: bool,
+    ) -> RunFailed:
+        """Persist a node that raised, then return the failure to raise.
+
+        A node that died because the person cancelled the run is the cancel,
+        not a failure. The supervisor refuses an in-flight call once the flag
+        is set, so the node raises; with one worker a cancel usually landed
+        between nodes, and with two it lands inside one.
+
+        The cancel is decided *before* the row is written. A run that ends
+        cancelled must never be recorded as failed on the way there: every
+        reader of ``/runs`` treats a terminal status as final, so a failed row
+        that exists for a millisecond is still read as the answer (phase 39,
+        ``test_one_build_can_be_cancelled_...`` caught exactly that flicker).
+        """
+        state.phase = node.name
+        state.status = "cancelled" if cancelled else "failed"
+        if cancelled:
+            state.error = None
+        else:
+            state.error = f"{node.name}: {exc}"
+            state.model_calls = ctx.supervisor.call_records()
+            failed_calls = [record for record in state.model_calls if record.outcome == "failed"]
+            for line in model_account_lines(failed_calls):
+                state.note(f"models: {line}")
+        state.touch()
+        ctx.store.save_node(
+            state,
+            name=node.name,
+            seq=seq,
+            status="failed",
+            started_at=started_at,
+            finished_at=state.updated_at,
+            error=None if cancelled else str(exc),
+        )
+        ctx.emit(
+            "phase.finished",
+            {
+                "phase": node.name,
+                "ok": False,
+                "duration_ms": _elapsed_ms(started, ctx.clock),
+            },
+        )
+        return RunFailed(
+            state.run_id,
+            node.name,
+            str(exc),
+            kind="cancelled" if cancelled else _failure_kind(exc),
+            cause=exc,
+            state=state,
+        )
 
     def _cancel_now(self, state: RunState, ctx: RunContext) -> bool:
         """Honour a cancel request that arrived while the process was running."""

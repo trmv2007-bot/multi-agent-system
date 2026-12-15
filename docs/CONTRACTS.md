@@ -37,8 +37,11 @@ a newer build still reads here (section 8).
 1. `run.started` is always the first event and always has `seq` 1.
 2. Zero or more `phase.*`, `model.*`, `tool.*`, `source.*`, `claim.*`,
    `answer.*`, `build.*` and `progress` events follow.
-3. Exactly one terminal event ends the run: `run.finished`, `run.failed` or
-   `run.cancelled`. No event may follow a terminal event.
+3. Exactly one terminal event ends **an attempt**: `run.finished`, `run.failed`
+   or `run.cancelled`. A resumed run (phase 39) appends a `run.resumed` event
+   and more work after the failure that stopped it, so the run can hold more
+   than one terminal event; the last one is the run's end and the state row is
+   what says the run is over. Nothing else may follow a terminal event.
 
 A trace with no terminal event is an open or crashed run. A reader must present
 it as running or interrupted, never as a success.
@@ -55,6 +58,7 @@ for a run no live writer holds and no terminal event closed. Section 15.
 | `run.finished` | `status`, `duration_ms`, `cost_usd?`, `degraded_causes?`, `model_calls?` | The run completed. `status` is the run's own word for it (`ok`, `degraded`, ...); `degraded_causes` (additive, phase 22) names each cause code; `model_calls` (additive, phase 23) is the same per-role chain account the CLI prints, empty when every first link answered. |
 | `run.failed` | `kind`, `message`, `model_calls?` | The run ended in a typed failure. `kind` is the failure taxonomy value; `model_calls` (additive, phase 23) says which role, which links, which error class and whether a link was retried, so an empty run is never silent. |
 | `run.cancelled` | `by` | A person or the supervisor cancelled the run. |
+| `run.resumed` | `from_node`, `status_before`, `attempt`, `completed` | A run continued after a stop (phase 39). `from_node` is the first node with no completed row, `status_before` is what the run was when the resume was accepted, `attempt` counts resumes on this run, and `completed` lists the nodes that were not re-run. |
 | `phase.started` | `phase` | A named phase began. |
 | `phase.finished` | `phase`, `ok`, `duration_ms` | That phase ended. |
 | `model.request` | `role`, `provider`, `model`, `attempt`, `prompt_tokens_est` | One attempt is about to be sent. |
@@ -177,7 +181,9 @@ Reconnection:
   since `read` is exclusive.
 * When the run has already finished, the server sends every remaining frame and
   then closes the stream. There is no synthetic end frame: the terminal event
-  (`run.finished`, `run.failed` or `run.cancelled`) is the end of the stream.
+  (`run.finished`, `run.failed` or `run.cancelled`) is the end of the stream,
+  unless the run's state is no longer terminal - a resumed run keeps its stream
+  open across the `run.failed` that stopped it (phase 39).
 * If `Last-Event-ID` is missing, the server starts at `seq` 1.
 
 The API must set `Cache-Control: no-cache` and disable proxy buffering on the
@@ -1738,17 +1744,21 @@ applies here unchanged.
 
 ## 15. The phase-4 HTTP API
 
-One process serves the API and runs at most one research run at a time from a
-bounded queue (two waiting runs). A run started through the API writes the same
-trace, ledger and SQLite state a CLI run writes; the API keeps no second copy of
-a run's history.
+One process serves the API and runs up to two runs at once (phase 39; it was one
+at a time), from a bounded queue of two waiting runs. Each run has its own
+budget, supervisor, ledger and trace writer; the stores two runs share - the
+SQLite state index, the capture object store and its two JSONL indexes - take a
+lock per write. A run started through the API writes the same trace, ledger and
+SQLite state a CLI run writes; the API keeps no second copy of a run's history.
 
-**Two additive statuses.** A run created by `POST /runs` is `queued` until the
+**Two additive statuses.** A run created by `POST /runs` is `queued` until a
 worker starts it, then `running`. If the API process dies, every run whose
 writer lock is no longer held is marked `interrupted` at the next startup: it
 has no terminal event and nothing will write it again. `interrupted` is
-terminal; resuming it is the explicit `mas-api`-does-not-do-it action
-(`mas.runtime.cli resume`). A run the CLI is still writing holds its writer
+terminal, and so are `failed` and - for a resume - `queued` is not: a run that
+stopped can be continued from its first node with no completed row. Resuming is
+always explicit: `POST /runs/{id}/resume`, the dashboard's Resume button, or
+`mas run --resume <run_id>`. A run the CLI is still writing holds its writer
 lock, so the API leaves it alone.
 
 **Endpoints.** All JSON except the stream. Errors are

@@ -351,6 +351,27 @@ class TraceStore:
             if temporary:
                 writer.close()
 
+    def hold_run(self, run_id: str) -> None:
+        """Take this run's writer for the rest of this process's work on it.
+
+        ``start_run`` holds a run's writer from the first event; a resumed run
+        has no such writer, and without one every append built its own and
+        released it again. That left a window in which two threads of one process
+        - the validate and extract nodes run their calls in a pool - both tried
+        to take the run's OS lock, and the second was refused by its own process
+        as if a stranger held it. A resume with two claims to check hit it. The
+        held writer serialises the appends and the window is gone.
+
+        Idempotent: a run already held by this store is left as it is. The
+        caller releases it with ``close_run``.
+        """
+        with self._writers_lock:
+            if run_id in self._writers:
+                return
+            self._writers[run_id] = _RunWriter(
+                self._run_dir(run_id), run_id, self._index_event
+            )
+
     def close_run(self, run_id: str) -> None:
         """Release this process's writer for a run so another process can take it."""
         with self._writers_lock:

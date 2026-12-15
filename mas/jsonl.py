@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import IO, Any
@@ -87,9 +88,33 @@ def iter_json_lines(path: Path) -> Iterator[dict[str, Any]]:
             yield value
 
 
+_PATH_LOCKS: dict[str, threading.Lock] = {}
+_PATH_LOCKS_GUARD = threading.Lock()
+
+
+def _append_lock(path: Path) -> threading.Lock:
+    """One lock per file for the whole process (phase 39).
+
+    The v2 API may run two runs at once, and the two indexes it shares with every
+    other run - ``sources.jsonl`` and ``cache.jsonl`` - are appended by each run's
+    own store. A lock on the store is not enough when the store is per-run: two
+    runs appended to one file under two different locks, and the torn-tail repair
+    one of them does could truncate a line the other was still writing. Keyed by
+    the resolved, case-folded path, so two spellings of one file share the lock.
+    """
+    key = os.path.normcase(str(path.resolve()))
+    with _PATH_LOCKS_GUARD:
+        lock = _PATH_LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _PATH_LOCKS[key] = lock
+        return lock
+
+
 def append_json_line(path: Path, payload: str) -> None:
     """Append one line, repairing a torn tail first; fsync before returning."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    truncate_torn_tail(path)
-    with path.open("ab") as handle:
-        write_line(handle, payload.encode("utf-8") + b"\n")
+    with _append_lock(path):
+        truncate_torn_tail(path)
+        with path.open("ab") as handle:
+            write_line(handle, payload.encode("utf-8") + b"\n")

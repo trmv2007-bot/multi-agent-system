@@ -35,6 +35,7 @@ from mas.runtime.build import (
 from mas.runtime.computer import (
     COMPUTER_MODE,
     COMPUTER_NOT_ALLOWED_MESSAGE,
+    COMPUTER_NOT_RESUMABLE_MESSAGE,
     DECIDE_ROLE,
     DEFAULT_MAX_ACTIONS,
     MAX_ACTIONS_HARD_CAP,
@@ -62,7 +63,7 @@ from mas.runtime.research import (
     resolve_source_cap,
 )
 from mas.runtime.saved import SavedAnswerError, save_run, saved_answers, saved_status
-from mas.runtime.state import RunState, status_line
+from mas.runtime.state import RESUMABLE_STATUSES, RunState, status_line
 from mas.settings import Settings, load_settings
 from mas.supervisor import model_account_lines
 from mas.tools.search import DEFAULT_PROBE_QUERY
@@ -72,12 +73,16 @@ from mas.trace import TraceStore
 MODES: Final[tuple[str, ...]] = ("research", DEEP_MODE, "build", "computer")
 
 
-def main(argv: Sequence[str] | None = None) -> int:  # noqa: C901, PLR0911 - one branch per command
+def main(argv: Sequence[str] | None = None) -> int:  # noqa: C901, PLR0911, PLR0912 - one branch per command
     _utf8_console()
     parser = _parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
     settings = load_settings()
     if args.command == "run":
+        if args.resume:
+            return _resume(settings, args.resume, max_sources=args.max_sources)
+        if not args.question:
+            parser.error("a run needs a question, or --resume <run_id> to continue one")
         return _run(settings, args)
     if args.command == "build":
         return _build(settings, args)
@@ -126,8 +131,14 @@ def _parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one subcommand per 
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    run_parser = subparsers.add_parser("run", help="start a research run")
-    run_parser.add_argument("question", help="the question to answer")
+    run_parser = subparsers.add_parser("run", help="start a research run, or continue one")
+    run_parser.add_argument("question", nargs="?", default=None, help="the question to answer")
+    run_parser.add_argument(
+        "--resume",
+        default=None,
+        metavar="RUN_ID",
+        help="continue a failed or interrupted run from its first unfinished node",
+    )
     run_parser.add_argument(
         "--mode",
         default=None,
@@ -794,30 +805,50 @@ def _resume_cap(settings: Settings, state: RunState, max_sources: int | None) ->
     return DEFAULT_MAX_SOURCES
 
 
-def _resume(  # noqa: C901, PLR0912
+def _resume(  # noqa: C901, PLR0911, PLR0912
     settings: Settings, run_id: str, *, max_sources: int | None
 ) -> int:
+    """Continue a run from its first node with no completed row (phase 39).
+
+    Reachable as ``mas resume <run_id>`` and as ``mas run --resume <run_id>``.
+    A failed run is resumable: it stopped at a node, the nodes behind it are on
+    disk, and re-running the whole graph would throw away captures that are
+    still there. A succeeded run has nothing to do and a cancelled run is a
+    decision the person made, so both are refused with one sentence.
+    """
     trace = TraceStore(settings.trace_dir)
     store = RunStore(settings.state_dir)
     try:
         state = store.load_state(run_id)
-        if state.status != "running":
-            print(f"cannot resume {run_id}: it is {state.status}")
+        if state.status not in RESUMABLE_STATUSES:
+            print(
+                f"cannot resume {run_id}: it is {state.status}. Only a run that stopped "
+                "before finishing (failed, interrupted or queued) can be resumed."
+            )
             return 1
         if state.mode == COMPUTER_MODE:
+            print(f"cannot resume {run_id}: {COMPUTER_NOT_RESUMABLE_MESSAGE}")
+            return 1
+        if trace.run_is_live(run_id):
             print(
-                f"cannot resume {run_id}: it is a computer run. The desktop it saw is "
-                "gone, so resuming would repeat actions against a different screen; "
-                "start a new computer run instead."
+                f"cannot resume {run_id}: a live process is still writing it. Stop that "
+                "process (or wait for it to finish), then resume."
             )
             return 1
         cap = _resume_cap(settings, state, max_sources)
         graph = _resume_graph(settings, trace, store, run_id, state, max_sources=cap)
         if graph is None:
             return 1
-        print(f"run      {run_id} (resume, mode {state.mode})")
+        completed = set(store.completed_nodes(run_id))
+        from_node = next((node.name for node in graph.nodes if node.name not in completed), "")
+        print(
+            f"run      {run_id} (resume from {from_node or 'the end'}, was {state.status}, "
+            f"mode {state.mode})"
+        )
         if state.mode == DEEP_MODE:
             print(f"deep     continues at its own {cap}-source cap")
+        if state.resumes:
+            print(f"resumed  {state.resumes} time(s) before this")
         if state.follow_up_of:
             print(f"follow   {state.follow_up_of} (read from the run's own state)")
         print(f"gateway  {settings.gateway.base_url} ({settings.gateway.model})")

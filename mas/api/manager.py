@@ -1,25 +1,36 @@
-"""The one process that serves the API and runs at most one research run.
+"""The one process that serves the API and runs runs on a small worker pool.
 
 Role model: a browser asks for a run, the API answers immediately with a run id,
-and a single worker thread executes the run in the background. The run writes
-the same trace and ledger the CLI writes, so a run started from the API and a run
-started from ``python -m mas.runtime.cli`` are indistinguishable afterwards.
+and a worker thread executes the run in the background. The run writes the same
+trace and ledger the CLI writes, so a run started from the API and a run started
+from ``python -m mas.runtime.cli`` are indistinguishable afterwards.
 
-Why one worker and a queue of two:
+Why two workers and a queue of two (phase 39 changed this from one worker):
 
-* a research run is CPU-light but model-heavy, and the interesting limit is
-  gateway concurrency and the person's budget, not this machine's cores;
-* :class:`~mas.runtime.engine.RunStore` is one SQLite connection per process
-  (WAL, ``synchronous=FULL``). One run at a time means one writer, no
-  ``SQLITE_BUSY`` retries on a Windows box, and a worker that never holds the
-  connection across a request - every write is a short, locked transaction.
+* Rishi queued two runs and one sat waiting while the other did all the work.
+  Two workers is what the dashboard and ``/health`` had been promising;
+* a research run is CPU-light but model-heavy, so the limit that matters is the
+  gateway and the person's budget. Two runs at once is two model calls in
+  flight, which is what the extract phase already does inside one run, and the
+  per-run :class:`~mas.supervisor.RunBudget` (deadline, attempts, breaker set)
+  is built per run, so one run starving the clock cannot starve the other;
+* the shared layer was checked before the second worker was added:
+  :class:`~mas.runtime.engine.RunStore` is one SQLite connection per process
+  (WAL, ``synchronous=FULL``) with a lock around every statement, so a second
+  writer thread queues behind the first instead of interleaving;
+  :class:`~mas.trace.TraceStore` holds one OS-locked writer per run, so two
+  runs cannot write each other's events; the capture indexes the runs share
+  (``sources.jsonl`` and ``cache.jsonl``) are appended under a process-wide
+  per-file lock (``mas.jsonl``); and ``provider_health.json`` is written
+  atomically with last-writer-wins, which its own docstring already states.
 
 The manager is also the honest place to recover from a killed process. A run
 whose SQLite row says ``running`` but whose trace writer lock is not held is not
 running: nothing is writing its events, and it will never reach a terminal state
 on its own. On startup it is marked ``interrupted`` so ``GET /runs`` does not
-lie. Resume stays an explicit action (``mas.runtime.cli resume``); the API never
-restarts a run behind a person's back.
+lie, and it is then resumable. Resume stays an explicit action - the dashboard
+button, ``mas run --resume`` or ``POST /runs/{id}/resume`` - because restarting
+a run the person stopped watching would spend budget they did not ask for.
 """
 
 from __future__ import annotations
@@ -82,14 +93,15 @@ from mas.runtime.build import (
 from mas.runtime.computer import (
     COMPUTER_MODE,
     COMPUTER_NOT_ALLOWED_MESSAGE,
+    COMPUTER_NOT_RESUMABLE_MESSAGE,
     DECIDE_ROLE,
     computer_graph,
 )
-from mas.runtime.engine import Graph, RunFailed, RunStore, SavedRun
+from mas.runtime.engine import Graph, RunFailed, RunNotResumableError, RunStore, SavedRun
 from mas.runtime.engine import RunNotFoundError as StateNotFoundError
 from mas.runtime.export import ExportDocument, ExportError, document_for
 from mas.runtime.inheritance import FollowUpError, resolve_follow_up
-from mas.runtime.research import DEFAULT_MAX_SOURCES, research_graph
+from mas.runtime.research import DEEP_MODE, DEFAULT_MAX_SOURCES, deep_report, research_graph
 from mas.runtime.saved import SavedAnswerError, save_run, unsave_run
 from mas.runtime.state import TERMINAL_STATUSES, RunState, SourceRef, now_ts
 from mas.settings import COMPUTER_DEFAULT_MAX_ACTIONS, COMPUTER_MAX_ACTIONS_CAP, Settings
@@ -109,6 +121,13 @@ VERDICT_STATES: Final[tuple[str, ...]] = (
 """Every value a claim's *latest* state can take. ``unvalidated`` is not a verdict."""
 
 DEFAULT_MAX_QUEUED: Final[int] = 2
+DEFAULT_WORKERS: Final[int] = 2
+"""How many runs execute at once. The queue holds waiting runs, not running ones."""
+
+WRITER_RELEASE_S: Final[float] = 1.0
+"""How long a resume waits for a run's just-finished writer to let go."""
+
+WRITER_RELEASE_POLL_S: Final[float] = 0.02
 TRACE_PAGE_LIMIT: Final[int] = 500
 SOURCE_TEXT_PREVIEW_CHARS: Final[int] = 20_000
 """How much snapshot text ``GET /sources/{id}`` returns by default."""
@@ -200,6 +219,8 @@ class RunSummary(BaseModel):
     """The name the person gave it, empty on a run that was never saved."""
     saved_at: str = ""
     """When it was first named, so a saved list can order by keeping."""
+    resumes: int = Field(default=0, ge=0)
+    """How many times this run was continued after it stopped (phase 39)."""
 
 
 def _follow_up_summary(state: RunState) -> dict[str, Any]:
@@ -218,11 +239,22 @@ class Submission:
 
 
 class QueueState(BaseModel):
+    """The queue as ``/health`` publishes it.
+
+    ``depth`` counts runs *waiting* for a worker; ``running`` counts the ones a
+    worker has. Phase 39 added the last three fields: before it there was one
+    worker, so ``active_run_id`` was the whole story. It is kept for a reader
+    that asks for one run, and it is the oldest running run.
+    """
+
     model_config = ConfigDict(extra="forbid")
 
     depth: int = Field(ge=0)
     max_queued: int = Field(ge=0)
     active_run_id: str | None = None
+    workers: int = Field(default=1, ge=1)
+    running: int = Field(default=0, ge=0)
+    active_run_ids: list[str] = Field(default_factory=list)
 
 
 class BreakerState(BaseModel):
@@ -368,6 +400,7 @@ class _Job:
         "max_actions",
         "max_sources",
         "mode",
+        "resume",
         "run_id",
     )
 
@@ -381,6 +414,7 @@ class _Job:
         allow_computer: bool = False,
         max_actions: int = COMPUTER_DEFAULT_MAX_ACTIONS,
         fresh: bool = False,
+        resume: bool = False,
     ) -> None:
         self.run_id = run_id
         self.max_sources = max_sources
@@ -389,20 +423,24 @@ class _Job:
         self.allow_computer = allow_computer
         self.max_actions = max_actions
         self.fresh = fresh
+        self.resume = resume
 
 
 class RunManager:
-    """A bounded queue, one worker thread, and the stores the API reads.
+    """A bounded queue, a worker pool, and the stores the API reads.
 
     Threading contract:
 
-    * ``start()`` opens the stores and the worker; the stores are closed only
-      after the worker has stopped, so a request never sees a closed connection.
-    * every write is a short locked transaction inside :class:`RunStore`; the
+    * ``start()`` opens the stores and the workers; the stores are closed only
+      after every worker has stopped, so a request never sees a closed
+      connection.
+    * every write is a short locked transaction inside :class:`RunStore`; a
       worker never holds the connection while a node runs or a model call is in
       flight, so a request can always read.
+    * each run has its own budget, supervisor, ledger and trace writer, so two
+      runs in flight cannot spend each other's clock or write each other's rows.
     * ``close()`` is safe to call twice and safe to call while a run is active:
-      the worker is a daemon, and if it does not stop within a few seconds the
+      the workers are daemons, and if one does not stop within a few seconds the
       stores are left open rather than yanked from under it.
     """
 
@@ -414,12 +452,16 @@ class RunManager:
         build_factory: GraphFactory | None = None,
         validator_factory: ValidatorFactory | None = None,
         max_queued: int = DEFAULT_MAX_QUEUED,
+        workers: int = DEFAULT_WORKERS,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         if max_queued < 0:
             raise ValueError("max_queued must not be negative")
+        if workers < 1:
+            raise ValueError("workers must be at least 1")
         self.settings = settings
         self.max_queued = max_queued
+        self.workers = workers
         self._graph_factory = graph_factory
         self._build_factory = build_factory
         self._validator_factory = validator_factory
@@ -428,8 +470,8 @@ class RunManager:
         self._lock = threading.Lock()
         self._lifecycle = threading.Lock()
         self._depth = 0
-        self._active: str | None = None
-        self._worker: threading.Thread | None = None
+        self._active: dict[int, str] = {}
+        self._worker_threads: list[threading.Thread] = []
         self._trace: TraceStore | None = None
         self._store: RunStore | None = None
         self._started = False
@@ -444,7 +486,7 @@ class RunManager:
     # -- lifecycle ---------------------------------------------------------
 
     def start(self) -> None:
-        """Open the stores, retire stale runs, and start the worker."""
+        """Open the stores, retire stale runs, and start the workers."""
         with self._lifecycle:
             if self._started:
                 return
@@ -462,29 +504,40 @@ class RunManager:
                 self._interrupt_stale_runs()
             except Exception:  # pragma: no cover - a corrupt store must not stop the API
                 log.exception("could not scan for interrupted runs")
-            self._worker = threading.Thread(target=self._work, name="mas-api-worker", daemon=True)
-            self._worker.start()
+            self._worker_threads = [
+                threading.Thread(
+                    target=self._work,
+                    args=(index,),
+                    name=f"mas-api-worker-{index + 1}",
+                    daemon=True,
+                )
+                for index in range(self.workers)
+            ]
+            for worker in self._worker_threads:
+                worker.start()
             self._started = True
             log.info(
-                "mas-api started: trace=%s state=%s max_queued=%d",
+                "mas-api started: trace=%s state=%s workers=%d max_queued=%d",
                 self.settings.trace_dir,
                 self.settings.state_dir,
+                self.workers,
                 self.max_queued,
             )
 
     def close(self) -> None:
-        """Stop the worker and close the stores if the worker stopped in time."""
+        """Stop the workers and close the stores if they stopped in time."""
         with self._lifecycle:
             if self._closed:
                 return
             self._closed = True
-        self._queue.put(None)
-        worker = self._worker
-        if worker is not None:
+        for _ in self._worker_threads:
+            self._queue.put(None)
+        for worker in self._worker_threads:
             worker.join(timeout=WORKER_JOIN_S)
             if worker.is_alive():
                 log.warning(
-                    "mas-api worker did not stop within %.1fs; leaving its stores open",
+                    "mas-api worker %s did not stop within %.1fs; leaving its stores open",
+                    worker.name,
                     WORKER_JOIN_S,
                 )
                 return
@@ -520,9 +573,26 @@ class RunManager:
             return self._depth
 
     @property
-    def active_run_id(self) -> str | None:
+    def active_run_ids(self) -> list[str]:
+        """Every run a worker is executing right now, oldest start first."""
         with self._lock:
-            return self._active
+            return [self._active[index] for index in sorted(self._active)]
+
+    @property
+    def active_run_id(self) -> str | None:
+        """The oldest running run, or ``None``.
+
+        Kept for a reader that asks about one run (a test polling for its own,
+        a person reading ``/health``). With two workers the list is the honest
+        answer, and ``/health`` publishes both.
+        """
+        with self._lock:
+            return self._active[min(self._active)] if self._active else None
+
+    @property
+    def running_count(self) -> int:
+        with self._lock:
+            return len(self._active)
 
     # -- submit / cancel ---------------------------------------------------
 
@@ -561,12 +631,7 @@ class RunManager:
             )
         trace = self.trace
         store = self.store
-        with self._lock:
-            if self._closed:
-                raise ManagerClosedError()
-            if self._depth >= self.max_queued:
-                raise QueueFullError(self._depth, self.max_queued)
-            self._depth += 1
+        self._reserve_queue_slot()
         run_id = ""
         try:
             run_id = trace.start_run(mode, digest(text), allow_computer=bool(allow_computer))
@@ -576,6 +641,9 @@ class RunManager:
             # see it: a queued run that is resumed or restarted still refuses the
             # cache, because the state says so and no argument can be lost.
             state.fresh = bool(fresh) and mode == "research"
+            # The source cap travels with the state for the same reason: a resume
+            # continues the run that was started, not one with a different size.
+            state.max_sources = max(1, max_sources)
             state.follow_up_of = parent_id
             if mode == BUILD_MODE:
                 state.build_check_command = check_command or None
@@ -585,8 +653,7 @@ class RunManager:
             state.touch()
             store.create_run(state)
         except BaseException:
-            with self._lock:
-                self._depth = max(0, self._depth - 1)
+            self._release_queue_slot()
             self._abandon_submit(trace, run_id)
             raise
         self._queue.put(
@@ -663,48 +730,185 @@ class RunManager:
         self.store.request_cancel(run_id)
         return state.status
 
-    # -- the worker --------------------------------------------------------
+    def resume(self, run_id: str) -> Submission:
+        """Queue a run to continue from its first unfinished node (phase 39).
 
-    def _work(self) -> None:
+        The run keeps its id, its captures, its ledger and its trace: what it
+        already did is not done twice, and the engine starts at the first node
+        with no completed row. Refusals are one sentence each:
+
+        * ``queued``/``running`` - it is already in flight, and two writers of
+          one run is exactly what the trace lock forbids (409 ``run_active``);
+        * ``succeeded``/``cancelled`` - there is nothing to continue, or the
+          person stopped it on purpose (409 ``run_not_resumable``);
+        * a computer run - the desktop it saw is gone, so resuming would repeat
+          actions against a different screen (409 ``run_not_resumable``);
+        * a live writer in another process (a CLI resume already running).
+
+        The state is flipped to ``queued`` before this returns, so the person
+        sees the run waiting rather than the stale terminal state, and the
+        worker's ``Graph.resume`` writes ``run.resumed`` when it starts.
+        """
+        state = self.state(run_id)
+        if state.status in {"queued", "running"}:
+            raise ApiError(
+                f"run {run_id} is {state.status} and cannot be resumed; wait for it to "
+                "finish, or stop it first",
+                kind="run_active",
+                status_code=409,
+            )
+        if state.status not in {"failed", "interrupted"}:
+            raise ApiError(
+                f"run {run_id} is {state.status} and cannot be resumed; only a run that "
+                "stopped before finishing (failed or interrupted) can be resumed",
+                kind="run_not_resumable",
+                status_code=409,
+            )
+        if state.mode == COMPUTER_MODE:
+            raise ApiError(
+                COMPUTER_NOT_RESUMABLE_MESSAGE, kind="run_not_resumable", status_code=409
+            )
+        trace = self.trace
+        # A worker that has just written the terminal event releases its writer a
+        # moment later, and the person can click Resume in that moment. Wait for
+        # the release briefly rather than telling them to click again; a run a
+        # *live process* is really working on keeps its writer, and the loop then
+        # refuses with the sentence that says so.
+        deadline = time.monotonic() + WRITER_RELEASE_S
+        try:
+            while trace.run_is_live(run_id):
+                if time.monotonic() >= deadline:
+                    raise ApiError(
+                        f"run {run_id} is being written by a live process and cannot be "
+                        "resumed; stop that process or wait for it to finish",
+                        kind="run_active",
+                        status_code=409,
+                    )
+                time.sleep(WRITER_RELEASE_POLL_S)
+        except TraceError as exc:
+            raise UnknownRunError(run_id) from exc
+        max_sources = self._resume_cap(state)
+        self._reserve_queue_slot()
+        try:
+            state.resumed_after = state.status
+            state.status = "queued"
+            state.error = None
+            state.touch()
+            self.store.save_state(state)
+        except BaseException:
+            self._release_queue_slot()
+            raise
+        self._queue.put(
+            _Job(
+                run_id,
+                max_sources,
+                mode=state.mode,
+                check_command=state.build_check_command,
+                resume=True,
+            )
+        )
+        return Submission(run_id=run_id, status="queued")
+
+    def _resume_cap(self, state: RunState) -> int:
+        """The source cap a resumed run continues with: its own.
+
+        A submitted run records the cap it was created with (``max_sources``);
+        a run written before that field existed has 0, and a deep run's cap is
+        the one on its own deep report. Falling back to the research default
+        would cut a hundred-source deep run down to four pages mid-flight.
+        """
+        if state.max_sources:
+            return max(1, state.max_sources)
+        if state.mode == DEEP_MODE:
+            return max(1, deep_report(state).cap or self.settings.deep.default_sources)
+        return DEFAULT_MAX_SOURCES
+
+    def _reserve_queue_slot(self) -> None:
+        """Take one waiting slot, or refuse with 429. The one admission rule."""
+        with self._lock:
+            if self._closed:
+                raise ManagerClosedError()
+            if self._depth >= self.max_queued:
+                raise QueueFullError(self._depth, self.max_queued)
+            self._depth += 1
+
+    def _release_queue_slot(self) -> None:
+        with self._lock:
+            self._depth = max(0, self._depth - 1)
+
+    # -- the workers -------------------------------------------------------
+
+    def _work(self, index: int) -> None:
         while True:
             job = self._queue.get()
             if job is None:
                 return
             with self._lock:
                 self._depth = max(0, self._depth - 1)
-                self._active = job.run_id
+                self._active[index] = job.run_id
             try:
                 self._run_job(job)
-            except Exception:  # pragma: no cover - the worker must never die
+            except Exception:  # pragma: no cover - a worker must never die
                 log.exception("mas-api worker caught an unexpected error")
             finally:
                 with self._lock:
-                    self._active = None
+                    self._active.pop(index, None)
 
     def _run_job(self, job: _Job) -> None:
         run_id = job.run_id
         graph: Graph | None = None
         try:
             state = self.store.load_state(run_id)
-            if state.status in TERMINAL_STATUSES:
-                return
             if self.store.cancel_requested(run_id):
                 self._cancel_before_start(run_id, state)
+                return
+            if job.resume:
+                job.check_command = job.check_command or state.build_check_command
+                graph = self._build_graph(job)
+                try:
+                    asyncio.run(graph.resume(run_id))
+                except RunNotResumableError as exc:
+                    self._leave_resumable(run_id, str(exc))
+                return
+            if state.status in TERMINAL_STATUSES:
                 return
             state.status = "running"
             state.touch()
             self.store.save_state(state)
             graph = self._build_graph(job)
             asyncio.run(graph.run(state))
-        except RunFailed:
-            # The engine already persisted the failed state and wrote run.failed.
-            log.warning("run %s failed", run_id)
+        except RunFailed as exc:
+            # The engine already persisted the final state and wrote its terminal
+            # event. A run the person cancelled reaches here too: the cancel is
+            # carried as the failure kind, and calling it a failure in the log
+            # would be the same wrong answer the state row used to give.
+            if exc.kind == "cancelled":
+                log.info("run %s was cancelled", run_id)
+            else:
+                log.warning("run %s failed", run_id)
         except Exception as exc:
             self._record_failure(run_id, exc)
         finally:
             self._remember_health(graph)
             with suppress(Exception):
                 self.trace.close_run(run_id)
+
+    def _leave_resumable(self, run_id: str, reason: str) -> None:
+        """Put a refused resume back to ``interrupted`` instead of failing it.
+
+        The only way here is a race: another process took the run's writer
+        between the API's check and the worker's start. Nothing is writing the
+        run, nothing failed, so the honest state is the one it had - it stopped
+        before finishing and can be resumed again.
+        """
+        log.warning("resume of %s was refused: %s", run_id, reason)
+        with suppress(Exception):
+            state = self.store.load_state(run_id)
+            if state.status == "queued":
+                state.status = "interrupted"
+                state.note(reason)
+                state.touch()
+                self.store.save_state(state)
 
     def _build_graph(self, job: _Job) -> Graph:
         if job.mode == COMPUTER_MODE:
@@ -828,7 +1032,8 @@ class RunManager:
             state.status = "interrupted"
             state.note(
                 "interrupted: no live trace writer held this run when mas-api started, "
-                "so it cannot reach a terminal state on its own; resume it explicitly"
+                "so it cannot reach a terminal state on its own. It is resumable: the "
+                "Resume button, POST /runs/{id}/resume, or mas run --resume"
             )
             state.touch()
             self.store.save_state(state)
@@ -891,6 +1096,7 @@ class RunManager:
             saved=saved is not None,
             saved_title=saved.title if saved is not None else "",
             saved_at=saved.saved_at if saved is not None else "",
+            resumes=state.resumes,
         )
 
     def list_runs(self, limit: int = 50) -> list[RunSummary]:
@@ -1125,6 +1331,9 @@ class RunManager:
                 depth=self.queue_depth,
                 max_queued=self.max_queued,
                 active_run_id=self.active_run_id,
+                workers=self.workers,
+                running=self.running_count,
+                active_run_ids=self.active_run_ids,
             ),
             breakers=breakers,
             supervisor=snapshot,
@@ -1689,6 +1898,7 @@ class RunManager:
 
 __all__ = [
     "DEFAULT_MAX_QUEUED",
+    "DEFAULT_WORKERS",
     "SOURCE_TEXT_PREVIEW_CHARS",
     "TRACE_PAGE_LIMIT",
     "BreakerState",

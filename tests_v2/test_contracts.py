@@ -33,6 +33,7 @@ EXPECTED_KINDS = [
     "run.finished",
     "run.failed",
     "run.cancelled",
+    "run.resumed",
     "phase.started",
     "phase.finished",
     "model.request",
@@ -91,6 +92,12 @@ SAMPLE_PAYLOADS = {
     "run.finished": {"status": "ok", "duration_ms": 1200, "cost_usd": 0.0042},
     "run.failed": {"kind": "provider_exhausted", "message": "all attempts failed"},
     "run.cancelled": {"by": "user"},
+    "run.resumed": {
+        "from_node": "validate",
+        "status_before": "failed",
+        "attempt": 1,
+        "completed": ["plan", "gather", "extract"],
+    },
     "phase.started": {"phase": "fetch"},
     "phase.finished": {"phase": "fetch", "ok": True, "duration_ms": 30},
     "model.request": {

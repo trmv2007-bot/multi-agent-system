@@ -106,6 +106,7 @@ const api = {
   challenge: (runId, claimId) =>
     request(`/runs/${enc(runId)}/claims/${enc(claimId)}/challenge`, { method: "POST" }),
   cancel: (runId) => request(`/runs/${enc(runId)}/cancel`, { method: "POST" }),
+  resume: (runId) => request(`/runs/${enc(runId)}/resume`, { method: "POST" }),
   save: (runId, title) =>
     request(`/runs/${enc(runId)}/save`, {
       method: "POST",
@@ -450,6 +451,11 @@ function runFrom(detail, claims, terminal) {
 
 function applyTerminal(run, terminal) {
   const payload = terminal.payload ?? {};
+  // A terminal event older than the run's current state is history, not the
+  // run's end: it was resumed after this event was written, and the state is
+  // the authority on what the run is doing now (phase 39).
+  const updated = run.summary?.updated_at ?? run.state?.updated_at ?? "";
+  if (terminal.ts && updated && String(terminal.ts) < String(updated)) return false;
   if (terminal.kind === "run.finished") {
     run.status = "succeeded";
     run.degraded = run.degraded || payload.status === "degraded";
@@ -463,6 +469,7 @@ function applyTerminal(run, terminal) {
     run.cancelledBy = payload.by ?? "someone";
   }
   run.live = false;
+  return true;
 }
 
 async function terminalEvent(runId) {
@@ -479,14 +486,15 @@ async function terminalEvent(runId) {
 
 /* ── selecting a run ───────────────────────────────────────────────────── */
 
-async function selectRun(runId) {
+async function selectRun(runId, { force = false } = {}) {
   const current = store.get();
   if (!runId) return;
-  if (current.selectedId === runId && current.activeBuild === runId) {
+  if (!force && current.selectedId === runId && current.activeBuild === runId) {
     focusComposerIfEmpty();
     return;
   }
   if (
+    !force &&
     current.selectedId === runId &&
     current.activeBuild === null &&
     current.run.status !== "idle" &&
@@ -722,6 +730,14 @@ function applyEvent(event) {
     case "run.cancelled":
       applyTerminal(run, event);
       break;
+    case "run.resumed":
+      run.status = "running";
+      run.live = true;
+      run.failed = null;
+      run.error = null;
+      run.cancelledBy = null;
+      run.phase = payload.from_node ?? run.phase;
+      break;
     case "computer.capture":
     case "computer.decision":
     case "action.requested":
@@ -762,7 +778,15 @@ async function finalise(runId, event) {
   if (run) {
     run.lastSeq = Math.max(run.lastSeq, event.seq);
     run.events = (run.events ?? 0) + 1;
-    applyTerminal(run, event);
+    if (applyTerminal(run, event) === false) {
+      // History: the run was resumed after this event was written, so this is
+      // not its end. Tell the stream to keep reading (phase 39), and ask the run
+      // what it is now: if the state says it is over, the refresh ends it here
+      // and the guard's one risk - a stale verdict on a real ending - heals.
+      scheduleRender();
+      void refreshActiveRun();
+      return "stale";
+    }
     run.stream = "ended";
     run.answerShown = run.answerText.length > 0;
   }
@@ -1709,6 +1733,8 @@ function renderState(state) {
 function stateModel(run) {
   if (!run.id) return null;
   if (run.mode === "computer") return null;
+  const resumes = Number(run.state?.resumes ?? 0);
+  const resumed = resumes > 0;
   const askAgain = {
     label: "Ask this question again",
     run: () => {
@@ -1720,15 +1746,24 @@ function stateModel(run) {
     label: "Ask a follow-up",
     run: () => beginFollowUp(run),
   };
+  // Resume is the one action that continues *this* run: same id, same captures,
+  // same ledger, starting at the first step that has no completed row. A
+  // computer run never gets it - the desktop it saw is gone - and stateModel
+  // already returns null for computer runs.
+  const resumeAction = {
+    label: resumed ? "Resume again" : "Resume this run",
+    run: () => resumeRun(run.id),
+  };
+  const tries = resumed ? ` It has already been resumed ${run.state.resumes} time${run.state.resumes === 1 ? "" : "s"}.` : "";
   if (run.status === "failed") {
     const kind = run.failed?.kind ?? "error";
     return {
       tone: "bad",
       title: `The run failed at ${run.phase || "its first step"}.`,
-      body: FAILURE_WORDS[kind] ?? `The run stopped with a ${kind} failure.`,
+      body: `${FAILURE_WORDS[kind] ?? `The run stopped with a ${kind} failure.`}${tries}`,
       detail: run.failed?.message || run.error || "",
       notes: run.notes,
-      actions: [askAgain],
+      actions: [resumeAction, askAgain],
     };
   }
   if (run.status === "cancelled") {
@@ -1745,10 +1780,10 @@ function stateModel(run) {
     return {
       tone: "warn",
       title: "This run was interrupted.",
-      body: "The server stopped while the run was working, so nothing will finish it. It can be resumed from a terminal; this page will not do it for you.",
-      detail: `mas.runtime.cli resume ${run.id}`,
+      body: `The server stopped while the run was working, so nothing will finish it on its own. Resume continues from the step it stopped at, with the pages it already captured.${tries}`,
+      detail: `or run: mas run --resume ${run.id}`,
       notes: run.notes,
-      actions: [askAgain],
+      actions: [resumeAction, askAgain],
     };
   }
   if (run.status === "succeeded" && run.answerText.trim() === "") {
@@ -2012,6 +2047,26 @@ async function submit() {
     announce(error.message || (mode === "build" ? "The build could not be started." : "The question could not be asked."));
   }
   scheduleRender();
+}
+
+async function resumeRun(runId) {
+  if (!runId) return;
+  try {
+    await api.resume(runId);
+  } catch (error) {
+    store.set({ notice: noticeFor(error) });
+    announce("This run could not be resumed.");
+    scheduleRender();
+    return;
+  }
+  announce("The run is continuing from where it stopped.");
+  store.set({ notice: null });
+  // The state says queued, so selectRun follows the run again. Its stream
+  // replays the failure that stopped it; that frame is stale (the state moved
+  // on), so the stream keeps reading and the next events are the resume.
+  await selectRun(runId, { force: true });
+  loadRuns();
+  loadHealth();
 }
 
 async function cancelRun() {
