@@ -38,8 +38,11 @@ from mas.runtime.build import (
     PlanPayload,
     PlanSectionPayload,
     PlanUnmetPayload,
+    UnmetAsk,
     build_context,
     build_workspace,
+    delivered_by_design,
+    explicit_asks,
     normalise_design,
     normalise_plan,
     normalise_unmet,
@@ -729,7 +732,7 @@ def test_the_plan_node_records_unmet_asks_in_the_state(tmp_path: Path) -> None:
 
     try:
         run_id = trace.start_run("build", "digest")
-        state = RunState.new("a 3D page", mode="build", run_id=run_id)
+        state = RunState.new("make a page with a live 3D scene", mode="build", run_id=run_id)
         ctx = build_context(
             settings, trace=trace, store=store, run_id=run_id, supervisor=_PlanSupervisor()
         )
@@ -743,3 +746,76 @@ def test_the_plan_node_records_unmet_asks_in_the_state(tmp_path: Path) -> None:
     finally:
         store.close()
         trace.close()
+
+
+def test_a_scrollytelling_design_does_not_call_its_own_3d_scroll_unmet() -> None:
+    asks = [
+        UnmetAsk("3D scrolling page", "not true 3D rendering or WebGL"),
+        UnmetAsk("interactive 3D controls", "no JavaScript"),
+        UnmetAsk("a live 3D scene", "no WebGL"),
+        UnmetAsk("parallax sections", ""),
+    ]
+    kept = delivered_by_design(PageDesign(layout="scrollytelling"), asks)
+    assert [item.ask for item in kept] == ["interactive 3D controls", "a live 3D scene"]
+    # An editorial page delivers none of them, so nothing is dropped.
+    assert delivered_by_design(PageDesign(), asks) == asks
+
+
+def test_the_plan_node_does_not_degrade_a_scrollytelling_plan_for_its_own_3d_scroll(
+    tmp_path: Path,
+) -> None:
+    settings = build_settings(tmp_path)
+    trace = TraceStore(settings.trace_dir)
+    store = RunStore(settings.state_dir)
+
+    class _PlanSupervisor:
+        def call(self, role, messages, **kwargs):
+            del messages, kwargs
+            text = (
+                '{"title": "A page",'
+                ' "design": {"layout": "scrollytelling", "theme": "dark"},'
+                ' "sections": [{"heading": "Overview", "brief": "one"}],'
+                ' "unmet": [{"ask": "3D scrolling page",'
+                ' "reason": "not true 3D rendering or WebGL"}]}'
+            )
+            return type(
+                "R",
+                (),
+                {"text": text, "parsed": None, "data": None, "repair_attempts": 0, "role": role},
+            )()
+
+        def health(self):
+            return type("H", (), {"calls": 0, "retries": 0})()
+
+    try:
+        run_id = trace.start_run("build", "digest")
+        state = RunState.new("make a 3D scrolling page", mode="build", run_id=run_id)
+        ctx = build_context(
+            settings, trace=trace, store=store, run_id=run_id, supervisor=_PlanSupervisor()
+        )
+        asyncio.run(PlanNode().run(state, ctx))
+        assert state.degraded is False
+        assert state.degraded_causes == []
+        plan = next(event.payload for event in trace.read(run_id) if event.kind == "build.plan")
+        assert plan.unmet == []  # type: ignore[attr-defined]
+        assert plan.design.layout == "scrollytelling"  # type: ignore[attr-defined]
+    finally:
+        store.close()
+        trace.close()
+
+
+def test_an_unmet_ask_must_be_a_phrase_the_person_actually_wrote() -> None:
+    brief = "make a 3D scrolling page about jarvis from ironman"
+    asks = [
+        UnmetAsk("3D scrolling page", "not rendered 3D"),
+        UnmetAsk("A rendered 3D scene of J.A.R.V.I.S.", "no WebGL"),
+        UnmetAsk("J.A.R.V.I.S.'s spoken voice or audio clips", "no audio"),
+    ]
+    kept = explicit_asks(brief, asks)
+    assert [item.ask for item in kept] == ["3D scrolling page"]
+    # And scrollytelling delivers that one, so the page is not degraded for it.
+    assert delivered_by_design(PageDesign(layout="scrollytelling"), kept) == []
+    # A phrase that is in the brief and not delivered survives both guards.
+    interactive = [UnmetAsk("interactive 3D controls", "no JavaScript")]
+    assert explicit_asks("make a page with interactive 3D controls", interactive) == interactive
+    assert delivered_by_design(PageDesign(layout="scrollytelling"), interactive) == interactive
