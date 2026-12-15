@@ -79,7 +79,12 @@ from mas.runtime.build import (
     build_workspace,
     resolve_workspace_file,
 )
-from mas.runtime.computer import COMPUTER_MODE, COMPUTER_NOT_ALLOWED_MESSAGE, computer_graph
+from mas.runtime.computer import (
+    COMPUTER_MODE,
+    COMPUTER_NOT_ALLOWED_MESSAGE,
+    DECIDE_ROLE,
+    computer_graph,
+)
 from mas.runtime.engine import Graph, RunFailed, RunStore, SavedRun
 from mas.runtime.engine import RunNotFoundError as StateNotFoundError
 from mas.runtime.export import ExportDocument, ExportError, document_for
@@ -87,7 +92,7 @@ from mas.runtime.inheritance import FollowUpError, resolve_follow_up
 from mas.runtime.research import DEFAULT_MAX_SOURCES, research_graph
 from mas.runtime.saved import SavedAnswerError, save_run, unsave_run
 from mas.runtime.state import TERMINAL_STATUSES, RunState, SourceRef, now_ts
-from mas.settings import Settings
+from mas.settings import COMPUTER_DEFAULT_MAX_ACTIONS, COMPUTER_MAX_ACTIONS_CAP, Settings
 from mas.supervisor import HealthReport, Supervisor
 from mas.trace import RunNotFoundError as TraceNotFoundError
 from mas.trace import TraceError, TraceStore
@@ -374,7 +379,7 @@ class _Job:
         mode: str = "research",
         check_command: str | None = None,
         allow_computer: bool = False,
-        max_actions: int = 12,
+        max_actions: int = COMPUTER_DEFAULT_MAX_ACTIONS,
         fresh: bool = False,
     ) -> None:
         self.run_id = run_id
@@ -530,7 +535,7 @@ class RunManager:
         max_sources: int = DEFAULT_MAX_SOURCES,
         check_command: str | None = None,
         allow_computer: bool = False,
-        max_actions: int = 12,
+        max_actions: int = COMPUTER_DEFAULT_MAX_ACTIONS,
         fresh: bool = False,
         follow_up_of: str = "",
     ) -> Submission:
@@ -576,7 +581,7 @@ class RunManager:
                 state.build_check_command = check_command or None
             if mode == COMPUTER_MODE:
                 state.allow_computer = True
-                state.computer_max_actions = max(1, min(int(max_actions), 50))
+                state.computer_max_actions = max(1, min(int(max_actions), COMPUTER_MAX_ACTIONS_CAP))
             state.touch()
             store.create_run(state)
         except BaseException:
@@ -591,7 +596,7 @@ class RunManager:
                 mode=mode,
                 check_command=check_command,
                 allow_computer=allow_computer,
-                max_actions=max(1, min(int(max_actions), 50)),
+                max_actions=max(1, min(int(max_actions), COMPUTER_MAX_ACTIONS_CAP)),
                 fresh=bool(fresh),
             )
         )
@@ -1148,17 +1153,20 @@ class RunManager:
     # -- read path: computer runs ------------------------------------------
 
     def actions(self, run_id: str) -> dict[str, Any]:
-        """The action audit: requested/completed pairs, captures and the budget.
+        """The action audit: requested/completed pairs, captures, model and budget.
 
         Pairs are keyed by the action's 1-based ``index`` across the whole run,
         so a requested event with no completed one (a kill or a cancel between
         the two writes) is visible as ``status: "requested"`` rather than
         disappearing. The budget comes from ``computer.finish`` when the run
-        reached it, else from the state the run was created with.
+        reached it, else from the state the run was created with. ``models``
+        names every model that answered a decide call, with its call count: the
+        report must say what actually took the actions, not what was configured.
         """
         state = self.state(run_id)
         rows: dict[int, dict[str, Any]] = {}
         captures: list[dict[str, Any]] = []
+        models: dict[tuple[str, str], dict[str, Any]] = {}
         finish: dict[str, Any] | None = None
         try:
             events = list(self.trace.read(run_id))
@@ -1223,6 +1231,16 @@ class RunManager:
                         "url": f"/runs/{run_id}/captures/{name}",
                     }
                 )
+            elif (
+                event.kind == "model.response" and str(getattr(payload, "role", "")) == DECIDE_ROLE
+            ):
+                provider = str(getattr(payload, "provider", ""))
+                model = str(getattr(payload, "model", ""))
+                entry = models.setdefault(
+                    (provider, model),
+                    {"role": DECIDE_ROLE, "provider": provider, "model": model, "calls": 0},
+                )
+                entry["calls"] += 1
             elif event.kind == "computer.finish":
                 finish = {
                     "reason": str(getattr(payload, "reason", "")),
@@ -1239,6 +1257,7 @@ class RunManager:
             "allowed": state.allow_computer,
             "actions": [rows[index] for index in sorted(rows)],
             "budget": {"max": budget, "used": used, "remaining": max(0, budget - used)},
+            "models": list(models.values()),
             "captures": captures,
             "stop_reason": state.computer_stop_reason
             or (finish["reason"] if finish is not None else ""),

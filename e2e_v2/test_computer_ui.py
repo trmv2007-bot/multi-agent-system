@@ -121,7 +121,7 @@ def test_a_live_computer_run_shows_the_banner_capture_actions_and_budget(page: P
         "() => document.querySelectorAll('#computer-actions li').length >= 2",
         timeout=TURN_MS,
     )
-    expect(page.locator("#computer-budget")).to_contain_text("of 12")
+    expect(page.locator("#computer-budget")).to_contain_text("of 40")
     expect(page.locator("#computer-actions li").first).to_contain_text("click")
     expect(page.locator("#computer-actions li").first).to_contain_text("done")
     shot = page.locator("#computer-shot")
@@ -136,7 +136,8 @@ def test_a_live_computer_run_shows_the_banner_capture_actions_and_budget(page: P
     # The terminal event clears the banner and states the stop reason.
     expect(banner).to_be_hidden(timeout=TURN_MS)
     expect(page.locator("#computer-stop")).to_contain_text("finished")
-    expect(page.locator("#computer-budget")).to_contain_text("4 of 12")
+    expect(page.locator("#computer-budget")).to_contain_text("4 of 40")
+    expect(page.locator("#computer-budget")).to_contain_text("stub-scripted")
     expect(page.locator("#computer-actions li")).to_have_count(4)
 
 

@@ -201,15 +201,16 @@ the desktop says so in its first trace event.
 - `mas run "task" --mode computer --allow-computer` is the CLI's explicit yes;
   without the flag the CLI prints why and exits 2. `POST /runs` with
   `"mode": "computer"` needs `"allow_computer": true` or answers 403.
-- The budget defaults to 12 actions and the hard cap is 50; the default is not
-  configurable above 50.
+- The budget defaults to 40 actions and the hard cap is 50; the default is not
+  configurable above 50. `--max-actions` and `MAS_COMPUTER__MAX_ACTIONS` set it,
+  and a stop at the limit says how many were spent and how to raise it.
 - Every action is two events: `action.requested` before it can run and
   `action.completed` with its outcome (`ok`, `refused`, `unsupported`,
   `failed`).
 - Code validates each decision before acting: `done` with no actions, an
   undescribed click target, an absent element, missing text, more than three
-  actions in one decision, or a screen resolution that changed between
-  observation and click are refused with a typed reason.
+  actions in one decision (refused, never truncated), or a screen resolution
+  that changed between observation and click are refused with a typed reason.
 - Escape is the person's hatch: the overlay hides and the run is cancelled once,
   and no further action starts.
 - Computer runs cannot be resumed — a desktop is not a deterministic replay.
@@ -389,7 +390,8 @@ dashboard in Chromium. Nothing in CI touches the network or needs a key.
   not); the CLI summary and `run.finished` now name every cause. See
   `docs/CONTRACTS.md` §19.
 - **The gateway is the only model route.** The default role chains contain only
-  the gateway (`pooled-model` first, `pooled-deepseek` second). The Ollama
+  the gateway (the research roles lead with `pooled-model`; computer, validation,
+  repair and classification lead with `pooled-deepseek`). The Ollama
   adapter exists but is disabled unless `MAS_OLLAMA_ENABLED=true` and a role
   chain names it; on a clean install there is no local model in the path.
 - **Desktop paths are Windows-only.** Computer use is `pyautogui`/`pywinauto`

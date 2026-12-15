@@ -201,13 +201,16 @@ def test_done_and_actions_together_are_refused(tmp_path: Path) -> None:
     assert caught.value.reason == "done_with_actions"
 
 
-def test_the_decision_action_list_is_capped_in_code(tmp_path: Path) -> None:
+def test_the_decision_action_list_is_refused_not_truncated(tmp_path: Path) -> None:
+    """Six actions used to run as three without saying anything; now none runs."""
     observation = _observation(tmp_path)
     decision = ComputerDecision(
         elements=[ComputerElement(name="Save button", x=0.82, y=0.12)],
         actions=[ComputerAction(action="click", target="Save button") for _ in range(6)],
     )
-    assert len(validate_decision(decision, observation)) == 3
+    with pytest.raises(ComputerDecisionRefused) as caught:
+        validate_decision(decision, observation)
+    assert caught.value.reason == "too_many_actions"
 
 
 def test_a_type_action_needs_its_text(tmp_path: Path) -> None:
