@@ -57,7 +57,11 @@ def test_settings_round_trip_through_the_file_the_cli_reads(
             "defaults": {"mode": "build", "max_sources": 6},
             "concurrency": {"default": 2, "per_provider": {"gateway": 2}},
             "cache": {"enabled": False, "max_age_s": 0},
-            "computer": {"enabled": False, "max_actions": 4},
+            "computer": {
+                "enabled": False,
+                "max_actions": 4,
+                "model": "pooled-deepseek",
+            },
             "roles": {
                 "write": [
                     {"provider": "gateway", "model": "pooled-model"},
@@ -77,6 +81,7 @@ def test_settings_round_trip_through_the_file_the_cli_reads(
         assert effective["cache"]["enabled"] is False
         assert effective["computer"]["enabled"] is False
         assert effective["computer"]["max_actions"] == 4
+        assert effective["computer"]["model"] == "pooled-deepseek"
         assert effective["concurrency"]["default"] == 2
         assert effective["roles"]["write"][1]["model"] == "pooled-deepseek"
 
@@ -91,6 +96,7 @@ def test_settings_round_trip_through_the_file_the_cli_reads(
         assert cli.concurrency.per_provider["gateway"] == 2
         assert cli.computer.enabled is False
         assert cli.computer.max_actions == 4
+        assert cli.computer.model == "pooled-deepseek"
         assert cli.roles["write"][1].model == "pooled-deepseek"
 
         # A RESTART sees the file without the API having to remember anything.

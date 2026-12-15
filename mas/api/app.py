@@ -179,14 +179,13 @@ class CachePatch(BaseModel):
 
 
 class ComputerPatch(BaseModel):
-    """The product switch and the per-run action budget."""
+    """The product switch, the deciding model and the per-run action budget."""
 
     model_config = ConfigDict(extra="forbid")
 
     enabled: bool | None = None
-    max_actions: int | None = Field(
-        default=None, ge=1, le=COMPUTER_MAX_ACTIONS_CAP
-    )
+    model: str | None = Field(default=None, min_length=1, max_length=200)
+    max_actions: int | None = Field(default=None, ge=1, le=COMPUTER_MAX_ACTIONS_CAP)
 
 
 class RoleLinkPatch(BaseModel):
@@ -222,6 +221,7 @@ SETTINGS_ENV: Final[dict[str, str]] = {
     "cache.enabled": "MAS_CACHE__ENABLED",
     "cache.max_age_s": "MAS_CACHE__MAX_AGE_S",
     "computer.enabled": "MAS_COMPUTER__ENABLED",
+    "computer.model": "MAS_COMPUTER__MODEL",
     "computer.max_actions": "MAS_COMPUTER__MAX_ACTIONS",
     "roles": "MAS_ROLES",
 }
@@ -278,6 +278,7 @@ def _settings_view(settings: Settings) -> dict[str, Any]:
         },
         "computer": {
             "enabled": settings.computer.enabled,
+            "model": settings.computer.model,
             "max_actions": settings.computer.max_actions,
             "backend": settings.computer.backend,
         },
@@ -357,6 +358,10 @@ def _apply_settings(  # noqa: C901, PLR0912, PLR0915 - one block per settings gr
             _refuse_env_override("computer.max_actions")
             computer_updates["max_actions"] = patch.computer.max_actions
             values["MAS_COMPUTER__MAX_ACTIONS"] = str(patch.computer.max_actions)
+        if patch.computer.model is not None:
+            _refuse_env_override("computer.model")
+            computer_updates["model"] = patch.computer.model
+            values["MAS_COMPUTER__MODEL"] = patch.computer.model
         if computer_updates:
             changes["computer"] = settings.computer.model_copy(update=computer_updates)
 

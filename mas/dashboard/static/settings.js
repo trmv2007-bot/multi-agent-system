@@ -22,6 +22,7 @@ const ENV_NAMES = {
   "cache.enabled": "MAS_CACHE__ENABLED",
   "cache.max_age_s": "MAS_CACHE__MAX_AGE_S",
   "computer.enabled": "MAS_COMPUTER__ENABLED",
+  "computer.model": "MAS_COMPUTER__MODEL",
   "computer.max_actions": "MAS_COMPUTER__MAX_ACTIONS",
   roles: "MAS_ROLES",
 };
@@ -263,6 +264,17 @@ export class SettingsPanel {
           : "each run still needs its own permission",
       }),
     );
+    const model = textInput(data.computer.model ?? "", "the provider's default");
+    model.id = "computer-model";
+    model.disabled = fromEnvironment(data, "computer.model");
+    section.append(
+      field("deciding model", model, {
+        env: model.disabled,
+        hint: model.disabled
+          ? envName("computer.model")
+          : "the model that plans each desktop step",
+      }),
+    );
     const actions = numberInput(data.computer.max_actions, { min: 1, max: 50 });
     actions.id = "computer-actions";
     actions.disabled = fromEnvironment(data, "computer.max_actions");
@@ -354,6 +366,10 @@ export class SettingsPanel {
     }
     if (!fromEnvironment(data, "computer.max_actions")) {
       computer.max_actions = Number(form.querySelector("#computer-actions").value);
+    }
+    if (!fromEnvironment(data, "computer.model")) {
+      const model = form.querySelector("#computer-model").value.trim();
+      if (model) computer.model = model;
     }
     if (Object.keys(computer).length) payload.computer = computer;
 
