@@ -63,7 +63,7 @@ from mas.runtime.state import RESUMABLE_STATUSES, TERMINAL_STATUSES, RunState, n
 from mas.settings import Settings
 from mas.supervisor import RunBudget, Supervisor, SupervisorError, model_account_lines
 from mas.tools.registry import Permissions, Registry
-from mas.trace import TraceError, TraceStore
+from mas.trace import TraceError, TraceLockedError, TraceStore
 
 if TYPE_CHECKING:  # pragma: no cover - typing only, keeps the import graph acyclic
     from mas.runtime.inheritance import FollowUp
@@ -709,14 +709,17 @@ class Graph:
                 f"run {run_id} is {state.status} and cannot be resumed; only a run "
                 "that stopped before finishing (failed, interrupted or queued) can be"
             )
-        if self.ctx.trace.run_is_live(run_id):
+        # Hold the run's writer for this attempt. A resumed run has none, and the
+        # nodes that call the model in a pool append from several threads; a
+        # writer held elsewhere is refused here, which is the only honest "two
+        # writers" case (this store's own writer is reused).
+        try:
+            self.ctx.trace.hold_run(run_id)
+        except TraceLockedError as exc:
             raise RunNotResumableError(
-                f"run {run_id} is still being written by a live process; stop that "
-                "process first, then resume"
-            )
-        # Hold the run's writer for this attempt: a resumed run has none, and
-        # the nodes that call the model in a pool append from several threads.
-        self.ctx.trace.hold_run(run_id)
+                f"run {run_id} is being written by another process; stop that process "
+                "first, then resume"
+            ) from exc
         completed = self.ctx.store.completed_nodes(run_id)
         planned = list(nodes or self.nodes)
         from_node = next((node.name for node in planned if node.name not in completed), "")

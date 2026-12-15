@@ -1012,7 +1012,8 @@ class RunManager:
             state.status = "interrupted"
             state.note(
                 "interrupted: no live trace writer held this run when mas-api started, "
-                "so it cannot reach a terminal state on its own; resume it explicitly"
+                "so it cannot reach a terminal state on its own. It is resumable: the "
+                "Resume button, POST /runs/{id}/resume, or mas run --resume"
             )
             state.touch()
             self.store.save_state(state)
