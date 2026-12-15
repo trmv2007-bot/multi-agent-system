@@ -52,7 +52,12 @@ from mas.api.sse import parse_last_event_id
 from mas.dashboard import STATIC_DIR
 from mas.runtime.computer import COMPUTER_NOT_ALLOWED_MESSAGE
 from mas.runtime.research import DEFAULT_MAX_SOURCES
-from mas.settings import Settings, load_settings
+from mas.settings import (
+    COMPUTER_DEFAULT_MAX_ACTIONS,
+    COMPUTER_MAX_ACTIONS_CAP,
+    Settings,
+    load_settings,
+)
 from mas.voice import VoiceUnavailable, synthesize, transcribe
 
 log = logging.getLogger("mas.api")
@@ -98,7 +103,9 @@ class SubmitRunRequest(BaseModel):
     mode: str = Field(default="research", pattern=r"^(research|build|computer)$")
     max_sources: int = Field(default=DEFAULT_MAX_SOURCES, ge=1, le=MAX_SOURCES_CAP)
     allow_computer: bool = False
-    max_actions: int = Field(default=12, ge=1, le=50)
+    max_actions: int = Field(
+        default=COMPUTER_DEFAULT_MAX_ACTIONS, ge=1, le=COMPUTER_MAX_ACTIONS_CAP
+    )
     fresh: bool = False
     """Bypass the source cache for this research run (phase 15).
 

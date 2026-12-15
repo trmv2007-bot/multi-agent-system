@@ -2082,15 +2082,18 @@ ambiguous (``done_with_actions``); a click/move/scroll target must be an element
 described in the same response (``unknown_target``); that element must match a
 window or control in the observation (``unknown_element``); a type needs text, a
 key needs a key, and a focus needs a window that was observed. The action list
-is capped at three in code. A refusal writes ``computer.decision{ok:false,
-reason}`` and fails the run with kind ``invalid_decision``; no
-``action.requested`` follows, so nothing touched the desktop.
+is refused, not truncated, when a response carries more than three actions. A
+refusal writes ``computer.decision{ok:false,reason}`` and fails the run with kind
+``invalid_decision``; no ``action.requested`` follows, so nothing touched the
+desktop.
 
-**The budget is stated, never silent.** ``--max-actions`` defaults to 12 and the
+**The budget is stated, never silent.** ``--max-actions`` defaults to 40 and the
 hard cap is 50. The loop stops at the limit with
-``computer.finish{reason:"budget", actions, budget}``, ``state.degraded=true``
-and a note naming the count; the run still succeeds, because a bounded partial
-task is not a crash. ``done``, ``budget``, ``cancelled``, ``empty_decision`` and
+``computer.finish{reason:"budget", actions, budget, detail}``, where ``detail``
+says how many of the limit were used and how to raise it,
+``state.degraded=true`` and the same sentence in the state's note; the run still
+succeeds, because a bounded partial task is not a crash. The report names the
+model (``provider:model``) that answered each decide call. ``done``, ``budget``, ``cancelled``, ``empty_decision`` and
 ``observation_limit`` are clean stops; anything else (a resolution change, an
 unsupported backend, a failed action) is a typed failure, and ``run.failed.kind``
 is the action's own reason (``resolution_changed``, ``unsupported``, ...), not

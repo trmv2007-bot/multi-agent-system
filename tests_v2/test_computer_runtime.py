@@ -19,7 +19,14 @@ from typing import Any
 import pytest
 
 from mas.providers.types import Completion
-from mas.runtime.computer import ComputerNotAllowed, computer_graph, run_computer
+from mas.runtime import cli
+from mas.runtime.computer import (
+    DEFAULT_MAX_ACTIONS,
+    ComputerNotAllowed,
+    budget_exhausted_message,
+    computer_graph,
+    run_computer,
+)
 from mas.runtime.engine import RunFailed, RunStore
 from mas.runtime.state import RunState
 from mas.settings import Settings, load_settings
@@ -58,9 +65,10 @@ def open_stores(settings: Settings) -> Iterator[tuple[TraceStore, RunStore]]:
 class _DecisionProvider:
     """A provider that returns one scripted decision per call, in order."""
 
-    name = "stub"
-    decisions: list[dict[str, Any]]
+    name: str = "stub"
+    decisions: list[dict[str, Any]] = field(default_factory=list)
     calls: int = field(default=0, init=False)
+    models: list[str] = field(default_factory=list, init=False)
 
     def complete(  # noqa: PLR0913 - mirrors the provider protocol
         self,
@@ -76,6 +84,7 @@ class _DecisionProvider:
     ) -> Completion:
         index = min(self.calls, len(self.decisions) - 1)
         self.calls += 1
+        self.models.append(model)
         return Completion(
             text=json.dumps(self.decisions[index]),
             model=model,
@@ -85,13 +94,14 @@ class _DecisionProvider:
         )
 
 
-def run_with(
+def run_with(  # noqa: PLR0913 - one keyword per knob
     settings: Settings,
     *,
     task: str = "Save the draft",
     max_actions: int = 6,
     backend: FakeBackend | None = None,
     decide: list[dict[str, Any]] | None = None,
+    provider: _DecisionProvider | None = None,
 ) -> tuple[RunState, str, FakeBackend]:
     """Run the graph with the stub model (or a scripted decider) over a fake desktop."""
     trace = TraceStore(settings.trace_dir)
@@ -103,10 +113,12 @@ def run_with(
         state.allow_computer = True
         state.computer_max_actions = max_actions
         supervisor = None
-        if decide is not None:
+        if provider is None and decide is not None:
+            provider = _DecisionProvider(decisions=decide)
+        if provider is not None:
             supervisor = Supervisor(
                 settings,
-                providers={"stub": _DecisionProvider(decide)},
+                providers={provider.name: provider},
                 trace=trace,
                 run_id=run_id,
             )
@@ -183,7 +195,11 @@ def test_the_budget_stops_the_run_at_the_limit_with_a_reason(tmp_path: Path) -> 
     finish = [event for event in trace_events if event.kind == "computer.finish"][-1]
     assert finish.payload.reason == "budget"
     assert finish.payload.budget == 2
-    assert any("budget" in note for note in final.notes)
+    assert finish.payload.detail == budget_exhausted_message(2, 2)
+    assert "2 of 2" in finish.payload.detail
+    assert "--max-actions" in finish.payload.detail
+    assert "MAS_COMPUTER__MAX_ACTIONS" in finish.payload.detail
+    assert any("2 of 2 actions used" in note for note in final.notes)
 
 
 def test_a_resolution_change_is_refused_and_fails_the_run(tmp_path: Path) -> None:
@@ -317,3 +333,114 @@ def test_a_click_round_trips_through_a_two_screen_capture(tmp_path: Path) -> Non
         "the click must land on the screen the capture's origin describes"
     )
     assert final.computer_actions == 1
+
+
+def test_the_default_action_budget_fits_a_real_multistep_walk() -> None:
+    """Twelve actions stopped an ordinary task mid-way; forty does not.
+
+    The phase-41 walk in the report used fifteen actions through this same graph:
+    focus, open, search, type, Enter, save, scroll, close and verify. Forty is
+    that walk plus room to retry a step and still verify, and stays under the
+    hard cap of fifty.
+    """
+    from mas.settings import (
+        COMPUTER_DEFAULT_MAX_ACTIONS,
+        COMPUTER_MAX_ACTIONS_CAP,
+        ComputerSettings,
+    )
+
+    assert DEFAULT_MAX_ACTIONS == COMPUTER_DEFAULT_MAX_ACTIONS == 40
+    assert ComputerSettings().max_actions == COMPUTER_DEFAULT_MAX_ACTIONS
+    assert COMPUTER_DEFAULT_MAX_ACTIONS > 15
+    assert COMPUTER_DEFAULT_MAX_ACTIONS < COMPUTER_MAX_ACTIONS_CAP
+
+
+def test_a_decision_with_four_actions_is_refused_not_truncated(tmp_path: Path) -> None:
+    """A silent slice would run three of four actions and claim they were all it asked."""
+    decision = {
+        "done": False,
+        "summary": "do four things",
+        "elements": [{"name": "Save button", "x": 0.82, "y": 0.12}],
+        "actions": [
+            {"action": "click", "target": "Save button"},
+            {"action": "click", "target": "Save button"},
+            {"action": "click", "target": "Save button"},
+            {"action": "click", "target": "Save button"},
+        ],
+    }
+    settings = eval_settings(tmp_path)
+    with pytest.raises(RunFailed) as caught:
+        run_with(settings, decide=[decision])
+    assert caught.value.kind == "invalid_decision"
+    trace_events = events(settings, caught.value.state.run_id)
+    trace_kinds = [event.kind for event in trace_events]
+    assert "action.requested" not in trace_kinds
+    refused = [event for event in trace_events if event.kind == "computer.decision"][-1]
+    assert refused.payload.ok is False
+    assert refused.payload.reason == "too_many_actions"
+
+
+def _gateway_settings(tmp_path: Path, **extra: str) -> Settings:
+    environ = {
+        "MAS_PROVIDER": "gateway",
+        "MAS_GATEWAY__BASE_URL": "http://127.0.0.1:8787/v1",
+        "MAS_GATEWAY__MODEL": "pooled-model",
+        "MAS_TRACE_DIR": str(tmp_path / "traces"),
+        "MAS_LEDGER_DIR": str(tmp_path / "ledger"),
+        "MAS_STATE_DIR": str(tmp_path / "state"),
+        "MAS_COMPUTER__CAPTURE_DIR": str(tmp_path / "captures"),
+        "MAS_COMPUTER__SETTLE_MS": "0",
+        "MAS_BUDGETS__RUN_DEADLINE_S": "60",
+    }
+    environ.update(extra)
+    return load_settings(env_file=None, environ=environ)
+
+
+def _two_decisions() -> list[dict[str, Any]]:
+    return [
+        {
+            "done": False,
+            "summary": "click Save",
+            "elements": [{"name": "Save button", "x": 0.82, "y": 0.12}],
+            "actions": [{"action": "click", "target": "Save button"}],
+        },
+        {"done": True, "summary": "done", "elements": [], "actions": []},
+    ]
+
+
+def test_the_computer_run_calls_the_fast_model_by_default(tmp_path: Path) -> None:
+    """The runtime, not only the settings table, must send the fast model."""
+    decisions = _two_decisions()
+    provider = _DecisionProvider(name="gateway", decisions=decisions)
+    settings = _gateway_settings(tmp_path)
+    final, _, _ = run_with(settings, decide=decisions, provider=provider)
+    assert final.computer_stop_reason == "done"
+    assert provider.models
+    assert set(provider.models) == {"pooled-deepseek"}
+
+
+def test_the_configured_per_mode_model_is_the_one_the_runtime_calls(tmp_path: Path) -> None:
+    decisions = _two_decisions()
+    provider = _DecisionProvider(name="gateway", decisions=decisions)
+    settings = _gateway_settings(tmp_path, MAS_COMPUTER__MODEL="pooled-fast-2")
+    run_with(settings, decide=decisions, provider=provider)
+    assert provider.models
+    assert set(provider.models) == {"pooled-fast-2"}
+
+
+def test_the_computer_report_names_the_model_and_reads_a_budget_stop(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    decisions = _two_decisions()[:1]
+    provider = _DecisionProvider(name="gateway", decisions=decisions)
+    settings = _gateway_settings(tmp_path)
+    _, run_id, _ = run_with(settings, max_actions=2, decide=decisions, provider=provider)
+    trace = TraceStore(settings.trace_dir)
+    try:
+        cli._print_computer_report(settings, run_id, trace)
+    finally:
+        trace.close()
+    out = capsys.readouterr().out
+    assert "gateway:pooled-deepseek" in out
+    assert "2 of 2 actions used" in out
+    assert "MAS_COMPUTER__MAX_ACTIONS" in out
