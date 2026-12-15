@@ -49,7 +49,11 @@ def server_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
             "MAS_LEDGER_DIR": str(workdir / "ledger"),
             "MAS_STATE_DIR": str(workdir / "state"),
             "MAS_BUILD_DIR": str(workdir / "builds"),
-            "MAS_STUB__DELAY_S": "0.2",
+            # Two builds now run at once (phase 39), so a build this test has to
+            # catch mid-flight needs to outlast the browser: the rail poll, the
+            # tab click and the panel open are each a few hundred ms. 1 s per stub
+            # call is a ~6 s build, which the tab opens inside.
+            "MAS_STUB__DELAY_S": "1.0",
             "MAS_BUDGETS__RUN_DEADLINE_S": "120",
         },
     )
@@ -161,10 +165,14 @@ def test_a_finished_build_tab_shows_sections_checks_review_and_the_page(
 
 def test_switching_tabs_does_not_stop_a_running_build(page: Page, server_url: str) -> None:
     first = start_build(server_url, THIRD_BRIEF)
-    second = start_build(server_url, FOURTH_BRIEF)
+    # The tab is opened before the second build starts, so the panel is opened
+    # while the first build is still writing its sections and `after > before`
+    # measures something real. Both builds run at once now, so waiting to start
+    # the second one here would let the first finish before the browser looks.
     page.goto(f"{server_url}/", wait_until="networkidle")
     open_build(page, first)
     before = active_panel(page).locator(".section-row").count()
+    second = start_build(server_url, FOURTH_BRIEF)
     open_build(page, second)
     expect(page.locator(f'.tab[data-run-id="{first}"] .tab__dot')).to_have_attribute(
         "data-status", "succeeded", timeout=TURN_MS

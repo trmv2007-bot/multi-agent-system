@@ -22,6 +22,7 @@ ran.
 
 from __future__ import annotations
 
+import asyncio
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -727,3 +728,61 @@ def test_his_failed_run_continues_when_the_provider_is_back(tmp_path: Path) -> N
         assert kinds.count("run.resumed") == 1
         assert kinds.index("run.failed") < kinds.index("run.resumed")
         assert kinds[-1] == "run.finished"
+
+
+# ---------------------------------------------------------------------------
+# 6. A cancel that lands inside a node is a cancel, not a failure
+# ---------------------------------------------------------------------------
+
+
+class CancelThenRaiseNode:
+    """A node whose call is aborted by the run's own cancel flag, then raises.
+
+    The supervisor's ``stop_check`` aborts an in-flight call once the flag is
+    set, so the node raises, and with two workers a cancel can land inside a
+    node instead of at the boundary before it.
+    """
+
+    name = "write"
+
+    async def run(self, state: RunState, ctx: object) -> NodeResult:
+        ctx.store.request_cancel(state.run_id, by="test")  # type: ignore[attr-defined]
+        raise RuntimeError("the call was aborted because the run was cancelled")
+
+
+def test_a_cancel_that_lands_inside_a_node_is_recorded_as_cancelled(tmp_path: Path) -> None:
+    settings = api_settings(tmp_path)
+    trace = TraceStore(settings.trace_dir)
+    store = RunStore(settings.state_dir)
+    try:
+        run_id = trace.start_run("research", digest("cancel inside a node"))
+        state = RunState.new("cancel inside a node", run_id=run_id)
+        supervisor = Supervisor(
+            settings, providers={"gateway": ScriptedProvider([])}, trace=trace, run_id=run_id
+        )
+        ctx = research_context(
+            settings,
+            trace=trace,
+            store=store,
+            run_id=run_id,
+            supervisor=supervisor,
+            registry=scripted_registry(pages={}, results={}),
+        )
+        graph = Graph([CancelThenRaiseNode()], ctx)
+        from mas.runtime.engine import RunFailed
+
+        try:
+            asyncio.run(graph.run(state))
+        except RunFailed:
+            pass
+        else:  # pragma: no cover - the node always raises
+            raise AssertionError("the node did not raise")
+        final = store.load_state(run_id)
+        assert final.status == "cancelled", "a cancelled run was recorded as a failure"
+        assert final.cancel_requested is True
+        kinds = [event.kind for event in trace.read(run_id)]
+        assert kinds[-1] == "run.cancelled"
+        assert "run.failed" not in kinds
+    finally:
+        store.close()
+        trace.close()

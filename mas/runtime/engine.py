@@ -795,6 +795,13 @@ class Graph:
                         "duration_ms": _elapsed_ms(started, ctx.clock),
                     },
                 )
+                # A node that died because the person cancelled the run is the
+                # cancel, not a failure. The supervisor aborts an in-flight call
+                # when the flag is set, so the node raises; with one worker a
+                # cancel usually landed between nodes, and with two it can land
+                # inside one, which made a cancelled build report "failed"
+                # (phase 39, `test_one_build_can_be_cancelled_...`).
+                self._cancel_now(state, ctx)
                 raise RunFailed(
                     state.run_id,
                     node.name,
