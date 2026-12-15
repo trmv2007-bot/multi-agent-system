@@ -50,10 +50,10 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Final, Literal
+from typing import Final, Literal, cast
 from urllib.parse import unquote
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from mas.agents.context import typed_payload
 from mas.agents.review import (
@@ -64,18 +64,20 @@ from mas.agents.review import (
 )
 from mas.contracts import (
     BuildCheckPayload,
+    BuildDesignPayload,
     BuildFindingPayload,
     BuildFinishPayload,
     BuildFixPayload,
     BuildPlanPayload,
     BuildReviewPayload,
     BuildSectionPayload,
+    BuildUnmetPayload,
     digest,
 )
 from mas.ledger.snapshots import SnapshotStore
 from mas.ledger.store import LedgerStore
 from mas.runtime.engine import Graph, Node, NodeResult, RunContext, RunStore
-from mas.runtime.state import BuildCheck, BuildSection, RunState
+from mas.runtime.state import BuildCheck, BuildSection, DegradedCause, RunState
 from mas.settings import Settings
 from mas.supervisor import RunBudget, Supervisor, SupervisorError
 from mas.tools import DefaultPermissions, Registry
@@ -198,11 +200,159 @@ class PlanSectionPayload(BaseModel):
     brief: str = ""
 
 
+class PlanDesignPayload(BaseModel):
+    """The planner's presentation choice, as words rather than CSS.
+
+    A value outside the vocabulary is normalised to the default instead of
+    failing the run: a cheap planner writing ``"3D scrolling"`` means
+    ``scrollytelling``, and that is a better outcome than a build that dies
+    because a word was not in a list. No value is ever interpolated into a
+    stylesheet; :func:`_design_style` picks from fixed templates.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    layout: str = ""
+    theme: str = ""
+    accent: str = ""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_word(cls, value: object) -> object:
+        """A bare word is the layout: ``"scrollytelling"`` is not an error."""
+        if isinstance(value, str):
+            return {"layout": value}
+        return value
+
+
+class PlanUnmetPayload(BaseModel):
+    """One ask from the brief the fixed page format cannot deliver."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    ask: str = ""
+    reason: str = ""
+
+
 class PlanPayload(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     title: str = ""
     sections: list[PlanSectionPayload] = Field(default_factory=list)
+    design: PlanDesignPayload = Field(default_factory=PlanDesignPayload)
+    unmet: list[PlanUnmetPayload] = Field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class PageDesign:
+    """The page's look, already normalised to the fixed vocabulary."""
+
+    layout: Literal["editorial", "scrollytelling"] = "editorial"
+    theme: Literal["light", "dark", "warm"] = "light"
+    accent: Literal["blue", "cyan", "amber"] = "blue"
+
+    def as_payload(self) -> BuildDesignPayload:
+        return BuildDesignPayload(layout=self.layout, theme=self.theme, accent=self.accent)
+
+
+@dataclass(frozen=True)
+class UnmetAsk:
+    """One explicit ask the page cannot satisfy, and why."""
+
+    ask: str
+    reason: str = ""
+
+    def as_payload(self) -> BuildUnmetPayload:
+        return BuildUnmetPayload(ask=self.ask, reason=self.reason)
+
+
+UNMET_CAUSE_CODE: Final = "build_brief_unmet"
+"""The state's stable code for "the page is not what was asked for"."""
+
+MAX_UNMET_LABEL_CHARS: Final = 300
+"""The asks named in a degraded label, bounded like any status sentence."""
+
+_DESIGN_ALIASES: Final[dict[str, dict[str, str]]] = {
+    "layout": {
+        "3d": "scrollytelling",
+        "3d-scrolling": "scrollytelling",
+        "3d-scroll": "scrollytelling",
+        "scroll": "scrollytelling",
+        "scrolling": "scrollytelling",
+        "scrolly": "scrollytelling",
+        "parallax": "scrollytelling",
+        "story": "scrollytelling",
+        "article": "editorial",
+        "document": "editorial",
+        "plain": "editorial",
+        "static": "editorial",
+    },
+    "theme": {
+        "dark-technical": "dark",
+        "technical": "dark",
+        "night": "dark",
+        "paper": "warm",
+        "warm-paper": "warm",
+        "serif": "light",
+        "default": "light",
+    },
+    "accent": {
+        "teal": "cyan",
+        "gold": "amber",
+        "orange": "amber",
+        "none": "blue",
+        "neutral": "blue",
+        "default": "blue",
+    },
+}
+
+
+def _design_word(value: str, field: str, allowed: set[str], default: str) -> str:
+    key = re.sub(r"[^a-z0-9]+", "-", value.casefold()).strip("-")
+    if key in allowed:
+        return key
+    return _DESIGN_ALIASES[field].get(key, default)
+
+
+def normalise_design(payload: PlanDesignPayload | BuildDesignPayload | None) -> PageDesign:
+    """The planner's words as a known design, with a safe default per field."""
+    if payload is None:
+        return PageDesign()
+    layout = _design_word(payload.layout, "layout", {"editorial", "scrollytelling"}, "editorial")
+    theme = _design_word(payload.theme, "theme", {"light", "dark", "warm"}, "light")
+    accent = _design_word(payload.accent, "accent", {"blue", "cyan", "amber"}, "blue")
+    return PageDesign(
+        layout=cast(Literal["editorial", "scrollytelling"], layout),
+        theme=cast(Literal["light", "dark", "warm"], theme),
+        accent=cast(Literal["blue", "cyan", "amber"], accent),
+    )
+
+
+def normalise_unmet(
+    items: Sequence[PlanUnmetPayload | BuildUnmetPayload],
+    *,
+    limit: int = 4,
+) -> list[UnmetAsk]:
+    """The brief asks the page cannot deliver: non-empty, deduplicated, bounded.
+
+    Nothing is invented: an entry with no ask is not an ask, and the model's own
+    sentence is kept. The cap keeps a runaway planner from turning the run
+    status into a paragraph.
+    """
+    kept: list[UnmetAsk] = []
+    seen: set[str] = set()
+    for item in items:
+        ask = " ".join(item.ask.split())[:240]
+        if not ask:
+            continue
+        key = ask.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        kept.append(UnmetAsk(ask=ask, reason=" ".join(item.reason.split())[:240]))
+        if len(kept) >= limit:
+            break
+    return kept
 
 
 @dataclass(frozen=True)
@@ -368,7 +518,13 @@ def normalise_plan(
 _PLAN_SYSTEM: Final = """\
 You plan one HTML page for a person who asked for it.
 
-Return JSON only: {"title": "...", "sections": [{"heading": "...", "brief": "..."}]}.
+Return JSON only:
+{"title": "...",
+ "design": {"layout": "editorial" or "scrollytelling",
+            "theme": "light" or "dark" or "warm",
+            "accent": "blue" or "cyan" or "amber"},
+ "sections": [{"heading": "...", "brief": "..."}],
+ "unmet": [{"ask": "...", "reason": "..."}]}
 
 Rules:
 - One to eight sections, in reading order. Eight is the ceiling; a longer page
@@ -377,7 +533,18 @@ Rules:
 - "heading" is short and concrete. "brief" is one sentence naming what the
   section must contain; the writer sees only it.
 - No section restates another. No "Introduction" unless the brief needs one.
-- Plan the page the brief asks for. Do not add sections to look thorough."""
+- Plan the page the brief asks for. Do not add sections to look thorough.
+- The page has one CSS-only format; there is no JavaScript. "layout" is
+  "scrollytelling" when the brief asks for 3D depth, parallax, or motion on
+  scroll - for example "a 3D scrolling page". It gives the sections CSS
+  perspective and a scroll-driven reveal, with a still fallback. Otherwise
+  "layout" is "editorial".
+- "theme" and "accent" fit the subject; they are the whole visual budget.
+- "unmet" lists every explicit ask this format cannot deliver: interaction,
+  JavaScript behaviour, WebGL/Three.js, video, audio, custom fonts, or a page
+  shape neither layout gives. Say what was asked and why in one short sentence.
+  Do not list a content ask the sections cover, and never claim an effect the
+  design fields do not describe. A brief with no such ask returns "unmet": []."""
 
 _PLAN_USER: Final = """\
 <<<BUILD_BRIEF
@@ -389,6 +556,30 @@ Return the JSON object with its "title" and "sections"."""
 
 def plan_prompt(brief: str) -> tuple[str, str]:
     return _PLAN_SYSTEM, _PLAN_USER.format(brief=brief.strip() or "(no brief)")
+
+
+def _mark_unmet(state: RunState, unmet: Sequence[UnmetAsk]) -> None:
+    """Record the asks the page cannot deliver as a degraded cause.
+
+    Called by the plan and the finish so a resumed run cannot lose the cause,
+    and idempotent so a re-run cannot list it twice.
+    """
+    if not unmet:
+        return
+    state.degraded = True
+    if any(cause.code == UNMET_CAUSE_CODE for cause in state.degraded_causes):
+        return
+    asks = ", ".join(item.ask for item in unmet)
+    named = asks[:MAX_UNMET_LABEL_CHARS]
+    detail = "; ".join(f"{item.ask}: {item.reason or 'no reason recorded'}" for item in unmet)
+    state.degraded_causes.append(
+        DegradedCause(
+            code=UNMET_CAUSE_CODE,
+            label=f"the page does not deliver: {named}",
+            detail=detail,
+        )
+    )
+    state.note(f"build: the brief asked for what this page format cannot deliver: {named}")
 
 
 class PlanNode:
@@ -423,8 +614,11 @@ class PlanNode:
             state.note(
                 f"plan: the planner named {dropped} section(s) beyond the cap of {MAX_SECTIONS}"
             )
+        design = normalise_design(payload.design)
+        unmet = normalise_unmet(payload.unmet)
         state.build_title = title
         state.build_sections = sections
+        _mark_unmet(state, unmet)
         ctx.emit(
             "build.plan",
             BuildPlanPayload(
@@ -435,6 +629,9 @@ class PlanNode:
                     )
                     for section in sections
                 ],
+                design=design.as_payload(),
+                unmet=[item.as_payload() for item in unmet],
+                workspace=str(build_workspace(ctx.settings, state.run_id)),
             ).model_dump(),
         )
         return NodeResult(state, label=f"{len(sections)} sections")
@@ -670,30 +867,98 @@ class DraftSectionsNode:
 # ---------------------------------------------------------------------------
 
 _PAGE_STYLE: Final = """\
-:root { color-scheme: light dark; }
+:root {
+  --paper: #fbfbf8; --ink: #17201a; --muted: #47524a;
+  --rule: #d7dcd2; --code-bg: #eef0ea; --link: #1e4a8c;
+}
 body { margin: 0 auto; max-width: 46rem; padding: 2.5rem 1.25rem 4rem; }
-body { font: 17px/1.62 Cambria, Georgia, serif; color: #17201a; background: #fbfbf8; }
+body { font: 17px/1.62 Cambria, Georgia, serif; color: var(--ink); background: var(--paper);
+  color-scheme: light dark; }
 h1 { font-size: 2rem; line-height: 1.18; letter-spacing: -0.01em; margin: 0 0 0.4rem; }
 h2 { font-size: 1.35rem; line-height: 1.25; margin: 2.2rem 0 0.6rem; }
 h3 { font-size: 1.1rem; margin: 1.6rem 0 0.5rem; }
 p, li { max-width: 68ch; }
-nav[aria-label="Sections"] { border-top: 1px solid #d7dcd2; border-bottom: 1px solid #d7dcd2;
+nav[aria-label="Sections"] { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
   margin: 1.5rem 0 2rem; padding: 0.75rem 0; }
 nav ol { margin: 0; padding-left: 1.1rem; columns: 2; column-gap: 2rem; }
-nav a { color: #1e4a8c; }
-a { color: #1e4a8c; }
-blockquote { margin: 1rem 0; padding-left: 1rem; border-left: 3px solid #d7dcd2; color: #47524a; }
+nav a, a { color: var(--link); }
+blockquote { margin: 1rem 0; padding-left: 1rem; border-left: 3px solid var(--rule); color: var(--muted); }
 pre, code { font-family: ui-monospace, Consolas, "Cascadia Mono", monospace; font-size: 0.9em; }
-pre { background: #eef0ea; padding: 0.8rem 1rem; overflow-x: auto; }
+pre { background: var(--code-bg); padding: 0.8rem 1rem; overflow-x: auto; }
 table { border-collapse: collapse; margin: 1rem 0; }
-th, td { border: 1px solid #d7dcd2; padding: 0.4rem 0.6rem; text-align: left; vertical-align: top; }
+th, td { border: 1px solid var(--rule); padding: 0.4rem 0.6rem; text-align: left; vertical-align: top; }
 @media (prefers-color-scheme: dark) {
-  body { color: #e8eee4; background: #0f1310; }
-  nav a, a { color: #9dbdf6; }
-  pre { background: #1b211b; }
-  th, td { border-color: #3c453c; }
+  :root {
+    --paper: #0f1310; --ink: #e8eee4; --muted: #a7b4a8;
+    --rule: #3c453c; --code-bg: #1b211b; --link: #9dbdf6;
+  }
 }
 """
+
+_THEME_STYLE: Final[dict[str, str]] = {
+    "light": (
+        "--paper: #fbfbf8; --ink: #17201a; --muted: #47524a; "
+        "--rule: #d7dcd2; --code-bg: #eef0ea; color-scheme: light;"
+    ),
+    "dark": (
+        "--paper: #0f1310; --ink: #e8eee4; --muted: #a7b4a8; "
+        "--rule: #3c453c; --code-bg: #1b211b; color-scheme: dark;"
+    ),
+    "warm": (
+        "--paper: #fbf6ec; --ink: #2a2118; --muted: #6b5c49; "
+        "--rule: #e3d7c3; --code-bg: #f1e9da; color-scheme: light;"
+    ),
+}
+
+_ACCENT_STYLE: Final[dict[str, tuple[str, str]]] = {
+    "blue": ("#1e4a8c", "#9dbdf6"),
+    "cyan": ("#0b5f68", "#5fd7e0"),
+    "amber": ("#7a4a00", "#e8bd6c"),
+}
+
+_SCROLLYTELLING_STYLE: Final = """\
+body.page--layout-scrollytelling { max-width: 54rem; }
+.page--layout-scrollytelling main { perspective: 1100px; transform-style: preserve-3d; }
+.page--layout-scrollytelling h1 {
+  font-size: clamp(2.2rem, 5.4vw, 3.6rem); transform: translateZ(34px);
+  text-shadow: 0 16px 42px rgba(0, 0, 0, 0.28);
+}
+.page--layout-scrollytelling main > section { transform-origin: 50% 100%; }
+@supports (animation-timeline: view()) {
+  .page--layout-scrollytelling main > section {
+    animation: section-depth linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 32%;
+  }
+  @keyframes section-depth {
+    from { transform: translate3d(0, 30px, -120px) rotateX(4deg); opacity: 0.72; }
+    to { transform: translate3d(0, 0, 0) rotateX(0); opacity: 1; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page--layout-scrollytelling main > section,
+  .page--layout-scrollytelling h1 {
+    animation: none !important; transform: none !important; opacity: 1 !important;
+  }
+}
+"""
+
+
+def _design_style(design: PageDesign) -> str:
+    """Compile a normalised design into one trusted stylesheet.
+
+    Every value comes from a fixed dictionary; nothing the model wrote is
+    interpolated here. A design can choose a look, never a rule.
+    """
+    soft, bright = _ACCENT_STYLE[design.accent]
+    blocks = [
+        f".page--theme-{design.theme} {{ {_THEME_STYLE[design.theme]} }}",
+        f".page--accent-{design.accent} {{ --link: {soft}; }}",
+        f".page--theme-dark.page--accent-{design.accent} {{ --link: {bright}; }}",
+    ]
+    if design.layout == "scrollytelling":
+        blocks.append(_SCROLLYTELLING_STYLE.rstrip("\n"))
+    return "\n".join(blocks) + "\n"
 
 
 def _markers(name: str) -> tuple[str, str]:
@@ -707,8 +972,10 @@ def render_page(
     title: str,
     sections: Sequence[BuildSection],
     fragments: dict[str, str],
+    design: PageDesign | None = None,
 ) -> str:
-    """Assemble one deterministic page from the plan and its fragments."""
+    """Assemble one deterministic page from the plan, its fragments and design."""
+    chosen = design or PageDesign()
     safe_title = html.escape(title.strip() or "Untitled build", quote=True)
     contents = "\n".join(
         f'<li><a href="#section-{html.escape(section.name, quote=True)}">'
@@ -725,6 +992,10 @@ def render_page(
             f"{start}\n{fragment}\n{end}\n</section>"
         )
     body = "\n".join(blocks)
+    classes = (
+        f"page page--layout-{chosen.layout} page--theme-{chosen.theme} "
+        f"page--accent-{chosen.accent}"
+    )
     return (
         "<!doctype html>\n"
         '<html lang="en">\n'
@@ -732,9 +1003,9 @@ def render_page(
         '<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         f"<title>{safe_title}</title>\n"
-        f"<style>\n{_PAGE_STYLE}</style>\n"
+        f"<style>\n{_PAGE_STYLE}{_design_style(chosen)}</style>\n"
         "</head>\n"
-        "<body>\n"
+        f'<body class="{classes}">\n'
         "<main>\n"
         f"<h1>{safe_title}</h1>\n"
         f'<nav aria-label="Sections"><ol>\n{contents}\n</ol></nav>\n'
@@ -777,7 +1048,11 @@ def read_page(workspace: Path) -> str:
     return path.read_bytes().decode("utf-8", errors="replace")
 
 
-def assemble_page(workspace: Path, state: RunState) -> tuple[str, int, bool]:
+def assemble_page(
+    workspace: Path,
+    state: RunState,
+    design: PageDesign | None = None,
+) -> tuple[str, int, bool]:
     """Read every fragment, render the page, write it atomically."""
     fragments: dict[str, str] = {}
     missing: list[str] = []
@@ -793,12 +1068,30 @@ def assemble_page(workspace: Path, state: RunState) -> tuple[str, int, bool]:
         fragments[section.name] = text
     if missing:
         raise BuildError("cannot assemble: no fragment for " + ", ".join(sorted(missing)))
-    page = render_page(state.build_title, state.build_sections, fragments)
+    page = render_page(state.build_title, state.build_sections, fragments, design)
     path = workspace / PAGE_FILENAME
     existed = path.is_file()
     size = write_text_atomic(path, page)
     state.build_page = PAGE_FILENAME
     return page, size, existed
+
+
+def latest_plan(ctx: RunContext) -> BuildPlanPayload | None:
+    """The plan this run recorded, for the design and the unmet asks.
+
+    The plan is read from the trace rather than kept in the state so a resumed
+    build (and a run opened after the process is gone) renders the same page
+    the first attempt planned.
+    """
+    for event in reversed(list(ctx.trace.read(ctx.run_id, since_seq=0))):
+        if event.kind == "build.plan" and isinstance(event.payload, BuildPlanPayload):
+            return event.payload
+    return None
+
+
+def page_design_of(ctx: RunContext) -> PageDesign:
+    plan = latest_plan(ctx)
+    return normalise_design(plan.design) if plan is not None else PageDesign()
 
 
 class AssembleNode:
@@ -810,7 +1103,7 @@ class AssembleNode:
         workspace = ensure_workspace(ctx.settings, state.run_id)
         page_path = workspace / PAGE_FILENAME
         previous = page_path.read_text(encoding="utf-8") if page_path.is_file() else None
-        page, size, existed = assemble_page(workspace, state)
+        page, size, existed = assemble_page(workspace, state, page_design_of(ctx))
         diff = record_change(workspace, PAGE_FILENAME, previous, page)
         ctx.emit(
             "build.file",
@@ -1380,6 +1673,9 @@ class FinishNode:
         workspace = build_workspace(ctx.settings, state.run_id)
         if not (workspace / PAGE_FILENAME).is_file():
             raise BuildError("the build reached finish without a page")
+        plan = latest_plan(ctx)
+        design = normalise_design(plan.design) if plan is not None else PageDesign()
+        unmet = normalise_unmet(plan.unmet) if plan is not None else []
         rounds, findings = _last_review_findings(ctx)
         fixes = recorded_fixes(ctx)
         remaining = [
@@ -1394,6 +1690,7 @@ class FinishNode:
         # ``checks_ok`` false and marks the run degraded: the finish has to say
         # what the build could not check, not only what failed.
         checks_ok = bool(state.build_checks) and not failed and not skipped
+        _mark_unmet(state, unmet)
         ctx.emit(
             "build.finish",
             BuildFinishPayload(
@@ -1403,6 +1700,9 @@ class FinishNode:
                 ],
                 checks_ok=checks_ok,
                 not_checked=[check.name for check in skipped],
+                unmet=[item.as_payload() for item in unmet],
+                design=design.as_payload(),
+                workspace=str(workspace),
             ).model_dump(),
         )
         if remaining:
@@ -1674,6 +1974,7 @@ __all__ = [
     "SECTIONS_DIRNAME",
     "SECTION_NAME_PATTERN",
     "TEMPLATE_OPENERS",
+    "UNMET_CAUSE_CODE",
     "AssembleNode",
     "BuildError",
     "BuildPathError",
@@ -1683,9 +1984,11 @@ __all__ = [
     "DraftSectionsNode",
     "FinishNode",
     "FixNode",
+    "PageDesign",
     "PlanNode",
     "ReviewNode",
     "SectionReplacement",
+    "UnmetAsk",
     "assemble_page",
     "build_context",
     "build_graph",
@@ -1693,7 +1996,11 @@ __all__ = [
     "build_workspace",
     "clean_fragment",
     "ensure_workspace",
+    "latest_plan",
+    "normalise_design",
     "normalise_plan",
+    "normalise_unmet",
+    "page_design_of",
     "plan_prompt",
     "read_page",
     "rebuild_section",

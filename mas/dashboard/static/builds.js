@@ -66,6 +66,9 @@ function emptyModel(runId) {
     pageVersion: 0,
     pageBytes: 0,
     progress: null,
+    design: null,
+    unmet: [],
+    workspace: "",
     error: null,
     failed: null,
     cancelledBy: null,
@@ -91,6 +94,9 @@ function applyEvent(model, event) {
         status: "pending",
         chars: 0,
       }));
+      model.design = payload.design ?? null;
+      model.unmet = Array.isArray(payload.unmet) ? payload.unmet : [];
+      if (payload.workspace) model.workspace = String(payload.workspace);
       break;
     case "build.file": {
       const path = String(payload.path ?? "");
@@ -107,6 +113,20 @@ function applyEvent(model, event) {
         }
         if (section.status !== "fixed") section.status = "written";
         section.chars = Number(payload.bytes ?? section.chars);
+      }
+      // The file list is the live progress: a row appears the moment its
+      // build.file event does, not at the end. The API's inventory replaces
+      // this list when the run ends (it also knows about changes.diff).
+      if (path) {
+        const bytes = Number(payload.bytes ?? 0);
+        const change = String(payload.change ?? "");
+        const existing = model.files.find((item) => item.path === path);
+        if (existing) {
+          existing.bytes = bytes;
+          if (change) existing.change = change;
+        } else {
+          model.files.push({ path, bytes, change });
+        }
       }
       break;
     }
@@ -150,9 +170,12 @@ function applyEvent(model, event) {
         remaining: Array.isArray(payload.remaining) ? payload.remaining : [],
         checks_ok: Boolean(payload.checks_ok),
       };
+      if (Array.isArray(payload.unmet) && payload.unmet.length) model.unmet = payload.unmet;
+      if (payload.design) model.design = payload.design;
+      if (payload.workspace) model.workspace = String(payload.workspace);
       break;
     case "progress":
-      if (payload.phase === "draft_sections") model.progress = payload;
+      model.progress = payload;
       break;
     case "phase.started":
       model.phase = payload.phase ?? model.phase;
@@ -199,6 +222,38 @@ function statusChip(status, text) {
 function checkDetail(check) {
   if (check.reason) return check.reason;
   return check.excerpt || "";
+}
+
+function joinPath(directory, name) {
+  const base = String(directory ?? "").replace(/[\\/]+$/, "");
+  if (!base) return name;
+  return `${base}${base.includes("\\") ? "\\" : "/"}${name}`;
+}
+
+async function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      /* fall through to the selection copy */
+    }
+  }
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.top = "-1000px";
+  document.body.append(area);
+  area.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  area.remove();
+  return ok;
 }
 
 export class BuildTabs {
@@ -322,8 +377,20 @@ export class BuildTabs {
     head.append(heading, actions);
 
     const meta = node("p", "build__meta");
+    const progress = node("div", "build__progress");
+    const progressText = node("span", "build__progress-text");
+    const progressTrack = node("div", "build__progress-track");
+    const progressFill = node("div", "build__progress-fill");
+    progressTrack.append(progressFill);
+    progress.append(progressText, progressTrack);
+    progress.hidden = true;
     const error = node("p", "build__error");
     error.hidden = true;
+
+    const unmet = node("section", "build__unmet");
+    const unmetList = node("ul", "build__unmet-list");
+    unmet.append(node("p", "build__unmet-title", "Not produced"), unmetList);
+    unmet.hidden = true;
 
     const bars = node("div", "build__bars");
     const left = node("div", "build__col");
@@ -346,6 +413,21 @@ export class BuildTabs {
     findingsCard.append(findings);
 
     const pageCard = this._card("Page");
+    const artifact = node("div", "build__artifact");
+    const openPage = node("a", "btn btn--quiet build__open", "Open in a new tab");
+    openPage.target = "_blank";
+    openPage.rel = "noopener noreferrer";
+    openPage.href = this.api.artifact(runId);
+    openPage.title = "Open page.html outside this dashboard";
+    const pagePath = node("a", "build__path");
+    pagePath.target = "_blank";
+    pagePath.rel = "noopener noreferrer";
+    pagePath.href = this.api.artifact(runId);
+    const copyPath = node("button", "btn btn--quiet build__copy", "Copy path");
+    copyPath.type = "button";
+    copyPath.title = "Copy the page's path on this machine";
+    artifact.append(openPage, pagePath, copyPath);
+    artifact.hidden = true;
     const frameWrap = node("div", "frame-wrap");
     const frame = node("iframe", "build__frame");
     frame.setAttribute("sandbox", "");
@@ -353,16 +435,29 @@ export class BuildTabs {
     frame.loading = "lazy";
     const frameEmpty = node("p", "build__empty", "The page appears once the sections are assembled.");
     frameWrap.append(frame, frameEmpty);
-    pageCard.append(frameWrap);
+    pageCard.append(artifact, frameWrap);
+
+    copyPath.addEventListener("click", () => {
+      const text = pagePath.textContent ?? "";
+      void copyText(text).then((ok) => {
+        copyPath.textContent = ok ? "Copied" : "Copy failed";
+        window.setTimeout(() => {
+          copyPath.textContent = "Copy path";
+        }, 1_600);
+      });
+    });
 
     left.append(sectionsCard, checksCard, filesCard);
     right.append(findingsCard, pageCard);
     bars.append(left, right);
 
-    panel.append(head, meta, error, bars);
+    panel.append(head, meta, progress, error, unmet, bars);
 
     return {
       kicker, title, brief, meta, error, cancel, download,
+      progress, progressText, progressFill,
+      unmet, unmetList, artifact,
+      openPage, pagePath, copyPath,
       sectionsList, checksList, filesList, findings, frame, frameEmpty,
     };
   }
@@ -399,14 +494,38 @@ export class BuildTabs {
     const checksPassed = model.checks.filter((check) => check.status === "passed").length;
     const checksFailed = model.checks.filter((check) => check.status === "failed").length;
     const checksSkipped = model.checks.filter((check) => check.status === "skipped").length;
+    const design = model.design
+      ? `${model.design.layout ?? ""}${model.design.theme ? ` · ${model.design.theme}` : ""}`
+      : "";
     const meta = [
       count(model.sections.length, "section"),
       `${written} written`,
       model.pageVersion ? `${model.pageBytes.toLocaleString()} bytes` : "",
       `${checksPassed} passed, ${checksFailed} failed, ${checksSkipped} skipped`,
       model.reviews.length ? `${count(model.reviews.length, "review round")}` : "",
+      design,
     ].filter(Boolean);
     nodes.meta.textContent = meta.join(" · ");
+
+    // The progress strip is the live answer to "is it doing anything?": the
+    // section count comes from the build's own `progress` events while the
+    // sections are being written, and from the written section rows after the
+    // first one lands.
+    const inDraft = model.progress?.phase === "draft_sections";
+    const showProgress = model.live && model.sections.length > 0 && (inDraft || model.phase === "draft_sections");
+    if (showProgress) {
+      const done = inDraft ? Number(model.progress?.done ?? written) : written;
+      const total = Math.max(
+        1,
+        inDraft ? Number(model.progress?.total ?? model.sections.length) : model.sections.length,
+      );
+      const label = inDraft ? String(model.progress?.label ?? "") : "";
+      nodes.progressText.textContent = `${Math.min(done, total)} of ${total} sections written${label ? ` · ${label}` : ""}`;
+      nodes.progressFill.style.width = `${Math.round((Math.min(done, total) / total) * 100)}%`;
+      nodes.progress.hidden = false;
+    } else {
+      nodes.progress.hidden = true;
+    }
 
     const reason = model.failed?.message || model.error || "";
     nodes.error.textContent = reason;
@@ -416,6 +535,27 @@ export class BuildTabs {
     nodes.cancel.disabled = model.stream === "cancelling";
     nodes.cancel.textContent = model.stream === "cancelling" ? "Cancelling…" : "Cancel";
     nodes.download.hidden = !model.pageVersion;
+
+    const hasPage = model.pageVersion > 0;
+    const pagePath = hasPage
+      ? model.workspace
+        ? joinPath(model.workspace, "page.html")
+        : this.api.artifact(tab.runId)
+      : "";
+    nodes.artifact.hidden = !hasPage;
+    nodes.pagePath.textContent = pagePath;
+    nodes.pagePath.title = pagePath;
+    nodes.pagePath.href = this.api.artifact(tab.runId);
+    nodes.openPage.href = this.api.artifact(tab.runId);
+
+    nodes.unmet.hidden = model.unmet.length === 0;
+    nodes.unmetList.replaceChildren();
+    for (const item of model.unmet) {
+      const row = node("li", "build__unmet-row");
+      row.append(node("span", "build__unmet-ask", item.ask ?? ""));
+      if (item.reason) row.append(node("span", "build__unmet-reason", item.reason));
+      nodes.unmetList.append(row);
+    }
 
     this._renderSections(tab);
     this._renderChecks(tab);
