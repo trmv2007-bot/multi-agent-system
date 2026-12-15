@@ -1026,6 +1026,7 @@ async function confirmDelete() {
     return;
   }
   store.set({ confirm: null, deleting: false });
+  if (confirm.mode === "build") buildTabs.close(confirm.runId);
   const notice = {
     tone: "good",
     text: `Deleted ${confirm.runId}. Its captured pages stay until mas cache prune.`,
@@ -1092,8 +1093,10 @@ function ensureHomeStream(state) {
     homeLive: {
       runId: target,
       phase: summary?.phase ?? "",
-      claims: summary?.claims_total ?? 0,
-      sources: summary?.sources_total ?? 0,
+      // The stream replays from seq 0, so its counts are the whole run's; the
+      // summary's totals would double-count those replayed events.
+      claims: 0,
+      sources: 0,
       lastSeq: 0,
       status: summary?.status ?? "running",
     },
