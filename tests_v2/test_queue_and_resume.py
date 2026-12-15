@@ -735,6 +735,45 @@ def test_his_failed_run_continues_when_the_provider_is_back(tmp_path: Path) -> N
 # ---------------------------------------------------------------------------
 
 
+class StatusSpyStore(RunStore):
+    """A store that records every status it is asked to persist.
+
+    A cancelled run must never be written as ``failed`` on the way to the
+    cancel: every reader of ``/runs`` treats a terminal status as final, so a
+    write that only exists for a millisecond is still visible to a poller.
+    """
+
+    def __init__(self, state_dir: Path) -> None:
+        super().__init__(state_dir)
+        self.written: list[str] = []
+
+    def save_node(  # noqa: PLR0913 - the store's signature, mirrored to spy on it
+        self,
+        state: RunState,
+        *,
+        name: str,
+        seq: int,
+        status: str,
+        started_at: str,
+        finished_at: str,
+        error: str | None = None,
+    ) -> None:
+        self.written.append(state.status)
+        super().save_node(
+            state,
+            name=name,
+            seq=seq,
+            status=status,
+            started_at=started_at,
+            finished_at=finished_at,
+            error=error,
+        )
+
+    def save_state(self, state: RunState) -> None:
+        self.written.append(state.status)
+        super().save_state(state)
+
+
 class CancelThenRaiseNode:
     """A node whose call is aborted by the run's own cancel flag, then raises.
 
@@ -753,7 +792,7 @@ class CancelThenRaiseNode:
 def test_a_cancel_that_lands_inside_a_node_is_recorded_as_cancelled(tmp_path: Path) -> None:
     settings = api_settings(tmp_path)
     trace = TraceStore(settings.trace_dir)
-    store = RunStore(settings.state_dir)
+    store = StatusSpyStore(settings.state_dir)
     try:
         run_id = trace.start_run("research", digest("cancel inside a node"))
         state = RunState.new("cancel inside a node", run_id=run_id)
@@ -780,6 +819,10 @@ def test_a_cancel_that_lands_inside_a_node_is_recorded_as_cancelled(tmp_path: Pa
         final = store.load_state(run_id)
         assert final.status == "cancelled", "a cancelled run was recorded as a failure"
         assert final.cancel_requested is True
+        assert "failed" not in store.written, (
+            "a cancelled run was written as failed first, which a poller sees"
+        )
+        assert final.error is None, "a cancelled run kept a failure reason"
         kinds = [event.kind for event in trace.read(run_id)]
         assert kinds[-1] == "run.cancelled"
         assert "run.failed" not in kinds

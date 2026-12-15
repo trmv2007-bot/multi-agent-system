@@ -877,9 +877,15 @@ class RunManager:
             self.store.save_state(state)
             graph = self._build_graph(job)
             asyncio.run(graph.run(state))
-        except RunFailed:
-            # The engine already persisted the failed state and wrote run.failed.
-            log.warning("run %s failed", run_id)
+        except RunFailed as exc:
+            # The engine already persisted the final state and wrote its terminal
+            # event. A run the person cancelled reaches here too: the cancel is
+            # carried as the failure kind, and calling it a failure in the log
+            # would be the same wrong answer the state row used to give.
+            if exc.kind == "cancelled":
+                log.info("run %s was cancelled", run_id)
+            else:
+                log.warning("run %s failed", run_id)
         except Exception as exc:
             self._record_failure(run_id, exc)
         finally:

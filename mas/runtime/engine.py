@@ -767,48 +767,16 @@ class Graph:
             try:
                 result = await node.run(state, ctx)
             except Exception as exc:
-                state.status = "failed"
-                state.phase = node.name
-                state.error = f"{node.name}: {exc}"
-                state.model_calls = ctx.supervisor.call_records()
-                failed_calls = [
-                    record for record in state.model_calls if record.outcome == "failed"
-                ]
-                for line in model_account_lines(failed_calls):
-                    state.note(f"models: {line}")
-                state.touch()
                 seq += 1
-                ctx.store.save_node(
+                raise self._fail_node(
                     state,
-                    name=node.name,
+                    ctx,
+                    node=node,
+                    exc=exc,
                     seq=seq,
-                    status="failed",
                     started_at=started_at,
-                    finished_at=state.updated_at,
-                    error=str(exc),
-                )
-                ctx.emit(
-                    "phase.finished",
-                    {
-                        "phase": node.name,
-                        "ok": False,
-                        "duration_ms": _elapsed_ms(started, ctx.clock),
-                    },
-                )
-                # A node that died because the person cancelled the run is the
-                # cancel, not a failure. The supervisor aborts an in-flight call
-                # when the flag is set, so the node raises; with one worker a
-                # cancel usually landed between nodes, and with two it can land
-                # inside one, which made a cancelled build report "failed"
-                # (phase 39, `test_one_build_can_be_cancelled_...`).
-                self._cancel_now(state, ctx)
-                raise RunFailed(
-                    state.run_id,
-                    node.name,
-                    str(exc),
-                    kind=_failure_kind(exc),
-                    cause=exc,
-                    state=state,
+                    started=started,
+                    cancelled=self._cancel_now(state, ctx),
                 ) from exc
             if result.state.run_id != state.run_id:
                 raise RunStateError(
@@ -851,6 +819,68 @@ class Graph:
             state.status = "succeeded"
             state.touch()
         return state
+
+    def _fail_node(  # noqa: PLR0913 - one argument per part of the record
+        self,
+        state: RunState,
+        ctx: RunContext,
+        *,
+        node: Node,
+        exc: BaseException,
+        seq: int,
+        started_at: str,
+        started: float,
+        cancelled: bool,
+    ) -> RunFailed:
+        """Persist a node that raised, then return the failure to raise.
+
+        A node that died because the person cancelled the run is the cancel,
+        not a failure. The supervisor refuses an in-flight call once the flag
+        is set, so the node raises; with one worker a cancel usually landed
+        between nodes, and with two it lands inside one.
+
+        The cancel is decided *before* the row is written. A run that ends
+        cancelled must never be recorded as failed on the way there: every
+        reader of ``/runs`` treats a terminal status as final, so a failed row
+        that exists for a millisecond is still read as the answer (phase 39,
+        ``test_one_build_can_be_cancelled_...`` caught exactly that flicker).
+        """
+        state.phase = node.name
+        state.status = "cancelled" if cancelled else "failed"
+        if cancelled:
+            state.error = None
+        else:
+            state.error = f"{node.name}: {exc}"
+            state.model_calls = ctx.supervisor.call_records()
+            failed_calls = [record for record in state.model_calls if record.outcome == "failed"]
+            for line in model_account_lines(failed_calls):
+                state.note(f"models: {line}")
+        state.touch()
+        ctx.store.save_node(
+            state,
+            name=node.name,
+            seq=seq,
+            status="failed",
+            started_at=started_at,
+            finished_at=state.updated_at,
+            error=None if cancelled else str(exc),
+        )
+        ctx.emit(
+            "phase.finished",
+            {
+                "phase": node.name,
+                "ok": False,
+                "duration_ms": _elapsed_ms(started, ctx.clock),
+            },
+        )
+        return RunFailed(
+            state.run_id,
+            node.name,
+            str(exc),
+            kind="cancelled" if cancelled else _failure_kind(exc),
+            cause=exc,
+            state=state,
+        )
 
     def _cancel_now(self, state: RunState, ctx: RunContext) -> bool:
         """Honour a cancel request that arrived while the process was running."""
