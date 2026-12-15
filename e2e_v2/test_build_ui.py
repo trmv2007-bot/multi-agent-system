@@ -172,7 +172,11 @@ def test_switching_tabs_does_not_stop_a_running_build(page: Page, server_url: st
     page.locator(f'.tab[data-run-id="{first}"]').click()
     expect(active_panel(page).locator(".section-row")).to_have_count(3, timeout=TURN_MS)
     after = active_panel(page).locator(".section-row").count()
-    assert after > before
+    # A tab can open with all three rows already rendered: the run state is
+    # fetched before this count and a build is often underway by the time home
+    # hands over. The race-free property is that switching away and back never
+    # loses a row; a running build's rows only grow.
+    assert after >= before
     expect(active_panel(page).locator(".check-row")).to_have_count(6)
     # The second build is still allowed to finish; its tab is not broken.
     wait_terminal(server_url, second)
