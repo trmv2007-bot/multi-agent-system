@@ -53,7 +53,7 @@ from pathlib import Path
 from typing import Final, Literal, cast
 from urllib.parse import unquote
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from mas.agents.context import typed_payload
 from mas.agents.review import (
@@ -215,6 +215,14 @@ class PlanDesignPayload(BaseModel):
     layout: str = ""
     theme: str = ""
     accent: str = ""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_word(cls, value: object) -> object:
+        """A bare word is the layout: ``"scrollytelling"`` is not an error."""
+        if isinstance(value, str):
+            return {"layout": value}
+        return value
 
 
 class PlanUnmetPayload(BaseModel):

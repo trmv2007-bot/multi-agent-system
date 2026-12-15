@@ -675,6 +675,8 @@ def test_a_design_outside_the_vocabulary_is_normalised_not_refused() -> None:
     assert design == PageDesign(layout="scrollytelling", theme="dark", accent="cyan")
     assert normalise_design(None) == PageDesign()
     assert normalise_design(PlanDesignPayload(layout="", theme="", accent="")) == PageDesign()
+    bare = PlanPayload.model_validate({"title": "A page", "design": "scrollytelling"})
+    assert normalise_design(bare.design) == PageDesign(layout="scrollytelling")
 
 
 def test_unmet_asks_are_deduplicated_bounded_and_never_empty() -> None:
