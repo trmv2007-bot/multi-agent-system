@@ -199,7 +199,7 @@ def test_the_budget_stops_the_run_at_the_limit_with_a_reason(tmp_path: Path) -> 
     assert "2 of 2" in finish.payload.detail
     assert "--max-actions" in finish.payload.detail
     assert "MAS_COMPUTER__MAX_ACTIONS" in finish.payload.detail
-    assert any("2 of 2 actions used" in note for note in final.notes)
+    assert any("after 2 of 2 action(s)" in note for note in final.notes)
 
 
 def test_a_resolution_change_is_refused_and_fails_the_run(tmp_path: Path) -> None:

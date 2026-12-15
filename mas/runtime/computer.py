@@ -592,9 +592,7 @@ class ComputerNode:
             return NodeResult(state, label=f"cancelled after {actions} action(s)")
         if reason != "done":
             state.degraded = True
-            state.note(
-                f"computer: stopped ({reason}) after {actions} of {budget} action(s): {detail}"
-            )
+            state.note(f"computer: stopped ({reason}) after {actions} of {budget} action(s)")
         self._finish(state, ctx, reason or "error", actions, budget, state.computer_done, detail)
         if reason not in CLEAN_STOPS:
             raise ComputerRefused(reason or "error", detail or reason)
