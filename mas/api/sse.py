@@ -16,6 +16,11 @@ implementation goes wrong are both handled explicitly:
 The stream reads the trace file and never touches the run's worker: closing the
 browser tab closes this generator, and the run continues on its own thread.
 
+A terminal event is not always the run's end (phase 39): resuming a failed run
+appends more events to the same trace, so the stream consults the run's state
+before closing on one. The state is the authority on "this run can produce no
+more events"; the event is only how the stream learns it should look.
+
 Heartbeats are SSE comments (``: keepalive``), not events: they carry no ``id:``
 and must not be counted as one.
 """
@@ -78,7 +83,7 @@ def is_terminal(event: RunEvent) -> bool:
     return event.kind in TERMINAL_KINDS
 
 
-async def event_stream(  # noqa: PLR0913 - one argument per streaming knob
+async def event_stream(  # noqa: C901, PLR0913 - one argument per streaming knob
     trace: TraceStore,
     run_id: str,
     *,
@@ -118,6 +123,13 @@ async def event_stream(  # noqa: PLR0913 - one argument per streaming knob
             last_sent = clock()
             terminal_seen_at = None
             if is_terminal(events[-1]):
+                # Phase 39: a terminal event ends the stream only when the run
+                # itself is over. A resumed run's trace holds the run.failed that
+                # stopped it, and its state says the run is running again; closing
+                # here would tell a browser the resumed run is still dead.
+                status = status_of(run_id)
+                if status is not None and not is_terminal_status(status):
+                    continue
                 return
             continue
 

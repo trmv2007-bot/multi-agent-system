@@ -1077,20 +1077,39 @@ class ExtractNode:
 
 
 class ValidateNode:
-    """Bounded concurrency over the claims; each verdict is persisted by the agent."""
+    """Bounded concurrency over the claims; each verdict is persisted by the agent.
+
+    A claim that already has a verdict in this run's ledger is not checked again
+    (phase 39). That is what makes a resume cheap: an interrupted validate node
+    keeps the verdicts it had written when the process died, and only the claims
+    with no verdict are sent to the model. On a fresh run every claim has none,
+    so the node does the same work it always did.
+    """
 
     name = "validate"
 
     async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
         hold_write_reserve(ctx, state)
         claims = _claims_from_state(state, ctx)
-        if not claims:
-            state.counters.verdicts = ctx.ledger.summary().by_verdict
-            state.note("validate: there was no claim to validate")
-            return NodeResult(state, label="no claims")
+        judged = ctx.ledger.summary().by_verdict
+        pending = [claim for claim in claims if ctx.ledger.latest(claim.claim_id) is None]
+        kept = len(claims) - len(pending)
+        if kept:
+            state.note(
+                f"validate: kept {kept} verdict(s) an earlier attempt had already "
+                f"written; {len(pending)} claim(s) still needed checking"
+            )
+        if not pending:
+            if not claims:
+                state.counters.verdicts = dict(judged)
+                state.note("validate: there was no claim to validate")
+                return NodeResult(state, label="no claims")
+            state.counters.verdicts = dict(judged)
+            ctx.sync_counters(state)
+            return NodeResult(state, label=f"{judged.get('supported', 0)} supported")
         failed = 0
         with ThreadPoolExecutor(max_workers=max(1, ctx.concurrency)) as pool:
-            futures = [pool.submit(self._validate, ctx, claim) for claim in claims]
+            futures = [pool.submit(self._validate, ctx, claim) for claim in pending]
             for future in futures:
                 if future.result() is None:
                     failed += 1
@@ -1098,9 +1117,9 @@ class ValidateNode:
         summary = ctx.ledger.summary()
         state.counters.verdicts = dict(summary.by_verdict)
         ctx.sync_counters(state)
-        if failed == len(claims):
+        if failed == len(pending):
             raise ModelUnavailable(
-                f"every validation failed ({failed}/{len(claims)} claims); the model was "
+                f"every validation failed ({failed}/{len(pending)} claims); the model was "
                 "unreachable, not the claims unjudgeable"
             )
         return NodeResult(state, label=f"{summary.supported} supported")

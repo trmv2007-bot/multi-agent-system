@@ -59,7 +59,7 @@ from mas.providers.recorded import (
     ReplayExhausted,
     recorded_from_trace,
 )
-from mas.runtime.state import TERMINAL_STATUSES, RunState, now_ts
+from mas.runtime.state import RESUMABLE_STATUSES, TERMINAL_STATUSES, RunState, now_ts
 from mas.settings import Settings
 from mas.supervisor import RunBudget, Supervisor, SupervisorError, model_account_lines
 from mas.tools.registry import Permissions, Registry
@@ -688,25 +688,63 @@ class Graph:
         return final
 
     async def resume(self, run_id: str, *, nodes: Sequence[Node] | None = None) -> RunState:
-        """Continue a crashed run from its first incomplete node."""
+        """Continue a run from its first node with no completed row (phase 39).
+
+        The run may be ``interrupted`` (a process died), ``failed`` (a node gave
+        up, commonly because the provider did), ``queued`` (the API never got to
+        it) or ``running`` with no live writer. A finished or cancelled run is
+        refused: one has nothing left to do, the other is a decision the person
+        made. Completed nodes are never re-run - SQLite is the authority on what
+        completed, because a process can die after the node row commits and
+        before the next event is written - and the fact that the run was resumed,
+        from which node, is written to the state and to the trace.
+        """
         if self.ctx.run_id != run_id:
             raise RunStateError(
                 f"a resume context must be bound to {run_id!r}, not {self.ctx.run_id!r}"
             )
         state = self.ctx.store.load_state(run_id)
-        if state.status not in {"running", "interrupted"}:
+        if state.status not in RESUMABLE_STATUSES:
             raise RunNotResumableError(
                 f"run {run_id} is {state.status} and cannot be resumed; only a run "
-                "that crashed while running (or was marked interrupted by the API) can be"
+                "that stopped before finishing (failed, interrupted or queued) can be"
             )
-        # SQLite is the authority on what completed: a process can die after the
-        # node row commits and before the next event is written.
-        state.completed_nodes = self.ctx.store.completed_nodes(run_id)
+        if self.ctx.trace.run_is_live(run_id):
+            raise RunNotResumableError(
+                f"run {run_id} is still being written by a live process; stop that "
+                "process first, then resume"
+            )
+        # Hold the run's writer for this attempt: a resumed run has none, and
+        # the nodes that call the model in a pool append from several threads.
+        self.ctx.trace.hold_run(run_id)
+        completed = self.ctx.store.completed_nodes(run_id)
+        planned = list(nodes or self.nodes)
+        from_node = next((node.name for node in planned if node.name not in completed), "")
+        # ``resumed_after`` is what the run was when the resume was accepted; a
+        # run resumed straight from the CLI was never flipped to ``queued``, so
+        # its own status is the answer.
+        before = state.resumed_after or state.status
+        state.completed_nodes = list(completed)
         state.cancel_requested = self.ctx.store.cancel_requested(run_id)
         state.status = "running"
         state.error = None
+        state.resumes += 1
+        state.resumed_from = from_node
+        state.note(
+            f"resumed: continued at {from_node or 'the end'} after the run was {before}; "
+            f"{len(completed)} completed node(s) were not run again"
+        )
         state.touch()
         self.ctx.store.save_state(state)
+        self.ctx.emit(
+            "run.resumed",
+            {
+                "from_node": from_node,
+                "status_before": before,
+                "attempt": state.resumes,
+                "completed": list(completed),
+            },
+        )
         return await self.run(state, nodes=nodes)
 
     async def _run_nodes(self, state: RunState, nodes: Sequence[Node], ctx: RunContext) -> RunState:

@@ -459,6 +459,11 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
                     "description": "ask a run to stop",
                 },
                 {
+                    "method": "POST",
+                    "path": "/runs/{run_id}/resume",
+                    "description": "continue a failed or interrupted run from where it stopped",
+                },
+                {
                     "method": "GET",
                     "path": "/runs/{run_id}/files",
                     "description": "a build's generated files",
@@ -792,6 +797,17 @@ def _routes() -> APIRouter:  # noqa: C901, PLR0915 - one route per endpoint, no 
     async def cancel_run(request: Request, run_id: RunId) -> dict[str, Any]:
         status = _manager(request).cancel(run_id)
         return {"run_id": run_id, "status": status, "cancel_requested": True}
+
+    @router.post("/runs/{run_id}/resume", status_code=202)
+    async def resume_run(request: Request, run_id: RunId) -> dict[str, Any]:
+        """Continue a failed or interrupted run from its first unfinished node.
+
+        The run keeps its captures, its ledger and its trace. 202 says the run is
+        queued for a worker, not that it is running; 409 comes with the sentence
+        that says why this run cannot be resumed.
+        """
+        submission = await asyncio.to_thread(_manager(request).resume, run_id)
+        return {"run_id": submission.run_id, "status": submission.status}
 
     return router
 

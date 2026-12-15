@@ -58,7 +58,9 @@ because an HTTP API creates runs before it can promise to execute them:
 * ``interrupted`` - no live process is writing the run any more, and it has no
   terminal event. Marking it ``running`` would make ``GET /runs`` lie forever;
   marking it ``failed`` would claim the run failed when it may simply have been
-  killed. Resume is a separate, explicit action (``mas-api`` never takes it).
+  killed. Resume is a separate, explicit action: the dashboard button, the CLI
+  and ``POST /runs/{id}/resume`` ask for it, and nothing resumes a run behind a
+  person's back.
 
 ``running`` is no longer the only non-terminal state: ``queued`` is not terminal
 either. The four terminal states are ``succeeded``, ``failed``, ``cancelled`` and
@@ -68,6 +70,18 @@ either. The four terminal states are ``succeeded``, ``failed``, ``cancelled`` an
 TERMINAL_STATUSES: Final[frozenset[str]] = frozenset(
     {"interrupted", "succeeded", "failed", "cancelled"}
 )
+
+RESUMABLE_STATUSES: Final[frozenset[str]] = frozenset(
+    {"queued", "running", "interrupted", "failed"}
+)
+"""Every status a resume may start from.
+
+``failed`` belongs here because a run that stopped mid-graph has finished nodes
+behind it and a provider that ran out of retries in front of it: re-running the
+whole thing throws away captures that are still on disk. ``succeeded`` and
+``cancelled`` do not: a finished run has nothing left to do, and a cancelled run
+is a decision the person made, so resuming it would quietly undo that decision.
+"""
 
 
 def now_ts() -> str:
@@ -750,6 +764,29 @@ class RunState(BaseModel):
     updated_at: str = Field(default_factory=now_ts)
     completed_nodes: list[str] = Field(default_factory=list)
     cancel_requested: bool = False
+    resumes: int = Field(default=0, ge=0)
+    """How many times this run was continued after it stopped (phase 39).
+
+    Counted on the state, not inferred from the trace, so ``GET /runs`` and a
+    summary can say "resumed twice" without reading the events. A fresh run is
+    zero, and a resume increments it before the node it continues from starts.
+    """
+    resumed_from: str = ""
+    """The node the last resume began at; empty on a run that was never resumed."""
+    resumed_after: str = ""
+    """The status the run was in when its last resume was accepted.
+
+    The API flips a resumed run to ``queued`` while it waits for a worker, so by
+    the time the engine starts it the state no longer says what it was. This
+    records that, and the trace's ``run.resumed`` and the run's note read it, so
+    a person sees "resumed after it failed at validate" rather than "resumed
+    after it was queued".
+    """
+    max_sources: int = Field(default=0, ge=0)
+    """The source cap this run was submitted with (phase 39), or 0 when it was
+    never recorded. It is on the state for the same reason ``fresh`` is: a
+    resume must continue the run that was started, not a differently sized one.
+    """
     degraded: bool = False
     degraded_causes: list[DegradedCause] = Field(default_factory=list)
     """Why ``degraded`` is true, one entry per failed-and-worked-around step.

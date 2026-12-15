@@ -101,6 +101,7 @@ def api_client(  # noqa: PLR0913 - one keyword per fixture knob
     validator_factory: Any = None,
     config: ApiConfig | None = None,
     max_queued: int = 2,
+    workers: int = 2,
     registry: Any = None,
 ) -> Iterator[tuple[TestClient, RunManager, list[ScriptedProvider]]]:
     """An app whose graph is the real research graph over a scripted model."""
@@ -139,6 +140,7 @@ def api_client(  # noqa: PLR0913 - one keyword per fixture knob
         graph_factory=graph_factory,
         validator_factory=validator_factory,
         max_queued=max_queued,
+        workers=workers,
     )
     app = create_app(settings=settings, config=config or ApiConfig(), manager=manager)
     with TestClient(app) as client:
@@ -694,7 +696,11 @@ def test_the_queue_is_bounded_and_refuses_with_429(tmp_path: Path) -> None:
     gate = threading.Event()
     entered = threading.Event()
     provider = BlockingProvider(research_fixture(), gate, entered)
-    with api_client(tmp_path, provider=provider, max_queued=1) as (client, _manager, _providers):
+    # One worker, so the cap being tested is the waiting-run cap and not the
+    # number of runs a pool can start (phase 39 made the pool two).
+    with api_client(
+        tmp_path, provider=provider, max_queued=1, workers=1
+    ) as (client, _manager, _providers):
         first = start_run(client)
         assert entered.wait(DEFAULT_TIMEOUT_S)
         second = start_run(client)

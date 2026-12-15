@@ -36,6 +36,7 @@ const KINDS = [
   "run.finished",
   "run.failed",
   "run.cancelled",
+  "run.resumed",
   "phase.started",
   "phase.finished",
   "model.request",
@@ -122,9 +123,12 @@ export function openRunStream(runId, handlers) {
       console.error("dashboard: event handler failed", error); // eslint-disable-line no-console
     }
     if (TERMINAL_KINDS.has(event.kind)) {
+      // Phase 39: the app is asked first. A resumed run's trace holds the
+      // run.failed that stopped it, and replaying that frame must not close the
+      // stream: the run moved on, and its next events are the resume.
+      if (handlers.onTerminal?.(event) === "stale") return;
       terminal = true;
       close();
-      handlers.onTerminal?.(event);
     }
   }
 
