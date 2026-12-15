@@ -50,6 +50,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Final, Literal, cast
+from urllib.parse import urlsplit
 
 from mas.agents.context import AgentContext
 from mas.agents.extractor import extract_claims
@@ -431,6 +432,107 @@ def _content_tokens(text: str) -> set[str]:
     return {
         token for token in re.findall(r"[a-z]{5,}", text.casefold()) if token not in _STOP_WORDS
     }
+
+
+SITE_STAGES: Final[tuple[int | None, ...]] = (3, 6, None)
+"""The per-site page ceilings one deep run's rounds apply, in order.
+
+A deep run that let the first site fill its cap would be one page read a
+hundred times. Each round takes at most three pages from one site, the next at
+most six, and the rounds after that take whatever is left - always one page per
+site in turn, so no publisher runs ahead of another. The stages exist because a
+search that returns few distinct sites must still be able to reach the cap
+instead of stopping at three pages per site.
+"""
+
+_TWO_PART_SUFFIXES: Final = frozenset(
+    {"co", "com", "org", "net", "ac", "gov", "edu", "sch", "nhs", "or", "ne", "go"}
+)
+"""The second labels of a two-part suffix, so ``co.uk`` stays with its site."""
+
+_SHORT_TLD_CHARS: Final = 2
+"""A country suffix is two letters; only those can hide a two-part suffix."""
+
+
+def site_key(url: str) -> str:
+    """The site a URL belongs to, for "is this the same publisher?".
+
+    The registered domain, read from the host: ``www`` and other subdomains do
+    not make a second site, and a two-part suffix (``example.co.uk``) is kept
+    with its own label so every British site does not collapse into one. No
+    public-suffix list is consulted; the fallback is the last two labels, and
+    the only mistake that is possible is reading one publisher as two, never
+    two publishers as one.
+    """
+    host = urlsplit(url).hostname or ""
+    host = host.casefold().strip(".")
+    if not host:
+        return (url or "").casefold()
+    labels = host.split(".")
+    if len(labels) <= _SHORT_TLD_CHARS:
+        return host
+    if len(labels[-1]) == _SHORT_TLD_CHARS and labels[-2] in _TWO_PART_SUFFIXES:
+        return ".".join(labels[-3:])
+    return ".".join(labels[-2:])
+
+
+def spread_by_site(
+    urls: Sequence[str],
+    *,
+    counts: dict[str, int],
+    allowance: int | None,
+) -> tuple[list[str], int]:
+    """Order ``urls`` one site at a time, and count what the allowance held back.
+
+    ``counts`` is the run's own tally of pages taken from each site; it is
+    updated here, before the fetch, because the caller fetches in the returned
+    order. A caller whose fetch fails puts the page back with
+    :func:`release_site`, so a dead link does not count against its publisher.
+
+    The order is round-robin over the sites in the order they first appeared,
+    and within one site it is the input order (which is the query interleave).
+    A URL whose site is already at ``allowance`` is held back and returned in
+    the count, never dropped: the next round, with its higher allowance, is
+    where it belongs.
+
+    The caller passes the pages the run does **not** already hold; this orders
+    them, it does not filter them. Calling it twice with the same list would
+    hand the same page back twice, which is why the gather node removes what it
+    captured from the pool before the next round.
+    """
+    groups: dict[str, list[str]] = {}
+    order: list[str] = []
+    for url in urls:
+        key = site_key(url)
+        if key not in groups:
+            groups[key] = []
+            order.append(key)
+        groups[key].append(url)
+    eligible = [key for key in order if allowance is None or counts.get(key, 0) < allowance]
+    ordered: list[str] = []
+    depth = 0
+    while True:
+        added = False
+        for key in eligible:
+            hits = groups[key]
+            if depth >= len(hits):
+                continue
+            if allowance is not None and counts.get(key, 0) >= allowance:
+                continue
+            ordered.append(hits[depth])
+            counts[key] = counts.get(key, 0) + 1
+            added = True
+        if not added:
+            break
+        depth += 1
+    return ordered, len(urls) - len(ordered)
+
+
+def release_site(counts: dict[str, int], url: str) -> None:
+    """Give a failed fetch's page back to its site's tally."""
+    key = site_key(url)
+    if counts.get(key):
+        counts[key] -= 1
 
 
 SUFFIX_DIFFERENT_FIGURE: Final = "different figure"
@@ -1328,6 +1430,7 @@ __all__ = [
     "MAX_FETCHES",
     "MAX_TARGETS",
     "QUERIES_PER_TARGET",
+    "SITE_STAGES",
     "BreadthNode",
     "BreadthSelection",
     "BreadthTarget",
@@ -1336,6 +1439,9 @@ __all__ = [
     "build_breadth_queries",
     "capture_page",
     "normalise_url",
+    "release_site",
     "select_breadth_targets",
+    "site_key",
+    "spread_by_site",
     "target_outcomes",
 ]
