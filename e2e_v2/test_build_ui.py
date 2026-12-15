@@ -259,6 +259,7 @@ def test_a_failed_build_says_why_and_offers_no_page(page: Page, server_url: str)
     expect(panel.locator(".build__actions a")).to_be_hidden()
     expect(panel.locator(".build__actions button")).to_be_hidden()
     expect(panel.locator(".build__frame")).to_be_hidden()
+    expect(panel.locator(".build__artifact")).to_be_hidden()
     expect(panel.locator(".file-list")).to_contain_text("No file has been written yet.")
 
 
@@ -286,3 +287,86 @@ def test_a_build_file_opens_its_content_and_a_modified_file_opens_its_diff(
     receipt.locator(".file-row__open").click()
     expect(receipt.locator(".file-row__text")).to_contain_text("[review-me]")
     expect(receipt.locator(".file-row__text")).to_contain_text("The section is rewritten")
+
+
+def test_a_live_build_shows_each_file_and_its_progress_before_it_finishes(
+    page: Page, server_url: str
+) -> None:
+    run_id = start_build(server_url, "Write a slow docs page about live progress. [slow]")
+    page.goto(f"{server_url}/", wait_until="networkidle")
+    open_build(page, run_id)
+    panel = active_panel(page)
+
+    expect(panel.locator(".build__progress")).to_be_visible(timeout=TURN_MS)
+    expect(panel.locator(".build__progress-text")).to_contain_text("sections written")
+    # The first section's file row appears while the build is still writing,
+    # not only when the run ends.
+    page.wait_for_function(
+        "() => document.querySelectorAll('.build-panel:not([hidden]) .file-row').length >= 1",
+        timeout=TURN_MS,
+    )
+    dot = page.locator(f'.tab[data-run-id="{run_id}"] .tab__dot')
+    assert dot.get_attribute("data-status") in {"queued", "running"}
+    expect(panel.locator(".build__progress-text")).to_contain_text("1 of 3")
+    expect(panel.locator(".build__artifact")).to_be_hidden()
+
+    page.wait_for_function(
+        "() => document.querySelectorAll('.build-panel:not([hidden]) .file-row').length >= 3",
+        timeout=TURN_MS,
+    )
+    expect(panel.locator(".build__artifact")).to_be_visible(timeout=TURN_MS)
+    expect(panel.locator(".build__path")).to_contain_text("page.html")
+    expect(panel.locator(".file-row")).to_have_count(4, timeout=TURN_MS)
+
+
+def test_the_page_opens_in_its_own_tab_with_its_path_and_design(
+    page: Page, server_url: str
+) -> None:
+    run_id = start_build(server_url, "make a 3D scrolling page about the build. [design]")
+    wait_terminal(server_url, run_id)
+    page.goto(f"{server_url}/", wait_until="networkidle")
+    open_build(page, run_id)
+    panel = active_panel(page)
+
+    path = panel.locator(".build__path").inner_text()
+    assert path.endswith("page.html"), path
+    assert run_id in path, path
+    expect(panel.locator(".build__open")).to_have_attribute("target", "_blank")
+    expect(panel.locator(".build__open")).to_have_attribute(
+        "href", f"/runs/{run_id}/artifacts/page.html"
+    )
+
+    with page.expect_popup(timeout=TURN_MS) as popup_info:
+        panel.locator(".build__open").click()
+    popup = popup_info.value
+    popup.wait_for_load_state("load")
+    expect(popup.locator("h1")).to_contain_text("3D scrolling")
+    expect(popup.locator("section[data-section]")).to_have_count(3)
+    # The compiled design is real in the browser, not only a class name.
+    perspective = popup.evaluate(
+        "() => getComputedStyle(document.querySelector('main')).perspective"
+    )
+    assert perspective not in {"", "none"}, perspective
+
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    panel.locator(".build__copy").click()
+    expect(panel.locator(".build__copy")).to_have_text("Copied")
+    copied = page.evaluate("() => navigator.clipboard.readText()")
+    assert copied == path
+
+
+def test_a_build_that_cannot_deliver_the_brief_names_what_is_missing(
+    page: Page, server_url: str
+) -> None:
+    run_id = start_build(server_url, "Write a page with interactive 3D controls. [unmet]")
+    wait_terminal(server_url, run_id)
+    page.goto(f"{server_url}/", wait_until="networkidle")
+    open_build(page, run_id)
+    panel = active_panel(page)
+
+    expect(panel.locator(".build__unmet")).to_be_visible()
+    expect(panel.locator(".build__unmet")).to_contain_text("interactive 3D controls")
+    expect(panel.locator(".build__unmet")).to_contain_text("no JavaScript")
+    expect(panel.locator(".build__kicker")).to_contain_text("degraded")
+    # The page is still delivered, so the artifact is still offered.
+    expect(panel.locator(".build__artifact")).to_be_visible()

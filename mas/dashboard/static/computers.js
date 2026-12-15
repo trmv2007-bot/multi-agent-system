@@ -29,7 +29,7 @@ const OUTCOME_WORD = {
 
 export const STOP_SENTENCES = {
   done: "The model said the task was finished.",
-  budget: "The action budget was spent before the task finished, so the run stopped.",
+  budget: "The action limit was reached before the task finished, so the run stopped.",
   cancelled: "The run was cancelled; the action in flight was allowed to finish.",
   refused: "An action was refused (the screen changed, or it was not safe), so the run stopped.",
   unsupported: "This machine has no usable desktop backend for that action.",
@@ -55,8 +55,31 @@ export function emptyComputer(runId) {
     decision: null,
     finish: null,
     budget: null,
+    models: [],
     loaded: false,
   };
+}
+
+function noteModel(models, payload) {
+  if (payload?.role !== "computer") return;
+  const provider = payload.provider ?? "";
+  const name = payload.model ?? "";
+  if (!name) return;
+  let row = models.find((item) => item.provider === provider && item.model === name);
+  if (!row) {
+    row = { role: "computer", provider, model: name, calls: 0 };
+    models.push(row);
+  }
+  row.calls += 1;
+}
+
+function modelLabel(models) {
+  if (!models?.length) return "";
+  const names = [];
+  for (const item of models) {
+    if (item.model && !names.includes(item.model)) names.push(item.model);
+  }
+  return names.join(" → ");
 }
 
 function actionRow(index) {
@@ -99,6 +122,9 @@ export function applyComputerEvent(model, event) {
       if (!model.captures.some((item) => item.name === model.capture.name)) {
         model.captures.push(model.capture);
       }
+      break;
+    case "model.response":
+      noteModel(model.models, payload);
       break;
     case "computer.decision":
       model.decision = payload;
@@ -159,6 +185,7 @@ export function computerFromActions(payload, state) {
   model.capture = model.captures.length ? model.captures[model.captures.length - 1] : null;
   model.finish = payload.finish ?? null;
   model.budget = payload.budget ?? null;
+  model.models = payload.models ?? [];
   model.loaded = true;
   return model;
 }
@@ -219,6 +246,7 @@ export class ComputerView {
       model.actions,
       model.finish,
       model.budget,
+      model.models,
       model.allowed,
     ]);
     if (signature === this._signature) return;
@@ -251,7 +279,10 @@ export class ComputerView {
     const budget = budgetModel(run);
     this.empty.hidden = model.actions.length > 0;
     if (budget) {
-      this.budget.textContent = `${budget.used} of ${budget.max} actions used · ${budget.remaining} left`;
+      const label = modelLabel(model.models);
+      this.budget.textContent =
+        `${budget.used} of ${budget.max} actions used · ${budget.remaining} left` +
+        (label ? ` · model ${label}` : "");
       const pct = budget.max > 0 ? Math.min(100, Math.round((budget.used / budget.max) * 100)) : 0;
       this.meter.style.width = `${pct}%`;
       this.meter.dataset.tone = pct >= 100 ? "bad" : pct >= 66 ? "warn" : "ok";

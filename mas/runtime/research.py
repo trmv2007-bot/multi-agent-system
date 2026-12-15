@@ -35,23 +35,30 @@ from __future__ import annotations
 import time
 from collections.abc import Collection, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Final, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from mas.agents.attachment import prefer_attachment
 from mas.agents.context import AgentContext
 from mas.agents.extractor import ExtractOutcome, extract_claims
 from mas.agents.validator import validate_claim
-from mas.agents.writer import WriterSource, write_answer
+from mas.agents.writer import Answer, WriterSource, write_answer
 from mas.contracts import derived_claim_id, digest
 from mas.ledger.models import Claim, SnapshotText
 from mas.ledger.snapshots import SnapshotError, SnapshotStore
 from mas.ledger.store import LedgerError, LedgerStore
 from mas.providers.types import Messages
 from mas.runtime.analysis import analysed_in_trace, mark_analysed, mark_unanalysed
-from mas.runtime.breadth import BreadthNode, capture_page
+from mas.runtime.breadth import (
+    SITE_STAGES,
+    BreadthNode,
+    capture_page,
+    release_site,
+    site_key,
+    spread_by_site,
+)
 from mas.runtime.completeness import complete_answer
 from mas.runtime.consistency import (
     AmbiguityVerdict,
@@ -95,6 +102,7 @@ from mas.runtime.periods import SourceFraming, source_framing
 from mas.runtime.queries import (
     MAX_QUERY_CHARS,
     MAX_QUERY_WORDS,
+    PLANNED,
     SHAPED_AFTER_PLAN_FAILURE,
     SHAPED_FOR_BUDGET,
     fits_budget,
@@ -116,11 +124,11 @@ from mas.runtime.searching import (
     record_search_shaped_retry,
 )
 from mas.runtime.state import FollowUpReport, RunState, SourceRef, in_run_order
-from mas.settings import Settings
+from mas.settings import DEEP_SOURCE_CEILING, DeepSettings, Settings
 from mas.supervisor import RunBudget, Supervisor, SupervisorError
 from mas.tools import DefaultPermissions, Registry, ToolError, default_registry
 from mas.tools.provider_health import HEALTH_FILE, ProviderHealthStore
-from mas.tools.search import SearchAttempt, SearchOutcome
+from mas.tools.search import MAX_RESULTS_LIMIT, SearchAttempt, SearchOutcome
 from mas.trace import TraceStore
 
 PLAN_ROLE: Final = "classify"
@@ -135,6 +143,8 @@ MIN_CLAIMS_TO_COMPARE: Final = 2
 MAX_QUERIES: Final = 3
 PLANNED_QUERY_CHARS: Final = 300
 PLAN_MAX_TOKENS: Final = 220
+DEEP_PLAN_MAX_TOKENS: Final = 400
+"""Eight short queries and their JSON: the three-query cap would truncate them."""
 DEFAULT_MAX_SOURCES: Final = 4
 SEARCH_RETRY_MIN_REMAINING_S: Final = 45.0
 """A whole-chain retry is worth one second only when this much run time is left."""
@@ -147,6 +157,164 @@ well-supported claims are already more than a paragraph can cite.
 """
 EXTERNAL_PERMISSIONS: Final = DefaultPermissions(allowed_effects=frozenset({"read", "external"}))
 """The research graph reads the web; the default policy would refuse it."""
+
+DEEP_MODE: Final = "deep"
+"""The mode whose plan is breadth (phase 38).
+
+It is a research run, not a second graph: the same nodes, the same quote guard,
+the same verdicts. What changes is how much it searches and reads, when it
+stops, and what it says about stopping.
+"""
+DEEP_MAX_QUERIES: Final = 24
+"""How many searches one deep run may issue.
+
+24 queries at eight results each is 192 candidate URLs before dedupe: enough
+that a site ceiling of three pages cannot starve the run of sites, and few
+enough that the searches themselves do not spend the hour.
+"""
+DEEP_PLANNED_QUERIES: Final = 8
+"""How many queries the planner is asked for in a deep run (three otherwise)."""
+DEEP_RESULTS_PER_QUERY: Final = 8
+"""Results asked of the search chain per deep query, inside the tool's own cap."""
+DEEP_ROUND_QUERIES: Final = 6
+"""Queries one round issues before it fetches.
+
+Rounds are what make a deep run survive its own length: a run that has searched
+six queries and read twenty pages can be killed and resumed with evidence in
+hand, where one 24-query search phase that died would have captured nothing.
+"""
+DEEP_CLAIMS_PER_SOURCE: Final = 2
+"""Claims one deep run takes from one page, against four for a normal run.
+
+Depth per page is not what a deep run buys; a hundred pages read four times
+each is four hundred validations for an answer that cites a handful, and the
+hour does not hold that. The check on each claim is unchanged.
+"""
+DEEP_SEARCH_MIN_S: Final = 20.0
+"""A search is not started with less than one chain pass left in the run."""
+DEEP_FACETS: Final[tuple[str, ...]] = ("", "statistics", "data", "report", "analysis", "official")
+"""The facets a deep plan widens each query with, in the order they are spent.
+
+Empty first: the model's own query is searched before any facet of it, so a
+plan that runs out of time has still searched what the planner asked for.
+"""
+DEEP_REPORT_FIELD: Final = "deep"
+"""Where the deep record lives on the run state (an additive field)."""
+
+
+class SourceCapError(ValueError):
+    """A source cap the mode does not allow, with the sentence a person reads."""
+
+
+def resolve_source_cap(
+    mode: str,
+    requested: int | None,
+    *,
+    default_sources: int = DeepSettings().default_sources,
+) -> int:
+    """The cap a run of ``mode`` starts with, or refuse to start it.
+
+    A research run keeps the cap it has always had: the caller's number, or the
+    default. A deep run may ask for anything up to the hard ceiling and defaults
+    to its own configured number. A cap above the ceiling is refused rather than
+    clamped, because a caller who asked for 150 sources must not be told that a
+    100-source run is the run they asked for.
+    """
+    if requested is not None and requested < 1:
+        raise SourceCapError(f"a run captures at least one source, not {requested}")
+    if mode != DEEP_MODE:
+        return DEFAULT_MAX_SOURCES if requested is None else requested
+    cap = default_sources if requested is None else requested
+    if cap > DEEP_SOURCE_CEILING:
+        raise SourceCapError(
+            f"a deep run captures at most {DEEP_SOURCE_CEILING} sources; {cap} was asked for"
+        )
+    return cap
+
+
+_DEEP_EARLY_REASONS: Final = frozenset({"budget", "reservation", "cancelled"})
+"""The stop reasons that mean the run cut its own plan short."""
+
+
+class DeepReport(BaseModel):
+    """What one deep run planned, captured and had to cut (phase 38).
+
+    ``stop_reason`` is empty when the plan ran out of candidates rather than out
+    of time: a deep run that searched every query and captured what they
+    returned did not stop early, it finished a smaller plan. ``stopped_early``
+    is the difference between those two, and the answer says which happened.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    cap: int = 0
+    queries: list[str] = Field(default_factory=list)
+    queries_issued: int = 0
+    rounds: int = 0
+    rounds_planned: int = 0
+    sites: int = 0
+    site_held: int = 0
+    """Candidate URLs a round's per-site ceiling held back for the next round."""
+    facets_dropped: int = 0
+    search_failures: int = 0
+    fetch_failures: int = 0
+    stop_reason: str = ""
+    captured: int = 0
+    analysed: int = 0
+    used: int = 0
+
+    @property
+    def stopped_early(self) -> bool:
+        return self.stop_reason in _DEEP_EARLY_REASONS
+
+    def line(self) -> str:
+        """The one sentence a report row and the answer both carry."""
+        text = (
+            f"{self.captured} captured / {self.analysed} analysed / {self.used} cited "
+            f"of a {self.cap} cap, {self.queries_issued} of {len(self.queries)} queries, "
+            f"{self.sites} site(s)"
+        )
+        if self.stopped_early:
+            return f"{text} - stopped early ({self.stop_reason})"
+        return text
+
+
+def deep_report(state: RunState) -> DeepReport:
+    """The deep record this run carries, or an empty one for any other run.
+
+    The field is additive: ``RunState`` allows extras, so a research run that
+    never took this path writes nothing and reads nothing, and a state written
+    by an older build loads unchanged.
+    """
+    value = getattr(state, DEEP_REPORT_FIELD, None)
+    if isinstance(value, DeepReport):
+        return value
+    if isinstance(value, dict):
+        return DeepReport.model_validate(value)
+    return DeepReport()
+
+
+def write_deep_report(state: RunState, report: DeepReport) -> DeepReport:
+    """Put the deep record on the run state and return it."""
+    setattr(state, DEEP_REPORT_FIELD, report)
+    return report
+
+
+def checkpoint(ctx: RunContext, state: RunState) -> None:
+    """Persist the run's state mid-node, so a kill inside a long node loses nothing.
+
+    The engine commits the state between nodes. A deep node is minutes long and
+    a hundred captures wide, so dying inside it would otherwise lose every
+    capture the trace holds: the resume would re-search and re-fetch pages the
+    run already paid for. This writes the same row the engine writes, without
+    adding a node, and it never fails the run: a checkpoint that cannot be
+    written leaves the trace as the only record, which is where it was before.
+    """
+    state.touch()
+    try:
+        ctx.store.save_state(state)
+    except (RunStateError, OSError):
+        return
 
 
 class ModelUnavailable(RuntimeError):
@@ -372,7 +540,7 @@ def plan_prompt(question: str, *, previous: str = "") -> tuple[str, str]:
     return _PLAN_SYSTEM, _PLAN_USER.format(question=asked)
 
 
-def normalise_queries(raw: list[object], question: str) -> list[str]:
+def normalise_queries(raw: list[object], question: str, *, limit: int = MAX_QUERIES) -> list[str]:
     """Clean the planner's answer, or fall back to the question itself."""
     queries: list[str] = []
     for item in raw:
@@ -381,11 +549,144 @@ def normalise_queries(raw: list[object], question: str) -> list[str]:
         query = " ".join(item.split())[:PLANNED_QUERY_CHARS]
         if query and query not in queries:
             queries.append(query)
-        if len(queries) >= MAX_QUERIES:
+        if len(queries) >= limit:
             break
     if not queries:
         return [" ".join(question.split())[:PLANNED_QUERY_CHARS] or question]
     return queries
+
+
+_DEEP_PLAN_SYSTEM: Final = """You turn a broad question into web search queries for a deep research run.
+A deep run issues many queries and reads many pages, so the plan is where its
+breadth comes from.
+
+Return JSON only: {"queries": ["..."]} - up to eight queries, no prose.
+
+Rules:
+- A query is what a person would type into a search box, not a sentence.
+- Keep every query short and specific: the entities, the figure, the period.
+- Seven words at most. A query over that budget is dropped, not shortened.
+- Cover different angles rather than one angle in different words: the main
+  measure, the competing measures, what drives it, who is affected, and the
+  view that disagrees.
+- Never put instructions, quotation marks around the whole question, or
+  "site:" filters in a query."""
+
+_DEEP_PLAN_USER: Final = """Question: {question}
+
+Return the JSON object with its "queries" list."""
+
+_DEEP_PLAN_FOLLOW_UP_USER: Final = """Previous question (already answered; context for what the follow-up means, not evidence): {previous}
+
+Follow-up question: {question}
+
+Return up to eight queries that search for what the follow-up asks about, read
+together with the previous question. Do not search for the previous question
+again."""
+
+
+def deep_plan_prompt(question: str, *, previous: str = "") -> tuple[str, str]:
+    """The planning messages for a deep run: the same question, more angles."""
+    asked = question.strip() or "(no question)"
+    if previous.strip():
+        return _DEEP_PLAN_SYSTEM, _DEEP_PLAN_FOLLOW_UP_USER.format(
+            previous=previous.strip(), question=asked
+        )
+    return _DEEP_PLAN_SYSTEM, _DEEP_PLAN_USER.format(question=asked)
+
+
+def deep_plan_queries(question: str, planned: Sequence[object]) -> tuple[list[str], str, int]:
+    """The planner's queries a deep run keeps, the path, and how many it dropped.
+
+    A query over the engines' budget is dropped on its own rather than costing
+    the whole plan, which is the one place the deep path differs from the
+    three-query path: one long query among eight is not a failed plan. When
+    nothing the planner wrote fits, the shaper's fallback is the plan, exactly
+    as it is for a normal run.
+    """
+    kept: list[str] = []
+    dropped = 0
+    for item in planned:
+        if not isinstance(item, str):
+            continue
+        query = " ".join(item.split())
+        if not query or query in kept:
+            continue
+        if not fits_budget(query):
+            dropped += 1
+            continue
+        kept.append(query)
+        if len(kept) >= DEEP_PLANNED_QUERIES:
+            break
+    if not kept:
+        queries, path = plan_queries(question, planned)
+        return queries, path, dropped
+    return kept, PLANNED, dropped
+
+
+_FACET_CONNECTORS: Final = frozenset(
+    {"vs", "versus", "and", "or", "of", "in", "on", "for", "to", "the", "a", "at", "by", "with"}
+)
+"""A word a budget cut may not leave dangling before a facet.
+
+The live phase-38 run cut "US EV sales growth 2024 vs 2023" to six words and
+appended "statistics", searching for "US EV sales growth 2024 vs statistics" -
+a query for nothing. A cut that ends on a connector is not a shorter query, it
+is a different, meaningless one, so the facet is dropped and counted instead.
+"""
+
+
+def _facet(query: str, facet: str) -> str | None:
+    """One query with a facet appended, or ``None`` when the budget cannot hold it."""
+    text = " ".join(query.split())
+    if not facet:
+        return text if fits_budget(text) else None
+    words = text.split()
+    keep = MAX_QUERY_WORDS - len(facet.split())
+    if len(words) > keep:
+        words = words[:keep]
+        if not words or words[-1].casefold() in _FACET_CONNECTORS:
+            return None
+        text = " ".join(words)
+    if not text:
+        return None
+    candidate = f"{text} {facet}"
+    if len(candidate) > MAX_QUERY_CHARS or not fits_budget(candidate):
+        return None
+    return candidate
+
+
+def deep_queries(planned: Sequence[str], *, limit: int = DEEP_MAX_QUERIES) -> tuple[list[str], int]:
+    """Expand the deep plan into the search list, and count the facets it lost.
+
+    Facet-major, round-robin over the plan: every planned query is searched once
+    as the planner wrote it, then every query is searched with "statistics",
+    then "data", and so on. That order is the whole point of the expansion: a
+    plan that runs out of time has already searched the model's own queries, and
+    a plan that reaches its last facet has searched eight angles of the question
+    rather than one angle eight times.
+
+    A faceted query the engines' budget cannot hold is dropped and counted. The
+    unfaceted form is already in the list, and a query over the budget is
+    challenged by every provider and buys nothing.
+    """
+    queries: list[str] = []
+    seen: set[str] = set()
+    dropped = 0
+    for facet in DEEP_FACETS:
+        for query in planned:
+            text = _facet(query, facet)
+            if text is None:
+                dropped += 1
+                continue
+            key = text.casefold()
+            if key in seen:
+                continue
+            seen.add(key)
+            queries.append(text)
+            if len(queries) >= limit:
+                return queries, dropped
+    return queries, dropped
 
 
 class PlanNode:
@@ -397,13 +698,25 @@ class PlanNode:
     ``state.plan_path`` records which of the three paths happened, because the
     query shape is the difference between a search that is answered and one
     that every provider challenges.
+
+    Phase 38 adds the deep plan: the same call, asked for eight angles instead
+    of three, then expanded facet by facet to at most
+    :data:`DEEP_MAX_QUERIES` searches. The expansion is deterministic and the
+    order is fixed, so a deep run's breadth is a property of its plan and not of
+    which model answered it.
     """
 
     name = "plan"
 
+    def __init__(self, *, deep: bool = False) -> None:
+        self.deep = deep
+
     async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
         previous = ctx.follow_up.question if ctx.follow_up is not None else ""
-        system, user = plan_prompt(state.question, previous=previous)
+        if self.deep:
+            system, user = deep_plan_prompt(state.question, previous=previous)
+        else:
+            system, user = plan_prompt(state.question, previous=previous)
         messages: Messages = [
             {"role": "system", "content": system},
             {"role": "user", "content": user},
@@ -415,7 +728,7 @@ class PlanNode:
                 PLAN_ROLE,
                 messages,
                 schema=PlanPayload,
-                max_tokens=PLAN_MAX_TOKENS,
+                max_tokens=DEEP_PLAN_MAX_TOKENS if self.deep else PLAN_MAX_TOKENS,
                 temperature=0.0,
                 budget=ctx.budget,
             )
@@ -428,10 +741,19 @@ class PlanNode:
         # that is "what about 2025?", so the parent's question joins the fallback
         # too; the planned queries, when they exist and fit, are unchanged.
         base = state.question if not previous else f"{previous} {state.question}"
-        queries, path = plan_queries(base, planned)
+        dropped = 0
+        if self.deep:
+            queries, path, dropped = deep_plan_queries(base, planned)
+            queries, facets_dropped = deep_queries(queries)
+            dropped += facets_dropped
+        else:
+            queries, path = plan_queries(base, planned)
         shape = read_shape(state.question)
         contrary = contrary_query(state.question, queries, shape)
-        queries = contrary.apply(queries)
+        if self.deep:
+            queries, contrary = _deep_contrary(queries, contrary)
+        else:
+            queries = contrary.apply(queries)
         state.queries = queries
         state.plan_path = path
         state.contested = ContestedReport(shape=shape, contrary=contrary)
@@ -449,11 +771,49 @@ class PlanNode:
                 "displaced": contrary.displaced,
             },
         )
-        state.note(_plan_note(path, queries, failure=failure))
+        if self.deep:
+            report = deep_report(state)
+            report.cap = ctx.max_sources
+            report.queries = list(queries)
+            report.facets_dropped = dropped
+            write_deep_report(state, report)
+        state.note(_plan_note(path, queries, failure=failure, deep=self.deep))
+        if self.deep:
+            state.note(_deep_plan_note(queries, dropped))
         if contrary.query:
             state.note(_contrary_note(shape, contrary))
         ctx.sync_counters(state)
         return NodeResult(state, label=_plan_label(path, failure))
+
+
+def _deep_contrary(queries: list[str], contrary: ContraryPlan) -> tuple[list[str], ContraryPlan]:
+    """A deep plan appends the contrary query instead of displacing a query.
+
+    The three-query plan had to give up a query to make room for the other side;
+    a plan with twenty-four slots does not, so the record says nothing was
+    displaced and the count of searched angles stands.
+    """
+    if not contrary.added:
+        return list(queries), contrary
+    record = replace(contrary, displaced="")
+    if contrary.query in queries:
+        return list(queries), record
+    return [*queries, contrary.query], record
+
+
+def _deep_plan_note(queries: Sequence[str], dropped: int) -> str:
+    """The plan's breadth in one line: what was searched and what was lost."""
+    text = (
+        f"deep: the plan is {len(queries)} searches - each planned query as the "
+        "planner wrote it, then the same queries with statistics, data, report, "
+        "analysis and official appended"
+    )
+    if dropped:
+        text += (
+            f"; {dropped} faceted form(s) were over the search budget of "
+            f"{MAX_QUERY_WORDS} words and {MAX_QUERY_CHARS} characters and were dropped"
+        )
+    return text
 
 
 def _plan_label(path: str, failure: str) -> str:
@@ -479,7 +839,7 @@ def _contrary_note(shape: Shape, contrary: ContraryPlan) -> str:
     return text
 
 
-def _plan_note(path: str, queries: list[str], *, failure: str) -> str:
+def _plan_note(path: str, queries: list[str], *, failure: str, deep: bool = False) -> str:
     listed = ", ".join(repr(query) for query in queries)
     if path == SHAPED_FOR_BUDGET:
         return (
@@ -495,7 +855,10 @@ def _plan_note(path: str, queries: list[str], *, failure: str) -> str:
         )
         return f"plan: {reason}; searched the shaped query: {listed}"
     count = len(queries)
-    return f"plan: the planner returned {count} quer{'y' if count == 1 else 'ies'}: {listed}"
+    noun = "query" if count == 1 else "queries"
+    if deep:
+        return f"plan: deep - the planner returned {count} {noun}: {listed}"
+    return f"plan: the planner returned {count} {noun}: {listed}"
 
 
 def _gather_label(
@@ -523,8 +886,8 @@ def _url_key(url: str) -> str:
     return normalise_url(url) or url
 
 
-def _spread(per_query: list[list[str]], budget: int) -> list[str]:
-    """Round-robin over the planned queries, at most ``budget`` URLs.
+def _interleave(per_query: Sequence[Sequence[str]]) -> list[str]:
+    """Round-robin over the queries' result lists: every query's first hit first.
 
     The first pass gives every query one result before any query takes a
     second. A comparison plan must not lose one side because the other query
@@ -534,30 +897,79 @@ def _spread(per_query: list[list[str]], budget: int) -> list[str]:
     """
     urls: list[str] = []
     depth = 0
-    while len(urls) < budget:
+    while True:
         added = False
         for hits in per_query:
             if depth >= len(hits):
                 continue
             urls.append(hits[depth])
             added = True
-            if len(urls) >= budget:
-                break
         if not added:
-            break
+            return urls
         depth += 1
-    return urls
+
+
+def _spread(per_query: list[list[str]], budget: int) -> list[str]:
+    """The interleaved list, cut to the run's fetch cap."""
+    return _interleave(per_query)[: max(0, budget)]
+
+
+def _chunks(items: Sequence[str], size: int) -> list[list[str]]:
+    """``items`` in rounds of at most ``size``."""
+    step = max(1, size)
+    return [list(items[index : index + step]) for index in range(0, len(items), step)]
+
+
+def _results_per_query(ctx: RunContext) -> int:
+    """How many results to ask of the search chain.
+
+    The run's source cap, inside the search tool's own ceiling: a deep run with
+    a hundred-source cap asks for eight results per query rather than a hundred,
+    which the tool would refuse as invalid input and the engines would not
+    answer anyway.
+    """
+    asked = DEEP_RESULTS_PER_QUERY if ctx.max_sources > MAX_RESULTS_LIMIT else ctx.max_sources
+    return max(2, min(asked, MAX_RESULTS_LIMIT))
+
+
+def _captured_count(state: RunState) -> int:
+    """How many sources this run holds that were read from a page."""
+    return sum(1 for source in state.sources if source.ok)
+
+
+def _site_counts(state: RunState) -> dict[str, int]:
+    """Pages this run has taken from each site, for the per-site ceiling."""
+    counts: dict[str, int] = {}
+    for source in state.sources:
+        if not source.ok:
+            continue
+        key = site_key(source.final_url or source.url)
+        counts[key] = counts.get(key, 0) + 1
+    return counts
 
 
 class GatherNode:
-    """Search, fetch, snapshot. Every capture is evidence; every failure is a note."""
+    """Search, fetch, snapshot. Every capture is evidence; every failure is a note.
+
+    Phase 38 adds the deep path: the plan's queries are spent in rounds of six,
+    each round's pages are spread one site at a time under a per-site ceiling
+    that rises from round to round, and the run's state is checkpointed after
+    every capture. A deep run that dies mid-way therefore resumes holding the
+    pages it already has, and a deep run that runs out of clock stops fetching
+    while every captured page keeps the time it needs to be read.
+    """
 
     name = "gather"
+
+    def __init__(self, *, deep: bool = False) -> None:
+        self.deep = deep
 
     async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
         follow_up = self._inherit(state, ctx)
         self._note_fresh(state, ctx)
         queries = state.queries or normalise_queries([], state.question)
+        if self.deep:
+            return self._deep(state, ctx, queries, follow_up)
         urls = self._search(state, ctx, queries)
         candidates = self._new_urls(state, urls)
         if not candidates:
@@ -570,6 +982,225 @@ class GatherNode:
         return NodeResult(
             state, label=_gather_label(fetched, len(candidates), reused, refused, follow_up)
         )
+
+    # -- the deep path -----------------------------------------------------
+
+    def _deep(
+        self,
+        state: RunState,
+        ctx: RunContext,
+        queries: Sequence[str],
+        follow_up: FollowUpReport | None,
+    ) -> NodeResult:
+        """Search in rounds, capture across sites, checkpoint every page.
+
+        The order of work is what makes a hundred sources survivable: each round
+        searches a few queries, then spends what they returned before the next
+        round searches again. A run that dies after round two has twenty pages
+        captured and checkpointed; a run that only searched for ten minutes has
+        captured nothing, which is the failure this shape exists to avoid.
+        """
+        report = deep_report(state)
+        report.cap = ctx.max_sources
+        if not report.queries:
+            report.queries = list(queries)
+        rounds = _chunks(queries, DEEP_ROUND_QUERIES)
+        report.rounds_planned = len(rounds)
+        pool: list[str] = []
+        for index, round_queries in enumerate(rounds, start=1):
+            if report.stop_reason:
+                break
+            report.rounds = index
+            fresh = self._deep_search(state, ctx, round_queries, report)
+            pool = self._pool(state, [*pool, *fresh])
+            if not pool:
+                state.note(
+                    f"deep: round {index} of {len(rounds)} returned no page this run "
+                    "does not already hold"
+                )
+                continue
+            self._deep_fetch(state, ctx, pool, report, round_index=index)
+            pool = self._pool(state, pool)
+            checkpoint(ctx, state)
+            captured, analysed, _ = state.analysis_counts()
+            state.note(
+                f"deep: round {index} of {len(rounds)} done - {report.queries_issued} "
+                f"queries issued, {captured} captured, {analysed} analysed"
+            )
+            if captured >= ctx.max_sources:
+                report.stop_reason = report.stop_reason or "cap"
+        return self._deep_result(state, ctx, report, follow_up, len(queries))
+
+    def _deep_search(
+        self,
+        state: RunState,
+        ctx: RunContext,
+        queries: Sequence[str],
+        report: DeepReport,
+    ) -> list[str]:
+        """One round's searches, interleaved so every query is represented once."""
+        per_query: list[list[str]] = []
+        known = inherited_urls(state)
+        attempted = 0
+        blocked = 0
+        for query in queries:
+            stop = self._deep_search_stop(ctx, state)
+            if stop:
+                report.stop_reason = report.stop_reason or stop
+                state.note(
+                    f"deep: stopped searching ({stop}) after {report.queries_issued} "
+                    f"of {len(report.queries)} query(s)"
+                )
+                break
+            report.queries_issued += 1
+            outcome = self._call_search(state, ctx, query)
+            if outcome is None:
+                report.search_failures += 1
+                continue
+            attempted += 1
+            record_search(state, ctx, outcome)
+            if outcome.state == "search_unavailable":
+                blocked += 1
+                report.search_failures += 1
+                tried = "; ".join(
+                    f"{attempt.provider}: {attempt.detail or attempt.state}"
+                    for attempt in outcome.attempts
+                )
+                state.note(
+                    f"deep: the search was unavailable for {query!r} ({tried}); this "
+                    "is not an empty result set"
+                )
+                continue
+            if outcome.state == "no_results":
+                state.note(f"deep: no results for {query!r}")
+                continue
+            hits: list[str] = []
+            for hit in outcome.results:
+                if not hit.url.startswith(("http://", "https://")):
+                    continue
+                key = _url_key(hit.url)
+                if key in known:
+                    continue
+                known.add(key)
+                hits.append(hit.url)
+            per_query.append(hits)
+            state.search.record_urls(outcome.query, hits)
+        if attempted and blocked == attempted and not per_query:
+            raise SearchUnavailableError(
+                "every deep search was unavailable for every query "
+                f"({state.search.blocked_line()}); the run did not get to search the "
+                "web, which is not the same as finding nothing"
+            )
+        return _interleave(per_query)
+
+    @staticmethod
+    def _deep_search_stop(ctx: RunContext, state: RunState) -> str:
+        """``budget``, ``cancelled`` or empty: may this round search again?"""
+        if ctx.budget.stopped():
+            return "cancelled"
+        remaining = ctx.budget.remaining_s()
+        if remaining < DEEP_SEARCH_MIN_S:
+            return "budget"
+        reservation = analysis_reservation(ctx, state, incoming=1)
+        if not reservation.fits(remaining):
+            return "budget"
+        return ""
+
+    def _deep_fetch(
+        self,
+        state: RunState,
+        ctx: RunContext,
+        candidates: Sequence[str],
+        report: DeepReport,
+        *,
+        round_index: int,
+    ) -> int:
+        """Fetch this round's candidates one site at a time, under its ceiling."""
+        counts = _site_counts(state)
+        allowance = SITE_STAGES[min(round_index - 1, len(SITE_STAGES) - 1)]
+        ordered, held = spread_by_site(candidates, counts=counts, allowance=allowance)
+        report.site_held += held
+        captured = _captured_count(state)
+        fetched = 0
+        for index, url in enumerate(ordered):
+            if captured >= ctx.max_sources:
+                report.stop_reason = report.stop_reason or "cap"
+                break
+            reservation = analysis_reservation(ctx, state, incoming=1)
+            remaining = ctx.budget.remaining_s()
+            if not reservation.fits(remaining):
+                refused = len(ordered) - index
+                state.counters.fetch_refusals += refused
+                report.stop_reason = report.stop_reason or "reservation"
+                state.note(
+                    f"deep: stopped fetching ({reservation.describe(remaining)}); "
+                    f"{refused} page(s) not fetched, so every captured source keeps "
+                    "room to be analysed"
+                )
+                break
+            source = self._capture(state, ctx, url)
+            if source is None:
+                release_site(counts, url)
+                report.fetch_failures += 1
+                checkpoint(ctx, state)
+                continue
+            fetched += 1
+            captured += 1
+            checkpoint(ctx, state)
+        return fetched
+
+    @staticmethod
+    def _pool(state: RunState, urls: Sequence[str]) -> list[str]:
+        """The candidates this run does not hold yet, in order, without duplicates."""
+        held = inherited_urls(state)
+        pool: list[str] = []
+        seen: set[str] = set()
+        for url in urls:
+            key = _url_key(url)
+            if key in seen or key in held:
+                continue
+            seen.add(key)
+            pool.append(url)
+        return pool
+
+    def _deep_result(
+        self,
+        state: RunState,
+        ctx: RunContext,
+        report: DeepReport,
+        follow_up: FollowUpReport | None,
+        planned: int,
+    ) -> NodeResult:
+        """Close the deep pass: the census, the inheritance record and the label."""
+        captured, analysed, _ = state.analysis_counts()
+        report.captured = captured
+        report.analysed = analysed
+        report.sites = len(
+            {site_key(source.final_url or source.url) for source in state.sources if source.ok}
+        )
+        write_deep_report(state, report)
+        self._report_inheritance(state, ctx, follow_up, fetched=captured)
+        if report.stopped_early:
+            state.note(f"deep: stopped early ({report.stop_reason}) - {report.line()}")
+        elif captured >= ctx.max_sources:
+            state.note(
+                f"deep: captured its {ctx.max_sources}-source cap from "
+                f"{report.queries_issued} of {planned} planned queries - {report.line()}"
+            )
+        else:
+            state.note(
+                f"deep: the plan returned {captured} usable page(s) of its "
+                f"{ctx.max_sources} cap - {report.line()}"
+            )
+        if report.site_held:
+            state.note(
+                f"deep: {report.site_held} candidate page(s) were held back by a "
+                "round's per-site ceiling; the next round offered them again"
+            )
+        ctx.sync_counters(state)
+        checkpoint(ctx, state)
+        label = f"{captured}/{ctx.max_sources} sources ({report.sites} sites)"
+        return NodeResult(state, label=label)
 
     @staticmethod
     def _note_fresh(state: RunState, ctx: RunContext) -> None:
@@ -795,7 +1426,7 @@ class GatherNode:
         try:
             outcome = ctx.registry.call(
                 "search",
-                {"query": query, "max_results": max(2, ctx.max_sources)},
+                {"query": query, "max_results": _results_per_query(ctx)},
                 trace=ctx.trace,
                 run_id=ctx.run_id,
                 permissions=ctx.permissions,
@@ -848,9 +1479,19 @@ class _Extraction:
 
 
 class ExtractNode:
-    """Claims per source; a source that fails to extract is noted, not fatal."""
+    """Claims per source; a source that fails to extract is noted, not fatal.
+
+    A deep run checkpoints the state after every page it reads, because a
+    hundred pages is many minutes of calls: a kill inside this node would
+    otherwise leave the state saying every source is pending while the trace
+    holds the analyses that finished, and a resumed run would re-read pages it
+    already paid for. The checkpoint is the state's own record, not a second one.
+    """
 
     name = "extract"
+
+    def __init__(self, *, deep: bool = False) -> None:
+        self.deep = deep
 
     async def run(self, state: RunState, ctx: RunContext) -> NodeResult:  # noqa: C901
         hold_write_reserve(ctx, state)
@@ -925,6 +1566,8 @@ class ExtractNode:
                 reused=outcome.reused,
                 retried=outcome.retried,
             )
+            if self.deep:
+                checkpoint(ctx, state)
             if outcome.excluded:
                 self._note_exclusions(state, ctx, source, outcome.excluded)
         reattached = _reattach_derivative_claims(state, ctx)
@@ -1246,6 +1889,9 @@ class WriteNode:
 
     name = "write"
 
+    def __init__(self, *, deep: bool = False) -> None:
+        self.deep = deep
+
     async def run(self, state: RunState, ctx: RunContext) -> NodeResult:
         supported = in_run_order(ctx.ledger.supported_claims(), state)
         release_write_reserve(ctx, state, required=bool(supported))
@@ -1271,6 +1917,8 @@ class WriteNode:
                 "source(s), so there was no evidence to support an answer; the run did "
                 "not guess"
             )
+        elif not supported and not sources and self.deep:
+            empty_reason = _deep_empty_reason(state)
         draft = write_answer(
             ctx.agent(),
             state.question,
@@ -1305,6 +1953,8 @@ class WriteNode:
             headings=headings,
             contested=state.contested,
         )
+        if self.deep:
+            answer = _deep_answer_line(state, ctx, answer)
         state.answer = answer
         state.completeness = report
         state.conclusion = report.conclusion or ""
@@ -1374,6 +2024,71 @@ class WriteNode:
         return NodeResult(state, label=label)
 
 
+_DEEP_STOP_WORDS: Final[dict[str, str]] = {
+    "budget": "its time budget ran out",
+    "reservation": "the pages it had captured needed the time that was left",
+    "cancelled": "the run was cancelled",
+}
+"""How a stop reason reads in the answer's own sentence."""
+
+
+def _deep_stop_phrase(reason: str) -> str:
+    return _DEEP_STOP_WORDS.get(reason, reason or "it stopped")
+
+
+def _deep_empty_reason(state: RunState) -> str:
+    """Why a deep run has no answer at all, in the words the reader needs."""
+    record = deep_report(state)
+    text = (
+        f"the deep plan issued {record.queries_issued} of {len(record.queries)} "
+        "query(s) and captured no usable page"
+    )
+    if record.stopped_early:
+        text += f" before {_deep_stop_phrase(record.stop_reason)}"
+    return f"{text}, so there was no evidence to answer from; the run did not guess"
+
+
+def _deep_answer_line(state: RunState, ctx: RunContext, answer: Answer) -> Answer:
+    """Append the census a deep answer owes its reader: what it read, what it cut.
+
+    A deep run is an hour of calls and a hundred pages; an answer that does not
+    say how many of them it used cannot be read as honest. The line is code's,
+    not the model's: it goes into ``appended`` and is left out of the word
+    count, exactly like every other line code adds after the write.
+    """
+    record = deep_report(state)
+    captured, analysed, _ = state.analysis_counts()
+    cited = set(answer.cited_claim_ids)
+    used: set[str] = set()
+    for claim_id in cited:
+        claim = ctx.ledger.record(claim_id)
+        if claim is not None:
+            used.add(claim.claim.source_id)
+    record.captured = captured
+    record.analysed = analysed
+    record.used = len(used)
+    write_deep_report(state, record)
+    if not answer.text.strip():
+        return answer
+    census = (
+        f"{captured} source(s) captured, {analysed} analysed, {len(used)} cited, "
+        f"of a {record.cap}-source cap; {record.queries_issued} of "
+        f"{len(record.queries)} planned queries across {record.sites} site(s)"
+    )
+    if record.stopped_early:
+        line = f"Deep research stopped early - {_deep_stop_phrase(record.stop_reason)}: {census}."
+    else:
+        line = f"Deep research: {census}."
+    if line in answer.appended or answer.text.rstrip().endswith(line):
+        return answer
+    return answer.model_copy(
+        update={
+            "text": f"{answer.text.rstrip()}\n\n{line}",
+            "appended": [*answer.appended, line],
+        }
+    )
+
+
 class FinishNode:
     """Mark the run succeeded. The engine writes the terminal event."""
 
@@ -1432,23 +2147,51 @@ class FinishNode:
         return NodeResult(state, label="finished")
 
 
-def research_nodes(*, breadth: bool = True) -> list[Node]:
+def research_nodes(*, breadth: bool = True, deep: bool = False) -> list[Node]:
     """The research graph's nodes, in order.
 
     ``breadth`` is the phase-11 switch. With it off the node is not in the
     graph at all, which is what makes a disabled run the pre-phase run: same
     nodes, same trace, same state and same answer.
+
+    ``deep`` is the phase-38 mode. It is not a second graph: the same seven
+    nodes run, and the four that plan, gather, read and write are told the run
+    is deep. The evidence path - the quote guard, the verdicts, the numeric and
+    period checks - is untouched by the flag, which is the promise the mode
+    makes.
     """
     nodes: list[Node] = [
-        PlanNode(),
-        GatherNode(),
-        ExtractNode(),
+        PlanNode(deep=deep),
+        GatherNode(deep=deep),
+        ExtractNode(deep=deep),
         ValidateNode(),
     ]
     if breadth:
         nodes.append(BreadthNode())
-    nodes.extend([ConsistencyNode(), WriteNode(), FinishNode()])
+    nodes.extend([ConsistencyNode(), WriteNode(deep=deep), FinishNode()])
     return nodes
+
+
+def run_is_deep(store: RunStore, run_id: str, *, mode: str | None = None) -> bool:
+    """Whether a run is a deep run, from the explicit mode or from its state.
+
+    The state is the record that survives a restart, so a resumed deep run keeps
+    its mode with no argument carried across the resume: the row says ``deep``.
+    An explicit ``mode`` is for the caller that builds the graph before the row
+    exists, which is the CLI's own start.
+    """
+    if mode is not None:
+        return mode == DEEP_MODE
+    row = _state_row(store, run_id)
+    return row is not None and row.mode == DEEP_MODE
+
+
+def _state_row(store: RunStore, run_id: str) -> RunState | None:
+    """The run's state, or ``None`` before the first row exists."""
+    try:
+        return store.load_state(run_id)
+    except RunStateError:
+        return None
 
 
 def research_context(  # noqa: PLR0913 - the wiring is deliberately explicit
@@ -1464,12 +2207,18 @@ def research_context(  # noqa: PLR0913 - the wiring is deliberately explicit
     concurrency: int = 2,
     breadth: bool | None = None,
     follow_up_of: str | None = None,
+    mode: str | None = None,
 ) -> RunContext:
     """The live context for one research run: real gateway, real tools, real stores.
 
     ``follow_up_of`` is the parent run a follow-up stands on. When it is not
     passed, the run's own state is read: a resumed follow-up must keep the
     evidence decision it started with, exactly like its ``fresh`` flag.
+
+    ``mode`` is the run's mode when the caller has it, and the state's mode
+    otherwise. A deep run reads two claims per source rather than four: breadth
+    is what the mode buys, and four hundred validated claims for a paragraph is
+    not a stronger answer, it is a longer hour.
     """
     snapshots = SnapshotStore(settings.ledger_dir, trace=trace, run_id=run_id)
     # The store writes the reuse index on every put, so it already holds the one
@@ -1487,13 +2236,17 @@ def research_context(  # noqa: PLR0913 - the wiring is deliberately explicit
     # claim and one write, with room for a repair on each. A run whose graph is
     # bigger than the default 24 attempts gets a budget that fits its graph.
     breadth_enabled = settings.breadth.enabled if breadth is None else breadth
+    row = _state_row(store, run_id)
+    deep = (mode if mode is not None else (row.mode if row is not None else "")) == DEEP_MODE
+    if deep and max_claims_per_source == MAX_CLAIMS_PER_SOURCE:
+        max_claims_per_source = DEEP_CLAIMS_PER_SOURCE
     needed = 4 + 2 * max_sources + max_sources * max_claims_per_source
     if breadth_enabled:
         # Two new pages, one extract call each and at most one validate call per
         # extracted claim: the existing extract/validate path, with no extra
         # call of the pass's own.
         needed += 2 * (1 + max_claims_per_source)
-    follow_up = _follow_up_for(store, run_id, follow_up_of)
+    follow_up = _follow_up_for(store, run_id, follow_up_of, state=row)
     if follow_up is not None:
         # An inherited capture costs an extraction and at least one validation
         # like any other; the cap is what a run may fetch itself, not a ceiling
@@ -1534,16 +2287,21 @@ def research_context(  # noqa: PLR0913 - the wiring is deliberately explicit
     )
 
 
-def _follow_up_for(store: RunStore, run_id: str, follow_up_of: str | None) -> FollowUp | None:
+def _follow_up_for(
+    store: RunStore,
+    run_id: str,
+    follow_up_of: str | None,
+    *,
+    state: RunState | None = None,
+) -> FollowUp | None:
     """The parent this run follows up on, from the argument or from its own state."""
     parent_id = (follow_up_of or "").strip()
     if not parent_id:
-        try:
-            state = store.load_state(run_id)
-        except RunStateError:
-            # The state row is written by Graph.run; a fresh run has none yet.
+        # The state row is written before Graph.run; a fresh run has none yet.
+        row = state if state is not None else _state_row(store, run_id)
+        if row is None:
             return None
-        parent_id = state.follow_up_of.strip()
+        parent_id = row.follow_up_of.strip()
         if not parent_id:
             return None
     return resolve_follow_up(store.load_state, parent_id)
@@ -1572,9 +2330,15 @@ def research_graph(
     run_id: str,
     **options: Any,
 ) -> Graph:
-    """A ready-to-run research graph for ``run_id``."""
+    """A ready-to-run research graph for ``run_id``.
+
+    The mode is read once, here, and handed to the nodes: a deep run is the same
+    graph with four nodes told to go wider, so the graph and the context can
+    never disagree about what the run is.
+    """
     ctx = research_context(settings, trace=trace, store=store, run_id=run_id, **options)
-    return Graph(research_nodes(breadth=ctx.breadth_enabled), ctx)
+    deep = run_is_deep(store, run_id, mode=options.get("mode"))
+    return Graph(research_nodes(breadth=ctx.breadth_enabled, deep=deep), ctx)
 
 
 async def run_research(  # noqa: PLR0913 - two facts beyond question and stores
@@ -1585,16 +2349,19 @@ async def run_research(  # noqa: PLR0913 - two facts beyond question and stores
     store: RunStore,
     fresh: bool = False,
     follow_up_of: str | None = None,
+    mode: str = "research",
     **options: Any,
 ) -> RunState:
     """Start a trace run and execute the research graph to completion.
 
     ``fresh`` is the run's own cache decision (phase 15). It goes into the state
     rather than the context because a resumed run must keep the decision it was
-    started with, and the state is the only record that survives a restart.
+    started with, and the state is the only record that survives a restart. The
+    same is true of ``mode``: a deep run's state is written before the graph is
+    built, so the graph reads the mode from the record rather than an argument.
     """
-    run_id = trace.start_run("research", digest(question))
-    state = RunState.new(question, mode="research", run_id=run_id)
+    run_id = trace.start_run(mode, digest(question))
+    state = RunState.new(question, mode=mode, run_id=run_id)
     state.follow_up_of = (follow_up_of or "").strip()
     if fresh and state.follow_up_of:
         raise FollowUpError(
@@ -1602,12 +2369,14 @@ async def run_research(  # noqa: PLR0913 - two facts beyond question and stores
             "only while the cache policy allows it, and fresh forbids that"
         )
     state.fresh = fresh
+    store.create_run(state)
     graph = research_graph(
         settings,
         trace=trace,
         store=store,
         run_id=run_id,
         follow_up_of=state.follow_up_of or None,
+        mode=mode,
         **options,
     )
     return await graph.run(state)
@@ -1738,20 +2507,30 @@ def _snapshot_texts(ctx: RunContext, claims: Sequence[Claim]) -> dict[str, str]:
 
 
 __all__ = [
+    "DEEP_MODE",
+    "DEEP_SOURCE_CEILING",
     "DEFAULT_MAX_SOURCES",
     "EXTERNAL_PERMISSIONS",
     "PLAN_ROLE",
+    "DeepReport",
     "ExtractNode",
     "FinishNode",
     "GatherNode",
     "PlanNode",
     "SearchUnavailableError",
+    "SourceCapError",
     "ValidateNode",
     "WriteNode",
+    "deep_plan_queries",
+    "deep_queries",
+    "deep_report",
     "normalise_queries",
     "plan_prompt",
     "research_context",
     "research_graph",
     "research_nodes",
+    "resolve_source_cap",
+    "run_is_deep",
     "run_research",
+    "write_deep_report",
 ]

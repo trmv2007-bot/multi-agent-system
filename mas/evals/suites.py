@@ -23,6 +23,7 @@ DESCRIPTIONS: Final[dict[str, str]] = {
     "contested": "which questions have two sides, and which side the evidence is on",
     "doctor": "the pre-flight report: all green, a blocked search, a missing key",
     "breadth": "the bounded wider search, its caps, its honest non-outcomes",
+    "deep": "a deep run's breadth, its site spread, its budget stop and its census",
     "cache": "a second run over the same page costs no request, and knows its age",
     "follow_up": "a follow-up reuses captures, fetches what is new, and inherits no claims",
     "export": "one answer as one file: every cited quote, source and disclosure inside it",

@@ -34,6 +34,7 @@ from mas.ledger.models import Claim, ConflictRecord
 from mas.runtime.completeness import CompletenessReport, FidelityReport
 from mas.runtime.consistency import QualitativeReport
 from mas.runtime.contested import ContestedReport
+from mas.settings import COMPUTER_DEFAULT_MAX_ACTIONS, COMPUTER_MAX_ACTIONS_CAP
 from mas.supervisor import CallRecord
 from mas.tools.provider_health import ProviderDeferral
 from mas.tools.search import SearchAttempt, SearchOutcome, SearchState
@@ -868,7 +869,9 @@ class RunState(BaseModel):
     # ``allow_computer`` is the permission the run was created with, recorded in
     # the state as well as in run.started so a resume cannot silently gain it.
     allow_computer: bool = False
-    computer_max_actions: int = Field(default=12, ge=0, le=50)
+    computer_max_actions: int = Field(
+        default=COMPUTER_DEFAULT_MAX_ACTIONS, ge=0, le=COMPUTER_MAX_ACTIONS_CAP
+    )
     computer_actions: int = Field(default=0, ge=0)
     computer_stop_reason: str = ""
     computer_done: bool = False

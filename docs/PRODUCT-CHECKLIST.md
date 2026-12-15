@@ -121,6 +121,21 @@ plain `pytest` run. Run it deliberately with
 `MAS_LIVE_DESKTOP=1 python -m pytest tests_v2/test_overlay_live.py -q`; it also
 skips off Windows or with no interactive session.
 
+## Build progress, the page on its own, and a brief the format cannot deliver (2026-12-15, phase 40)
+
+Walked on this PC with the checkout's own code (`PYTHONPATH` to the worktree,
+never the editable install; a script run from `~/.capy/work` otherwise imports
+`C:\Users\rishi\multi-agent-system`). The live and popup rows used a throwaway
+stub API on `127.0.0.1:8897` and real Chromium; the design row used the
+scripted provider and Rishi's real build run read-only. `base` is `2d86aaa9`.
+
+| # | What is checked | How | 2026-12-15 |
+| --- | --- | --- | --- |
+| 37 | A live build tab shows each file and its section progress before the run ends | `python renders/P40/harness/live_progress.py` (stub API, brief `Write a slow docs page about live progress. [slow]`, open the tab while running) | pass — `run_01M9X0JTG9QWPTR98F25BYZJKZ`: at the first section, `.build__progress-text` read `1 of 3 sections written · Overview`, the Files card listed `sections/overview.html`, the artifact row was hidden, and the tab dot was `running`; at assembly the card held 4 rows (3 sections + `page.html`). At base the same live probe showed the Files card empty (`No file has been written yet.`) until the terminal event and there was no progress strip. `renders/P40/live-tab.png`, `finished-tab.png` |
+| 38 | The built page opens outside the dashboard, with its path shown and copyable | same tab: click *Open in a new tab*, then *Copy path* | pass — the popup's `<h1>` is `Write a docs page about live build progress.` with 3 `section[data-section]` (the compiled design's perspective was measured on the `[design]` run in row 39); the link is `target="_blank"` at `/runs/<id>/artifacts/page.html`; `.build__path` showed `C:\Users\rishi\.capy\work\p40-probe2\builds\<run>\page.html` and the clipboard equalled it. At base there was no open link, path or copy action — only the iframe and Download. `renders/P40/opened-page.png` |
+| 39 | A requested 3D-scrolling page gets the compiled layout, and an ask the format cannot deliver is named | `python renders/P40/harness/design_and_unmet.py` (scripted `[design]`, scripted `[unmet]`, then `render_page` over his real 7 JARVIS fragments) | pass — design run `run_01M9X12P3XCVQN59MZ1FGBWAD9`: `<body class="page page--layout-scrollytelling page--theme-dark page--accent-cyan">`, `perspective: 1100px`, `animation-timeline: view()`, a reduced-motion reset, 6/6 checks. In Chromium, a mid-page section's computed transform was `matrix3d(...)` (3° X, -90 px Z) at the top and identity once in view, and `reduced_motion=reduce` returned `none`. Unmet run `run_01M9X12PXFZ5671CP966X4EB1N`: `succeeded` and `degraded`, cause `build_brief_unmet` label *the page does not deliver: interactive 3D controls*, the note, and the tab's `Not produced` block. His real run's 7 sections re-render to **14,428 bytes** (from 13,066) with `perspective: 1100px`, 1440-wide, `scrollWidth == innerWidth`. At base the plan had no design or unmet field and the page was a fixed serif article. `renders/P40/jarvis-3d-top.png`, `jarvis-3d-full.png`, `jarvis-3d-mid.png` |
+| 40 | The real planner picks the 3D layout and does not invent unmet asks | `python renders/P40/harness/plan_only.py` with the gateway key sourced (one plan call, no sections) | pass on the follow-up branch `p40/build-unmet-literal` — `run_01M9X2D0DWEZ0A1AVDQ23QT9RM`: `design = scrollytelling/dark/cyan`, 6 content sections, `unmet = []`, `degraded = false`. The first live attempt `run_01M9X1Y4R3Q84FWW06R9ZJZXMJ` had chosen the same design but also listed *"3D scrolling page"* and an inferred *"spoken voice or audio clips"* as unmet; the follow-up prompt requires a literal phrase from the brief and drops asks the chosen layout already delivers. (The same run then failed at `draft_sections` on gateway write timeouts, not on this change.) |
+
 ## What is still unexercised by hand
 
 - A second physical screen, and any DPI scaling other than 100%. The mapping is

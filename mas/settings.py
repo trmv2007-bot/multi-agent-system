@@ -57,6 +57,25 @@ ENV_ALIASES: Final[dict[str, tuple[str, str]]] = {
     "MAS_CURSOR": ("computer", "cursor"),
 }
 
+GATEWAY_PRIMARY: Final = "pooled-model"
+GATEWAY_FAST: Final = "pooled-deepseek"
+
+COMPUTER_ROLE: Final = "computer"
+"""The model role every desktop step is decided under."""
+
+COMPUTER_DEFAULT_MAX_ACTIONS: Final = 40
+"""Actions one computer run may perform by default.
+
+A desktop task is a sequence of small steps: focus the window, click a field,
+type, press a key, scroll, then look again to verify. The phase-41 walk through
+the real graph spent fifteen actions; forty is that walk plus room to retry a
+step and still verify, and it stays below the hard cap of 50. Twelve stopped
+ordinary tasks mid-way.
+"""
+
+COMPUTER_MAX_ACTIONS_CAP: Final = 50
+"""The hard ceiling for an action budget: no configuration raises it."""
+
 
 class _Frozen(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -192,6 +211,30 @@ class BreadthSettings(_Frozen):
     min_remaining_s: float = Field(default=30.0, ge=0)
 
 
+DEEP_SOURCE_CEILING: Final = 100
+"""The hard source ceiling for a deep run. Not configuration: a cap above this
+is refused rather than clamped, so nobody believes a 150-source run happened."""
+
+
+class DeepSettings(_Frozen):
+    """Deep research: the one mode that spends an hour on breadth (phase 38).
+
+    ``default_sources`` is what a deep run captures when the caller names no cap;
+    it can never exceed :data:`DEEP_SOURCE_CEILING`. ``max_seconds`` is the
+    deep run's own time budget: the run stops capturing and analysing when it
+    is spent, writes its answer from what it validated, and says what it cut. It
+    is the wall clock, not a promise that 100 sources finish — a 100-source run
+    at the defaults is the hour this mode exists for.
+
+    The per-site ceilings are constants in ``mas.runtime.breadth`` (3, then 6,
+    then none, round-robin); they are not configuration because lowering or
+    raising them would change what the mode promises about breadth.
+    """
+
+    default_sources: int = Field(default=40, ge=1, le=DEEP_SOURCE_CEILING)
+    max_seconds: float = Field(default=3_600.0, gt=0)
+
+
 class CacheSettings(_Frozen):
     """The source cache's one policy: may a capture be reused, and for how long.
 
@@ -263,21 +306,31 @@ class ConcurrencySettings(_Frozen):
 
 
 class ComputerSettings(_Frozen):
-    """How computer use looks and how far it may go on this machine.
+    """How computer use looks, thinks and how far it may go on this machine.
 
     Every field defaults to the safe, quiet choice: the real backend only when a
     run explicitly allows computer use, the cursor overlay on when the CLI is
-    run interactively, twelve actions per run. ``MAS_COMPUTER__BACKEND=fake`` is
+    run interactively, forty actions per run. ``MAS_COMPUTER__BACKEND=fake`` is
     the offline backend the tests and evals use; ``auto`` selects it too when
     ``MAS_PROVIDER=stub``, so a demo never touches the desktop by accident.
+
+    ``model`` is the per-mode override for the decisions a desktop run makes.
+    A computer step is a small, fast choice over a written observation, so it
+    defaults to the fast gateway model rather than the reasoning model research
+    runs use. A role chain configured with ``MAS_ROLES`` still supplies the
+    fallback links; this field names the model that decides.
     """
 
     backend: Literal["auto", "fake"] = "auto"
     """``auto``: the real desktop, except that stub mode uses the fake one."""
     cursor: bool = True
     """``--no-cursor`` / ``MAS_CURSOR=0`` disables the overlay; nothing is built."""
-    max_actions: int = Field(default=12, ge=1, le=50)
-    """Actions one computer run may perform. The hard cap (50) is not configurable."""
+    model: str = Field(default=GATEWAY_FAST, min_length=1)
+    """``MAS_COMPUTER__MODEL``: the model that decides each desktop step."""
+    max_actions: int = Field(
+        default=COMPUTER_DEFAULT_MAX_ACTIONS, ge=1, le=COMPUTER_MAX_ACTIONS_CAP
+    )
+    """``MAS_COMPUTER__MAX_ACTIONS``: actions one run may perform; the cap is 50."""
     capture_dir: Path = Path(".mas/captures")
     """One subdirectory per run holds that run's PNGs."""
     glide_ms: int = Field(default=200, ge=0, le=5_000)
@@ -307,10 +360,6 @@ class RoleLink(_Frozen):
     model: str | None = None
 
 
-GATEWAY_PRIMARY: Final = "pooled-model"
-GATEWAY_FAST: Final = "pooled-deepseek"
-
-
 def _chain(*links: tuple[str, str | None]) -> list[RoleLink]:
     return [RoleLink(provider=provider, model=model) for provider, model in links]
 
@@ -319,8 +368,8 @@ def _default_roles() -> dict[str, list[RoleLink]]:
     """Both links are the gateway: ``pooled-model`` first, ``pooled-deepseek`` second.
 
     ``pooled-model`` is the bigger model; ``pooled-deepseek`` is faster and is
-    the first link for repair and classify, where latency matters more than
-    depth. No local model is in any default chain.
+    the first link for repair, classify and computer, where latency matters
+    more than depth. No local model is in any default chain.
 
     ``extract`` and ``validate`` are deliberately opposite families:
 
@@ -333,6 +382,12 @@ def _default_roles() -> dict[str, list[RoleLink]]:
 
     ``validate`` therefore leads with ``pooled-deepseek`` even though it is the
     smaller model; that is the trade this phase makes on purpose.
+
+    A computer run is a loop of small decisions, each made after a fresh
+    observation, so it leads with the fast model too: waiting on the reasoning
+    model between two clicks is latency a person feels. ``ComputerSettings.model``
+    is the per-mode override and is applied first in :meth:`Settings.role_chain`;
+    this chain is the fallback order behind it.
     """
     heavy = _chain(("gateway", GATEWAY_PRIMARY), ("gateway", GATEWAY_FAST))
     fast_first = _chain(("gateway", GATEWAY_FAST), ("gateway", GATEWAY_PRIMARY))
@@ -341,9 +396,7 @@ def _default_roles() -> dict[str, list[RoleLink]]:
         "research": [link.model_copy() for link in heavy],
         "analyze": [link.model_copy() for link in heavy],
         "write": [link.model_copy() for link in heavy],
-        # One desktop step is a planning call over a written observation: the
-        # same heavy chain as research, never the fast validator one.
-        "computer": [link.model_copy() for link in heavy],
+        "computer": [link.model_copy() for link in fast_first],
         "validate": [link.model_copy() for link in fast_first],
         "repair": [link.model_copy() for link in fast_first],
         "classify": [link.model_copy() for link in fast_first],
@@ -454,6 +507,7 @@ class Settings(BaseSettings):
     budgets: BudgetSettings = Field(default_factory=BudgetSettings)
     analysis: AnalysisSettings = Field(default_factory=AnalysisSettings)
     breadth: BreadthSettings = Field(default_factory=BreadthSettings)
+    deep: DeepSettings = Field(default_factory=DeepSettings)
     cache: CacheSettings = Field(default_factory=CacheSettings)
     search: SearchSettings = Field(default_factory=SearchSettings)
     breaker: BreakerSettings = Field(default_factory=BreakerSettings)
@@ -501,6 +555,12 @@ class Settings(BaseSettings):
         not silently fall through to some default chain. In stub mode every
         configured role resolves to the one scripted link, so a run that never
         touches the network still exercises the whole graph.
+
+        The computer role is the one per-mode override: when
+        ``MAS_COMPUTER__MODEL`` is set explicitly, that model is the first link
+        and the configured chain stays behind it as the fallback order. The
+        default chain already leads with the fast gateway model, because a
+        desktop step is a small decision made again after every observation.
         """
         links = self.roles.get(role)
         if not links:
@@ -508,7 +568,20 @@ class Settings(BaseSettings):
             raise ValueError(f"unknown role {role!r}; configured roles: {known}")
         if self.provider == "stub":
             return (RoleLink(provider="stub", model=self.stub.model),)
+        if role == COMPUTER_ROLE and "model" in self.computer.model_fields_set:
+            return self._computer_chain(links)
         return tuple(links)
+
+    def _computer_chain(self, links: list[RoleLink]) -> tuple[RoleLink, ...]:
+        """Put the per-mode model first, keeping the configured links behind it."""
+        model = self.computer.model
+        first = links[0]
+        if first.provider == "gateway" and self.model_for(first) == model:
+            return tuple(links)
+        head = RoleLink(provider="gateway", model=model)
+        if first.provider == "gateway":
+            return (head, *links[1:])
+        return (head, *links)
 
     def model_for(self, link: RoleLink) -> str:
         """Resolve a link's model, falling back to the provider's default."""
