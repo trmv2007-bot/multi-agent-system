@@ -50,7 +50,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Final, Literal
+from typing import Final, Literal, cast
 from urllib.parse import unquote
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -310,7 +310,11 @@ def normalise_design(payload: PlanDesignPayload | BuildDesignPayload | None) -> 
     layout = _design_word(payload.layout, "layout", {"editorial", "scrollytelling"}, "editorial")
     theme = _design_word(payload.theme, "theme", {"light", "dark", "warm"}, "light")
     accent = _design_word(payload.accent, "accent", {"blue", "cyan", "amber"}, "blue")
-    return PageDesign(layout=layout, theme=theme, accent=accent)
+    return PageDesign(
+        layout=cast(Literal["editorial", "scrollytelling"], layout),
+        theme=cast(Literal["light", "dark", "warm"], theme),
+        accent=cast(Literal["blue", "cyan", "amber"], accent),
+    )
 
 
 def normalise_unmet(
