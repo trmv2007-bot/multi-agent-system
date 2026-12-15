@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "suite": "deep",
+  "generated_at": "2026-12-15T14:25:16.993948Z",
+  "cases": {
+    "deep.captures_its_cap_across_sites_and_says_what_it_used": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "not_degraded": "pass",
+        "cap": "pass",
+        "captured": "pass",
+        "analysed": "pass",
+        "sites": "pass",
+        "used": "pass",
+        "more_than_three_queries": "pass",
+        "queries_issued": "pass",
+        "not_early": "pass",
+        "census_in_answer": "pass",
+        "cites_evidence": "pass",
+        "checkpoint_persisted": "pass",
+        "second_attempt_fetches_nothing": "pass",
+        "source_events": "pass"
+      }
+    },
+    "deep.stops_at_its_budget_and_says_what_it_cut": {
+      "status": "pass",
+      "checks": {
+        "status": "pass",
+        "not_degraded": "pass",
+        "stopped_early": "pass",
+        "stop_reason": "pass",
+        "captured_under_cap": "pass",
+        "captured_something": "pass",
+        "used_something": "pass",
+        "cut_is_in_the_answer": "pass",
+        "the_cut_is_named": "pass",
+        "stop_is_on_the_record": "pass"
+      }
+    }
+  }
+}
