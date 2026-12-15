@@ -355,6 +355,70 @@ def normalise_unmet(
     return kept
 
 
+_SCROLLYTELLING_EXCLUDES: Final = (
+    "interactive",
+    "control",
+    "webgl",
+    "three.js",
+    "three-js",
+    "game",
+    "video",
+    "audio",
+    "font",
+    "canvas",
+)
+"""Words that keep an ask unmet even when the layout is scrollytelling."""
+
+
+def _scrollytelling_covers(ask: str) -> bool:
+    """Whether the chosen scrollytelling layout already delivers this ask.
+
+    The layout gives CSS perspective and a scroll-driven reveal. That is the
+    page's 3D and its scroll: a brief asking for "a 3D scrolling page" is
+    delivered by it. The guard exists because a planner once chose
+    scrollytelling and still listed the same ask as unmet, which would have
+    marked a correct page degraded with "Not produced: 3D scrolling page".
+    """
+    text = " ".join(ask.casefold().split())
+    if any(word in text for word in _SCROLLYTELLING_EXCLUDES):
+        return False
+    return (
+        "scroll" in text
+        or "parallax" in text
+        or "scrollytelling" in text
+        or ("3d" in text and "page" in text)
+    )
+
+
+def delivered_by_design(design: PageDesign, unmet: Sequence[UnmetAsk]) -> list[UnmetAsk]:
+    """Drop asks the chosen layout already delivers; keep everything else."""
+    if design.layout != "scrollytelling":
+        return list(unmet)
+    return [item for item in unmet if not _scrollytelling_covers(item.ask)]
+
+
+def _normalise_phrase(value: str) -> str:
+    return " ".join(value.casefold().split()).strip(" .,;:!?\"'()[]")
+
+
+def explicit_asks(brief: str, unmet: Sequence[UnmetAsk]) -> list[UnmetAsk]:
+    """Keep only asks whose words appear in the brief.
+
+    An unmet ask is a promise the page did not keep. A promise the person never
+    made is not one: a page about a voiced AI does not owe audio playback, and a
+    page about Iron Man does not owe a rendered 3D scene. Requiring the ask to
+    be a literal phrase from the brief is the narrow, testable version of
+    "explicit"; the planner is told to copy the person's words.
+    """
+    source = _normalise_phrase(brief)
+    kept: list[UnmetAsk] = []
+    for item in unmet:
+        ask = _normalise_phrase(item.ask)
+        if ask and ask in source:
+            kept.append(item)
+    return kept
+
+
 @dataclass(frozen=True)
 class CheckResult:
     """One deterministic check's outcome, before it becomes an event or state."""
@@ -538,13 +602,22 @@ Rules:
   "scrollytelling" when the brief asks for 3D depth, parallax, or motion on
   scroll - for example "a 3D scrolling page". It gives the sections CSS
   perspective and a scroll-driven reveal, with a still fallback. Otherwise
-  "layout" is "editorial".
+  "layout" is "editorial". That **is** this format's 3D and scroll: when you
+  choose "scrollytelling", a request for 3D depth, parallax or motion on scroll
+  is delivered and must not also appear in "unmet". Do not require WebGL or a
+  rendered 3D scene the brief did not ask for.
 - "theme" and "accent" fit the subject; they are the whole visual budget.
-- "unmet" lists every explicit ask this format cannot deliver: interaction,
-  JavaScript behaviour, WebGL/Three.js, video, audio, custom fonts, or a page
-  shape neither layout gives. Say what was asked and why in one short sentence.
-  Do not list a content ask the sections cover, and never claim an effect the
-  design fields do not describe. A brief with no such ask returns "unmet": []."""
+- "unmet" lists only asks these fields cannot express at all: interaction,
+  JavaScript behaviour, WebGL/Three.js meshes, video, audio, custom fonts, or a
+  page shape neither layout gives. Say what was asked and why in one short
+  sentence. Do not list a content ask the sections cover. A brief with no such
+  ask returns "unmet": [].
+- "ask" must copy a phrase the brief actually contains, in the person's words.
+  Never infer an ask from the subject or add a capability they did not write:
+  a page about a voiced AI does not ask for audio, and a page about Iron Man
+  does not ask for a rendered 3D scene. If the words are not in the brief, they
+  are not an unmet ask. The runtime drops any ask that is not a literal phrase
+  from the brief."""
 
 _PLAN_USER: Final = """\
 <<<BUILD_BRIEF
@@ -615,7 +688,8 @@ class PlanNode:
                 f"plan: the planner named {dropped} section(s) beyond the cap of {MAX_SECTIONS}"
             )
         design = normalise_design(payload.design)
-        unmet = normalise_unmet(payload.unmet)
+        unmet = explicit_asks(state.question, normalise_unmet(payload.unmet))
+        unmet = delivered_by_design(design, unmet)
         state.build_title = title
         state.build_sections = sections
         _mark_unmet(state, unmet)
@@ -1995,7 +2069,9 @@ __all__ = [
     "build_nodes",
     "build_workspace",
     "clean_fragment",
+    "delivered_by_design",
     "ensure_workspace",
+    "explicit_asks",
     "latest_plan",
     "normalise_design",
     "normalise_plan",
