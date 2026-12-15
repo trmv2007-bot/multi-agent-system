@@ -9,6 +9,7 @@ temporary file and a temporary store; no live ``.env`` is read or written.
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -143,9 +144,7 @@ def test_a_bad_value_is_a_sentence_and_nothing_is_written(
         assert "less than or equal to 10" in error["message"]
         assert not env_file.exists()
 
-        unknown = test.post(
-            "/settings", json={"roles": {"invented": [{"provider": "gateway"}]}}
-        )
+        unknown = test.post("/settings", json={"roles": {"invented": [{"provider": "gateway"}]}})
         assert unknown.status_code == 422
         assert "unknown role" in unknown.json()["error"]["message"]
 
@@ -195,3 +194,78 @@ def test_default_mode_and_source_cap_reach_the_next_run(
             time.sleep(0.05)
         detail = test.get(f"/runs/{run_id}").json()
         assert detail["state"]["mode"] == "research"
+
+
+def test_the_writer_preserves_unmanaged_bytes_and_never_echoes_the_secret(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    secret = b"fake-credential-value-1234567890"
+    crlf = bytes((13, 10))
+    lines = [
+        b"# Rishi's live credentials",
+        b"KEYPOOL_API_KEY='" + secret + b"'",
+        b"KEYPOOL_EXTRA='a quoted secret may span",
+        b"MAS_CACHE__ENABLED=inside-the-secret",
+        b"more than one line'",
+        b"",
+        b"MAS_GATEWAY__BASE_URL='http://127.0.0.1:8787/v1'",
+        b"MAS_CACHE__MAX_AGE_S='1234'",
+        b"KEYPOOL_BASE_URL='http://127.0.0.1:8787/v1'",
+        b"KEYPOOL_MODEL='pooled-model'",
+        b"UNQUOTED_NOTE=it's fine unquoted",
+        b"# an unrelated comment stays here",
+        b"MAS_OLLAMA_ENABLED='false'",
+    ]
+    original = crlf.join(lines) + crlf
+    env_file = tmp_path / ".env"
+    env_file.write_bytes(original)
+    monkeypatch.setenv("MAS_ENV_FILE", str(env_file))
+
+    caplog.set_level(logging.DEBUG)
+    with client(tmp_path) as test:
+        response = test.post(
+            "/settings",
+            json={"cache": {"enabled": False, "max_age_s": 600}},
+        )
+        shown = test.get("/settings")
+
+    assert response.status_code == 200, response.text
+    # The managed line changed; the missing managed key was appended with the
+    # file's own CRLF style. Every other byte is the original's.
+    expected = (
+        original.replace(b"MAS_CACHE__MAX_AGE_S='1234'", b"MAS_CACHE__MAX_AGE_S='600'")
+        + b"MAS_CACHE__ENABLED='false'"
+        + crlf
+    )
+    assert env_file.read_bytes() == expected
+
+    # The secret line and every unrelated line are byte-for-byte untouched.
+    updated = env_file.read_bytes()
+    assert b"KEYPOOL_API_KEY='" + secret + b"'" in updated
+    assert b"MAS_CACHE__ENABLED=inside-the-secret" in updated
+    for line in original.split(crlf):
+        if line.startswith(b"MAS_CACHE__MAX_AGE_S="):
+            continue
+        assert line in updated.split(crlf)
+
+    # Nothing the API answered or logged carries the secret or the raw file.
+    for text in (response.text, shown.text, caplog.text):
+        assert secret.decode() not in text
+        assert "KEYPOOL_API_KEY" not in text
+        assert "Rishi's live credentials" not in text
+
+
+def test_the_writer_refuses_a_path_it_cannot_update_safely(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "not-a-file"
+    target.mkdir()
+    monkeypatch.setenv("MAS_ENV_FILE", str(target))
+    with client(tmp_path) as test:
+        response = test.post("/settings", json={"cache": {"enabled": False}})
+    assert response.status_code == 500
+    error = response.json()["error"]
+    assert error["kind"] == "settings_write_refused"
+    assert "not a regular file" in error["message"]

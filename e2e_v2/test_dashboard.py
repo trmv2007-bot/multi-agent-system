@@ -639,9 +639,7 @@ def test_home_is_the_landing_view_with_the_live_run(page: Page, server_url: str)
 # ---------------------------------------------------------------------------
 
 
-def test_settings_panel_names_the_file_and_saves_a_safe_value(
-    page: Page, server_url: str
-) -> None:
+def test_settings_panel_names_the_file_and_saves_a_safe_value(page: Page, server_url: str) -> None:
     page.goto(f"{server_url}/", wait_until="networkidle")
     page.click("#settings-open")
     expect(page.locator("#settings")).to_be_visible()
@@ -675,9 +673,7 @@ def test_settings_panel_names_the_file_and_saves_a_safe_value(
 # ---------------------------------------------------------------------------
 
 
-def test_a_run_is_deleted_from_the_open_view_and_from_the_rail(
-    page: Page, server_url: str
-) -> None:
+def test_a_run_is_deleted_from_the_open_view_and_from_the_rail(page: Page, server_url: str) -> None:
     open_id = start_run_via_api(server_url, SECOND_QUESTION)
     page.goto(f"{server_url}/#{open_id}", wait_until="networkidle")
     expect(page.locator("#answer")).to_be_visible()

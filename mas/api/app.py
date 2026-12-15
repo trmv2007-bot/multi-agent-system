@@ -29,7 +29,10 @@ import asyncio
 import json
 import logging
 import os
+import re
 import secrets
+import shutil
+import threading
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from email import policy
@@ -37,7 +40,6 @@ from email.parser import BytesParser
 from pathlib import Path as FilePath
 from typing import Annotated, Any, Final, Literal
 
-from dotenv import set_key
 from fastapi import APIRouter, FastAPI, Path, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -291,6 +293,8 @@ def _env_value(value: object) -> str:
         return "true" if value else "false"
     if isinstance(value, dict):
         return json.dumps(value, sort_keys=True)
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
     return str(value)
 
 
@@ -339,7 +343,7 @@ def _apply_settings(  # noqa: C901, PLR0912, PLR0915 - one block per settings gr
         if patch.cache.max_age_s is not None:
             _refuse_env_override("cache.max_age_s")
             cache_updates["max_age_s"] = patch.cache.max_age_s
-            values["MAS_CACHE__MAX_AGE_S"] = str(patch.cache.max_age_s)
+            values["MAS_CACHE__MAX_AGE_S"] = _env_value(patch.cache.max_age_s)
         if cache_updates:
             changes["cache"] = settings.cache.model_copy(update=cache_updates)
 
@@ -398,16 +402,204 @@ def _apply_settings(  # noqa: C901, PLR0912, PLR0915 - one block per settings gr
     return settings.model_copy(update=changes), values
 
 
-def _write_settings_file(path: FilePath, values: Mapping[str, str]) -> None:
-    """Write only the changed keys, preserving everything else in the file.
+_SETTINGS_WRITE_LOCK: Final = threading.Lock()
+"""One writer at a time, so two panels cannot interleave two whole-file writes."""
 
-    ``set_key`` rewrites the one key and leaves comments, quoting and every
-    other line alone. The values written here are the same values the CLI's
-    ``load_settings`` reads on the next run.
+_ENV_LINE: Final = re.compile(rb"^[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*")
+_ENV_COMMENT: Final = ord("#")
+_ENV_EQUAL: Final = ord("=")
+_ENV_BACKSLASH: Final = ord("\\")
+_ENV_QUOTES: Final = frozenset({ord("'"), ord('"')})
+
+
+def _quoted_spans(  # noqa: C901, PLR0912, PLR0915 - one scanner, one pass
+    data: bytes,
+) -> list[tuple[int, int]]:
+    """Byte ranges of quoted values, including values that span several lines.
+
+    The scan follows python-dotenv's own shape: a quote opens a value only at
+    the first non-space byte after ``=`` (or around a quoted key), ``\\``
+    escapes the next byte, and an unterminated quote is refused. A comment, or
+    an apostrophe inside an unquoted value, is not a quote.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    for name, value in values.items():
-        set_key(str(path), name, value, quote_mode="always")
+    spans: list[tuple[int, int]] = []
+    index = 0
+    length = len(data)
+    while index < length:
+        while index < length and data[index] in b" \t":
+            index += 1
+        if index >= length:
+            break
+        if data[index] in b"\r\n":
+            index += 1
+            continue
+        if data[index] == _ENV_COMMENT:
+            while index < length and data[index] not in b"\r\n":
+                index += 1
+            continue
+        if (
+            data[index : index + 6] == b"export"
+            and index + 6 < length
+            and data[index + 6] in b" \t"
+        ):
+            index += 6
+            while index < length and data[index] in b" \t":
+                index += 1
+        if index < length and data[index] in _ENV_QUOTES:  # quoted key
+            quote = data[index]
+            index += 1
+            while index < length and data[index] != quote:
+                index += 1
+            if index >= length:
+                raise ApiError(
+                    "the settings file has an unterminated quoted key; refusing to rewrite it",
+                    kind="settings_write_refused",
+                    status_code=500,
+                )
+            index += 1
+        else:
+            while index < length and data[index] not in b"=#\r\n":
+                index += 1
+        while index < length and data[index] in b" \t":
+            index += 1
+        if index >= length or data[index] != _ENV_EQUAL:  # no "=": a malformed line
+            while index < length and data[index] not in b"\r\n":
+                index += 1
+            continue
+        index += 1
+        while index < length and data[index] in b" \t":
+            index += 1
+        if index < length and data[index] in _ENV_QUOTES:  # quoted value
+            quote = data[index]
+            start = index
+            index += 1
+            closed = False
+            while index < length:
+                byte = data[index]
+                if byte == _ENV_BACKSLASH:  # escapes the next byte, even a newline
+                    index += 2
+                    continue
+                if byte == quote:
+                    index += 1
+                    closed = True
+                    break
+                index += 1
+            if not closed:
+                raise ApiError(
+                    "the settings file has an unterminated quoted value; refusing to rewrite it",
+                    kind="settings_write_refused",
+                    status_code=500,
+                )
+            spans.append((start, index))
+        while index < length and data[index] not in b"\r\n":
+            index += 1
+    return spans
+
+
+def _dotenv_quoted(value: str) -> bytes:
+    """One value in the quoting python-dotenv's own parser decodes.
+
+    Single quotes are literal apart from ``\\`` and ``\'``; refusing a line
+    break keeps one setting on one line, which is what makes the byte-level
+    replacement below safe.
+    """
+    if "\n" in value or "\r" in value:
+        raise ApiError(
+            "a settings value cannot contain a line break",
+            kind="invalid_request",
+            status_code=422,
+        )
+    escaped = value.replace("\\", "\\\\").replace("'", "\\'")
+    return f"'{escaped}'".encode()
+
+
+def _set_env_line(data: bytes, name: str, value: str) -> bytes:
+    """Set one key in a ``.env`` byte string, touching only that key's lines.
+
+    Every other line - comments, blank lines, ordering, quoting and every
+    secret the settings panel does not manage - is copied byte for byte. The
+    existing line's own prefix (indentation, ``export``, spacing around ``=``)
+    and its line ending are kept; a missing key is appended with the file's
+    existing newline style. Duplicate occurrences of the same managed key all
+    get the new value, because every one of them is that key.
+    """
+    wanted = name.encode("ascii")
+    spans = _quoted_spans(data)
+    seen = False
+    offset = 0
+    out: list[bytes] = []
+    for piece in data.splitlines(keepends=True):
+        body = piece
+        ending = b""
+        for candidate in (b"\r\n", b"\n", b"\r"):
+            if body.endswith(candidate):
+                ending = candidate
+                body = body[: -len(candidate)]
+                break
+        match = _ENV_LINE.match(body)
+        at = offset + (match.start() if match is not None else 0)
+        protected = any(left <= at < right for left, right in spans)
+        if match is not None and not protected and match.group(1) == wanted:
+            body = body[: match.end()] + _dotenv_quoted(value)
+            seen = True
+        out.append(body + ending)
+        offset += len(piece)
+    if seen:
+        return b"".join(out)
+    if not data:
+        return wanted + b"=" + _dotenv_quoted(value) + b"\n"
+    newline = b"\r\n" if b"\r\n" in data else b"\n"
+    if not data.endswith((b"\n", b"\r")):
+        out[-1] = out[-1] + newline
+    out.append(wanted + b"=" + _dotenv_quoted(value) + newline)
+    return b"".join(out)
+
+
+def _write_settings_file(path: FilePath, values: Mapping[str, str]) -> None:
+    """Rewrite only the keys in ``values`` in the file the CLI reads.
+
+    The file is read and written as bytes so unrelated lines keep their exact
+    spelling and line endings. A symlink or a non-file is refused instead of
+    replaced: the settings panel must not turn a link into a new file. Nothing
+    read here - a secret included - ever reaches a response, a log line or an
+    error body; an error names the path, not its contents.
+    """
+    with _SETTINGS_WRITE_LOCK:
+        if path.is_symlink():
+            raise ApiError(
+                f"the settings file {path} is a symlink; refusing to rewrite it",
+                kind="settings_write_refused",
+                status_code=500,
+            )
+        if path.exists() and not path.is_file():
+            raise ApiError(
+                f"the settings file {path} is not a regular file; refusing to rewrite it",
+                kind="settings_write_refused",
+                status_code=500,
+            )
+        try:
+            data = path.read_bytes() if path.is_file() else b""
+        except OSError as exc:
+            raise ApiError(
+                f"the settings file {path} could not be read: {exc}",
+                kind="settings_write_refused",
+                status_code=500,
+            ) from exc
+        for name, value in values.items():
+            data = _set_env_line(data, name, value)
+        temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+        try:
+            temporary.write_bytes(data)
+            if path.is_file():
+                shutil.copymode(path, temporary)
+            temporary.replace(path)
+        except OSError as exc:
+            temporary.unlink(missing_ok=True)
+            raise ApiError(
+                f"the settings file {path} could not be updated: {exc}",
+                kind="settings_write_refused",
+                status_code=500,
+            ) from exc
 
 
 class _BodyTooLarge(Exception):
